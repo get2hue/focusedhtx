@@ -3,15 +3,15 @@ import { createFileRoute } from "@tanstack/react-router";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "@Team2Trading Live Dashboard — SPY · QQQ · IWM" },
+      { title: "Focused Live Dashboard — SPY · QQQ · IWM" },
       {
         name: "description",
-        content: "Live 3-chart trading dashboard for SPY, QQQ, and IWM implementing @Team2Trading's 15m breaks, 2m 13 EMA pullbacks, 48 EMA adds, flag channels, and real-time alerts.",
+        content: "Live 3-chart trading dashboard for SPY, QQQ, and IWM implementing Focused's 15m breaks, 2m 13 EMA pullbacks, 48 EMA adds, flag channels, and real-time alerts.",
       },
-      { property: "og:title", content: "@Team2Trading Live Dashboard — SPY · QQQ · IWM" },
+      { property: "og:title", content: "Focused Live Dashboard — SPY · QQQ · IWM" },
       {
         property: "og:description",
-        content: "Live 3-chart trading dashboard for SPY, QQQ, and IWM implementing @Team2Trading's 15m breaks, 2m 13 EMA pullbacks, 48 EMA adds, flag channels, and real-time alerts.",
+        content: "Live 3-chart trading dashboard for SPY, QQQ, and IWM implementing Focused's 15m breaks, 2m 13 EMA pullbacks, 48 EMA adds, flag channels, and real-time alerts.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -24,8 +24,8 @@ function Index() {
   return (
     <div className="h-dvh w-full overflow-hidden bg-background">
       <iframe
-        src="/team2trading-dashboard.html?v=12"
-        title="@Team2Trading Live Dashboard — SPY · QQQ · IWM"
+        src="/team2trading-dashboard.html?v=13"
+        title="Focused Live Dashboard — SPY · QQQ · IWM"
         className="h-full w-full border-0"
       />
     </div>

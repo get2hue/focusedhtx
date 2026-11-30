@@ -81,15 +81,15 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "@Team2Trading Live Dashboard — SPY · QQQ · IWM" },
+      { title: "Focused Live Dashboard — SPY · QQQ · IWM" },
       {
         name: "description",
-        content: "Standalone 3-chart live trading dashboard for SPY, QQQ, and IWM implementing @Team2Trading's 15m close-break and 2m 13 EMA pullback strategy.",
+        content: "Standalone 3-chart live trading dashboard for SPY, QQQ, and IWM implementing Focused's 15m close-break and 2m 13 EMA pullback strategy.",
       },
-      { property: "og:title", content: "@Team2Trading Live Dashboard — SPY · QQQ · IWM" },
+      { property: "og:title", content: "Focused Live Dashboard — SPY · QQQ · IWM" },
       {
         property: "og:description",
-        content: "Standalone 3-chart live trading dashboard for SPY, QQQ, and IWM implementing @Team2Trading's 15m close-break and 2m 13 EMA pullback strategy.",
+        content: "Standalone 3-chart live trading dashboard for SPY, QQQ, and IWM implementing Focused's 15m close-break and 2m 13 EMA pullback strategy.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
