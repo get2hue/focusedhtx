@@ -399,7 +399,7 @@
     <div class="topbar-actions">
       <div class="seg" role="group" aria-label="Layout">
         <button type="button" class="seg-btn" id="viewFocusBtn" aria-pressed="false">Focus</button>
-        <button type="button" class="seg-btn" id="viewGridBtn" aria-pressed="true">All 3</button>
+        <button type="button" class="seg-btn" id="viewGridBtn" aria-pressed="true">3</button>
         <button type="button" class="seg-btn" id="viewMag7Btn" aria-pressed="false">Mag 7</button>
         <button type="button" class="seg-btn" id="viewAllBtn" aria-pressed="false">All</button>
         <button type="button" class="seg-btn" id="viewEtfBtn" aria-pressed="false">ETFs</button>
@@ -410,7 +410,7 @@
         <button type="button" class="seg-btn" id="chartLineBtn" aria-pressed="false">Line</button>
       </div>
       <button type="button" id="themeBtn" class="btn" aria-pressed="false">Dark</button>
-      <button type="button" id="refreshNowBtn" class="btn">Refresh<span id="countdownText" class="countdown">60s</span></button>
+      <button type="button" id="refreshNowBtn" class="btn">Refresh<span id="countdownText" class="countdown">10:00</span></button>
       <button type="button" id="settingsBtn" class="btn" aria-expanded="false" aria-controls="settingsPanel">Settings</button>
       </div>
     </div>
@@ -423,10 +423,9 @@
         <div class="set-row">
           <label for="refreshSelect">Update every</label>
           <select id="refreshSelect" class="ctrl-select">
-            <option value="15">15 seconds</option>
-            <option value="30">30 seconds</option>
-            <option value="60" selected>60 seconds</option>
-            <option value="120">2 minutes</option>
+            <option value="600" selected>10 minutes</option>
+            <option value="900">15 minutes</option>
+            <option value="1800">30 minutes</option>
           </select>
         </div>
         <div class="set-row">
@@ -1036,6 +1035,7 @@
   }
 
   // ---------- Core Focused Strategy Engine ----------
+  /*ENTRY_ENGINE_START*/
   function classifyEmaAt(idx, closes, emas, fanPct) {
     const c = closes[idx];
     const e13 = emas.ema13[idx];
@@ -1070,6 +1070,108 @@
     }
     return { state: "BRAIDED", label: "Braided / Chop — No Trade", gap1Pct: Math.abs(gap1Pct), gap2Pct: Math.abs(gap2Pct) };
   }
+
+  // 2-minute entries. A 15min close beyond a level arms that side; the entry is the first fresh
+  // pullback to the 13 EMA on a CLOSED 2m candle that closes back in the trade direction, while the
+  // EMAs are stacked and fanning, the broken level still holds and price is outside the premarket range.
+  // One trade at a time per ticker and one entry per break (no adds); the trade ends at its target
+  // or on one 2m close through the 13 EMA.
+  function findEntries(o) {
+    const { symbol, todayDate, bars2m, emas2, closes2, lifecycles, pmh, pml, fanPct, flags2m, targetAbove, targetBelow } = o;
+    const entries = [], events = [], markers = [];
+    const track = lifecycles.map((lc) => ({ lc, used: false, away: false }));
+    const rank = (name) => (name === "PDH" || name === "PDL" ? 0 : 1);
+    let open = null;
+    for (let i = 0; i < bars2m.length; i++) {
+      const b = bars2m[i];
+      if (b.dateKey !== todayDate || b.session !== "regular") continue;
+      const e13 = emas2.ema13[i], e48 = emas2.ema48[i], e200 = emas2.ema200[i];
+      if (!Number.isFinite(e13) || !Number.isFinite(e48) || !Number.isFinite(e200)) continue;
+
+      // The open trade: target reached, or one closed 2m candle through the 13 EMA = out.
+      if (open) {
+        const long = open.dir === "LONG";
+        if (open.targetPrice !== null && (long ? b.high >= open.targetPrice : b.low <= open.targetPrice)) {
+          open.status = "AT TARGET";
+          open = null;
+        } else if (b.closed && (long ? b.close < e13 : b.close > e13)) {
+          open.status = "INVALIDATED";
+          open.riskTs = b.ts;
+          open.riskLabel = b.label;
+          open.riskPrice = b.close;
+          markers.push({ ts: b.ts, label: "RISK", kind: "risk", price: long ? b.low : b.high, side: open.dir });
+          events.push({
+            dedupKey: `${todayDate}|${symbol}|${open.level}|${open.dir}|RISK|${open.id}`,
+            eventType: "RISK_BREAK", ticker: symbol, side: open.dir, level: open.level, levelPrice: open.levelPrice,
+            triggerPrice: b.close, targetPrice: open.targetPrice, timeLabel: b.label, ts: b.endTs,
+            summary: `${symbol} 13 EMA RISK BREAK — ${open.kind} (${open.level}) closed ${fmtPrice(b.close)} vs 13 EMA ${fmtPrice(e13)} at ${b.label} ET`,
+          });
+          open = null;
+        }
+      }
+      if (!b.closed) continue;
+
+      const active = track.filter((t) => b.ts >= t.lc.armedTs && (t.lc.disarmedTs === null || b.ts < t.lc.disarmedTs));
+      if (!active.length) continue;
+      // Fresh = price moved away from the 13 EMA since the break (or since the last entry).
+      for (const t of active) {
+        if (t.lc.dir === "LONG" ? b.low > e13 * 1.001 : b.high < e13 * 0.999) t.away = true;
+      }
+      if (open) continue;
+      if (pmh !== null && pml !== null && b.close > pml && b.close < pmh) continue;
+
+      const ema = classifyEmaAt(i, closes2, emas2, fanPct);
+      const ready = active.filter((t) => {
+        if (t.used || !t.away) return false;
+        const long = t.lc.dir === "LONG";
+        const holding = long ? b.close > t.lc.levelPrice : b.close < t.lc.levelPrice;
+        const touched = long ? b.low <= e13 * 1.001 : b.high >= e13 * 0.999;
+        const closedBack = long ? b.close > e13 && b.close >= b.open : b.close < e13 && b.close <= b.open;
+        const trend = long ? ema.state === "BULLISH_FANNING" && b.close > e200 : ema.state === "BEARISH_FANNING" && b.close < e200;
+        return holding && touched && closedBack && trend;
+      }).sort((x, y) => rank(x.lc.levelName) - rank(y.lc.levelName) || y.lc.armedTs - x.lc.armedTs);
+      const pick = ready[0];
+      if (!pick) continue;
+      const lc = pick.lc;
+      // Levels broken the same way share this one entry.
+      for (const t of active) if (t.lc.dir === lc.dir) { t.used = true; t.away = false; }
+
+      const stackedFlag = (flags2m || []).some((f) =>
+        ((lc.dir === "LONG" && f.dir === "bull") || (lc.dir === "SHORT" && f.dir === "bear")) && Math.abs(f.endIdx - i) <= 4);
+      const target = lc.dir === "LONG" ? targetAbove(b.close) : targetBelow(b.close);
+      const entry = {
+        id: `${lc.levelName}_g${lc.gen}_p1`,
+        kind: lc.dir,
+        triggerSource: "1st 13 EMA Pullback",
+        dir: lc.dir,
+        level: lc.levelName,
+        levelPrice: lc.levelPrice,
+        armedLabel: lc.armedLabel,
+        entryLabel: b.label,
+        entryTs: b.ts,
+        entryPrice: b.close,
+        targetPrice: target ? target.price : null,
+        targetLabel: target ? target.label : "Next Zone",
+        riskEma13: e13,
+        isAPlus: stackedFlag,
+        status: "OPEN",
+      };
+      entries.push(entry);
+      open = entry;
+      markers.push({
+        ts: b.ts, label: lc.dir === "LONG" ? "▲ LONG" : "▼ SHORT", kind: lc.dir === "LONG" ? "long" : "short",
+        price: lc.dir === "LONG" ? b.low : b.high, side: lc.dir, isAPlus: stackedFlag,
+      });
+      events.push({
+        dedupKey: `${todayDate}|${symbol}|${lc.levelName}|${lc.dir}|ENTRY_1|g${lc.gen}`,
+        eventType: "PULLBACK_ENTRY", ticker: symbol, side: lc.dir, level: lc.levelName, levelPrice: lc.levelPrice,
+        triggerPrice: b.close, targetPrice: entry.targetPrice, timeLabel: b.label, ts: b.endTs,
+        summary: `${symbol} ${lc.dir}${stackedFlag ? " (A+ FLAG)" : ""} on ${lc.levelName} — Entry ${fmtPrice(b.close)} → Target ${entry.targetLabel} (${b.label} ET)`,
+      });
+    }
+    return { entries, events, markers };
+  }
+  /*ENTRY_ENGINE_END*/
 
   function analyzeTicker(symbol, bars1m, fanPct, daily) {
     const nowEt = getEtParts(Math.floor(Date.now() / 1000));
@@ -1361,202 +1463,14 @@
     const flags2m = detectFlags(bars2m, pdh, pdl);
     const flags15m = detectFlags(bars15m, pdh, pdl);
 
-    // 5) 2-MINUTE ENTRIES: one entry per 15m break (the first 13 EMA pullback), exit on a 2m close through the 13 EMA.
-    const MAX_ENTRIES_PER_BREAK = 1;
-    const ALLOW_48_ADDS = false;
-    const entries = [];
-    for (const lc of armedLifecycles) {
-      let pullbackCount = 0;
-      let movedAway13 = false;
-      let movedAway48 = false;
-      const openEntries = [];
-
-      for (let i = 0; i < bars2m.length; i++) {
-        const b = bars2m[i];
-        if (b.dateKey !== todayDate || b.session !== "regular") continue;
-        if (b.ts < lc.armedTs) continue;
-        if (lc.disarmedTs !== null && b.ts >= lc.disarmedTs) break;
-
-        const e13 = emas2.ema13[i];
-        const e48 = emas2.ema48[i];
-        const e200 = emas2.ema200[i];
-        if (!Number.isFinite(e13) || !Number.isFinite(e48) || !Number.isFinite(e200)) continue;
-
-        // Check existing open entries for Target hit or 13 EMA Risk Break (on closed 2m bars)
-        for (const ent of openEntries) {
-          if (ent.status !== "OPEN") continue;
-          if (ent.targetPrice !== null) {
-            const hitTarget = ent.dir === "LONG" ? b.high >= ent.targetPrice : b.low <= ent.targetPrice;
-            if (hitTarget) {
-              ent.status = "AT TARGET";
-              continue;
-            }
-          }
-          if (b.closed) {
-            const riskBroken = ent.dir === "LONG" ? b.close < e13 : b.close > e13;
-            if (riskBroken) {
-              ent.status = "INVALIDATED";
-              ent.riskTs = b.ts;
-              ent.riskLabel = b.label;
-              ent.riskPrice = b.close;
-              markers.push({
-                ts: b.ts,
-                label: "RISK",
-                kind: "risk",
-                price: ent.dir === "LONG" ? b.low : b.high,
-                side: ent.dir,
-              });
-              events.push({
-                dedupKey: `${todayDate}|${symbol}|${lc.levelName}|${lc.dir}|RISK|${ent.id}`,
-                eventType: "RISK_BREAK",
-                ticker: symbol,
-                side: ent.dir,
-                level: lc.levelName,
-                levelPrice: lc.levelPrice,
-                triggerPrice: b.close,
-                targetPrice: ent.targetPrice,
-                timeLabel: b.label,
-                ts: b.endTs,
-                summary: `${symbol} 13 EMA RISK BREAK — ${ent.kind} (${lc.levelName}) closed ${fmtPrice(b.close)} vs 13 EMA ${fmtPrice(e13)} at ${b.label} ET`,
-              });
-            }
-          }
-        }
-
-        // Broken level must still be holding
-        const levelHolding = lc.dir === "LONG" ? b.close > lc.levelPrice : b.close < lc.levelPrice;
-        // NO entries inside PMH/PML chop zone
-        const inPmChop = pmh !== null && pml !== null && b.close > pml && b.close < pmh;
-
-        // Track fresh pullback away from 13 EMA & 48 EMA
-        if (lc.dir === "LONG") {
-          if (b.low > e13 * 1.001) movedAway13 = true;
-          if (b.low > e48 * 1.001) movedAway48 = true;
-        } else {
-          if (b.high < e13 * 0.999) movedAway13 = true;
-          if (b.high < e48 * 0.999) movedAway48 = true;
-        }
-
-        const emaCheck = classifyEmaAt(i, closes2, emas2, fanPct);
-        const emaAllows = lc.dir === "LONG"
-          ? emaCheck.state === "BULLISH_FANNING" && b.close > e200
-          : emaCheck.state === "BEARISH_FANNING" && b.close < e200;
-
-        // 13 EMA Pullback (1st = LONG/SHORT, 2nd = ADD; max 2 per break)
-        if (pullbackCount < MAX_ENTRIES_PER_BREAK && movedAway13 && levelHolding && !inPmChop) {
-          const touched13 = lc.dir === "LONG"
-            ? (b.low <= e13 * 1.001 && b.close >= e13)
-            : (b.high >= e13 * 0.999 && b.close <= e13);
-
-          // Only advance counter if EMA trend filter passes!
-          if (touched13 && emaAllows) {
-            pullbackCount += 1;
-            movedAway13 = false;
-            const kind = pullbackCount === 1 ? lc.dir : "ADD";
-            const stackedFlag = flags2m.some((f) =>
-              ((lc.dir === "LONG" && f.dir === "bull") || (lc.dir === "SHORT" && f.dir === "bear")) &&
-              Math.abs(f.endIdx - i) <= 4
-            );
-            const target = lc.dir === "LONG" ? getNextTargetAbove(b.close) : getNextTargetBelow(b.close);
-            const entry = {
-              id: `${lc.levelName}_g${lc.gen}_p${pullbackCount}`,
-              kind,
-              triggerSource: pullbackCount === 1 ? "1st 13 EMA Pullback" : "2nd 13 EMA Pullback",
-              dir: lc.dir,
-              level: lc.levelName,
-              levelPrice: lc.levelPrice,
-              armedLabel: lc.armedLabel,
-              entryLabel: b.label,
-              entryTs: b.ts,
-              entryPrice: b.close,
-              targetPrice: target ? target.price : null,
-              targetLabel: target ? target.label : "Next Zone",
-              riskEma13: e13,
-              isAPlus: stackedFlag,
-              status: "OPEN",
-            };
-            entries.push(entry);
-            openEntries.push(entry);
-
-            markers.push({
-              ts: b.ts,
-              label: kind === "ADD" ? "ADD" : (lc.dir === "LONG" ? "▲ LONG" : "▼ SHORT"),
-              kind: kind === "ADD" ? "add" : (lc.dir === "LONG" ? "long" : "short"),
-              price: lc.dir === "LONG" ? b.low : b.high,
-              side: lc.dir,
-              isAPlus: stackedFlag,
-            });
-
-            events.push({
-              dedupKey: `${todayDate}|${symbol}|${lc.levelName}|${lc.dir}|ENTRY_${pullbackCount}|g${lc.gen}`,
-              eventType: "PULLBACK_ENTRY",
-              ticker: symbol,
-              side: lc.dir,
-              level: lc.levelName,
-              levelPrice: lc.levelPrice,
-              triggerPrice: b.close,
-              targetPrice: entry.targetPrice,
-              timeLabel: b.label,
-              ts: b.endTs,
-              summary: `${symbol} ${kind}${stackedFlag ? " (A+ FLAG)" : ""} on ${lc.levelName} — Entry ${fmtPrice(b.close)} → Target ${entry.targetLabel} (${b.label} ET)`,
-            });
-          }
-        }
-
-        // 48 EMA ADD (only after an entry exists on this break)
-        if (ALLOW_48_ADDS && openEntries.length > 0 && movedAway48 && levelHolding && !inPmChop) {
-          const touched48 = lc.dir === "LONG"
-            ? (b.low <= e48 * 1.001 && b.close >= e48)
-            : (b.high >= e48 * 0.999 && b.close <= e48);
-
-          if (touched48 && emaAllows) {
-            movedAway48 = false;
-            const target = lc.dir === "LONG" ? getNextTargetAbove(b.close) : getNextTargetBelow(b.close);
-            const entry = {
-              id: `${lc.levelName}_g${lc.gen}_ema48_${b.ts}`,
-              kind: "ADD",
-              triggerSource: "48 EMA Pullback Hold",
-              dir: lc.dir,
-              level: lc.levelName,
-              levelPrice: lc.levelPrice,
-              armedLabel: lc.armedLabel,
-              entryLabel: b.label,
-              entryTs: b.ts,
-              entryPrice: b.close,
-              targetPrice: target ? target.price : null,
-              targetLabel: target ? target.label : "Next Zone",
-              riskEma13: e13,
-              isAPlus: false,
-              status: "OPEN",
-            };
-            entries.push(entry);
-            openEntries.push(entry);
-
-            markers.push({
-              ts: b.ts,
-              label: "ADD 48",
-              kind: "add",
-              price: lc.dir === "LONG" ? b.low : b.high,
-              side: lc.dir,
-            });
-
-            events.push({
-              dedupKey: `${todayDate}|${symbol}|${lc.levelName}|${lc.dir}|ADD48|g${lc.gen}`,
-              eventType: "EMA48_ADD",
-              ticker: symbol,
-              side: lc.dir,
-              level: lc.levelName,
-              levelPrice: lc.levelPrice,
-              triggerPrice: b.close,
-              targetPrice: entry.targetPrice,
-              timeLabel: b.label,
-              ts: b.endTs,
-              summary: `${symbol} 48 EMA ADD (${lc.dir}) on ${lc.levelName} — Entry ${fmtPrice(b.close)} → Target ${entry.targetLabel} (${b.label} ET)`,
-            });
-          }
-        }
-      }
-    }
+    // 5) 2-MINUTE ENTRIES: see findEntries.
+    const found = findEntries({
+      symbol, todayDate, bars2m, emas2, closes2, lifecycles: armedLifecycles, pmh, pml, fanPct, flags2m,
+      targetAbove: getNextTargetAbove, targetBelow: getNextTargetBelow,
+    });
+    const entries = found.entries;
+    for (const mk of found.markers) markers.push(mk);
+    for (const ev of found.events) events.push(ev);
 
     // Current EMA state & live bias ladder
     const last2Idx = bars2m.length - 1;
@@ -1758,13 +1672,13 @@
     ctx.stroke();
   }
 
-  function drawEma(ctx, values, color, vp, m) {
+  function drawEma(ctx, values, color, vp, m, alpha = 0.6, width = 1.1) {
     const start = Math.max(0, Math.floor(vp.startIndex) - 1);
     const end = Math.min(values.length - 1, Math.ceil(vp.endIndex) + 1);
     ctx.save();
     ctx.strokeStyle = color;
-    ctx.globalAlpha = 0.6;
-    ctx.lineWidth = 1.1;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = width;
     ctx.lineJoin = "round";
     ctx.beginPath();
     let started = false;
@@ -1839,7 +1753,10 @@
     // 1d. Support/resistance zones are not drawn; they are listed under Key levels.
 
     // 1e. Live Flag Channels
+    // The 2-minute chart stays quiet: no flag channels, only the levels that broke, and the 13 EMA leading.
+    const quiet = tf === "2m";
     for (const fl of series.flags) {
+      if (quiet) break;
       if (fl.endIdx < startIdx || fl.startIdx > endIdx) continue;
       const x1 = indexToX(fl.startIdx, vp, m);
       const x2 = indexToX(fl.endIdx, vp, m);
@@ -1860,12 +1777,14 @@
     }
 
     // 1f. Key horizontal lines: PMH/PML solid RED, PDH/PDL solid PURPLE (clipped if outside range)
-    const lines = [
-      { price: analysis.pmh, color: CHART_COLORS.pmLevel },
-      { price: analysis.pml, color: CHART_COLORS.pmLevel },
-      { price: analysis.pdh, color: CHART_COLORS.pdLevel },
-      { price: analysis.pdl, color: CHART_COLORS.pdLevel },
+    const allLines = [
+      { name: "PMH", price: analysis.pmh, color: CHART_COLORS.pmLevel },
+      { name: "PML", price: analysis.pml, color: CHART_COLORS.pmLevel },
+      { name: "PDH", price: analysis.pdh, color: CHART_COLORS.pdLevel },
+      { name: "PDL", price: analysis.pdl, color: CHART_COLORS.pdLevel },
     ];
+    const brokenNames = new Set(analysis.markers.filter((mk) => mk.kind === "brk").map((mk) => mk.label.slice(4)));
+    const lines = quiet && brokenNames.size ? allLines.filter((lv) => brokenNames.has(lv.name)) : allLines;
     for (const lv of lines) {
       if (lv.price == null) continue;
       const rawY = priceToY(lv.price, range, plotTop, plotHeight);
@@ -1885,12 +1804,14 @@
     }
 
     // 1g. Solid EMAs (200 red, 48 purple, 13 orange)
-    drawEma(ctx, series.emas.ema200, CHART_COLORS.ema200, vp, m);
-    drawEma(ctx, series.emas.ema48, CHART_COLORS.ema48, vp, m);
-    drawEma(ctx, series.emas.ema13, CHART_COLORS.ema13, vp, m);
+    drawEma(ctx, series.emas.ema200, CHART_COLORS.ema200, vp, m, quiet ? 0.3 : 0.6);
+    drawEma(ctx, series.emas.ema48, CHART_COLORS.ema48, vp, m, quiet ? 0.3 : 0.6);
+    drawEma(ctx, series.emas.ema13, CHART_COLORS.ema13, vp, m, quiet ? 0.95 : 0.6, quiet ? 1.6 : 1.1);
 
     // 1h. Thick TradingView-style candlesticks with full-length wicks
-    const bodyWidth = Math.max(3, Math.min(26, Math.floor(slotWidth * 0.74)));
+    // Candles never overlap: when they are packed tightly the body narrows and the wick fades.
+    const tight = slotWidth < 5;
+    const bodyWidth = Math.max(1, Math.min(26, Math.floor(slotWidth * 0.74)));
     const lineMode = settings.chartType === "line";
     if (lineMode && candles.length) {
       const first = candles[0], last = candles[candles.length - 1];
@@ -1921,11 +1842,13 @@
       const yCl = priceToY(c.close, range, plotTop, plotHeight);
 
       ctx.strokeStyle = col;
-      ctx.lineWidth = Math.max(1.2, Math.min(2, slotWidth * 0.11));
+      ctx.lineWidth = tight ? 1 : Math.max(1.2, Math.min(2, slotWidth * 0.11));
+      ctx.globalAlpha = tight ? 0.45 : 1;
       ctx.beginPath();
       ctx.moveTo(xC, yH);
       ctx.lineTo(xC, yL);
       ctx.stroke();
+      ctx.globalAlpha = 1;
 
       const top = Math.min(yO, yCl);
       const h = Math.max(1.5, Math.abs(yCl - yO));
@@ -2102,8 +2025,14 @@
     try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
   }
 
+  // Prices are never pulled more often than this, so the price source does not block us.
+  const MIN_REFRESH_SEC = 600;
+  function fmtCountdown(sec) {
+    const s = Math.max(0, Math.round(sec));
+    return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : `${s}s`;
+  }
   const DEFAULT_SETTINGS = {
-    refreshSec: 60,
+    refreshSec: MIN_REFRESH_SEC,
     fanPct: 0.05,
     sound: true,
     notif: true,
@@ -2120,6 +2049,7 @@
     filters: { long: false, short: false, gap: false },
   };
   const settings = Object.assign({}, DEFAULT_SETTINGS, loadJsonStorage(STORAGE_KEYS.settings, {}));
+  if (!(settings.refreshSec >= MIN_REFRESH_SEC)) settings.refreshSec = MIN_REFRESH_SEC;
 
   /*CUSTOM_TICKER_START*/
   function normalizeTicker(raw) {
@@ -2805,6 +2735,8 @@
     const failed = entry.status === "INVALIDATED";
     const hit = entry.status === "AT TARGET";
     const closed = a.sessionClosed;
+    const levelNames = { PDH: "yesterday's high", PDL: "yesterday's low", PMH: "the premarket high", PML: "the premarket low" };
+    const why = levelNames[entry.level] ? `After the 15min close ${isLong ? "above" : "below"} ${levelNames[entry.level]}. ` : "";
     const status = failed ? `Failed at ${entry.riskLabel || entry.entryLabel} ET` : hit ? "Target hit" : closed ? "Session ended" : "Active";
     const stats = [
       { label: "Entry", value: fmtPrice(entry.entryPrice), sub: `${entry.entryLabel} ET` },
@@ -2821,7 +2753,7 @@
       kind: failed ? "failed" : hit ? "target" : closed ? "closed" : "live",
       tone, chip: `${isLong ? "Long" : "Short"} entry`, chipTone: tone,
       title: `${isLong ? "Long" : "Short"} entry`,
-      text: `${status}${failed && !closed ? " — exit" : ""}${closed ? " · Market closed" : ""}.`, stats,
+      text: `${why}${status}${failed && !closed ? " — exit" : ""}${closed ? " · Market closed" : ""}.`, stats,
     };
   }
   /*ENTRY_CARD_END*/
@@ -3175,7 +3107,7 @@
     // Mag 7 and the All list load prices only while their tab is open.
     if (needsMore) {
       if (refreshInFlight) refreshQueued = true;
-      else refreshAll();
+      else refreshAll(true);
     }
   }
 
@@ -3290,20 +3222,25 @@
       staleBanner.classList.remove("visible");
     } else {
       state.stale = true;
-      state.backoffSec = state.backoffSec ? Math.min(300, state.backoffSec * 2) : Math.min(300, settings.refreshSec * 2);
+      state.backoffSec = state.backoffSec ? Math.min(3600, state.backoffSec * 2) : settings.refreshSec;
       dot.className = "conn-dot err";
       const lastTs = state.lastGoodPullAt || Math.max(0, ...SYMBOLS.map((s) => state.tickers[s].fetchedAt || 0));
       const lastStr = lastTs ? getEtParts(Math.floor(lastTs / 1000)).timeStr : "none";
       txt.textContent = anyCached ? `Out of date · last ${lastStr} ET` : "Offline";
       staleText.textContent = anyCached
-        ? `Prices are out of date — last update ${lastStr} ET. Retrying in ${state.backoffSec}s.`
-        : `Prices could not be loaded. Retrying in ${state.backoffSec}s — or paste them in under Settings.`;
+        ? `Prices are out of date — last update ${lastStr} ET. Retrying in ${fmtCountdown(state.backoffSec)}.`
+        : `Prices could not be loaded. Retrying in ${fmtCountdown(state.backoffSec)} — or paste them in under Settings.`;
       staleBanner.classList.add("visible");
     }
   }
 
-  async function refreshAll() {
+  // onlyDue (tab switches, a newly added ticker): pull only tickers with no prices yet or prices
+  // older than the update interval, so moving between tabs never re-downloads fresh data.
+  async function refreshAll(onlyDue) {
     if (refreshInFlight) return;
+    const dueMs = settings.refreshSec * 1000;
+    const isDue = (sym) => { const t = state.tickers[sym]; return !t.analysis || t.fetchFailed || !t.fetchedAt || Date.now() - t.fetchedAt >= dueMs; };
+    if (onlyDue === true && !activeSymbols().some(isDue)) return;
     refreshInFlight = true;
     refreshStartedAt = Date.now();
     const txt = document.getElementById("connText");
@@ -3312,7 +3249,7 @@
     let lastOkRoute = "None";
     let anyCached = false;
 
-    const syms = activeSymbols().filter((sym) => !(state.tickers[sym].skipUntil > Date.now()));
+    const syms = activeSymbols().filter((sym) => !(state.tickers[sym].skipUntil > Date.now()) && (onlyDue !== true || isDue(sym)));
     const isAll = isBigView();
     let done = 0;
     let lastLayout = 0;
@@ -3375,16 +3312,16 @@
     const reachable = isAll ? syms.filter((sym) => state.tickers[sym].analysis || !state.tickers[sym].fetchFailed).length : syms.length;
     updateConnUI(Math.min(okCount, reachable), lastOkRoute, anyCached, Math.max(reachable, okCount ? 1 : syms.length));
     updateHeartbeat();
-    state.countdown = state.backoffSec > 0 ? state.backoffSec : settings.refreshSec;
+    if (onlyDue !== true || state.backoffSec > 0) state.countdown = state.backoffSec > 0 ? state.backoffSec : settings.refreshSec;
     refreshInFlight = false;
     lastRefreshDoneAt = Date.now();
-    if (refreshQueued) { refreshQueued = false; refreshAll(); }
+    if (refreshQueued) { refreshQueued = false; refreshAll(true); }
   }
 
   // ---------- Self-healing health check (every 30 minutes) ----------
   /*SELFHEAL_START*/
   const HEAL_EVERY_MS = 30 * 60 * 1000;
-  const HEAL_RETRY_MS = 2 * 60 * 1000;
+  const HEAL_RETRY_MS = 10 * 60 * 1000;
   const HEAL_STUCK_MS = 3 * 60 * 1000;
 
   // Saved preferences that no longer make sense (a damaged or outdated copy in the browser).
@@ -3392,7 +3329,7 @@
     const bad = [];
     if (!views.includes(s.view)) bad.push("view");
     if (!sorts.includes(s.sort)) bad.push("sort");
-    if (!(Number.isFinite(s.refreshSec) && s.refreshSec >= 5 && s.refreshSec <= 3600)) bad.push("refreshSec");
+    if (!(Number.isFinite(s.refreshSec) && s.refreshSec >= 600 && s.refreshSec <= 3600)) bad.push("refreshSec");
     if (!(Number.isFinite(s.fanPct) && s.fanPct > 0)) bad.push("fanPct");
     if (!Array.isArray(s.watchlist)) bad.push("watchlist");
     if (!["candle", "line"].includes(s.chartType)) bad.push("chartType");
@@ -3589,7 +3526,7 @@
       if (Date.now() >= nextHealAt) runSelfHeal();
       if (state.paused) return;
       state.countdown = Math.max(0, state.countdown - 1);
-      document.getElementById("countdownText").textContent = `${state.countdown}s`;
+      document.getElementById("countdownText").textContent = fmtCountdown(state.countdown);
       if (state.countdown <= 0) {
         refreshAll();
       }
@@ -3640,7 +3577,7 @@
       input.value = "";
       msg.textContent = `${sym} added.`;
       if (refreshInFlight) refreshQueued = true;
-      else refreshAll();
+      else refreshAll(true);
     });
     const refreshSelect = document.getElementById("refreshSelect");
     const pauseBtn = document.getElementById("pauseBtn");
@@ -3665,9 +3602,9 @@
     updateNotifLabel();
 
     refreshSelect.addEventListener("change", () => {
-      settings.refreshSec = Number(refreshSelect.value) || 60;
+      settings.refreshSec = Math.max(MIN_REFRESH_SEC, Number(refreshSelect.value) || MIN_REFRESH_SEC);
       state.countdown = settings.refreshSec;
-      document.getElementById("countdownText").textContent = `${state.countdown}s`;
+      document.getElementById("countdownText").textContent = fmtCountdown(state.countdown);
       saveJsonStorage(STORAGE_KEYS.settings, settings);
     });
 
@@ -3796,7 +3733,7 @@
 
     // Pause while hidden; immediate refresh when visible again
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && !state.paused) {
+      if (!document.hidden && !state.paused && Date.now() - (lastRefreshDoneAt || 0) >= settings.refreshSec * 1000) {
         refreshAll();
       }
     });
