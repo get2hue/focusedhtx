@@ -370,6 +370,7 @@
   "use strict";
 
   const SYMBOLS = ["SPY", "QQQ", "IWM"];
+  const APP_ORIGIN = "https://qqq-breakout-compass.lovable.app";
   const TICKER_NAMES = { SPY: "S&P 500", QQQ: "Nasdaq 100", IWM: "Russell 2000" };
   const STORAGE_KEYS = {
     cachePrefix: "t2t_cache_v1_",
@@ -1923,8 +1924,14 @@
     const q1 = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?range=5d&interval=1m&includePrePost=true`;
     const q2 = `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?range=5d&interval=1m&includePrePost=true`;
     const routes = [];
-    if (window.location && (window.location.protocol === "http:" || window.location.protocol === "https:")) {
+    const isWeb = window.location && (window.location.protocol === "http:" || window.location.protocol === "https:");
+    const onAppHost = isWeb && window.location.origin === APP_ORIGIN;
+    if (isWeb) {
       routes.push({ name: "Live Server (Yahoo v8)", url: `/api/public/yahoo?symbol=${encodeURIComponent(symbol)}` });
+    }
+    // Opened as a downloaded file or from another site: use the published app's price feed.
+    if (!onAppHost) {
+      routes.push({ name: "Live Server (published app)", url: `${APP_ORIGIN}/api/public/yahoo?symbol=${encodeURIComponent(symbol)}` });
     }
     routes.push({ name: "Direct (query1)", url: q1 });
     routes.push({ name: "Direct (query2)", url: q2 });

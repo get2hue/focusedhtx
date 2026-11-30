@@ -8,6 +8,13 @@ const YAHOO_HEADERS = {
   Accept: "application/json,text/plain,*/*",
 };
 
+// Public, read-only market data: any origin may read it so the downloaded
+// standalone dashboard file can load prices too.
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
+};
+
 async function fetchYahooChart(symbol: string): Promise<Response> {
   const hosts = ["query1.finance.yahoo.com", "query2.finance.yahoo.com"];
   let lastStatus = 502;
@@ -24,6 +31,7 @@ async function fetchYahooChart(symbol: string): Promise<Response> {
           headers: {
             "Content-Type": "application/json; charset=utf-8",
             "Cache-Control": "public, max-age=10",
+            ...CORS_HEADERS,
           },
         });
       }
@@ -34,19 +42,23 @@ async function fetchYahooChart(symbol: string): Promise<Response> {
     }
   }
 
-  return Response.json({ error: lastError, symbol }, { status: lastStatus >= 400 ? lastStatus : 502 });
+  return Response.json(
+    { error: lastError, symbol },
+    { status: lastStatus >= 400 ? lastStatus : 502, headers: CORS_HEADERS },
+  );
 }
 
 export const Route = createFileRoute("/api/public/yahoo")({
   server: {
     handlers: {
+      OPTIONS: async () => new Response(null, { status: 204, headers: CORS_HEADERS }),
       GET: async ({ request }) => {
         const url = new URL(request.url);
         const raw = (url.searchParams.get("symbol") ?? "").trim().toUpperCase();
         if (!ALLOWED_SYMBOLS.has(raw)) {
           return Response.json(
             { error: "Invalid symbol. Allowed: SPY, QQQ, IWM." },
-            { status: 400 },
+            { status: 400, headers: CORS_HEADERS },
           );
         }
         return fetchYahooChart(raw);
