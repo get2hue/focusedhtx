@@ -108,6 +108,9 @@
   .verify.warn { color: var(--ready); font-weight: 700; }
   .issue-bar { padding: 9px 24px; background: var(--ready-bg); color: var(--ready); font-size: 13px; font-weight: 600; }
   .issue-bar[hidden] { display: none; }
+  .heal-bar { padding: 9px 24px; background: var(--up-bg); color: var(--up-strong); font-size: 13px; font-weight: 600; }
+  .heal-bar.working { background: var(--ready-bg); color: var(--ready); }
+  .heal-bar[hidden] { display: none; }
   /* Group tabs sit on the left; display and refresh controls are pushed to the far right. */
   .topbar-actions { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; flex: 1 1 100%; }
   .topbar-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
@@ -378,6 +381,7 @@
   </div>
 
   <div id="issueBar" class="issue-bar" role="status" hidden></div>
+  <div id="healBar" class="heal-bar" role="status" hidden></div>
 
   <header class="topbar">
     <div class="brand"><span class="brand-mark">F</span><span>Focused</span></div>
@@ -390,6 +394,7 @@
       <span aria-hidden="true">·</span><span id="dataDate">No data yet</span>
       <span aria-hidden="true">·</span><span id="verifyText" class="verify"></span>
       <span aria-hidden="true">·</span><span id="delayBadge">Prices delayed ~15 min</span>
+      <span aria-hidden="true">·</span><span id="healText" class="verify" title="The dashboard checks itself every 30 minutes and repairs anything it finds.">Health check soon</span>
     </div>
     <div class="topbar-actions">
       <div class="seg" role="group" aria-label="Layout">
@@ -2096,7 +2101,7 @@
     try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
   }
 
-  const settings = Object.assign({
+  const DEFAULT_SETTINGS = {
     refreshSec: 60,
     fanPct: 0.05,
     sound: true,
@@ -2112,7 +2117,8 @@
     theme: "light",
     sort: "break",
     filters: { long: false, short: false, gap: false },
-  }, loadJsonStorage(STORAGE_KEYS.settings, {}));
+  };
+  const settings = Object.assign({}, DEFAULT_SETTINGS, loadJsonStorage(STORAGE_KEYS.settings, {}));
 
   /*CUSTOM_TICKER_START*/
   function normalizeTicker(raw) {
@@ -3288,6 +3294,7 @@
   async function refreshAll() {
     if (refreshInFlight) return;
     refreshInFlight = true;
+    refreshStartedAt = Date.now();
     const txt = document.getElementById("connText");
     txt.textContent = "Updating…";
     let okCount = 0;
@@ -3359,7 +3366,205 @@
     updateHeartbeat();
     state.countdown = state.backoffSec > 0 ? state.backoffSec : settings.refreshSec;
     refreshInFlight = false;
+    lastRefreshDoneAt = Date.now();
     if (refreshQueued) { refreshQueued = false; refreshAll(); }
+  }
+
+  // ---------- Self-healing health check (every 30 minutes) ----------
+  /*SELFHEAL_START*/
+  const HEAL_EVERY_MS = 30 * 60 * 1000;
+  const HEAL_RETRY_MS = 2 * 60 * 1000;
+  const HEAL_STUCK_MS = 3 * 60 * 1000;
+
+  // Saved preferences that no longer make sense (a damaged or outdated copy in the browser).
+  function settingsProblems(s, views, sorts) {
+    const bad = [];
+    if (!views.includes(s.view)) bad.push("view");
+    if (!sorts.includes(s.sort)) bad.push("sort");
+    if (!(Number.isFinite(s.refreshSec) && s.refreshSec >= 5 && s.refreshSec <= 3600)) bad.push("refreshSec");
+    if (!(Number.isFinite(s.fanPct) && s.fanPct > 0)) bad.push("fanPct");
+    if (!Array.isArray(s.watchlist)) bad.push("watchlist");
+    if (!["candle", "line"].includes(s.chartType)) bad.push("chartType");
+    if (!["light", "dark"].includes(s.theme)) bad.push("theme");
+    if (!s.filters || typeof s.filters !== "object") bad.push("filters");
+    return bad;
+  }
+
+  function healNames(list) {
+    return list.length > 4 ? `${list.slice(0, 4).join(", ")} and ${list.length - 4} more` : list.join(", ");
+  }
+
+  // Looks at a plain snapshot of the dashboard and lists everything that is wrong with it.
+  function diagnoseSite(s) {
+    const issues = [];
+    const add = (code, text, symbols) => issues.push({ code, text, symbols: symbols || [] });
+    const stuck = s.refreshInFlight && s.now - s.refreshStartedAt > HEAL_STUCK_MS;
+    if (stuck) add("stuck", "Price updates were stuck");
+    const quietMs = Math.max(s.refreshSec * 3, 420) * 1000;
+    if (!stuck && !s.refreshInFlight && !s.paused && !s.hidden && s.now - (s.lastRefreshDoneAt || s.startedAt) > quietMs) {
+      add("stalled", "Price updates had stopped");
+    }
+    if (s.offline) add("offline", "Prices could not be reached");
+    if (s.settingsBad.length) add("settings", "Saved preferences were damaged");
+    if (!s.storageOk) add("storage", "Browser storage was full");
+    if (s.scriptErrors > 0) add("errors", "A display error occurred");
+    const pick = (fn) => s.tickers.filter(fn).map((t) => t.symbol);
+    const inaccurate = pick((t) => t.hasData && t.issues > 0);
+    if (inaccurate.length) add("inaccurate", `Prices did not match the exchange for ${healNames(inaccurate)}`, inaccurate);
+    if (!s.offline && !s.paused) {
+      const stale = pick((t) => t.hasData && t.stale && !(t.issues > 0));
+      if (stale.length) add("stale", `Prices stopped updating for ${healNames(stale)}`, stale);
+    }
+    if (!s.offline) {
+      const missing = pick((t) => !t.hasData && !t.noSource);
+      if (missing.length) add("nodata", `No prices had loaded for ${healNames(missing)}`, missing);
+    }
+    const blank = pick((t) => t.hasData && t.blankChart);
+    if (blank.length) add("blank", `The chart was blank for ${healNames(blank)}`, blank);
+    return issues;
+  }
+
+  // What the check reports: nothing found, everything repaired, or what is still being repaired.
+  function healSummary(found, remaining) {
+    if (!found.length) return { state: "clear", short: "all clear", text: "" };
+    const left = new Set(remaining.map((i) => i.code));
+    const fixed = found.filter((i) => !left.has(i.code));
+    const open = found.filter((i) => left.has(i.code));
+    const parts = [];
+    if (fixed.length) parts.push(`Found and fixed: ${fixed.map((i) => i.text).join(" · ")}.`);
+    if (open.length) parts.push(`Still fixing: ${open.map((i) => i.text).join(" · ")} — trying again in 2 minutes.`);
+    return open.length
+      ? { state: "working", short: `fixing ${open.length}`, text: parts.join(" ") }
+      : { state: "fixed", short: `fixed ${fixed.length}`, text: parts.join(" ") };
+  }
+  /*SELFHEAL_END*/
+
+  let refreshStartedAt = 0;
+  let lastRefreshDoneAt = null;
+  const healStartedAt = Date.now();
+  let nextHealAt = healStartedAt + 60 * 1000; // first check a minute after opening, then every 30 minutes
+  let healRunning = false;
+  let healHideTimer = null;
+  let scriptErrors = 0;
+  let storageGivenUp = false;
+  window.addEventListener("error", () => { scriptErrors += 1; });
+  window.addEventListener("unhandledrejection", () => { scriptErrors += 1; });
+
+  function storageWorks() {
+    try { localStorage.setItem("t2t_probe", "1"); localStorage.removeItem("t2t_probe"); return true; } catch { return false; }
+  }
+
+  function healSnapshot() {
+    const now = Date.now();
+    return {
+      now,
+      startedAt: healStartedAt,
+      hidden: document.hidden,
+      paused: state.paused,
+      refreshSec: settings.refreshSec,
+      refreshInFlight,
+      refreshStartedAt,
+      lastRefreshDoneAt,
+      offline: state.stale,
+      settingsBad: settingsProblems(settings, VIEWS, ["break", "gap", "change", "az"]),
+      storageOk: storageGivenUp || storageWorks(),
+      scriptErrors,
+      tickers: (VIEWS.includes(settings.view) ? viewSymbols() : CORE_SYMBOLS).filter((sym) => state.tickers[sym]).map((sym) => {
+        const t = state.tickers[sym];
+        const shown = t.dom && t.visible && !t.dom.panel.classList.contains("off") && t.dom.panel.offsetParent !== null;
+        return {
+          symbol: sym,
+          hasData: !!t.analysis,
+          issues: (t.issues || []).length,
+          stale: freshnessOf(t.fetchedAt, now, settings.refreshSec, t.fetchFailed).state === "stale",
+          noSource: !!t.noSource,
+          blankChart: !!(shown && t.analysis && (!t.dom.canvas.width || !t.dom.canvas.height)),
+        };
+      }),
+    };
+  }
+
+  // Repairs what it can on the spot; returns true when prices must be downloaded again.
+  function applyHealFixes(issues) {
+    let needRefresh = false;
+    for (const issue of issues) {
+      if (issue.code === "stuck") { refreshInFlight = false; refreshQueued = false; needRefresh = true; }
+      else if (issue.code === "stalled") needRefresh = true;
+      else if (issue.code === "offline") { state.backoffSec = 0; needRefresh = true; }
+      else if (issue.code === "settings") {
+        for (const key of settingsProblems(settings, VIEWS, ["break", "gap", "change", "az"])) {
+          settings[key] = JSON.parse(JSON.stringify(DEFAULT_SETTINGS[key]));
+        }
+        saveJsonStorage(STORAGE_KEYS.settings, settings);
+        state.countdown = Math.min(state.countdown, settings.refreshSec);
+        applyAppearance();
+        applyView();
+        needRefresh = true;
+      } else if (issue.code === "storage") {
+        try {
+          for (const key of Object.keys(localStorage)) if (key.startsWith(STORAGE_KEYS.cachePrefix)) localStorage.removeItem(key);
+        } catch {}
+        if (alertLog.length > 50) alertLog.length = 50;
+        saveJsonStorage(STORAGE_KEYS.alertsLog, alertLog);
+        // A browser that blocks storage altogether is left alone: the dashboard works without it.
+        if (!storageWorks()) storageGivenUp = true;
+      } else if (issue.code === "errors") {
+        scriptErrors = 0;
+        try { layoutAll(); redrawShownCharts(); } catch {}
+      } else if (issue.code === "blank") {
+        for (const sym of issue.symbols) { try { redrawPanel(sym); } catch {} }
+        try { layoutAll(); } catch {}
+      } else {
+        // inaccurate, stale or missing prices: download those tickers again in full.
+        for (const sym of issue.symbols) { const t = state.tickers[sym]; t.slimAt = 0; t.skipUntil = 0; }
+        needRefresh = true;
+      }
+    }
+    return needRefresh;
+  }
+
+  function showHealResult(summary) {
+    const el = document.getElementById("healText");
+    const bar = document.getElementById("healBar");
+    const time = getEtParts(Math.floor(Date.now() / 1000)).timeStr.slice(0, 5);
+    el.textContent = `Health check ${time} ET · ${summary.short}`;
+    el.className = summary.state === "working" ? "verify warn" : "verify ok";
+    clearTimeout(healHideTimer);
+    bar.hidden = summary.state === "clear";
+    bar.classList.toggle("working", summary.state === "working");
+    if (summary.state !== "clear") bar.textContent = `Health check ${time} ET — ${summary.text}${summary.state === "fixed" ? " Nothing for you to do." : ""}`;
+    if (summary.state === "fixed") healHideTimer = setTimeout(() => { bar.hidden = true; }, 2 * 60 * 1000);
+  }
+
+  async function runSelfHeal() {
+    if (healRunning) return null;
+    healRunning = true;
+    nextHealAt = Date.now() + HEAL_EVERY_MS;
+    let summary = null;
+    try {
+      document.getElementById("healText").textContent = "Health check running…";
+      // Let an update that is already on its way finish, unless it has been stuck for minutes.
+      while (refreshInFlight && Date.now() - refreshStartedAt <= HEAL_STUCK_MS) await new Promise((r) => setTimeout(r, 500));
+      const found = diagnoseSite(healSnapshot());
+      if (applyHealFixes(found)) {
+        try { await refreshAll(); } catch { refreshInFlight = false; }
+        while (refreshInFlight && Date.now() - refreshStartedAt <= HEAL_STUCK_MS) await new Promise((r) => setTimeout(r, 500));
+        // A ticker the price source simply has nothing for is not reported again.
+        if (!state.stale) {
+          for (const issue of found) {
+            if (issue.code === "nodata") for (const sym of issue.symbols) if (!state.tickers[sym].analysis) state.tickers[sym].noSource = true;
+          }
+        }
+      }
+      const remaining = found.length ? diagnoseSite(healSnapshot()) : [];
+      summary = healSummary(found, remaining);
+      if (summary.state === "working") nextHealAt = Date.now() + HEAL_RETRY_MS;
+      showHealResult(summary);
+    } catch {
+      nextHealAt = Date.now() + HEAL_RETRY_MS;
+    }
+    healRunning = false;
+    return summary;
   }
 
   function startTimer() {
@@ -3370,6 +3575,7 @@
         if (!t.dom || t.dom.panel.classList.contains("off") || (isBigView() && !t.visible)) continue;
         updateCandleTimer(sym); updateFreshness(sym);
       }
+      if (Date.now() >= nextHealAt) runSelfHeal();
       if (state.paused) return;
       state.countdown = Math.max(0, state.countdown - 1);
       document.getElementById("countdownText").textContent = `${state.countdown}s`;
@@ -3597,6 +3803,8 @@
     despikeBars,
     clampToExchange,
     verifyAgainstExchange,
+    diagnoseSite,
+    runSelfHeal,
     layoutAll,
     getAllOrder: () => allOrder,
     secondsTo15mClose,
