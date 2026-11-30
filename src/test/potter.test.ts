@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { aggregate, analyzeTf, firedByTicker, type ScanResult, type Signal, findStructures, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
+import { aggregate, analyzeTf, firedByTicker, signalsOn, type ScanResult, type Signal, findStructures, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
 // Synthetic candles: price walks one point per candle through the given waypoints.
@@ -26,8 +26,20 @@ describe("PotterBox scanner", () => {
     expect(box!.top).toBeCloseTo(110, 0);
     expect(box!.floor).toBeCloseTo(100, 0);
     expect(box!.cb).toBeCloseTo((box!.top + box!.floor) / 2, 6);
-    expect(box!.topTouches).toBeGreaterThanOrEqual(2);
-    expect(box!.floorTouches).toBeGreaterThanOrEqual(2);
+    expect(box!.topTouches).toBeGreaterThanOrEqual(3);
+    expect(box!.floorTouches).toBeGreaterThanOrEqual(3);
+    expect(box!.contacts.filter((c) => c.kind === "H")).toHaveLength(box!.topTouches);
+    expect(box!.contacts.filter((c) => c.kind === "L")).toHaveLength(box!.floorTouches);
+  });
+
+  it("does not call two bounces a side a box: three on the top and three on the floor are needed", () => {
+    const r = read([80, 110, 100, 110, 100, 105]);
+    expect(r.structures.some((s) => s.kind === "BOX")).toBe(false);
+    expect(r.signal).toBeNull();
+    for (const s of read([...BOX, 105]).structures.filter((x) => x.kind === "BOX")) {
+      expect(s.topTouches).toBeGreaterThanOrEqual(3);
+      expect(s.floorTouches).toBeGreaterThanOrEqual(3);
+    }
   });
 
   it("rejects a one-wave range: no box and no signal", () => {
@@ -110,6 +122,23 @@ describe("PotterBox scanner", () => {
       res([sig("CCC", "24H", "TRIGGERED")]),
     ], ["W", "24H", "12H", "4H", "2H"]);
     expect(groups.map((g) => [g.ticker, g.signals.map((s) => s.tf)])).toEqual([["AAA", ["W", "2H"]], ["CCC", ["24H"]]]);
+  });
+
+  it("keeps the filters distinct: fired, ready and watch never overlap and add up to All; Fired-all covers every timeframe", () => {
+    const sig = (ticker: string, tf: Signal["tf"], status: Signal["status"]) => ({ ticker, tf, status, quality: "CLEAN", rr1: 2 }) as Signal;
+    const res = (signals: Signal[]) => ({ signals, byTf: [] }) as unknown as ScanResult;
+    const results = [
+      res([sig("AAA", "24H", "TRIGGERED"), sig("AAA", "W", "TRIGGERED"), sig("AAA", "4H", "READY")]),
+      res([sig("BBB", "24H", "READY")]), res([sig("CCC", "24H", "WATCH")]), res([sig("DDD", "24H", "WATCH"), sig("DDD", "2H", "TRIGGERED")]),
+    ];
+    const names = (list: Signal[]) => list.map((s) => `${s.ticker} ${s.tf}`).sort();
+    const fired = names(signalsOn(results, "24H", "TRIGGERED")), ready = names(signalsOn(results, "24H", "READY")), watch = names(signalsOn(results, "24H", "WATCH"));
+    expect(fired).toEqual(["AAA 24H"]);
+    expect(ready).toEqual(["BBB 24H"]);
+    expect(watch).toEqual(["CCC 24H", "DDD 24H"]);
+    expect(names(signalsOn(results, "24H"))).toEqual([...fired, ...ready, ...watch].sort());
+    const everywhere = names(firedByTicker(results, ["W", "24H", "12H", "4H", "2H"]).flatMap((g) => g.signals));
+    expect(everywhere).toEqual(["AAA 24H", "AAA W", "DDD 2H"]);
   });
 
   it("uses the Focused dashboard's All list as the watchlist", () => {

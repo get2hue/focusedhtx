@@ -7,8 +7,8 @@ export const POTTER_CONFIG = {
   contactAtr: 0.75,
   /** ...or within this share of the box height, whichever is larger. */
   contactHeightPct: 0.25,
-  /** Waves needed at BOTH boundaries before a structure is a box rather than a range. */
-  minContactsPerSide: 2,
+  /** Bounces needed at BOTH boundaries before a structure is a box rather than a range. */
+  minContactsPerSide: 3,
   standardContacts: 3,
   exhaustedContacts: 4,
   /** A close must clear a line by this many ATRs to count as through it. */

@@ -158,6 +158,8 @@ export type Structure = {
   kind: "BOX" | "RANGE";
   top: number; floor: number; cb: number; height: number;
   topTouches: number; floorTouches: number;
+  /** Every bounce off the top ("H") and the floor ("L"), in time order, for the chart. */
+  contacts: { i: number; kind: "H" | "L"; price: number }[];
   quality: "CLEAN" | "DIRTY";
   startI: number; lastContactI: number; lastContact: "H" | "L";
   atr: number;
@@ -175,7 +177,7 @@ export type Structure = {
 
 const mean = (a: number[]) => a.reduce((s, v) => s + v, 0) / a.length;
 
-/** Finds consolidation structures from repeated contacts. Two or more waves on BOTH sides = BOX; fewer = RANGE. */
+/** Finds consolidation structures from repeated contacts. `minContactsPerSide` bounces on BOTH sides = BOX; fewer = RANGE. */
 export function findStructures(bars: Bar[], cfg: PotterConfig = POTTER_CONFIG): Structure[] {
   const atr = atrSeries(bars, cfg.atrPeriod);
   const swings = findSwings(bars, atr, cfg);
@@ -208,6 +210,7 @@ export function findStructures(bars: Bar[], cfg: PotterConfig = POTTER_CONFIG): 
     const st: Structure = {
       kind: isBox ? "BOX" : "RANGE", top, floor, cb: (top + floor) / 2, height: top - floor,
       topTouches: tops.length, floorTouches: floors.length,
+      contacts: contacts.map((s) => ({ i: s.i, kind: s.kind, price: s.body })),
       quality: wickiness > cfg.cleanWickAtr ? "DIRTY" : "CLEAN",
       startI: contacts[0]!.i, lastContactI: lastC.i, lastContact: lastC.kind, atr: boxAtr,
       phase: "in", brokeDir: 0, breakI: -1, reenterI: -1, isVoid: false, retested: false,
@@ -512,6 +515,11 @@ export function rankSignals(list: Signal[]): Signal[] {
     || TFS.indexOf(a.tf) - TFS.indexOf(b.tf)
     || (a.quality === b.quality ? 0 : a.quality === "CLEAN" ? -1 : 1)
     || (b.rr1 ?? 0) - (a.rr1 ?? 0));
+}
+
+/** One timeframe's signals, ranked; with `status`, only the signals in that state. The three states never overlap. */
+export function signalsOn(results: ScanResult[], tf: Tf, status?: Status): Signal[] {
+  return rankSignals(results.flatMap((r) => r.signals.filter((s) => s.tf === tf && (!status || s.status === status))));
 }
 
 /** Every fired (TRIGGERED) signal on the given timeframes, one group per ticker, best signal first. */

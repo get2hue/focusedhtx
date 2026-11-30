@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Lightbulb, LightbulbOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadHourly } from "@/lib/potter/data";
-import { aggregate, firedByTicker, HOURLY_TFS, rankSignals, regimeOf, scanTicker, signalsToCsv, summarize, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
+import { aggregate, firedByTicker, HOURLY_TFS, regimeOf, scanTicker, signalsOn, signalsToCsv, summarize, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
 const TITLE = "Potter — PotterBox scanner";
@@ -38,9 +38,18 @@ const ALL_SET = new Set(POTTER_ALL);
 const SCAN_WORKERS = 16;
 const TICKER = /^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/;
 const price = (n: number) => n.toFixed(2);
-type Filter = "FIRED" | "Actionable" | Status | "All";
-const FILTERS: Filter[] = ["FIRED", "Actionable", "TRIGGERED", "READY", "WATCH", "All"];
-const FILTER_NAME: Record<Filter, string> = { FIRED: "Fired", Actionable: "Triggered + Ready", TRIGGERED: "Triggered", READY: "Ready", WATCH: "Watch", All: "All" };
+// FIRED covers every timeframe at once; the others cover only the timeframe picked in the switch.
+type Filter = "FIRED" | Status | "All";
+const FILTERS: Filter[] = ["FIRED", "TRIGGERED", "READY", "WATCH", "All"];
+const filterName = (f: Filter, tfName: string) => f === "FIRED" ? "Fired · all timeframes" : `${f === "TRIGGERED" ? "Fired" : f === "READY" ? "Ready" : f === "WATCH" ? "Watch" : "All"} · ${tfName}`;
+const filterHelp = (f: Filter, tfName: string) =>
+  f === "FIRED" ? "Fired: the entry has happened — a candle closed through the line. Shown for every timeframe at once (Weekly, 24H, 12H, 4H, 2H), with a chart for each one a ticker fired on."
+  : f === "TRIGGERED" ? `Fired on the ${tfName} only: the same entries as "Fired · all timeframes", narrowed to the timeframe picked above.`
+  : f === "READY" ? `Ready: not fired yet. Price is sitting at the line and needs a ${tfName} candle to close through it.`
+  : f === "WATCH" ? `Watch: not fired and not at the line yet. A ${tfName} setup is forming — nothing to do.`
+  : `Every ${tfName} setup together: fired, ready and watch.`;
+/** The word shown for each signal state. */
+const STATUS_WORD: Record<Status, string> = { TRIGGERED: "Fired", READY: "Ready", WATCH: "Watch" };
 
 function PotterPage() {
   const navigate = useNavigate();
@@ -54,13 +63,13 @@ function PotterPage() {
   const [allRows, setAllRows] = useState(false);
   const [results, setResults] = useState<ScanResult[]>([]);
   const watchlist = useMemo(() => [...POTTER_ALL, ...extras], [extras]);
-  const signals = useMemo(() => rankSignals(results.flatMap((r) => r.signals.filter((s) => s.tf === tf))), [results, tf]);
+  const signals = useMemo(() => signalsOn(results, tf), [results, tf]);
   const summaries = useMemo(() => results.map((r) => summarize(r.summary.ticker, r.byTf.find((x) => x.tf === tf), r.summary.price)), [results, tf]);
   const [failed, setFailed] = useState<string[]>([]);
   const [regime, setRegime] = useState<Regime | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [scannedAt, setScannedAt] = useState<string>("");
-  const [filter, setFilter] = useState<Filter>("Actionable");
+  const [filter, setFilter] = useState<Filter>("FIRED");
   const runId = useRef(0);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
@@ -166,8 +175,8 @@ function PotterPage() {
   const firedGroups = useMemo(() => firedByTicker(results, TF_CHOICES), [results]);
   const firedCount = firedGroups.reduce((n, g) => n + g.signals.length, 0);
   const isFired = filter === "FIRED";
-  const shown = isFired ? [] : signals.filter((s) => filter === "All" || (filter === "Actionable" ? s.status !== "WATCH" : s.status === filter));
-  const count = (f: Filter) => f === "FIRED" ? firedCount : signals.filter((s) => f === "All" || (f === "Actionable" ? s.status !== "WATCH" : s.status === f)).length;
+  const shown = isFired ? [] : signals.filter((s) => filter === "All" || s.status === filter);
+  const count = (f: Filter) => f === "FIRED" ? firedCount : signals.filter((s) => f === "All" || s.status === f).length;
   const regimeTone = regime === "Uptrend" ? "text-long" : regime === "Downtrend" ? "text-short" : "text-muted-foreground";
 
   return (
@@ -234,11 +243,11 @@ function PotterPage() {
             {FILTERS.map((f) => (
               <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); setCardLimit(CARDS_STEP); }}
                 className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${filter === f ? "border-brand bg-brand text-background" : "border-border bg-card text-muted-foreground"}`}>
-                {FILTER_NAME[f]} ({count(f)})
+                {filterName(f, TF_NAME[tf])} ({count(f)})
               </button>
             ))}
           </div>
-          {isFired && <p className="text-[13px] text-muted-foreground">Fired shows every timeframe at once (Weekly, 24H, 12H, 4H, 2H), with the chart for each one a ticker fired on.</p>}
+          <p className="text-[13px] text-muted-foreground" data-testid="filter-help">{filterHelp(filter, TF_NAME[tf])}</p>
           {isFired && !progress && firedGroups.length === 0 && <p className="rounded-lg border border-border bg-card p-5 text-[15px]">Nothing has fired on this watchlist right now.</p>}
           {isFired && firedGroups.slice(0, cardLimit).map((g) => (
             <section key={g.ticker} aria-label={`${g.ticker} fired signals`} className="grid gap-3 border-t border-border pt-4">
@@ -318,16 +327,16 @@ function SignalCard({ s }: { s: Signal }) {
   const tone = long ? "text-long" : "text-short";
   const statusClass = s.status === "TRIGGERED" ? (long ? "bg-long text-background" : "bg-short text-background") : s.status === "READY" ? "bg-ready text-background" : "bg-muted text-muted-foreground";
   const stats: [string, string][] = [
-    [s.status === "TRIGGERED" ? "Triggered at" : "Trigger", price(s.trigger)],
+    [s.status === "TRIGGERED" ? "Fired at" : "Trigger", price(s.trigger)],
     ["Stop (close)", price(s.stop)],
     ...s.targets.map((t, i): [string, string] => [`Target ${i + 1}`, price(t.price)]),
     ["R/R to T1", s.rr1 == null ? "—" : String(s.rr1)],
   ];
   return (
-    <article className="grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-foreground/80 bg-card p-3 sm:p-4">
+    <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className="grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-foreground/80 bg-card p-3 sm:p-4">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-xl font-bold">{s.ticker}</h3>
-        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${statusClass}`}>{s.status}</span>
+        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${statusClass}`}>{STATUS_WORD[s.status]}</span>
         <span className={`text-[15px] font-bold ${tone}`}>{s.dir} · {s.setup}</span>
         <span className="ml-auto rounded-full bg-muted px-2.5 py-0.5 text-[12px] font-semibold">{TF_NAME[s.tf]}{s.triggerTf !== s.tf ? ` (fired on ${TF_NAME[s.triggerTf]})` : ""}</span>
       </div>
@@ -341,7 +350,7 @@ function SignalCard({ s }: { s: Signal }) {
         ))}
       </dl>
       <p className="text-[13px] text-muted-foreground">
-        Box: top <strong className="text-foreground">{price(s.top)}</strong> · cost basis <strong className="text-foreground">{price(s.cb)}</strong> · floor <strong className="text-foreground">{price(s.floor)}</strong> · touches {s.topTouches} top / {s.floorTouches} floor · {s.quality === "CLEAN" ? "clean" : "dirty"}
+        Box: top <strong className="text-foreground">{price(s.top)}</strong> · cost basis <strong className="text-foreground">{price(s.cb)}</strong> · floor <strong className="text-foreground">{price(s.floor)}</strong> · bounces {s.topTouches} top / {s.floorTouches} floor · {s.quality === "CLEAN" ? "clean" : "dirty"}
       </p>
       {s.flags.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
@@ -387,7 +396,7 @@ function BoxChart({ s }: { s: Signal }) {
   const labels = [...lines.map((l) => ({ text: `${l.label} ${price(l.p)}`, at: y(l.p), cls: l.cls })), ...(stopIsCb ? [] : [{ text: `CB ${price(s.cb)}`, at: y(s.cb), cls: "fill-foreground" }])].sort((a, b) => a.at - b.at);
   for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 12) labels[i]!.at = labels[i - 1]!.at + 12;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-md bg-background" role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with cost basis, trigger, stop and targets`}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-md bg-background" role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with ${s.topTouches} bounces on the top and ${s.floorTouches} on the floor, cost basis, trigger, stop and targets`}>
       <rect x={boxX} y={y(s.top)} width={W - padR - boxX} height={y(s.floor) - y(s.top)} className="fill-foreground/5 stroke-foreground/60" strokeWidth={1} />
       <line x1={boxX} x2={W - padR} y1={y(s.cb)} y2={y(s.cb)} className="stroke-foreground" strokeWidth={1} strokeDasharray="5 4" />
       {bars.map((b, i) => {
@@ -399,6 +408,13 @@ function BoxChart({ s }: { s: Signal }) {
           </g>
         );
       })}
+      {/* Each bounce that made the box, numbered per line. */}
+      {(["H", "L"] as const).flatMap((kind) => s.box.contacts.filter((c) => c.kind === kind).map((c, n) => ({ ...c, n: n + 1 }))).filter((c) => c.i >= start).map((c) => (
+        <g key={`${c.kind}${c.n}`} className="fill-brand stroke-background">
+          <circle cx={x(c.i - start)} cy={y(c.price)} r={3.5} strokeWidth={1} />
+          <text x={x(c.i - start)} y={y(c.price) + (c.kind === "H" ? -7 : 13)} textAnchor="middle" stroke="none" className="text-[9px] font-bold">{c.n}</text>
+        </g>
+      ))}
       {lines.map((l) => (
         <g key={l.label} className={l.cls}>
           <line x1={0} x2={W - padR} y1={y(l.p)} y2={y(l.p)} strokeWidth={1} strokeDasharray="2 3" />
