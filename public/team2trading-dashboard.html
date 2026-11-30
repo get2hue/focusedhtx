@@ -2008,14 +2008,19 @@
   function buildYahooRoutes(symbol) {
     const q1 = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?range=5d&interval=1m&includePrePost=true`;
     const q2 = `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?range=5d&interval=1m&includePrePost=true`;
-    return [
-      { name: "Direct (query1)", url: q1 },
-      { name: "Direct (query2)", url: q2 },
-      { name: "Relay: allorigins.win", url: `https://api.allorigins.win/raw?url=${encodeURIComponent(q1)}` },
-      { name: "Relay: codetabs.com", url: `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(q1)}` },
-      { name: "Relay: cors.lol", url: `https://api.cors.lol/?url=${encodeURIComponent(q1)}` },
-      { name: "Relay: corsproxy.io", url: `https://corsproxy.io/?url=${encodeURIComponent(q1)}` },
-    ];
+    const routes = [];
+    if (window.location && (window.location.protocol === "http:" || window.location.protocol === "https:")) {
+      routes.push({ name: "Live Server (Yahoo v8)", url: `/api/public/yahoo?symbol=${encodeURIComponent(symbol)}` });
+    }
+    routes.push({ name: "Direct (query1)", url: q1 });
+    routes.push({ name: "Direct (query2)", url: q2 });
+    if (window.location && window.location.protocol === "file:") {
+      routes.push({ name: "Relay: allorigins.win", url: `https://api.allorigins.win/raw?url=${encodeURIComponent(q1)}` });
+      routes.push({ name: "Relay: codetabs.com", url: `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(q1)}` });
+      routes.push({ name: "Relay: cors.lol", url: `https://api.cors.lol/?url=${encodeURIComponent(q1)}` });
+      routes.push({ name: "Relay: corsproxy.io", url: `https://corsproxy.io/?url=${encodeURIComponent(q1)}` });
+    }
+    return routes;
   }
 
   async function fetchWithTimeout(url, ms = 7500) {
@@ -2506,7 +2511,7 @@
       txt.textContent = anyCached ? `Cache (stale · ${lastStr})` : "Offline — Paste Yahoo JSON";
       staleText.textContent = anyCached
         ? `STALE DATA — last good pull at ${lastStr} ET. Retrying in ${state.backoffSec}s.`
-        : `STALE DATA — all fetch routes failed (offline/blocked). Retrying in ${state.backoffSec}s or use Paste Yahoo JSON.`;
+        : `STALE DATA — Yahoo Finance fetch failed. Retrying in ${state.backoffSec}s or use Paste Yahoo JSON.`;
       staleBanner.classList.add("visible");
     }
   }
