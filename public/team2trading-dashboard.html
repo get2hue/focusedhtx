@@ -1895,7 +1895,8 @@
     if (lineMode && candles.length) {
       const first = candles[0], last = candles[candles.length - 1];
       ctx.save();
-      ctx.strokeStyle = last.close >= first.open ? CHART_COLORS.candleUp : CHART_COLORS.candleDown;
+      const fb = firstBreakOf(analysis);
+      ctx.strokeStyle = lineTone(fb && fb.dir, first.open, last.close) === "up" ? CHART_COLORS.candleUp : CHART_COLORS.candleDown;
       ctx.lineWidth = 2;
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
@@ -3026,6 +3027,16 @@
     if (settings.view === "focus") return settings.watchlist;
     return settings.view === "mag7" ? MAG7_SYMBOLS : CORE_SYMBOLS;
   }
+
+  /*LINE_TONE_START*/
+  // The line follows the card's break tag: red for a short break, green for a long one;
+  // with no break yet it shows whether the day is up or down.
+  function lineTone(breakDir, firstOpen, lastClose) {
+    if (breakDir === "SHORT") return "down";
+    if (breakDir === "LONG") return "up";
+    return lastClose >= firstOpen ? "up" : "down";
+  }
+  /*LINE_TONE_END*/
 
   // The first 15min break of the day: which way, which level, and the candle it happened on.
   function firstBreakOf(a) {
