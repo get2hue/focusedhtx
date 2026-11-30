@@ -1902,47 +1902,10 @@
       ctx.fillRect(Math.round(xC - bodyWidth / 2), top, bodyWidth, h);
     }
 
-    // 1i. Entries: a plain dot at the entry price, with no text on the chart. A trade that failed keeps a
-    // faded dot. Entry price, outcome and failure are spelled out in the card and the alert banner.
+    // 1i. Entries are not drawn on the chart at all; the card and the alert banner spell them out.
     ctx.font = "700 10.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
     ctx.textAlign = "center";
     const pills = [];
-    const entries = analysis.entries;
-    const latestEntry = entries.length ? entries[entries.length - 1] : null;
-    for (const e of entries) {
-      const idx = findBarIndexByTs(candles, e.entryTs);
-      if (idx < startIdx || idx > endIdx) continue;
-      const isLong = e.dir === "LONG";
-      const failed = e.status === "INVALIDATED";
-      const col = isLong ? CHART_COLORS.entryLong : CHART_COLORS.entryShort;
-      const x = indexToX(idx, vp, m);
-      const y = Math.max(plotTop + 9, Math.min(plotBottom - 9, priceToY(e.entryPrice, range, plotTop, plotHeight)));
-
-      if (e === latestEntry && e.status === "OPEN") {
-        ctx.save();
-        ctx.strokeStyle = col;
-        ctx.globalAlpha = 0.75;
-        ctx.lineWidth = 1.25;
-        ctx.setLineDash([6, 4]);
-        ctx.beginPath();
-        ctx.moveTo(x, Math.round(y) + 0.5);
-        ctx.lineTo(plotRight, Math.round(y) + 0.5);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      ctx.save();
-      ctx.globalAlpha = failed ? 0.5 : 1;
-      ctx.fillStyle = CHART_COLORS.bg;
-      ctx.beginPath();
-      ctx.arc(x, y, 7, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.arc(x, y, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
 
     const placedPills = [];
     for (const pl of pills) {
@@ -2633,7 +2596,6 @@
             <span><i style="background:var(--ema13)"></i>13</span>
             <span><i style="background:var(--ema48)"></i>48</span>
             <span><i style="background:var(--ema200)"></i>200 EMA</span>
-            <span><b class="lg-entry" aria-hidden="true"></b>Entry</span>
           </div>
         </div>
 
@@ -2829,7 +2791,7 @@
       text: `${brokeLevel.armedDir === "LONG" ? "Long" : "Short"} break · 15min closed ${brokeLevel.armedDir === "LONG" ? "above" : "below"} ${LEVEL_NAMES[brokeLevel.name].toLowerCase()} ${fmtPrice(brokeLevel.price)} at ${getEtParts(brokeLevel.armedTs).label} ET`,
     } : null;
 
-    // Today's latest entry in words, for the card (the chart only carries a dot).
+    // Today's latest entry in words, for the card (the chart shows no entry marks).
     const latest = a.entries.slice().sort((x, y) => y.entryTs - x.entryTs)[0];
     const outcome = { "OPEN": "still on", "AT TARGET": "target hit", "INVALIDATED": "failed" };
     const entryLine = latest ? {
