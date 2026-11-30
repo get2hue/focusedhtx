@@ -156,7 +156,10 @@
   .ticker-panel.off { display: none; }
   .view-grid .layout { max-width: none; grid-template-columns: minmax(0, 1fr); grid-template-areas: "panels" "activity"; }
   .view-grid .watch { display: none; }
-  .view-grid .ticker-panel { order: var(--ord, 0); }
+  .view-grid .ticker-panel { order: var(--ord, 0); display: grid; grid-template-rows: subgrid; grid-row: span 5; row-gap: 18px; }
+  .view-grid .ticker-panel.off { display: none; }
+  .view-grid .p-head { display: grid; grid-template-rows: 1fr auto; align-content: start; }
+  .view-grid .p-badges { justify-content: flex-start; min-height: 26px; }
   .all-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .sort-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
   .chip-btn { border: 1px solid var(--border); border-radius: 999px; padding: 6px 13px; font-size: 13px; font-weight: 600; color: var(--text-muted); background: var(--surface); }
@@ -178,7 +181,7 @@
   input.all-search { border: 1px solid var(--border); border-radius: 999px; background: var(--surface); padding: 7px 14px; font-size: 13.5px; width: 220px; max-width: 100%; }
   .all-more { display: none; grid-column: 1 / -1; order: 100000; height: 1px; }
   .view-all .all-more { display: block; }
-  .view-grid .charts-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px 32px; align-items: start; }
+  .view-grid .charts-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 32px; align-items: stretch; }
   .view-grid .p-price { font-size: 30px; }
   .view-grid .chart-box { height: 340px; }
   @media (max-width: 899px) { .view-grid .charts-grid { grid-template-columns: minmax(0, 1fr); } }
@@ -190,7 +193,7 @@
   .view-compact .d-stat-value { font-size: 16px; }
   @media (min-width: 900px) and (max-width: 1279px) {
     .view-grid .layout { padding-left: 16px; padding-right: 16px; }
-    .view-grid .charts-grid { gap: 28px 18px; }
+    .view-grid .charts-grid { gap: 18px; }
     .view-grid .decision { padding: 14px; }
     .view-grid .d-title { font-size: 20px; }
     .view-grid .d-stat-value { font-size: 17px; }
@@ -251,9 +254,9 @@
   .session-badge { background: var(--surface-2); color: var(--text-muted); }
 
   /* Decision card */
-  .decision { border-radius: 16px; padding: 18px 20px; background: var(--surface-2); display: flex; flex-direction: column; gap: 10px; }
-  .decision.long { background: var(--up-bg); }
-  .decision.short { background: var(--down-bg); }
+  .decision { border-radius: 8px; min-width: 0; padding: 18px 20px; background: var(--surface-2); display: flex; flex-direction: column; gap: 10px; }
+  .decision.long { background: var(--up-bg); color: var(--up-strong); }
+  .decision.short { background: var(--down-bg); color: var(--down-strong); }
   .decision.ready { background: var(--ready-bg); }
   .d-eyebrow { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
   .d-title { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
@@ -265,8 +268,13 @@
   .d-break.long, .d-stat.long .d-stat-label, .d-stat.long .d-stat-value { color: var(--up-strong); }
   .d-break.short, .d-stat.short .d-stat-label, .d-stat.short .d-stat-value { color: var(--down-strong); }
   .d-text { font-size: 14.5px; color: var(--text-soft); max-width: 62ch; }
-  .d-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 4px; }
-  .d-stat { background: var(--stat-bg); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+  .d-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 4px; }
+  .d-stat { padding: 6px 0; min-width: 0; overflow-wrap: anywhere; }
+  .decision.long :is(.d-text, .d-stat-label, .d-stat-value, .d-stat-sub), .decision.short :is(.d-text, .d-stat-label, .d-stat-value, .d-stat-sub) { color: inherit; }
+  .decision .d-text { min-height: 40px; }
+  .decision .d-stats:empty { display: none; }
+  .decision .d-title { overflow-wrap: anywhere; letter-spacing: 0; }
+  .p-sym, .p-fresh { overflow-wrap: anywhere; }
   .d-stat-label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
   .d-stat-value { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
   .d-stat-sub { font-size: 12px; color: var(--text-muted); }
@@ -2759,133 +2767,42 @@
     return `${p >= 0 ? "+" : "−"}${txt}%`;
   }
 
+  /*ENTRY_CARD_START*/
   function deriveDecision(a, refPrice) {
-    const price = Number.isFinite(refPrice) ? refPrice : a.lastPrice;
-    const lv = a.levels;
-    const fin = (l) => l && Number.isFinite(l.price);
-    const active = Object.values(lv).filter((l) => fin(l) && l.armedDir).sort((x, y) => (y.armedTs || 0) - (x.armedTs || 0));
-    const openEntries = a.entries.filter((e) => e.status === "OPEN").sort((x, y) => y.entryTs - x.entryTs);
-    const inChop = a.pmh !== null && a.pml !== null && price > a.pml && price < a.pmh;
-
-    const pickTrigger = (names, dir) => {
-      const all = names.map((n) => lv[n]).filter(fin);
-      const isBeyond = (l) => (dir === "LONG" ? l.price >= price : l.price <= price);
-      // Prefer levels not broken yet; a broken level counts again once price has slipped back through it.
-      const cands = all.filter((l) => !l.armedDir || isBeyond(l));
-      if (!cands.length) return null;
-      const beyond = cands.filter(isBeyond);
-      const pool = beyond.length ? beyond : cands;
-      return pool.sort((x, y) => Math.abs(x.price - price) - Math.abs(y.price - price))[0];
-    };
-    const longTrig = pickTrigger(["PDH", "PMH"], "LONG");
-    const shortTrig = pickTrigger(["PDL", "PML"], "SHORT");
-    const longStat = (value, sub) => ({ tone: "long", label: "Long · 15min close above", value, sub });
-    const shortStat = (value, sub) => ({ tone: "short", label: "Short · 15min close below", value, sub });
-    const triggerStats = [
-      longStat(longTrig ? fmtPrice(longTrig.price) : "—", longTrig ? LEVEL_NAMES[longTrig.name] : "Already broken"),
-      shortStat(shortTrig ? fmtPrice(shortTrig.price) : "—", shortTrig ? LEVEL_NAMES[shortTrig.name] : "Already broken"),
+    // Presentation only: entries and their outcomes come from the unchanged engine.
+    const entries = a.entries.slice().sort((x, y) => y.entryTs - x.entryTs);
+    const entry = entries.find((e) => e.status === "OPEN") || entries[0];
+    if (!entry) {
+      return {
+        kind: a.sessionClosed ? "closed" : "wait", tone: "wait", chip: "No entry", chipTone: "",
+        title: "No entry", text: a.sessionClosed ? "Market closed." : "Waiting for a confirmed entry.", stats: [],
+      };
+    }
+    const isLong = entry.dir === "LONG";
+    const tone = isLong ? "long" : "short";
+    const failed = entry.status === "INVALIDATED";
+    const hit = entry.status === "AT TARGET";
+    const closed = a.sessionClosed;
+    const status = failed ? `Failed at ${entry.riskLabel || entry.entryLabel} ET` : hit ? "Target hit" : closed ? "Session ended" : "Active";
+    const stats = [
+      { label: "Entry", value: fmtPrice(entry.entryPrice), sub: `${entry.entryLabel} ET` },
     ];
-
-    // Which level the latest 15min candle closed beyond, and in which direction.
-    const brokeLevel = active.length ? active[0] : null;
-    const breakLine = brokeLevel ? {
-      dir: brokeLevel.armedDir === "LONG" ? "long" : "short",
-      text: `${brokeLevel.armedDir === "LONG" ? "Long" : "Short"} break · 15min closed ${brokeLevel.armedDir === "LONG" ? "above" : "below"} ${LEVEL_NAMES[brokeLevel.name].toLowerCase()} ${fmtPrice(brokeLevel.price)} at ${getEtParts(brokeLevel.armedTs).label} ET`,
-    } : null;
-
-    // Today's latest entry in words, for the card (the chart shows no entry marks).
-    const latest = a.entries.slice().sort((x, y) => y.entryTs - x.entryTs)[0];
-    const outcome = { "OPEN": "still on", "AT TARGET": "target hit", "INVALIDATED": "failed" };
-    const entryLine = latest ? {
-      dir: latest.dir === "LONG" ? "long" : "short",
-      text: `${latest.dir === "LONG" ? "Long" : "Short"} entry ${fmtPrice(latest.entryPrice)} at ${latest.entryLabel} ET · ${outcome[latest.status] || ""}`,
-    } : null;
-
-    if (a.sessionClosed) {
-      // After the close, the session's own high and low are the levels for the next session.
-      const hasDay = Number.isFinite(a.dayHigh) && Number.isFinite(a.dayLow);
-      return {
-        breakLine: entryLine, kind: "closed", tone: "wait", chip: "Closed", chipTone: "",
-        title: "Market closed",
-        text: hasDay ? "Levels to watch next session:" : "Signals resume at 9:30 ET.",
-        stats: hasDay ? [longStat(fmtPrice(a.dayHigh), "Last session's high"), shortStat(fmtPrice(a.dayLow), "Last session's low")] : triggerStats,
-      };
-    }
-
-    if (openEntries.length) {
-      const e = openEntries[0];
-      const isLong = e.dir === "LONG";
-      return {
-        breakLine, kind: "live", tone: isLong ? "long" : "short", chip: isLong ? "Long is on" : "Short is on", chipTone: isLong ? "long" : "short",
-        title: isLong ? "Long trade is on" : "Short trade is on",
-        text: `Stay in while 2m candles close ${isLong ? "above" : "below"} the 13 EMA.`,
-        stats: [
-          { label: "Entry", value: fmtPrice(e.entryPrice), sub: `${e.entryLabel} ET` },
-          { label: "Target", value: Number.isFinite(e.targetPrice) ? fmtPrice(e.targetPrice) : "Next zone", sub: "" },
-          { tone: "short", label: `Exit if 2m closes ${isLong ? "below" : "above"}`, value: fmtPrice(a.curEmas.ema13), sub: "13 EMA" },
-        ],
-      };
-    }
-
-    // The last trade failed and nothing new has broken since: say so until the next 15min break.
-    const lastEntry = latest;
-    if (lastEntry && lastEntry.status === "INVALIDATED" && !active.some((l) => (l.armedTs || 0) > (lastEntry.riskTs || 0))) {
-      const isLong = lastEntry.dir === "LONG";
-      return {
-        kind: "failed", tone: "failed", chip: "Trade failed", chipTone: "short",
-        title: `${isLong ? "Long" : "Short"} trade failed — exit`,
-        text: `A 2m candle closed ${isLong ? "below" : "above"} the 13 EMA at ${lastEntry.riskLabel} ET. Wait for a new 15min break.`,
-        stats: [
-          { label: "Entry", value: fmtPrice(lastEntry.entryPrice), sub: `${lastEntry.entryLabel} ET` },
-          { tone: "short", label: "Failed at", value: fmtPrice(lastEntry.riskPrice), sub: `${lastEntry.riskLabel} ET` },
-        ],
-      };
-    }
-
-    if (active.length && !inChop) {
-      const l = active[0];
-      const isLong = l.armedDir === "LONG";
-      const used = a.entries.filter((e) => e.level === l.name && e.armedLabel === l.armedLabel).length;
-      const target = isLong ? a.nextTargetAbove : a.nextTargetBelow;
-      if (used >= 1) {
-        return {
-          breakLine, kind: "spent", tone: "wait", chip: "Wait", chipTone: "",
-          title: "Wait — this break is done",
-          text: `${entryLine ? entryLine.text : "Its entry already played out"}. Wait for a new 15min break.`,
-          stats: triggerStats.filter((s) => s.value !== "—"),
-        };
+    if (failed && Number.isFinite(entry.riskPrice)) {
+      stats.push({ label: "Exit", value: fmtPrice(entry.riskPrice), sub: `${entry.riskLabel || entry.entryLabel} ET` });
+    } else {
+      stats.push({ label: "Target", value: Number.isFinite(entry.targetPrice) ? fmtPrice(entry.targetPrice) : "Next zone", sub: "" });
+      if (!closed && !hit && Number.isFinite(a.curEmas.ema13)) {
+        stats.push({ label: "Exit level", value: fmtPrice(a.curEmas.ema13), sub: `2m close ${isLong ? "below" : "above"}` });
       }
-      const fanning = a.emaState.state === (isLong ? "BULLISH_FANNING" : "BEARISH_FANNING");
-      return {
-        breakLine, kind: "ready", tone: "ready", chip: isLong ? "Get ready: long" : "Get ready: short", chipTone: "ready",
-        title: isLong ? "Get ready to go long" : "Get ready to go short",
-        text: fanning
-          ? `Enter when a 2m candle touches the 13 EMA and closes back ${isLong ? "above" : "below"} it.`
-          : "No entry yet — the 13, 48 and 200 EMAs are not lined up.",
-        stats: [
-          { tone: isLong ? "long" : "short", label: "Entry near", value: fmtPrice(a.curEmas.ema13), sub: "2m 13 EMA" },
-          { label: "Target", value: target ? fmtPrice(target.price) : "Next zone", sub: "" },
-          { label: `Off if 15min closes ${isLong ? "below" : "above"}`, value: fmtPrice(l.price), sub: LEVEL_NAMES[l.name] },
-        ],
-      };
     }
-
-    if (inChop) {
-      return {
-        kind: "chop", tone: "wait", chip: "Stay out", chipTone: "",
-        title: "Stay out",
-        text: "Price is between the premarket high and low. No trade until a 15min candle closes outside.",
-        stats: triggerStats,
-      };
-    }
-
     return {
-      kind: "wait", tone: "wait", chip: "Wait", chipTone: "",
-      title: "Wait for a 15min break",
-      text: "No trade until a 15min candle closes beyond one of these levels.",
-      stats: triggerStats,
+      kind: failed ? "failed" : hit ? "target" : closed ? "closed" : "live",
+      tone, chip: `${isLong ? "Long" : "Short"} entry`, chipTone: tone,
+      title: `${isLong ? "Long" : "Short"} entry`,
+      text: `${status}${failed && !closed ? " — exit" : ""}${closed ? " · Market closed" : ""}.`, stats,
     };
   }
+  /*ENTRY_CARD_END*/
 
   function redrawPanel(sym) {
     const t = state.tickers[sym];
@@ -2935,12 +2852,13 @@
     d.decision.className = `decision ${dec.tone}`;
     d.dTitle.textContent = dec.title;
     d.dText.textContent = dec.text;
-    d.dStats.innerHTML = dec.stats.map((s) => `
+    const statsHtml = dec.stats.map((s) => `
       <div class="d-stat ${s.tone || ""}">
         <div class="d-stat-label">${s.label}</div>
         <div class="d-stat-value">${s.value}</div>
         <div class="d-stat-sub">${s.sub || "&nbsp;"}</div>
       </div>`).join("");
+    if (d.dStats.innerHTML !== statsHtml) d.dStats.innerHTML = statsHtml;
     // Key levels ladder (highest first, current price in its place)
     const rows = [];
     for (const name of ["PDH", "PDL", "PMH", "PML"]) {
@@ -3390,12 +3308,13 @@
 
   function startTimer() {
     setInterval(() => {
+      if (document.hidden) return;
       for (const sym of SYMBOLS) {
         const t = state.tickers[sym];
-        if (!t.dom || t.dom.panel.classList.contains("off")) continue;
+        if (!t.dom || t.dom.panel.classList.contains("off") || (isBigView() && !t.visible)) continue;
         updateCandleTimer(sym); updateFreshness(sym);
       }
-      if (state.paused || document.hidden) return;
+      if (state.paused) return;
       state.countdown = Math.max(0, state.countdown - 1);
       document.getElementById("countdownText").textContent = `${state.countdown}s`;
       if (state.countdown <= 0) {

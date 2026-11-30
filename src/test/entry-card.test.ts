@@ -1,0 +1,33 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const html = readFileSync(resolve(process.cwd(), "public/team2trading-dashboard.html"), "utf8");
+const source = html.split("/*ENTRY_CARD_START*/")[1]?.split("/*ENTRY_CARD_END*/")[0] ?? "";
+type Entry = { dir: string; status: string; entryTs: number; entryPrice: number; entryLabel: string; targetPrice: number; riskPrice: number; riskLabel: string };
+type Analysis = { entries: Entry[]; sessionClosed: boolean; curEmas: { ema13: number } };
+type Decision = { tone: string; kind: string; stats: { label: string; value: string }[] };
+const deriveDecision = new Function("fmtPrice", `${source}; return deriveDecision;`)((n: number) => n.toFixed(2)) as (a: Analysis) => Decision;
+const entry: Entry = { dir: "LONG", status: "OPEN", entryTs: 100, entryPrice: 734.59, entryLabel: "13:08", targetPrice: 740, riskPrice: 733, riskLabel: "13:10" };
+const analysis = (entries: Entry[], sessionClosed = false): Analysis => ({ entries, sessionClosed, curEmas: { ema13: 734 } });
+
+describe("single-direction entry card", () => {
+  it("uses long tone and only the long entry's prices", () => {
+    const result = deriveDecision(analysis([entry]));
+    expect(result.tone).toBe("long");
+    expect(result.stats.map((s) => s.value)).toEqual(["734.59", "740.00", "734.00"]);
+  });
+  it("uses short tone for a short entry", () => {
+    expect(deriveDecision(analysis([{ ...entry, dir: "SHORT" }])).tone).toBe("short");
+  });
+  it("keeps a failed long entry green with its exit price, including after close", () => {
+    const result = deriveDecision(analysis([{ ...entry, status: "INVALIDATED" }], true));
+    expect(result.tone).toBe("long");
+    expect(result.kind).toBe("failed");
+    expect(result.stats.map((s) => s.value)).toEqual(["734.59", "733.00"]);
+  });
+  it("shows no directional prices when there is no entry", () => {
+    expect(deriveDecision(analysis([])).stats).toEqual([]);
+    expect(deriveDecision(analysis([], true)).stats).toEqual([]);
+  });
+});
