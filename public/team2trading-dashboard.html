@@ -1402,28 +1402,51 @@
       biasClass = "chop";
     }
 
-    // Restrict chart series to the current trading day only (while EMAs/levels stay warmed on full 5d history)
-    const slice15 = Math.max(0, bars15m.findIndex((b) => b.dateKey === todayDate));
-    const candles15Today = bars15m.slice(slice15);
-    const emas15Today = {
-      ema13: emas15.ema13.slice(slice15),
-      ema48: emas15.ema48.slice(slice15),
-      ema200: emas15.ema200.slice(slice15),
-    };
-    const flags15Today = flags15m
-      .filter((f) => f.startIdx >= slice15)
-      .map((f) => ({ ...f, poleStartIdx: Math.max(0, f.poleStartIdx - slice15), startIdx: f.startIdx - slice15, endIdx: f.endIdx - slice15 }));
+    // Restrict chart series to the current trading day regular session ONLY (09:30-16:00 ET),
+    // while PDH/PDL, PMH/PML, zones, and 13/48/200 EMAs remain computed on full 5d + extended-hours history.
+    function filterCurrentDayRegular(allBars, allEmas, allFlags) {
+      const idxMap = new Map();
+      const keptBars = [];
+      const keptEma13 = [];
+      const keptEma48 = [];
+      const keptEma200 = [];
+      const hasRegularToday = allBars.some((b) => b.dateKey === todayDate && b.session === "regular");
+      for (let i = 0; i < allBars.length; i++) {
+        const b = allBars[i];
+        const keep = hasRegularToday
+          ? (b.dateKey === todayDate && b.session === "regular")
+          : (b.dateKey === todayDate);
+        if (!keep) continue;
+        idxMap.set(i, keptBars.length);
+        keptBars.push(b);
+        keptEma13.push(allEmas.ema13[i]);
+        keptEma48.push(allEmas.ema48[i]);
+        keptEma200.push(allEmas.ema200[i]);
+      }
+      const keptFlags = allFlags
+        .filter((f) => idxMap.has(f.startIdx) && idxMap.has(f.endIdx))
+        .map((f) => ({
+          ...f,
+          poleStartIdx: idxMap.has(f.poleStartIdx) ? idxMap.get(f.poleStartIdx) : idxMap.get(f.startIdx),
+          startIdx: idxMap.get(f.startIdx),
+          endIdx: idxMap.get(f.endIdx),
+        }));
+      return {
+        candles: keptBars,
+        emas: { ema13: keptEma13, ema48: keptEma48, ema200: keptEma200 },
+        flags: keptFlags,
+      };
+    }
 
-    const slice2 = Math.max(0, bars2m.findIndex((b) => b.dateKey === todayDate));
-    const candles2Today = bars2m.slice(slice2);
-    const emas2Today = {
-      ema13: emas2.ema13.slice(slice2),
-      ema48: emas2.ema48.slice(slice2),
-      ema200: emas2.ema200.slice(slice2),
-    };
-    const flags2Today = flags2m
-      .filter((f) => f.startIdx >= slice2)
-      .map((f) => ({ ...f, poleStartIdx: Math.max(0, f.poleStartIdx - slice2), startIdx: f.startIdx - slice2, endIdx: f.endIdx - slice2 }));
+    const reg15 = filterCurrentDayRegular(bars15m, emas15, flags15m);
+    const candles15Today = reg15.candles;
+    const emas15Today = reg15.emas;
+    const flags15Today = reg15.flags;
+
+    const reg2 = filterCurrentDayRegular(bars2m, emas2, flags2m);
+    const candles2Today = reg2.candles;
+    const emas2Today = reg2.emas;
+    const flags2Today = reg2.flags;
 
     const defaultStart15 = 0;
     const defaultEnd15 = Math.max(0, candles15Today.length - 1);
