@@ -391,6 +391,7 @@
         <polyline class="hb-line" points="0,10 14,10 19,10 23,3 28,17 32,7 35,10 64,10" />
       </svg>
       <span class="conn-dot" id="connDot" hidden></span><span id="connText">Connecting…</span>
+      <span aria-hidden="true">·</span><span id="refreshInfo" class="verify" title="When prices were last pulled successfully, and when the next pull is due.">No successful refresh yet</span>
       <span aria-hidden="true">·</span><span id="dataDate">No data yet</span>
       <span aria-hidden="true">·</span><span id="verifyText" class="verify"></span>
       <span aria-hidden="true">·</span><span id="delayBadge">Prices delayed ~15 min</span>
@@ -3211,7 +3212,7 @@
       state.lastRoute = routeName;
       dot.className = "conn-dot ok";
       const et = getEtParts(Math.floor(state.lastGoodPullAt / 1000));
-      txt.textContent = `Live · updated ${et.timeStr.slice(0, 5)} ET`;
+      txt.textContent = "Live";
       staleBanner.classList.remove("visible");
     } else if (okCount > 0) {
       state.stale = false;
@@ -3315,6 +3316,7 @@
     if (onlyDue !== true || state.backoffSec > 0) state.countdown = state.backoffSec > 0 ? state.backoffSec : settings.refreshSec;
     refreshInFlight = false;
     lastRefreshDoneAt = Date.now();
+    updateRefreshInfo();
     if (refreshQueued) { refreshQueued = false; refreshAll(true); }
   }
 
@@ -3515,8 +3517,22 @@
     return summary;
   }
 
+  // Last successful price pull and the next scheduled one, in the top bar.
+  function updateRefreshInfo() {
+    const el = document.getElementById("refreshInfo");
+    const hm = (ms) => `${getEtParts(Math.floor(ms / 1000)).timeStr.slice(0, 5)} ET`;
+    const last = state.lastGoodPullAt ? `Last refresh ${hm(state.lastGoodPullAt)}` : "No successful refresh yet";
+    const next = refreshInFlight ? "refreshing now" : state.paused ? "next: paused" : `next ${hm(Date.now() + state.countdown * 1000)}`;
+    // Amber once the last good pull is older than two update intervals, or the latest pull failed.
+    const late = state.stale || !state.lastGoodPullAt || Date.now() - state.lastGoodPullAt > settings.refreshSec * 2000 + 20000;
+    const text = `${last} · ${next}`;
+    if (el.textContent !== text) el.textContent = text;
+    el.className = late ? "verify warn" : "verify";
+  }
+
   function startTimer() {
     setInterval(() => {
+      updateRefreshInfo();
       if (document.hidden) return;
       for (const sym of SYMBOLS) {
         const t = state.tickers[sym];
