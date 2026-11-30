@@ -5,13 +5,14 @@ import { describe, expect, it } from "vitest";
 // The dashboard is one standalone HTML file, so the rules are read straight out of it.
 const html = readFileSync(resolve(process.cwd(), "public/team2trading-dashboard.html"), "utf8");
 const source = html.split("/*DESPIKE_START*/")[1]?.split("/*DESPIKE_END*/")[0] ?? "";
-type Bar = { dateKey: string; open: number; high: number; low: number; close: number };
+type Bar = { dateKey: string; open: number; high: number; low: number; close: number; session?: string };
 type Analysis = { todayDate: string; lastTs: number; lastPrice: number; dayHigh: number; dayLow: number; priorClose: number };
 type Exchange = { dateKey: string; dayHigh: number; dayLow: number; previousClose: number; price: number };
 type Now = { weekday: string; minOfDay: number; dateKey: string; unix: number };
-const { despikeBars, verifyAgainstExchange } = new Function(
-  `${source}; return { despikeBars, verifyAgainstExchange };`,
+const { despikeBars, verifyAgainstExchange, clampToExchange } = new Function(
+  `${source}; return { despikeBars, verifyAgainstExchange, clampToExchange };`,
 )() as {
+  clampToExchange: (bars: Bar[], meta: Exchange | null) => number;
   despikeBars: (bars: Bar[]) => Bar[];
   verifyAgainstExchange: (a: Analysis, meta: Exchange | null, now: Now) => string[];
 };
@@ -47,5 +48,22 @@ describe("accuracy check against the exchange", () => {
   it("flags prices that stop arriving while the market is open", () => {
     expect(verifyAgainstExchange(a, exchange, { ...open, unix: a.lastTs + 21 * 60 })).toContain("prices are lagging");
     expect(verifyAgainstExchange({ ...a, todayDate: "2026-11-27" }, null, open)).toContain("no prices for today yet");
+  });
+});
+
+describe("automatic fix against the exchange's day range", () => {
+  const exchange: Exchange = { dateKey: "2026-11-30", dayHigh: 140.2, dayLow: 138.59, previousClose: 139, price: 139.5 };
+  const today = (open: number, high: number, low: number, close: number): Bar => ({ dateKey: "2026-11-30", session: "regular", open, high, low, close });
+
+  it("pulls a print below the official low back to it", () => {
+    const bars = [today(139.1, 139.3, 137.72, 139.0), today(139.0, 139.4, 138.9, 139.2)];
+    expect(clampToExchange(bars, exchange)).toBe(1);
+    expect(bars[0]?.low).toBe(138.59);
+    expect(bars[1]).toEqual(today(139.0, 139.4, 138.9, 139.2));
+  });
+
+  it("leaves other days and premarket bars alone", () => {
+    const bars: Bar[] = [{ ...today(139, 139.2, 137, 139), session: "premarket" }, { ...today(139, 139.2, 137, 139), dateKey: "2026-11-27" }];
+    expect(clampToExchange(bars, exchange)).toBe(0);
   });
 });

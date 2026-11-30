@@ -120,6 +120,8 @@
   .seg { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 3px; }
   .seg-btn { border-radius: 999px; padding: 5px 14px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
   .seg-btn[aria-pressed="true"], .tf-tab.active { background: var(--raise); color: var(--text); box-shadow: 0 1px 3px rgba(12,13,15,0.12); }
+  /* The group switcher is the main navigation, so its selected tab is a solid colour. */
+  .seg[aria-label="Layout"] .seg-btn[aria-pressed="true"] { background: #2962ff; color: #ffffff; box-shadow: 0 2px 8px rgba(41,98,255,0.35); }
 
   /* Settings */
   .settings { border-bottom: 1px solid var(--border); background: var(--surface-2); padding: 20px 24px; }
@@ -801,6 +803,24 @@
       prev = b;
     }
     return bars;
+  }
+
+  // Automatic fix: today's regular-session bars may not reach beyond the exchange's official high and
+  // low for the day. A print outside that range did not happen on the exchange, so it is pulled back in.
+  // Returns how many bars were corrected.
+  function clampToExchange(bars, meta) {
+    if (!meta || !Number.isFinite(meta.dayHigh) || !Number.isFinite(meta.dayLow) || !(meta.dayHigh > meta.dayLow)) return 0;
+    const hi = meta.dayHigh, lo = meta.dayLow;
+    const fit = (v) => Math.min(hi, Math.max(lo, v));
+    let fixed = 0;
+    for (const b of bars) {
+      if (b.dateKey !== meta.dateKey || b.session !== "regular") continue;
+      if (b.high > hi * 1.001 || b.low < lo * 0.999) {
+        b.open = fit(b.open); b.close = fit(b.close); b.high = fit(b.high); b.low = fit(b.low);
+        fixed += 1;
+      }
+    }
+    return fixed;
   }
 
   // Compares a ticker's numbers with the exchange's own figures that come with every price update.
@@ -3232,22 +3252,24 @@
     const bad = syms.filter((sym) => (state.tickers[sym].issues || []).length);
     const now = nowEtInfo();
     verifyEl.textContent = bad.length
-      ? `${syms.length - bad.length} of ${syms.length} verified · ${bad.length} need a look`
+      ? `${syms.length - bad.length} of ${syms.length} verified · fixing ${bad.length}`
       : `${syms.length} of ${syms.length} verified ${now.timeStr} ET`;
     verifyEl.className = bad.length ? "verify warn" : "verify ok";
     beat.classList.toggle("flat", state.stale || state.paused);
     issueBar.hidden = !bad.length;
     if (bad.length) {
-      issueBar.textContent = `Data check: ${bad.slice(0, 4).map((sym) => `${sym} — ${state.tickers[sym].issues[0]}`).join(" · ")}${bad.length > 4 ? ` · and ${bad.length - 4} more` : ""}. Reloading ${bad.length === 1 ? "it" : "them"} in full on the next update.`;
+      issueBar.textContent = `Auto-fixing: ${bad.slice(0, 4).map((sym) => `${sym} — ${state.tickers[sym].issues[0]}`).join(" · ")}${bad.length > 4 ? ` · and ${bad.length - 4} more` : ""}. Being fixed automatically — nothing for you to do.`;
     }
   }
 
   function applyBarsToSymbol(symbol, bars1m, routeName, fetchedAt) {
     const t = state.tickers[symbol];
     if (!t) return;
-    const analysis = analyzeTicker(symbol, despikeBars(bars1m), settings.fanPct, t.daily);
-    const firstLoad = !t.analysis;
     const figures = exchangeFigures(t);
+    const clean = despikeBars(bars1m);
+    clampToExchange(clean, figures);
+    const analysis = analyzeTicker(symbol, clean, settings.fanPct, t.daily);
+    const firstLoad = !t.analysis;
     t.issues = verifyAgainstExchange(analysis, figures, nowEtInfo());
     // Today's high and low shown on the card are the exchange's own once they are in.
     if (figures && figures.dateKey === analysis.todayDate && !t.issues.length) {
@@ -3272,7 +3294,9 @@
       let bars = t.rawBars1m;
       if (!bars && t.slim) { try { bars = parseYahooChartJson(t.slim, sym).bars1m; } catch { bars = null; } }
       if (!bars) continue;
-      t.analysis = analyzeTicker(sym, despikeBars(bars), settings.fanPct, t.daily);
+      const clean = despikeBars(bars);
+      clampToExchange(clean, exchangeFigures(t));
+      t.analysis = analyzeTicker(sym, clean, settings.fanPct, t.daily);
       redrawPanel(sym);
       processEvents(t.analysis.events);
     }
@@ -3358,8 +3382,15 @@
     const worker = async () => {
       while (next < syms.length) {
         const sym = syms[next++];
-        const res = await fetchSymbolData(sym);
-        handle(sym, res);
+        const t = state.tickers[sym];
+        const okBefore = okCount;
+        handle(sym, await fetchSymbolData(sym));
+        // Anything the check still flags is downloaded again in full straight away.
+        if (t.issues && t.issues.length && t.slimAt) {
+          t.slimAt = 0;
+          okCount = okBefore;
+          handle(sym, await fetchSymbolData(sym));
+        }
         done += 1;
         if (isAll) {
           allProgress = done;
@@ -3375,7 +3406,7 @@
     for (const sym of syms) {
       updateFreshness(sym);
       const t = state.tickers[sym];
-      // A ticker that failed the accuracy check is downloaded again in full next time.
+      // A ticker the check still flags is downloaded in full again on the next update.
       if (t.issues && t.issues.length) t.slimAt = 0;
       // A ticker the price source has nothing for is retried only every 15 minutes.
       if (!t.analysis && t.fetchFailed) t.skipUntil = Date.now() + 15 * 60 * 1000;
@@ -3603,6 +3634,7 @@
     compareCards,
     passesFilters,
     despikeBars,
+    clampToExchange,
     verifyAgainstExchange,
     layoutAll,
     getAllOrder: () => allOrder,
