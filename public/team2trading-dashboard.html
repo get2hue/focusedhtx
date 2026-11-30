@@ -108,7 +108,9 @@
   .verify.warn { color: var(--ready); font-weight: 700; }
   .issue-bar { padding: 9px 24px; background: var(--ready-bg); color: var(--ready); font-size: 13px; font-weight: 600; }
   .issue-bar[hidden] { display: none; }
-  .topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  /* Group tabs sit on the left; display and refresh controls are pushed to the far right. */
+  .topbar-actions { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; flex: 1 1 100%; }
+  .topbar-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
   .btn, .ctrl-btn {
     border: 1px solid var(--border); border-radius: 999px; padding: 7px 15px;
     font-size: 13px; font-weight: 600; background: var(--surface); transition: background 0.12s;
@@ -377,6 +379,7 @@
         <button type="button" class="seg-btn" id="viewAllBtn" aria-pressed="false">All</button>
         <button type="button" class="seg-btn" id="viewEtfBtn" aria-pressed="false">ETFs</button>
       </div>
+      <div class="topbar-tools">
       <div class="seg" role="group" aria-label="Chart type">
         <button type="button" class="seg-btn" id="chartCandleBtn" aria-pressed="true">Candles</button>
         <button type="button" class="seg-btn" id="chartLineBtn" aria-pressed="false">Line</button>
@@ -384,6 +387,7 @@
       <button type="button" id="themeBtn" class="btn" aria-pressed="false">Dark</button>
       <button type="button" id="refreshNowBtn" class="btn">Refresh<span id="countdownText" class="countdown">60s</span></button>
       <button type="button" id="settingsBtn" class="btn" aria-expanded="false" aria-controls="settingsPanel">Settings</button>
+      </div>
     </div>
   </header>
 
