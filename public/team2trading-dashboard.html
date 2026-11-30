@@ -117,10 +117,18 @@
   body:not(.view-grid) .ticker-panel:not(.is-focus) { display: none; }
   .view-grid .layout { max-width: none; grid-template-columns: minmax(0, 1fr); grid-template-areas: "panels" "activity"; }
   .view-grid .watch { display: none; }
+  .view-grid:not(.view-mag7) .ticker-panel.mag7 { display: none; }
+  .view-mag7 .ticker-panel:not(.mag7) { display: none; }
   .view-grid .charts-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px 32px; align-items: start; }
   .view-grid .p-price { font-size: 30px; }
   .view-grid .chart-box { height: 340px; }
   @media (max-width: 899px) { .view-grid .charts-grid { grid-template-columns: minmax(0, 1fr); } }
+  .view-mag7 .charts-grid { grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); }
+  .view-mag7 .chart-box { height: 280px; }
+  .view-mag7 .p-price { font-size: 26px; }
+  .view-mag7 .decision { padding: 14px; }
+  .view-mag7 .d-title { font-size: 19px; }
+  .view-mag7 .d-stat-value { font-size: 16px; }
   @media (min-width: 900px) and (max-width: 1279px) {
     .view-grid .layout { padding-left: 16px; padding-right: 16px; }
     .view-grid .charts-grid { gap: 28px 18px; }
@@ -199,11 +207,17 @@
   .ohlc-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; background: rgba(255,255,255,0.9); padding: 3px 8px; border-radius: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
   .chart-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 18px; text-align: center; background: #f8fafc; color: var(--text-muted); font-size: 13.5px; }
   .chart-empty.hidden { display: none; }
+  .candle-timer { position: absolute; top: 8px; left: 10px; display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 11px; border-radius: 999px; background: rgba(255,255,255,0.94); box-shadow: 0 1px 3px rgba(12,13,15,0.1); font-size: 12px; font-weight: 600; color: var(--text-muted); pointer-events: none; }
+  .candle-timer strong { font-size: 13.5px; color: var(--text); font-variant-numeric: tabular-nums; }
+  .candle-timer.soon { background: var(--ready-bg); color: var(--ready); }
+  .candle-timer.soon strong { color: var(--ready); }
+  .candle-timer[hidden], .chart-box.hovering .candle-timer { display: none; }
   .chart-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-top: -6px; }
   .tf-tabs { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 3px; }
   .tf-tab { border-radius: 999px; padding: 5px 14px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
   .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--text-muted); align-items: center; }
-  .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+  .legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+  .sub-title { font-size: 12px; font-weight: 700; color: var(--text-muted); padding-top: 14px; }
   .c-ema13 { color: #c26d00; font-weight: 600; }
   .c-ema48 { color: var(--ema48); font-weight: 600; }
   .c-ema200 { color: var(--ema200); font-weight: 600; }
@@ -274,6 +288,7 @@
       <div class="seg" role="group" aria-label="Layout">
         <button type="button" class="seg-btn" id="viewFocusBtn" aria-pressed="false">Focus</button>
         <button type="button" class="seg-btn" id="viewGridBtn" aria-pressed="true">All 3</button>
+        <button type="button" class="seg-btn" id="viewMag7Btn" aria-pressed="false">Mag 7</button>
       </div>
       <button type="button" id="refreshNowBtn" class="btn">Refresh<span id="countdownText" class="countdown">60s</span></button>
       <button type="button" id="settingsBtn" class="btn" aria-expanded="false" aria-controls="settingsPanel">Settings</button>
@@ -369,9 +384,14 @@
 (() => {
   "use strict";
 
-  const SYMBOLS = ["SPY", "QQQ", "IWM"];
+  const CORE_SYMBOLS = ["SPY", "QQQ", "IWM"];
+  const MAG7_SYMBOLS = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA"];
+  const SYMBOLS = [...CORE_SYMBOLS, ...MAG7_SYMBOLS];
   const APP_ORIGIN = "https://qqq-breakout-compass.lovable.app";
-  const TICKER_NAMES = { SPY: "S&P 500", QQQ: "Nasdaq 100", IWM: "Russell 2000" };
+  const TICKER_NAMES = {
+    SPY: "S&P 500", QQQ: "Nasdaq 100", IWM: "Russell 2000",
+    AAPL: "Apple", MSFT: "Microsoft", NVDA: "Nvidia", GOOGL: "Alphabet", AMZN: "Amazon", META: "Meta", TSLA: "Tesla",
+  };
   const STORAGE_KEYS = {
     cachePrefix: "t2t_cache_v1_",
     alertsLog: "t2t_alert_log_v1",
@@ -383,13 +403,13 @@
   const CHART_COLORS = {
     bg: "#f8fafc",
     sessionPremarket: "#f4ead5",
-    sessionRegular: "#e9eff6",
+    sessionRegular: "#f8fafc",
     sessionAfterhours: "#e5e7ec",
-    gridLine: "rgba(100, 116, 139, 0.16)",
+    gridLine: "rgba(100, 116, 139, 0.11)",
     openDivider: "rgba(51, 65, 85, 0.48)",
-    axisBg: "#ffffff",
+    axisBg: "#f8fafc",
     axisBorder: "#cbd5e1",
-    axisText: "#334155",
+    axisText: "#7b8594",
     candleUp: "#089981",
     candleDown: "#f23645",
     ema13: "#ff9800",
@@ -397,15 +417,15 @@
     ema200: "#e53935",
     pmLevel: "#e53935",
     pdLevel: "#9c27b0",
-    pdZoneFill: "rgba(156, 39, 176, 0.14)",
+    pdZoneFill: "rgba(156, 39, 176, 0.08)",
     pdZoneBorder: "rgba(156, 39, 176, 0.36)",
-    resistanceFill: "rgba(242, 54, 69, 0.16)",
+    resistanceFill: "rgba(242, 54, 69, 0.07)",
     resistanceBorder: "rgba(242, 54, 69, 0.35)",
-    supportFill: "rgba(8, 153, 129, 0.16)",
+    supportFill: "rgba(8, 153, 129, 0.07)",
     supportBorder: "rgba(8, 153, 129, 0.35)",
-    flagBullFill: "rgba(8, 153, 129, 0.11)",
+    flagBullFill: "rgba(8, 153, 129, 0.06)",
     flagBullStroke: "#089981",
-    flagBearFill: "rgba(242, 54, 69, 0.11)",
+    flagBearFill: "rgba(242, 54, 69, 0.06)",
     flagBearStroke: "#f23645",
     currentPrice: "#089981",
     crosshair: "rgba(30, 41, 59, 0.55)",
@@ -446,6 +466,14 @@
       weekday: map.weekday,
     };
   }
+
+  /*15M_TIMER_START*/
+  // Seconds left until the current 15-minute candle closes; null outside 09:30–16:00 ET.
+  function secondsTo15mClose(minOfDay, second) {
+    if (minOfDay < 570 || minOfDay >= 960) return null;
+    return (15 - (minOfDay % 15)) * 60 - second;
+  }
+  /*15M_TIMER_END*/
 
   function classifySession(minOfDay) {
     if (minOfDay < 9 * 60 + 30) return "premarket";
@@ -1357,7 +1385,7 @@
   }
 
   function computeMetrics(candles, viewport, width, height) {
-    const axisWidth = width < 420 ? 94 : 104;
+    const axisWidth = 86;
     const timeAxisHeight = 25;
     const plotLeft = 0;
     const plotTop = 0;
@@ -1388,6 +1416,7 @@
     const h = Math.max(2, yBot - yTop);
     ctx.fillStyle = fill;
     ctx.fillRect(startX, yTop, endX - startX, h);
+    if (!border) return;
     ctx.strokeStyle = border;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -1403,7 +1432,7 @@
     const end = Math.min(values.length - 1, Math.ceil(vp.endIndex) + 1);
     ctx.save();
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1.7;
+    ctx.lineWidth = 1.4;
     ctx.lineJoin = "round";
     ctx.beginPath();
     let started = false;
@@ -1444,7 +1473,7 @@
     ctx.fillRect(plotLeft, plotTop, plotWidth, plotHeight);
 
     // 1b. Gridlines
-    const priceTicks = computePriceTicks(range, Math.max(5, Math.floor(plotHeight / 58)));
+    const priceTicks = computePriceTicks(range, Math.max(3, Math.floor(plotHeight / 90)));
     ctx.strokeStyle = CHART_COLORS.gridLine;
     ctx.lineWidth = 1;
     for (const tick of priceTicks) {
@@ -1455,17 +1484,13 @@
       ctx.stroke();
     }
 
-    const timeStep = Math.max(1, Math.ceil(68 / Math.max(slotWidth, 1)));
+    const timeStep = Math.max(1, Math.ceil(96 / Math.max(slotWidth, 1)));
     const timeTicks = [];
     for (let i = startIdx; i <= endIdx; i++) {
       const c = candles[i];
       if (!c) continue;
       if (c.label === "09:30" || i % timeStep === 0) {
         const x = Math.round(indexToX(i, vp, m)) + 0.5;
-        ctx.beginPath();
-        ctx.moveTo(x, plotTop);
-        ctx.lineTo(x, plotBottom);
-        ctx.stroke();
         timeTicks.push({ label: c.label, x });
       }
     }
@@ -1489,10 +1514,8 @@
     }
 
     // 1d. Zones: PDH/PDL purple + Resistance red/pink + Support green
-    drawZone(ctx, analysis.pdhZone, candles, vp, m, CHART_COLORS.pdZoneFill, CHART_COLORS.pdZoneBorder);
-    drawZone(ctx, analysis.pdlZone, candles, vp, m, CHART_COLORS.pdZoneFill, CHART_COLORS.pdZoneBorder);
-    drawZone(ctx, analysis.resistanceZone, candles, vp, m, CHART_COLORS.resistanceFill, CHART_COLORS.resistanceBorder);
-    drawZone(ctx, analysis.supportZone, candles, vp, m, CHART_COLORS.supportFill, CHART_COLORS.supportBorder);
+    drawZone(ctx, analysis.resistanceZone, candles, vp, m, CHART_COLORS.resistanceFill, null);
+    drawZone(ctx, analysis.supportZone, candles, vp, m, CHART_COLORS.supportFill, null);
 
     // 1e. Live Flag Channels
     for (const fl of series.flags) {
@@ -1510,16 +1533,13 @@
       ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = fl.dir === "bull" ? CHART_COLORS.flagBullStroke : CHART_COLORS.flagBearStroke;
-      ctx.lineWidth = 1.25;
-      ctx.setLineDash([3, 2]);
+      ctx.lineWidth = 1;
+      ctx.globalAlpha = 0.6;
+      ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.moveTo(x1, yu1); ctx.lineTo(x2, yu2);
       ctx.moveTo(x1, yl1); ctx.lineTo(x2, yl2);
       ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.font = "600 9.5px ui-monospace, monospace";
-      ctx.fillStyle = fl.dir === "bull" ? "#065f46" : "#991b1b";
-      ctx.fillText(fl.dir === "bull" ? "BULL FLAG" : "BEAR FLAG", x1 + 2, Math.min(yu1, yu2) - 4);
       ctx.restore();
     }
 
@@ -1533,13 +1553,12 @@
     for (const lv of lines) {
       if (lv.price == null) continue;
       const rawY = priceToY(lv.price, range, plotTop, plotHeight);
-      const clippedY = Math.max(plotTop + 1, Math.min(plotBottom - 1, rawY));
-      const isClipped = rawY < plotTop || rawY > plotBottom;
+      // A level outside today's range has no line; its tag stays on the price axis.
+      if (rawY < plotTop || rawY > plotBottom) continue;
       ctx.save();
       ctx.strokeStyle = lv.color;
-      ctx.lineWidth = isClipped ? 1 : 1.5;
-      if (isClipped) ctx.setLineDash([2, 4]);
-      const y = Math.round(clippedY) + 0.5;
+      ctx.lineWidth = 1.25;
+      const y = Math.round(rawY) + 0.5;
       ctx.beginPath();
       ctx.moveTo(plotLeft, y);
       ctx.lineTo(plotRight, y);
@@ -1581,6 +1600,7 @@
     // 1i. Strategy markers (BRK, ▲ LONG, ▼ SHORT, ADD, RISK)
     ctx.font = "700 9.5px ui-monospace, monospace";
     ctx.textAlign = "center";
+    const hovered = [];
     for (const mk of analysis.markers) {
       const idx = findBarIndexByTs(candles, mk.ts);
       if (idx < startIdx || idx > endIdx) continue;
@@ -1588,19 +1608,46 @@
       const c = candles[idx];
       const placeAbove = mk.kind === "short" || (mk.kind === "brk" && mk.side === "LONG") || (mk.kind === "risk" && mk.side === "SHORT");
       const rawY = priceToY(placeAbove ? c.high : c.low, range, plotTop, plotHeight);
-      const y = Math.max(plotTop + 14, Math.min(plotBottom - 14, placeAbove ? rawY - 12 : rawY + 14));
+      const y = Math.max(plotTop + 10, Math.min(plotBottom - 10, placeAbove ? rawY - 10 : rawY + 10));
       const bg = mk.kind === "long" ? "#089981"
         : mk.kind === "short" ? "#f23645"
         : mk.kind === "add" ? "#1d4ed8"
         : mk.kind === "risk" ? "#b45309"
         : "#7e22ce";
-      const txt = mk.isAPlus ? `${mk.label} A+` : mk.label;
-      const tw = ctx.measureText(txt).width + 8;
+      // Small quiet symbols; the full label shows only for the candle under the pointer.
+      if (crosshair && crosshair.candleIndex === idx) {
+        hovered.push({ txt: mk.isAPlus ? `${mk.label} A+` : mk.label, x, y, bg });
+        continue;
+      }
       ctx.fillStyle = bg;
-      ctx.fillRect(x - tw / 2, y - 7, tw, 14);
+      ctx.strokeStyle = bg;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      if (mk.kind === "long" || mk.kind === "short" || mk.kind === "add") {
+        const up = mk.kind === "long" || (mk.kind === "add" && !placeAbove);
+        const r = mk.kind === "add" ? 3.5 : 5;
+        ctx.moveTo(x, up ? y - r : y + r);
+        ctx.lineTo(x - r, up ? y + r : y - r);
+        ctx.lineTo(x + r, up ? y + r : y - r);
+        ctx.closePath();
+        ctx.fill();
+      } else if (mk.kind === "risk") {
+        ctx.moveTo(x - 3, y - 3); ctx.lineTo(x + 3, y + 3);
+        ctx.moveTo(x + 3, y - 3); ctx.lineTo(x - 3, y + 3);
+        ctx.stroke();
+      } else {
+        ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    for (const hv of hovered) {
+      const tw = ctx.measureText(hv.txt).width + 8;
+      const bx = Math.max(plotLeft + 2, Math.min(plotRight - tw - 2, hv.x - tw / 2));
+      ctx.fillStyle = hv.bg;
+      ctx.fillRect(bx, hv.y - 7, tw, 14);
       ctx.fillStyle = "#ffffff";
       ctx.textBaseline = "middle";
-      ctx.fillText(txt, x, y + 0.5);
+      ctx.fillText(hv.txt, bx + tw / 2, hv.y + 0.5);
     }
 
     // 1j. Dotted current-price horizontal line (green)
@@ -1640,12 +1687,21 @@
     // 2. Right Price Axis
     ctx.fillStyle = CHART_COLORS.axisBg;
     ctx.fillRect(plotRight, plotTop, axisWidth, height);
-    ctx.strokeStyle = CHART_COLORS.axisBorder;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(plotRight + 0.5, plotTop);
-    ctx.lineTo(plotRight + 0.5, plotBottom);
-    ctx.stroke();
+
+
+    // Color-coded right-axis tags
+    const rawTags = [
+      { id: "curr", label: Number.isFinite(livePinPrice) ? `${analysis.symbol}*` : analysis.symbol, price: displayPrice, color: CHART_COLORS.currentPrice, priority: 10 },
+      { id: "pmh", label: "PMH", price: analysis.pmh, color: CHART_COLORS.pmLevel, priority: 8 },
+      { id: "pml", label: "PML", price: analysis.pml, color: CHART_COLORS.pmLevel, priority: 8 },
+      { id: "pdh", label: "PDH", price: analysis.pdh, color: CHART_COLORS.pdLevel, priority: 7 },
+      { id: "pdl", label: "PDL", price: analysis.pdl, color: CHART_COLORS.pdLevel, priority: 7 },
+    ].filter((t) => Number.isFinite(t.price));
+    // Levels outside today's range: keep only the nearest one above and the nearest one below.
+    const offAbove = rawTags.filter((t) => t.price > range.max).sort((x, y) => x.price - y.price).slice(1);
+    const offBelow = rawTags.filter((t) => t.price < range.min).sort((x, y) => y.price - x.price).slice(1);
+    const dropped = new Set([...offAbove, ...offBelow]);
+    const placed = layoutAxisTags(rawTags.filter((t) => !dropped.has(t)), range, plotTop, plotHeight, 17);
 
     ctx.font = "500 10.5px ui-monospace, monospace";
     ctx.fillStyle = CHART_COLORS.axisText;
@@ -1654,32 +1710,23 @@
     for (const tick of priceTicks) {
       const y = priceToY(tick, range, plotTop, plotHeight);
       if (y < plotTop + 9 || y > plotBottom - 9) continue;
+      if (placed.some((tag) => Math.abs(tag.y - y) < 16)) continue;
       ctx.fillText(tick.toFixed(2), plotRight + 6, y);
     }
 
-    // Color-coded right-axis tags
-    const lastIdx = candles.length - 1;
-    const rawTags = [
-      { id: "curr", label: Number.isFinite(livePinPrice) ? `${analysis.symbol}*` : analysis.symbol, price: displayPrice, color: CHART_COLORS.currentPrice, priority: 10 },
-      { id: "pmh", label: "PMH", price: analysis.pmh, color: CHART_COLORS.pmLevel, priority: 8 },
-      { id: "pml", label: "PML", price: analysis.pml, color: CHART_COLORS.pmLevel, priority: 8 },
-      { id: "pdh", label: "PDH", price: analysis.pdh, color: CHART_COLORS.pdLevel, priority: 7 },
-      { id: "pdl", label: "PDL", price: analysis.pdl, color: CHART_COLORS.pdLevel, priority: 7 },
-      { id: "ema13", label: "13", price: series.emas.ema13[lastIdx], color: CHART_COLORS.ema13, priority: 6 },
-      { id: "ema48", label: "48", price: series.emas.ema48[lastIdx], color: CHART_COLORS.ema48, priority: 5 },
-      { id: "ema200", label: "200", price: series.emas.ema200[lastIdx], color: CHART_COLORS.ema200, priority: 4 },
-    ];
-    const placed = layoutAxisTags(rawTags, range, plotTop, plotHeight, 17);
     ctx.font = "600 9.5px ui-monospace, monospace";
     for (const tag of placed) {
       const yT = Math.round(tag.y - 8.5);
       ctx.fillStyle = tag.color;
-      ctx.fillRect(plotRight + 1, yT, axisWidth - 2, 17);
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(plotRight + 2, yT, axisWidth - 6, 17, 4);
+      else ctx.rect(plotRight + 2, yT, axisWidth - 6, 17);
+      ctx.fill();
       const arrow = tag.clipped === "top" ? "▲" : tag.clipped === "bottom" ? "▼" : "";
       ctx.fillStyle = CHART_COLORS.tagText;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.fillText(`${tag.label} ${tag.price.toFixed(2)}${arrow}`, plotRight + 4, tag.y + 0.5);
+      ctx.fillText(`${tag.label} ${tag.price.toFixed(2)}${arrow}`, plotRight + 6, tag.y + 0.5);
     }
 
     if (crosshair && crosshair.y >= plotTop && crosshair.y <= plotBottom) {
@@ -1693,11 +1740,6 @@
     // 3. Bottom Time Axis
     ctx.fillStyle = CHART_COLORS.axisBg;
     ctx.fillRect(plotLeft, plotBottom, plotWidth, timeAxisHeight);
-    ctx.strokeStyle = CHART_COLORS.axisBorder;
-    ctx.beginPath();
-    ctx.moveTo(plotLeft, plotBottom + 0.5);
-    ctx.lineTo(width, plotBottom + 0.5);
-    ctx.stroke();
 
     ctx.font = "500 10px ui-monospace, monospace";
     ctx.fillStyle = CHART_COLORS.axisText;
@@ -1705,7 +1747,7 @@
     ctx.textBaseline = "middle";
     let lastX = -100;
     for (const tt of timeTicks) {
-      if (tt.x - lastX < 48 || tt.x < 22 || tt.x > plotRight - 22) continue;
+      if (tt.x - lastX < 80 || tt.x < 22 || tt.x > plotRight - 22) continue;
       ctx.fillText(tt.label, tt.x, plotBottom + timeAxisHeight / 2 + 1);
       lastX = tt.x;
     }
@@ -1720,8 +1762,6 @@
       ctx.fillText(c.label, px + pw / 2, plotBottom + timeAxisHeight / 2 + 1);
     }
 
-    ctx.fillStyle = CHART_COLORS.axisText;
-    ctx.fillText("ET", plotRight + axisWidth / 2, plotBottom + timeAxisHeight / 2 + 1);
     return m;
   }
 
@@ -1904,7 +1944,7 @@
       moreBtn.hidden = true;
       return;
     }
-    const LIMIT = 6;
+    const LIMIT = 3;
     const rows = showAllActivity ? alertLog : alertLog.slice(0, LIMIT);
     body.innerHTML = rows.map((row) => {
       const d = describeAlert(row);
@@ -1963,7 +2003,8 @@
         const json = await fetchWithTimeout(r.url, 7500);
         const parsed = parseYahooChartJson(json, symbol);
         const fetchedAt = Date.now();
-        saveJsonStorage(STORAGE_KEYS.cachePrefix + symbol, {
+        // Browser storage is small: only the three index funds are cached.
+        if (CORE_SYMBOLS.includes(symbol)) saveJsonStorage(STORAGE_KEYS.cachePrefix + symbol, {
           bars1m: parsed.bars1m,
           fetchedAt,
           route: r.name,
@@ -2043,7 +2084,7 @@
     watchList.innerHTML = "";
     for (const sym of SYMBOLS) {
       const panel = document.createElement("article");
-      panel.className = "ticker-panel";
+      panel.className = MAG7_SYMBOLS.includes(sym) ? "ticker-panel mag7" : "ticker-panel";
       panel.dataset.symbol = sym;
       panel.innerHTML = `
         <header class="p-head">
@@ -2069,6 +2110,7 @@
         <div class="chart-box" data-el="chartBox">
           <canvas data-el="canvas" aria-label="${sym} candlestick chart, today's regular session"></canvas>
           <div class="chart-ohlc" data-el="ohlc"></div>
+          <div class="candle-timer" data-el="timer" role="timer" aria-label="${sym} time until the 15-minute candle closes" hidden><span>15m candle closes in</span><strong data-el="timerVal">–</strong></div>
           <div class="chart-empty" data-el="empty">
             <strong>Loading ${sym}…</strong>
           </div>
@@ -2080,20 +2122,16 @@
             <button type="button" class="tf-tab" data-tf="2m" role="tab" aria-selected="false">2m · Entries</button>
           </div>
           <div class="legend">
-            <span><i style="background:var(--ema13)"></i>13 EMA</span>
-            <span><i style="background:var(--ema48)"></i>48 EMA</span>
+            <span><i style="background:var(--ema13)"></i>13</span>
+            <span><i style="background:var(--ema48)"></i>48</span>
             <span><i style="background:var(--ema200)"></i>200 EMA</span>
-            <span class="data-meta" data-el="dataMeta"></span>
           </div>
         </div>
 
-        <section>
-          <div class="block-title">Key levels</div>
-          <div data-el="levelsGrid"></div>
-        </section>
-
         <details class="setups">
-          <summary><span>Today's setups (<span data-el="entryCount">0</span>)</span></summary>
+          <summary><span>Key levels and today's setups (<span data-el="entryCount">0</span>)</span></summary>
+          <div data-el="levelsGrid"></div>
+          <div class="sub-title">Today's setups</div>
           <div data-el="entriesList"><span class="entry-empty">No setups have fired today.</span></div>
         </details>
       `;
@@ -2118,12 +2156,14 @@
         ohlc: q("ohlc"),
         empty: q("empty"),
         levelsGrid: q("levelsGrid"),
-        dataMeta: q("dataMeta"),
+        timer: q("timer"),
+        timerVal: q("timerVal"),
         entryCount: q("entryCount"),
         entriesList: q("entriesList"),
       };
 
-      // Watchlist row
+      // Watchlist row (index funds only)
+      if (CORE_SYMBOLS.includes(sym)) {
       const row = document.createElement("button");
       row.type = "button";
       row.className = "watch-row";
@@ -2141,6 +2181,7 @@
         chip: row.querySelector('[data-w="chip"]'),
         chg: row.querySelector('[data-w="chg"]'),
       };
+      }
 
       // Timeframe toggle
       panel.querySelectorAll(".tf-tab").forEach((btn) => {
@@ -2223,6 +2264,7 @@
 
     // Candle readout appears only while hovering the chart
     const c = t.crosshair ? series.candles[t.crosshair.candleIndex] : null;
+    box.classList.toggle("hovering", Boolean(c));
     if (c) {
       const idx = t.crosshair.candleIndex;
       const up = c.close >= c.open;
@@ -2432,9 +2474,6 @@
           <span class="l-dist">${pctAway(r.price, dispPrice)}</span>
         </div>`).join("");
 
-    const ageStr = t.fetchedAt ? `${Math.max(0, Math.round((Date.now() - t.fetchedAt) / 1000))}s ago` : "—";
-    d.dataMeta.textContent = `Updated ${ageStr}`;
-
     // Today's setups
     d.entryCount.textContent = String(a.entries.length);
     if (!a.entries.length) {
@@ -2458,15 +2497,36 @@
       }).join("");
     }
 
+    updateCandleTimer(sym);
     redrawChartCanvas(sym);
   }
 
+  // Countdown to the close of the current 15-minute candle, shown on each chart during market hours.
+  function updateCandleTimer(sym) {
+    const t = state.tickers[sym];
+    if (!t || !t.dom) return;
+    const et = getEtParts(Math.floor(Date.now() / 1000));
+    const left = secondsTo15mClose(et.minOfDay, et.second);
+    const open = left !== null && t.analysis && !t.analysis.sessionClosed;
+    t.dom.timer.hidden = !open;
+    if (!open) return;
+    t.dom.timerVal.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    t.dom.timer.classList.toggle("soon", left <= 60);
+  }
+
+  function activeSymbols() {
+    return settings.view === "mag7" ? SYMBOLS : CORE_SYMBOLS;
+  }
+
   function applyView() {
-    if (!SYMBOLS.includes(settings.focus)) settings.focus = SYMBOLS[0];
-    const grid = settings.view === "grid";
+    if (!CORE_SYMBOLS.includes(settings.focus)) settings.focus = CORE_SYMBOLS[0];
+    if (!["focus", "grid", "mag7"].includes(settings.view)) settings.view = "grid";
+    const grid = settings.view !== "focus";
     document.body.classList.toggle("view-grid", grid);
-    document.getElementById("viewFocusBtn").setAttribute("aria-pressed", String(!grid));
-    document.getElementById("viewGridBtn").setAttribute("aria-pressed", String(grid));
+    document.body.classList.toggle("view-mag7", settings.view === "mag7");
+    document.getElementById("viewFocusBtn").setAttribute("aria-pressed", String(settings.view === "focus"));
+    document.getElementById("viewGridBtn").setAttribute("aria-pressed", String(settings.view === "grid"));
+    document.getElementById("viewMag7Btn").setAttribute("aria-pressed", String(settings.view === "mag7"));
     for (const sym of SYMBOLS) {
       const t = state.tickers[sym];
       if (!t.dom) continue;
@@ -2477,16 +2537,27 @@
 
   function setFocus(sym) {
     if (!SYMBOLS.includes(sym)) return;
-    settings.focus = sym;
-    saveJsonStorage(STORAGE_KEYS.settings, settings);
-    applyView();
-    if (settings.view === "grid") state.tickers[sym].dom.panel.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (MAG7_SYMBOLS.includes(sym)) {
+      if (settings.view !== "mag7") setView("mag7");
+    } else {
+      settings.focus = sym;
+      if (settings.view === "mag7") settings.view = "grid";
+      saveJsonStorage(STORAGE_KEYS.settings, settings);
+      applyView();
+    }
+    if (settings.view !== "focus") state.tickers[sym].dom.panel.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function setView(view) {
+    const openingMag7 = view === "mag7" && settings.view !== "mag7";
     settings.view = view;
     saveJsonStorage(STORAGE_KEYS.settings, settings);
     applyView();
+    // The Mag 7 load prices only while their tab is open.
+    if (openingMag7) {
+      if (refreshInFlight) state.countdown = 1;
+      else refreshAll();
+    }
   }
 
   function applyBarsToSymbol(symbol, bars1m, routeName, fetchedAt) {
@@ -2515,13 +2586,13 @@
   // ---------- Refresh Loop, Tab Visibility Pause & Exponential Backoff ----------
   let refreshInFlight = false;
 
-  function updateConnUI(okCount, routeName, anyCached) {
+  function updateConnUI(okCount, routeName, anyCached, total) {
     const dot = document.getElementById("connDot");
     const txt = document.getElementById("connText");
     const staleBanner = document.getElementById("staleBanner");
     const staleText = document.getElementById("staleBannerText");
 
-    if (okCount === SYMBOLS.length) {
+    if (okCount === total) {
       state.stale = false;
       state.backoffSec = 0;
       state.lastGoodPullAt = Date.now();
@@ -2535,7 +2606,7 @@
       state.backoffSec = 0;
       state.lastGoodPullAt = Date.now();
       dot.className = "conn-dot warn";
-      txt.textContent = `${okCount} of 3 tickers updated`;
+      txt.textContent = `${okCount} of ${total} tickers updated`;
       staleBanner.classList.remove("visible");
     } else {
       state.stale = true;
@@ -2560,9 +2631,10 @@
     let lastOkRoute = "None";
     let anyCached = false;
 
-    const results = await Promise.all(SYMBOLS.map((sym) => fetchSymbolData(sym)));
+    const syms = activeSymbols();
+    const results = await Promise.all(syms.map((sym) => fetchSymbolData(sym)));
     results.forEach((res, idx) => {
-      const sym = SYMBOLS[idx];
+      const sym = syms[idx];
       if (res.ok && res.bars1m) {
         okCount += 1;
         lastOkRoute = res.route;
@@ -2580,21 +2652,14 @@
       }
     });
 
-    updateConnUI(okCount, lastOkRoute, anyCached);
+    updateConnUI(okCount, lastOkRoute, anyCached, syms.length);
     state.countdown = state.backoffSec > 0 ? state.backoffSec : settings.refreshSec;
     refreshInFlight = false;
   }
 
   function startTimer() {
     setInterval(() => {
-      // Update data age text every second
-      for (const sym of SYMBOLS) {
-        const t = state.tickers[sym];
-        if (t.analysis && t.fetchedAt && t.dom) {
-          const age = Math.max(0, Math.round((Date.now() - t.fetchedAt) / 1000));
-          t.dom.dataMeta.textContent = `Updated ${age}s ago`;
-        }
-      }
+      for (const sym of SYMBOLS) updateCandleTimer(sym);
       if (state.paused || document.hidden) return;
       state.countdown = Math.max(0, state.countdown - 1);
       document.getElementById("countdownText").textContent = `${state.countdown}s`;
@@ -2673,6 +2738,7 @@
 
     document.getElementById("viewFocusBtn").addEventListener("click", () => setView("focus"));
     document.getElementById("viewGridBtn").addEventListener("click", () => setView("grid"));
+    document.getElementById("viewMag7Btn").addEventListener("click", () => setView("mag7"));
 
     document.getElementById("alertBannerView").addEventListener("click", (e) => {
       const sym = e.currentTarget.parentElement.dataset.ticker;
@@ -2759,6 +2825,7 @@
     resampleBars,
     analyzeTicker,
     deriveDecision,
+    secondsTo15mClose,
     applyBarsToSymbol,
     refreshAll,
     state,

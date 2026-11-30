@@ -1,6 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-const ALLOWED_SYMBOLS = new Set(["SPY", "QQQ", "IWM"]);
+const ALLOWED_SYMBOLS = new Set([
+  "SPY", "QQQ", "IWM",
+  "AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA",
+]);
 
 const YAHOO_HEADERS = {
   "User-Agent":
@@ -57,7 +60,7 @@ export const Route = createFileRoute("/api/public/yahoo")({
         const raw = (url.searchParams.get("symbol") ?? "").trim().toUpperCase();
         if (!ALLOWED_SYMBOLS.has(raw)) {
           return Response.json(
-            { error: "Invalid symbol. Allowed: SPY, QQQ, IWM." },
+            { error: "Invalid symbol." },
             { status: 400, headers: CORS_HEADERS },
           );
         }

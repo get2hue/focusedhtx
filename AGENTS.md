@@ -35,3 +35,6 @@ use the editor.
 - After editing that file, bump the `?v=` number on the iframe URL in `src/routes/index.tsx`. Why: the browser caches the static file.
 - UI wording is derived from the strategy engine's output in `deriveDecision` / `describeAlert`; `analyzeTicker` holds the trading rules. Why: presentation changes must not alter signals.
 - The standalone file falls back to the published app's `/api/public/yahoo` (the `APP_ORIGIN` constant in the HTML), and that route sends open CORS headers. Why: outside the app's own address the file has no other working price source; update `APP_ORIGIN` if the published address changes.
+- Every ticker the dashboard loads must be listed both in the HTML's symbol lists (`CORE_SYMBOLS` / `MAG7_SYMBOLS`) and in `ALLOWED_SYMBOLS` in `src/routes/api/public/yahoo.ts`. Why: the price route rejects symbols outside its allowlist.
+- Mag 7 tickers are fetched only while their tab is open and are never cached in localStorage. Why: ten 5-day minute feeds exceed browser storage and waste data.
+- `secondsTo15mClose` sits between `/*15M_TIMER_START*/` and `/*15M_TIMER_END*/` markers in the HTML. Why: `src/test/candle-timer.test.ts` extracts and tests it from there.
