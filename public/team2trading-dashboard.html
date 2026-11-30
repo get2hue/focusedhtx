@@ -2155,19 +2155,21 @@
     } catch {}
   }
 
+  /*ENTRY_BANNER_START*/
+  function isBannerEntry(ev) {
+    return ev.eventType === "PULLBACK_ENTRY" && ["CALL", "LONG", "PUT", "SHORT"].includes(ev.side);
+  }
+  /*ENTRY_BANNER_END*/
+
   function showAlertBanner(ev) {
+    if (!isBannerEntry(ev)) return;
     const banner = document.getElementById("alertBanner");
     const typeEl = document.getElementById("alertBannerType");
     const textEl = document.getElementById("alertBannerText");
     banner.classList.remove("bull", "bear", "risk", "flashing", "visible");
-    const cls = ev.eventType === "RISK_BREAK" ? "risk" : (ev.side === "CALL" || ev.side === "LONG") ? "bull" : "bear";
-    const labelMap = {
-      "15M_BREAK": "Level break",
-      "PULLBACK_ENTRY": "Entry",
-      "EMA48_ADD": "Add",
-      "RISK_BREAK": "Trade failed",
-    };
-    typeEl.textContent = labelMap[ev.eventType] || "ALERT";
+    const isLong = ev.side === "CALL" || ev.side === "LONG";
+    const cls = isLong ? "bull" : "bear";
+    typeEl.textContent = isLong ? "Long entry" : "Short entry";
     const d = describeAlert({
       eventType: ev.eventType,
       side: ev.side,
@@ -3612,6 +3614,7 @@
     state,
     settings,
     getAlertLog: () => alertLog,
+    showAlertBanner,
   };
 
   buildPanels();
