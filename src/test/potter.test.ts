@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import { aggregate, analyzeTf, findStructures, optionsPlan, type Bar, type TfBar } from "@/lib/potter/engine";
+
+// Synthetic candles: price walks one point per candle through the given waypoints.
+function walk(points: number[]): TfBar[] {
+  const closes: number[] = [points[0]!];
+  for (let k = 1; k < points.length; k++) {
+    const to = points[k]!;
+    let p = closes[closes.length - 1]!;
+    while (p !== to) { p += Math.sign(to - p); closes.push(p); }
+  }
+  return closes.map((c, i) => {
+    const o = i ? closes[i - 1]! : c - 1;
+    return { t: i * 3600, end: (i + 1) * 3600, o, c, h: Math.max(o, c) + 0.1, l: Math.min(o, c) - 0.1 };
+  });
+}
+const BOX = [80, 110, 100, 110, 100, 110, 100];
+const read = (points: number[]) => { const bars = walk(points); return analyzeTf("TEST", "1H", bars, bars[bars.length - 1]!.c); };
+
+describe("PotterBox scanner", () => {
+  it("detects a valid box with cost basis at the exact midpoint", () => {
+    const box = findStructures(walk(BOX)).find((s) => s.kind === "BOX");
+    expect(box).toBeDefined();
+    expect(box!.top).toBeCloseTo(110, 0);
+    expect(box!.floor).toBeCloseTo(100, 0);
+    expect(box!.cb).toBeCloseTo((box!.top + box!.floor) / 2, 6);
+    expect(box!.topTouches).toBeGreaterThanOrEqual(2);
+    expect(box!.floorTouches).toBeGreaterThanOrEqual(2);
+  });
+
+  it("rejects a one-wave range: no box and no signal", () => {
+    const r = read([80, 110, 100, 110, 104]);
+    expect(r.structures.some((s) => s.kind === "BOX")).toBe(false);
+    expect(r.state).toBe("RANGE");
+    expect(r.signal).toBeNull();
+  });
+
+  it("triggers a punchback after a breakout, a return inside and a close back above cost basis", () => {
+    const before = read([...BOX, 114, 102, 105]);
+    expect(before.signal?.status).not.toBe("TRIGGERED");
+    const r = read([...BOX, 114, 102, 106]);
+    expect(r.signal?.setup).toBe("Punchback");
+    expect(r.signal?.status).toBe("TRIGGERED");
+    expect(r.signal?.dir).toBe("Long");
+  });
+
+  it("never triggers inside a box away from its lines", () => {
+    for (const price of [101, 102, 103, 104]) {
+      expect(read([...BOX, price]).signal?.status).not.toBe("TRIGGERED");
+    }
+  });
+
+  it("blocks a short into cost basis until a candle closes below it", () => {
+    for (const price of [108, 107, 106]) {
+      const s = read([...BOX, 110, price]).signal;
+      expect(s?.status === "TRIGGERED" && s.dir === "Short").toBe(false);
+    }
+    const s = read([...BOX, 110, 104]).signal;
+    expect(s?.setup).toBe("Cost Basis Break");
+    expect(s?.status).toBe("TRIGGERED");
+    expect(s?.dir).toBe("Short");
+  });
+
+  it("triggers a breakout only on a close outside the box", () => {
+    expect(read([...BOX, 110]).signal?.status).toBe("READY");
+    const s = read([...BOX, 111]).signal;
+    expect(s?.setup).toBe("Breakout");
+    expect(s?.status).toBe("TRIGGERED");
+    expect(s?.stop).toBeCloseTo(110, 0);
+  });
+
+  it("builds the 24H candle from every bar of the day, anchored to midnight Eastern", () => {
+    // 2026-01-06: 04:00 ET premarket, 12:00 ET, 19:00 ET after-hours, then 04:00 ET next day.
+    const et = (day: number, hour: number) => Date.UTC(2026, 0, day, hour + 5) / 1000;
+    const src: Bar[] = [
+      { t: et(6, 4), o: 10, h: 12, l: 9, c: 11 }, { t: et(6, 12), o: 11, h: 15, l: 10, c: 14 },
+      { t: et(6, 19), o: 14, h: 14.5, l: 8, c: 13 }, { t: et(7, 4), o: 13, h: 13.5, l: 12, c: 12.5 },
+    ];
+    const days = aggregate(src, "24H");
+    expect(days).toHaveLength(2);
+    expect(days[0]).toMatchObject({ o: 10, h: 15, l: 8, c: 13 });
+  });
+
+  it("sets the strike at the target and the expiry at one week per structure plus a buffer week", () => {
+    const s = read([...BOX, 111]).signal!;
+    const plan = optionsPlan({ ...s, structuresInPath: 4 }, "Range", Date.UTC(2026, 0, 5) / 1000);
+    expect(plan.strike).toContain("call (at Target 1)");
+    expect(plan.expiry).toContain("4 structures + 1 buffer = 5 weeks");
+    expect(optionsPlan({ ...s, structuresInPath: 1 }, "Downtrend", Date.UTC(2026, 0, 5) / 1000).expiry).toContain("raised to 4 weeks");
+  });
+});

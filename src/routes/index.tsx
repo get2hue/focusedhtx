@@ -6,12 +6,12 @@ export const Route = createFileRoute("/")({
       { title: "Focused Live Dashboard — SPY · QQQ · IWM" },
       {
         name: "description",
-        content: "Live 3-chart trading dashboard for SPY, QQQ, and IWM implementing Focused's 15m breaks, 2m 13 EMA pullbacks, 48 EMA adds, flag channels, and real-time alerts.",
+        content: "Live 3-chart trading dashboard for SPY, QQQ, and IWM with 15min breaks, simple 2min entries and live alerts.",
       },
       { property: "og:title", content: "Focused Live Dashboard — SPY · QQQ · IWM" },
       {
         property: "og:description",
-        content: "Live 3-chart trading dashboard for SPY, QQQ, and IWM implementing Focused's 15m breaks, 2m 13 EMA pullbacks, 48 EMA adds, flag channels, and real-time alerts.",
+        content: "Live 3-chart trading dashboard for SPY, QQQ, and IWM with 15min breaks, simple 2min entries and live alerts.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -24,7 +24,7 @@ function Index() {
   return (
     <div className="h-dvh w-full overflow-hidden bg-background">
       <iframe
-        src="/team2trading-dashboard.html?v=37"
+        src="/team2trading-dashboard.html?v=39"
         title="Focused Live Dashboard — SPY · QQQ · IWM"
         className="h-full w-full border-0"
       />

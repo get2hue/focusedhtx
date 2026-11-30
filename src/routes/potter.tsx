@@ -1,0 +1,313 @@
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { POTTER_CONFIG } from "@/lib/potter/config";
+import { loadFiveMinute, loadHourly } from "@/lib/potter/data";
+import { aggregate, rankSignals, regimeOf, scanTicker, signalsToCsv, TF_NAME, type Regime, type Signal, type Status, type Summary } from "@/lib/potter/engine";
+
+const TITLE = "Potter — PotterBox scanner";
+const DESCRIPTION = "Scans your watchlist for PotterBox setups: boxes, cost basis, empty space, entry triggers, stops, targets and an options plan. Scanner only — it never places trades.";
+
+export const Route = createFileRoute("/potter")({
+  head: () => ({
+    meta: [
+      { title: TITLE },
+      { name: "description", content: DESCRIPTION },
+      { property: "og:title", content: TITLE },
+      { property: "og:description", content: DESCRIPTION },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: PotterPage,
+});
+
+const STORE_KEY = "potter.watchlist";
+const TICKER = /^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/;
+const price = (n: number) => n.toFixed(2);
+type Filter = "Actionable" | Status | "All";
+const FILTERS: Filter[] = ["Actionable", "TRIGGERED", "READY", "WATCH", "All"];
+const FILTER_NAME: Record<Filter, string> = { Actionable: "Triggered + Ready", TRIGGERED: "Triggered", READY: "Ready", WATCH: "Watch", All: "All" };
+
+function PotterPage() {
+  const navigate = useNavigate();
+  const [watchlist, setWatchlist] = useState<string[]>(POTTER_CONFIG.defaultWatchlist);
+  const [ready, setReady] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [signals, setSignals] = useState<Signal[]>([]);
+  const [summaries, setSummaries] = useState<Summary[]>([]);
+  const [failed, setFailed] = useState<string[]>([]);
+  const [regime, setRegime] = useState<Regime | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [scannedAt, setScannedAt] = useState<string>("");
+  const [filter, setFilter] = useState<Filter>("Actionable");
+  const runId = useRef(0);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const sync = () => setScrolled(window.scrollY > 400);
+    sync();
+    window.addEventListener("scroll", sync, { passive: true });
+    return () => window.removeEventListener("scroll", sync);
+  }, []);
+
+  useEffect(() => {
+    try {
+      const saved: unknown = JSON.parse(window.localStorage.getItem(STORE_KEY) ?? "null");
+      if (Array.isArray(saved)) {
+        const list = saved.filter((s): s is string => typeof s === "string" && TICKER.test(s)).slice(0, 40);
+        if (list.length) setWatchlist(list);
+      }
+    } catch { /* keep the default list */ }
+    setReady(true);
+  }, []);
+
+  const scan = useCallback(async (list: string[]) => {
+    const id = ++runId.current;
+    setProgress({ done: 0, total: list.length });
+    const now = Math.floor(Date.now() / 1000);
+    let reg: Regime = "Range";
+    try {
+      const [spy, qqq] = await Promise.all([loadHourly("SPY"), loadHourly("QQQ")]);
+      const a = regimeOf(aggregate(spy, "24H").filter((b) => b.end <= now)), b = regimeOf(aggregate(qqq, "24H").filter((x) => x.end <= now));
+      reg = a === b ? a : "Range";
+    } catch { /* regime stays Range when the indexes cannot be read */ }
+    if (id !== runId.current) return;
+    setRegime(reg);
+    const found: Signal[] = [], rows: Summary[] = [], bad: string[] = [];
+    let next = 0, done = 0;
+    const worker = async () => {
+      while (next < list.length) {
+        const sym = list[next++]!;
+        try {
+          const [hourly, m5] = await Promise.all([loadHourly(sym), loadFiveMinute(sym)]);
+          const res = scanTicker(sym, hourly, m5, now, reg);
+          found.push(...res.signals);
+          rows.push(res.summary);
+        } catch { bad.push(sym); }
+        done += 1;
+        if (id === runId.current) setProgress({ done, total: list.length });
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(3, list.length) }, worker));
+    if (id !== runId.current) return;
+    setSignals(rankSignals(found));
+    setSummaries(rows.sort((x, y) => list.indexOf(x.ticker) - list.indexOf(y.ticker)));
+    setFailed(bad);
+    setScannedAt(new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York" }));
+    setProgress(null);
+  }, []);
+
+  useEffect(() => { if (ready) void scan(watchlist); }, [ready, watchlist, scan]);
+
+  const save = (list: string[]) => {
+    setWatchlist(list);
+    try { window.localStorage.setItem(STORE_KEY, JSON.stringify(list)); } catch { /* storage is optional */ }
+  };
+  const add = () => {
+    const syms = draft.toUpperCase().split(/[\s,]+/).filter((s) => TICKER.test(s) && !watchlist.includes(s));
+    if (syms.length) save([...watchlist, ...syms].slice(0, 40));
+    setDraft("");
+  };
+  const downloadCsv = () => {
+    const url = URL.createObjectURL(new Blob([signalsToCsv(signals)], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = "potterbox-signals.csv"; a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const shown = signals.filter((s) => filter === "All" || (filter === "Actionable" ? s.status !== "WATCH" : s.status === filter));
+  const count = (f: Filter) => signals.filter((s) => f === "All" || (f === "Actionable" ? s.status !== "WATCH" : s.status === f)).length;
+  const regimeTone = regime === "Uptrend" ? "text-long" : regime === "Downtrend" ? "text-short" : "text-muted-foreground";
+
+  return (
+    <div className="min-h-dvh bg-background text-foreground">
+      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border px-4 py-3 sm:px-6">
+        <div className="flex items-center gap-2">
+          <span className="grid size-[26px] place-items-center rounded-lg bg-foreground text-[11px] font-extrabold text-background">P</span>
+          <select
+            aria-label="Page"
+            value="potter"
+            onChange={(e) => { if (e.target.value === "focused") void navigate({ to: "/" }); }}
+            className="cursor-pointer rounded-full border border-border bg-card px-2.5 py-1 text-[15px] font-bold"
+          >
+            <option value="focused">Focused</option>
+            <option value="potter">Potter</option>
+          </select>
+        </div>
+        <p className="min-w-0 text-[13px] text-muted-foreground" role="status">
+          {progress ? `Scanning ${progress.done} of ${progress.total}…` : scannedAt ? `Scanned ${scannedAt} ET · closed candles only · premarket and after-hours included` : "Starting…"}
+          {regime && <> · Market (SPY/QQQ 24H): <strong className={regimeTone}>{regime}</strong></>}
+        </p>
+        <div className="ml-auto flex gap-2">
+          <button type="button" onClick={() => void scan(watchlist)} disabled={Boolean(progress)} className="rounded-full border border-border bg-card px-4 py-1.5 text-[13px] font-semibold disabled:opacity-50">Scan again</button>
+          <button type="button" onClick={downloadCsv} disabled={!signals.length} className="rounded-full border border-border bg-card px-4 py-1.5 text-[13px] font-semibold disabled:opacity-50">Download CSV</button>
+        </div>
+      </header>
+
+      <main className="mx-auto grid max-w-[1200px] gap-7 px-4 py-6 sm:px-6">
+        <section aria-label="Watchlist" className="grid gap-2">
+          <h2 className="text-[13px] font-bold text-muted-foreground">Watchlist</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            {watchlist.map((sym) => (
+              <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-border bg-card py-1 pl-3 pr-1 text-[13px] font-semibold">
+                {sym}
+                <button type="button" aria-label={`Remove ${sym}`} onClick={() => save(watchlist.filter((s) => s !== sym))} className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-muted">×</button>
+              </span>
+            ))}
+            <form onSubmit={(e) => { e.preventDefault(); add(); }} className="flex gap-2">
+              <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add ticker" aria-label="Add ticker" className="w-28 rounded-full border border-border bg-card px-3 py-1 text-[13px]" />
+              <button type="submit" className="rounded-full bg-foreground px-3 py-1 text-[13px] font-semibold text-background">Add</button>
+            </form>
+          </div>
+          {failed.length > 0 && <p className="text-[13px] font-semibold text-ready">No prices for: {failed.join(", ")}</p>}
+        </section>
+
+        <section aria-label="Signals" className="grid gap-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="mr-2 text-lg font-bold">Signals</h2>
+            {FILTERS.map((f) => (
+              <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}
+                className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${filter === f ? "border-brand bg-brand text-background" : "border-border bg-card text-muted-foreground"}`}>
+                {FILTER_NAME[f]} ({count(f)})
+              </button>
+            ))}
+          </div>
+          {!progress && shown.length === 0 && (
+            <p className="rounded-lg border border-border bg-card p-5 text-[15px]">
+              {signals.length ? "Nothing here right now. Pick another filter to see the rest." : "No setups on this watchlist right now. The summary below shows where each ticker sits."}
+            </p>
+          )}
+          <div className="grid gap-4 lg:grid-cols-2">
+            {shown.map((s) => <SignalCard key={`${s.ticker}-${s.tf}`} s={s} />)}
+          </div>
+        </section>
+
+        <section aria-label="Watchlist summary" className="grid gap-3">
+          <h2 className="text-lg font-bold">Watchlist summary <span className="text-[13px] font-medium text-muted-foreground">· where each ticker sits on the 24H</span></h2>
+          <div className="overflow-x-auto rounded-lg border border-border bg-card">
+            <table className="w-full min-w-[640px] text-left text-[13.5px]">
+              <thead className="text-muted-foreground">
+                <tr>{["Ticker", "Price", "24H structure", "Where price is", "Nearest line", "Top", "Cost basis", "Floor"].map((h) => <th key={h} className="px-3 py-2 font-semibold">{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {summaries.map((r) => (
+                  <tr key={r.ticker} className="border-t border-border">
+                    <td className="px-3 py-2 font-bold">{r.ticker}</td>
+                    <td className="px-3 py-2 tabular-nums">{Number.isFinite(r.price) ? price(r.price) : "—"}</td>
+                    <td className="px-3 py-2">{r.state}</td>
+                    <td className="px-3 py-2">{r.position}</td>
+                    <td className="px-3 py-2">{r.nearest}</td>
+                    {[r.top, r.cb, r.floor].map((v, i) => <td key={i} className="px-3 py-2 tabular-nums">{v == null ? "—" : price(v)}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <p className="max-w-[80ch] text-[13px] text-muted-foreground">
+          Scanner only: it finds and ranks setups and never places a trade. Position size is your decision. Not checked here: earnings dates, FOMC/CPI dates, live option prices (so no "cheap contract" flag) and the 3m timeframe.
+        </p>
+      </main>
+      {scrolled && (
+        <button type="button" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          className="fixed bottom-4 right-4 z-50 grid size-10 place-items-center rounded-full bg-brand text-lg font-bold text-background shadow-lg">↑</button>
+      )}
+    </div>
+  );
+}
+
+function SignalCard({ s }: { s: Signal }) {
+  const long = s.dir === "Long";
+  const tone = long ? "text-long" : "text-short";
+  const statusClass = s.status === "TRIGGERED" ? (long ? "bg-long text-background" : "bg-short text-background") : s.status === "READY" ? "bg-ready text-background" : "bg-muted text-muted-foreground";
+  const stats: [string, string][] = [
+    [s.status === "TRIGGERED" ? "Triggered at" : "Trigger", price(s.trigger)],
+    ["Stop (close)", price(s.stop)],
+    ...s.targets.map((t, i): [string, string] => [`Target ${i + 1}`, price(t.price)]),
+    ["R/R to T1", s.rr1 == null ? "—" : String(s.rr1)],
+  ];
+  return (
+    <article className="grid content-start gap-3 rounded-lg border-[1.5px] border-foreground/80 bg-card p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-xl font-bold">{s.ticker}</h3>
+        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${statusClass}`}>{s.status}</span>
+        <span className={`text-[15px] font-bold ${tone}`}>{s.dir} · {s.setup}</span>
+        <span className="ml-auto rounded-full bg-muted px-2.5 py-0.5 text-[12px] font-semibold">{TF_NAME[s.tf]}{s.triggerTf !== s.tf ? ` (fired on ${TF_NAME[s.triggerTf]})` : ""}</span>
+      </div>
+      <p className="text-[14.5px]">{s.reason}</p>
+      <dl className="grid grid-cols-3 gap-x-3 gap-y-2 sm:grid-cols-6">
+        {stats.map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-[11.5px] font-semibold text-muted-foreground">{label}</dt>
+            <dd className={`text-[16px] font-bold tabular-nums ${tone}`}>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-[13px] text-muted-foreground">
+        Box: top <strong className="text-foreground">{price(s.top)}</strong> · cost basis <strong className="text-foreground">{price(s.cb)}</strong> · floor <strong className="text-foreground">{price(s.floor)}</strong> · touches {s.topTouches} top / {s.floorTouches} floor · {s.quality === "CLEAN" ? "clean" : "dirty"}
+      </p>
+      {s.flags.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {s.flags.map((f) => <span key={f} className="rounded-full bg-muted px-2 py-0.5 text-[12px] font-semibold">{f}</span>)}
+        </div>
+      )}
+      {s.status === "TRIGGERED" && <BoxChart s={s} />}
+      <details className="text-[13.5px]">
+        <summary className="cursor-pointer font-semibold text-muted-foreground">Stop, targets and options plan</summary>
+        <ul className="mt-2 grid gap-1.5">
+          <li>{s.stopText}</li>
+          {s.targets.map((t, i) => <li key={i}>Target {i + 1}: <strong>{price(t.price)}</strong> — {t.label}</li>)}
+          <li>Empty space above: {s.spaceAbove}</li>
+          <li>Empty space below: {s.spaceBelow}</li>
+          {s.strike && <li>Strike: <strong>{s.strike}</strong></li>}
+          {s.expiry && <li>Expiry: <strong>{s.expiry}</strong></li>}
+          {s.hedge && <li>{s.hedge}</li>}
+          {!s.strike && <li>Options plan appears once the signal triggers.</li>}
+        </ul>
+      </details>
+    </article>
+  );
+}
+
+/** The box, cost basis, trigger, stop and targets drawn over the candles. */
+function BoxChart({ s }: { s: Signal }) {
+  const W = 600, H = 240, padR = 92, padY = 12;
+  const start = Math.max(0, Math.min(s.box.startI - 8, s.bars.length - 40), s.bars.length - 140);
+  const bars = s.bars.slice(start);
+  const stopIsCb = Math.abs(s.stop - s.cb) < 1e-9;
+  const lines = [
+    { p: s.trigger, label: "Trigger", cls: "stroke-brand fill-brand" },
+    { p: s.stop, label: stopIsCb ? "Stop = CB" : "Stop", cls: "stroke-short fill-short" },
+    ...s.targets.slice(0, 2).map((t, i) => ({ p: t.price, label: `T${i + 1}`, cls: "stroke-long fill-long" })),
+  ];
+  const all = [...bars.flatMap((b) => [b.h, b.l]), s.top, s.floor, ...lines.map((l) => l.p)];
+  const lo = Math.min(...all), hi = Math.max(...all);
+  const y = (p: number) => padY + ((hi - p) / (hi - lo || 1)) * (H - 2 * padY);
+  const step = (W - padR) / bars.length;
+  const x = (i: number) => (i + 0.5) * step;
+  const boxX = Math.max(0, s.box.startI - start) * step;
+  // Price labels on the right never sit on top of each other.
+  const labels = [...lines.map((l) => ({ text: `${l.label} ${price(l.p)}`, at: y(l.p), cls: l.cls })), ...(stopIsCb ? [] : [{ text: `CB ${price(s.cb)}`, at: y(s.cb), cls: "fill-foreground" }])].sort((a, b) => a.at - b.at);
+  for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 12) labels[i]!.at = labels[i - 1]!.at + 12;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-md bg-background" role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with cost basis, trigger, stop and targets`}>
+      <rect x={boxX} y={y(s.top)} width={W - padR - boxX} height={y(s.floor) - y(s.top)} className="fill-foreground/5 stroke-foreground/60" strokeWidth={1} />
+      <line x1={boxX} x2={W - padR} y1={y(s.cb)} y2={y(s.cb)} className="stroke-foreground" strokeWidth={1} strokeDasharray="5 4" />
+      {bars.map((b, i) => {
+        const up = b.c >= b.o;
+        return (
+          <g key={b.t} className={up ? "stroke-long fill-long" : "stroke-short fill-short"}>
+            <line x1={x(i)} x2={x(i)} y1={y(b.h)} y2={y(b.l)} strokeWidth={1} />
+            <rect x={x(i) - step * 0.32} y={y(Math.max(b.o, b.c))} width={step * 0.64} height={Math.max(1, Math.abs(y(b.o) - y(b.c)))} stroke="none" />
+          </g>
+        );
+      })}
+      {lines.map((l) => (
+        <g key={l.label} className={l.cls}>
+          <line x1={0} x2={W - padR} y1={y(l.p)} y2={y(l.p)} strokeWidth={1} strokeDasharray="2 3" />
+        </g>
+      ))}
+      {labels.map((l) => <text key={l.text} x={W - padR + 4} y={l.at + 3} stroke="none" className={`text-[10px] font-semibold ${l.cls}`}>{l.text}</text>)}
+    </svg>
+  );
+}

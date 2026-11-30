@@ -6,7 +6,7 @@ const html = readFileSync(resolve(process.cwd(), "public/team2trading-dashboard.
 const source = html.split("/*ENTRY_CARD_START*/")[1]?.split("/*ENTRY_CARD_END*/")[0] ?? "";
 type Entry = { dir: string; status: string; entryTs: number; entryPrice: number; entryLabel: string; targetPrice: number; riskPrice: number; riskLabel: string };
 type Analysis = { entries: Entry[]; sessionClosed: boolean; curEmas: { ema13: number } };
-type Decision = { tone: string; kind: string; stats: { label: string; value: string }[] };
+type Decision = { tone: string; kind: string; title: string; text: string; stats: { label: string; value: string }[] };
 const deriveDecision = new Function("fmtPrice", `${source}; return deriveDecision;`)((n: number) => n.toFixed(2)) as (a: Analysis) => Decision;
 const entry: Entry = { dir: "LONG", status: "OPEN", entryTs: 100, entryPrice: 734.59, entryLabel: "13:08", targetPrice: 740, riskPrice: 733, riskLabel: "13:10" };
 const analysis = (entries: Entry[], sessionClosed = false): Analysis => ({ entries, sessionClosed, curEmas: { ema13: 734 } });
@@ -25,6 +25,14 @@ describe("single-direction entry card", () => {
     expect(result.tone).toBe("long");
     expect(result.kind).toBe("failed");
     expect(result.stats.map((s) => s.value)).toEqual(["734.59", "733.00"]);
+  });
+  it("says in plain words whether the trade is on or over", () => {
+    const live = deriveDecision(analysis([entry]));
+    expect(live.title).toBe("Long is ON");
+    expect(live.text).toBe("In at 734.59 (13:08 ET). Get out if a 2min candle closes below 734.00.");
+    const failed = deriveDecision(analysis([{ ...entry, dir: "SHORT", status: "INVALIDATED" }]));
+    expect(failed.title).toBe("Short failed — out");
+    expect(failed.text).toBe("In at 734.59 (13:08 ET). Out at 733.00 (13:10 ET). No trade right now.");
   });
   it("shows no directional prices when there is no entry", () => {
     expect(deriveDecision(analysis([])).stats).toEqual([]);

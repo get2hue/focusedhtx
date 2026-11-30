@@ -10,6 +10,9 @@
     --surface: #fffdf6;
     --surface-2: #efe8d6;
     --border: #e1d9c5;
+    --divider: #a89d82;
+    --box-border: #2c3138;
+    --accent: #2962ff;
     --text: #0c0d0f;
     --text-muted: #6a717c;
     --up: #089981;
@@ -39,7 +42,7 @@
 
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #0b0c0e; --surface: #0b0c0e; --surface-2: #191b1f; --border: #2a2d33;
+    --bg: #0b0c0e; --surface: #0b0c0e; --surface-2: #191b1f; --border: #2a2d33; --divider: #5d636e; --box-border: #dfe3e8; --accent: #4c7dff;
     --text: #f2f3f5; --text-muted: #9199a5;
     --up: #1fc7a8; --up-strong: #3ddbbd; --up-bg: rgba(31, 199, 168, 0.13);
     --down: #ff5967; --down-strong: #ff7d88; --down-bg: rgba(255, 89, 103, 0.13);
@@ -124,9 +127,21 @@
   .countdown { color: var(--text-muted); font-weight: 500; margin-left: 4px; font-variant-numeric: tabular-nums; }
   .seg { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 3px; }
   .seg-btn { border-radius: 999px; padding: 5px 14px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
-  .seg-btn[aria-pressed="true"], .tf-tab.active { background: var(--raise); color: var(--text); box-shadow: 0 1px 3px rgba(12,13,15,0.12); }
-  /* The group switcher is the main navigation, so its selected tab is a solid colour. */
-  .seg[aria-label="Layout"] .seg-btn[aria-pressed="true"] { background: #2962ff; color: #ffffff; box-shadow: 0 2px 8px rgba(41,98,255,0.35); }
+  /* Every selected switch is a solid colour so the choice is obvious. */
+  .seg-btn[aria-pressed="true"], .tf-tab.active { background: var(--accent); color: #ffffff; box-shadow: 0 2px 8px rgba(41,98,255,0.35); }
+  .to-top { position: fixed; right: 16px; bottom: 16px; z-index: 70; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: #ffffff; font-size: 18px; font-weight: 700; display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0,0,0,0.25); }
+  .to-top[hidden] { display: none; }
+  /* Phones: a tighter header so the first card is on screen sooner. */
+  @media (max-width: 600px) {
+    .topbar { padding-top: 10px; padding-bottom: 10px; gap: 6px 12px; }
+    .status { font-size: 12px; gap: 4px 6px; }
+    .topbar-actions { gap: 6px 8px; }
+    .topbar-tools { gap: 6px; margin-left: 0; }
+    .btn, .ctrl-btn { padding: 6px 10px; font-size: 12.5px; }
+    .seg-btn { padding: 5px 11px; font-size: 12.5px; }
+    .view-grid .chart-box { height: 300px; }
+  }
+  .page-select { font: inherit; font-weight: 700; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 5px 10px; cursor: pointer; }
 
   /* Settings */
   .settings { border-bottom: 1px solid var(--border); background: var(--surface-2); padding: 20px 24px; }
@@ -167,9 +182,9 @@
   .view-grid .ticker-panel.off { display: none; }
   /* Divider lines between cards: one down each column gap, one under each row. */
   .view-grid .charts-grid { --cg: 32px; overflow-x: clip; }
-  .view-grid .ticker-panel { position: relative; padding-bottom: 22px; border-bottom: 1px solid var(--border); }
+  .view-grid .ticker-panel { position: relative; padding-bottom: 22px; border-bottom: 1px solid var(--divider); }
   .view-grid .setups:not([open]) summary { border-bottom: none; padding-bottom: 0; }
-  .view-grid .ticker-panel::before { content: ""; position: absolute; top: 0; bottom: 22px; left: calc(var(--cg) / -2); width: 1px; background: var(--border); pointer-events: none; }
+  .view-grid .ticker-panel::before { content: ""; position: absolute; top: 0; bottom: 22px; left: calc(var(--cg) / -2); width: 1px; background: var(--divider); pointer-events: none; }
   .view-grid .p-head { display: grid; grid-template-rows: 1fr auto; align-content: start; }
   .view-grid .p-badges { justify-content: flex-start; min-height: 26px; }
   .all-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -196,6 +211,11 @@
   .view-grid .charts-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px var(--cg); align-items: stretch; }
   .view-grid .p-price { font-size: 30px; }
   .view-grid .chart-box { height: 340px; }
+  /* The 2-minute chart has 195 candles: it takes the whole row and more height so each one is readable. */
+  .view-grid .charts-grid { grid-auto-flow: row dense; }
+  .view-grid .ticker-panel.tf-2m { grid-column: 1 / -1; }
+  .ticker-panel.tf-2m .chart-box, .view-grid .ticker-panel.tf-2m .chart-box { height: 520px; }
+  @media (max-width: 899px) { .ticker-panel.tf-2m .chart-box, .view-grid .ticker-panel.tf-2m .chart-box { height: 420px; } }
   @media (max-width: 899px) { .view-grid .charts-grid { grid-template-columns: minmax(0, 1fr); } }
   .view-compact .charts-grid { grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); }
   .view-compact .chart-box { height: 280px; }
@@ -274,7 +294,7 @@
   .session-badge { background: var(--surface-2); color: var(--text-muted); }
 
   /* Decision card */
-  .decision { border-radius: 8px; min-width: 0; padding: 18px 20px; background: var(--surface-2); display: flex; flex-direction: column; gap: 10px; }
+  .decision { border: 1.5px solid var(--box-border); border-radius: 8px; min-width: 0; padding: 18px 20px; background: var(--surface-2); display: flex; flex-direction: column; gap: 10px; }
   .decision.long { background: var(--up-bg); color: var(--up-strong); }
   .decision.short { background: var(--down-bg); color: var(--down-strong); }
   .decision.ready { background: var(--ready-bg); }
@@ -388,8 +408,14 @@
   <div id="issueBar" class="issue-bar" role="status" hidden></div>
   <div id="healBar" class="heal-bar" role="status" hidden></div>
 
+  <button type="button" id="toTopBtn" class="to-top" aria-label="Back to top" hidden>↑</button>
   <header class="topbar">
-    <div class="brand"><span class="brand-mark">F</span><span>Focused</span></div>
+    <div class="brand"><span class="brand-mark">F</span>
+      <select id="pageSelect" class="page-select" aria-label="Page">
+        <option value="focused" selected>Focused</option>
+        <option value="potter">Potter</option>
+      </select>
+    </div>
     <div class="status" id="connStatus" role="status">
       <svg id="heartbeat" class="heartbeat flat" viewBox="0 0 64 20" width="64" height="20" aria-hidden="true">
         <polyline class="hb-flat" points="0,10 64,10" />
@@ -2373,10 +2399,11 @@
     if (t && !(t.daily && Date.now() - t.dailyAt < DAILY_MAX_AGE_MS)) {
       t.dailyPending = fetchDaily(symbol).then((d) => { if (d) { t.daily = d; t.dailyAt = Date.now(); } });
     }
-    if (t && t.dailyPending) { await t.dailyPending; t.dailyPending = null; }
     for (const r of routes) {
       try {
-        const json = await fetchWithTimeout(r.url, 7500);
+        // The minute bars and the official daily figures download side by side.
+        const [json] = await Promise.all([fetchWithTimeout(r.url, 7500), t && t.dailyPending ? t.dailyPending.catch(() => null) : null]);
+        if (t) t.dailyPending = null;
         const fresh = slimFromJson(json);
         const slim = incremental ? mergeSlim(t.slim, fresh) : fresh;
         const parsed = parseYahooChartJson(slim, symbol);
@@ -2634,6 +2661,7 @@
           const tf = btn.dataset.tf;
           if (tState.tf === tf) return;
           tState.tf = tf;
+          panel.classList.toggle("tf-2m", tf === "2m");
           panel.querySelectorAll(".tf-tab").forEach((b) => {
             const active = b.dataset.tf === tf;
             b.classList.toggle("active", active);
@@ -2696,7 +2724,8 @@
     const box = t.dom.chartBox;
     const w = Math.max(240, Math.floor(box.clientWidth));
     const h = Math.max(260, Math.floor(box.clientHeight));
-    const dpr = window.devicePixelRatio || 1;
+    // Phones report 3x screens; 2x is as sharp to the eye and draws much faster.
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const canvas = t.dom.canvas;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
@@ -2733,7 +2762,7 @@
     if (!entry) {
       return {
         kind: a.sessionClosed ? "closed" : "wait", tone: "wait", chip: "No entry", chipTone: "",
-        title: "No entry", text: a.sessionClosed ? "Market closed." : "Waiting for a confirmed entry.", stats: [],
+        title: a.sessionClosed ? "No entry today" : "No entry yet", text: a.sessionClosed ? "Market closed." : "Nothing to do. Waiting for a 15min break, then a pullback.", stats: [],
       };
     }
     const isLong = entry.dir === "LONG";
@@ -2741,26 +2770,40 @@
     const failed = entry.status === "INVALIDATED";
     const hit = entry.status === "AT TARGET";
     const closed = a.sessionClosed;
+    const side = isLong ? "Long" : "Short";
     const levelNames = { PDH: "yesterday's high", PDL: "yesterday's low", PMH: "the premarket high", PML: "the premarket low" };
-    const why = levelNames[entry.level] ? `After the 15min close ${isLong ? "above" : "below"} ${levelNames[entry.level]}. ` : "";
-    const status = failed ? `Failed at ${entry.riskLabel || entry.entryLabel} ET` : hit ? "Target hit" : closed ? "Session ended" : "Active";
+    const reason = levelNames[entry.level] ? ` Reason: 15min close ${isLong ? "above" : "below"} ${levelNames[entry.level]}.` : "";
+    const inAt = `In at ${fmtPrice(entry.entryPrice)} (${entry.entryLabel} ET).`;
+    const exitLabel = entry.riskLabel || entry.entryLabel;
     const stats = [
-      { label: "Entry", value: fmtPrice(entry.entryPrice), sub: `${entry.entryLabel} ET` },
+      { label: "In at", value: fmtPrice(entry.entryPrice), sub: `${entry.entryLabel} ET` },
     ];
-    if (failed && Number.isFinite(entry.riskPrice)) {
-      stats.push({ label: "Exit", value: fmtPrice(entry.riskPrice), sub: `${entry.riskLabel || entry.entryLabel} ET` });
+    let title, text, kind, chip;
+    if (failed) {
+      kind = "failed"; chip = `${side} failed`;
+      title = `${side} failed — out`;
+      text = `${inAt} Out at ${Number.isFinite(entry.riskPrice) ? fmtPrice(entry.riskPrice) : "the exit"} (${exitLabel} ET). ${closed ? "Market closed." : "No trade right now."}`;
+      if (Number.isFinite(entry.riskPrice)) stats.push({ label: "Out at", value: fmtPrice(entry.riskPrice), sub: `${exitLabel} ET` });
     } else {
-      stats.push({ label: "Target", value: Number.isFinite(entry.targetPrice) ? fmtPrice(entry.targetPrice) : "Next zone", sub: "" });
-      if (!closed && !hit && Number.isFinite(a.curEmas.ema13)) {
-        stats.push({ label: "Exit level", value: fmtPrice(a.curEmas.ema13), sub: `2m close ${isLong ? "below" : "above"}` });
+      const target = Number.isFinite(entry.targetPrice) ? fmtPrice(entry.targetPrice) : "";
+      stats.push({ label: "Target", value: target || "Next zone", sub: "" });
+      if (hit) {
+        kind = "target"; chip = `${side} hit target`;
+        title = `${side} hit its target`;
+        text = `${inAt} Target ${target || "zone"} reached. ${closed ? "Market closed." : "No trade right now."}`;
+      } else if (closed) {
+        kind = "closed"; chip = `${side} ended`;
+        title = `${side} ended at the close`;
+        text = `${inAt} Still open when the market closed.`;
+      } else {
+        kind = "live"; chip = `${side} is on`;
+        title = `${side} is ON`;
+        const exitAt = Number.isFinite(a.curEmas.ema13) ? fmtPrice(a.curEmas.ema13) : "";
+        text = `${inAt}${exitAt ? ` Get out if a 2min candle closes ${isLong ? "below" : "above"} ${exitAt}.` : ""}${reason}`;
+        if (exitAt) stats.push({ label: `Out if ${isLong ? "below" : "above"}`, value: exitAt, sub: "2min close" });
       }
     }
-    return {
-      kind: failed ? "failed" : hit ? "target" : closed ? "closed" : "live",
-      tone, chip: `${isLong ? "Long" : "Short"} entry`, chipTone: tone,
-      title: `${isLong ? "Long" : "Short"} entry`,
-      text: `${why}${status}${failed && !closed ? " — exit" : ""}${closed ? " · Market closed" : ""}.`, stats,
-    };
+    return { kind, tone, chip, chipTone: tone, title, text, stats };
   }
   /*ENTRY_CARD_END*/
 
@@ -3582,6 +3625,23 @@
 
   // ---------- Wire Controls & Init ----------
   function initControls() {
+    // Back-to-top arrow: shown once the page is scrolled down.
+    const toTop = document.getElementById("toTopBtn");
+    const syncToTop = () => { toTop.hidden = window.scrollY < 400; };
+    window.addEventListener("scroll", syncToTop, { passive: true });
+    toTop.addEventListener("click", () => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+    syncToTop();
+    // Page switcher: Potter is a separate page of the app.
+    const pageSelect = document.getElementById("pageSelect");
+    pageSelect.addEventListener("change", () => {
+      if (pageSelect.value !== "potter") return;
+      try {
+        if (window.top !== window.self && window.top.location.origin === window.location.origin) { window.top.location.assign("/potter"); return; }
+      } catch { /* opened inside another site: fall through */ }
+      const web = window.location.protocol === "http:" || window.location.protocol === "https:";
+      window.location.assign(`${web ? "" : APP_ORIGIN}/potter`);
+    });
+    window.addEventListener("pageshow", () => { pageSelect.value = "focused"; });
     document.getElementById("watchAddForm").addEventListener("submit", (event) => {
       event.preventDefault();
       const input = document.getElementById("watchTickerInput");

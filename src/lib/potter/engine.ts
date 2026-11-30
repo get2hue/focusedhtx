@@ -1,0 +1,502 @@
+// PotterBox scanner: naked price structure only (boxes, cost basis, empty space). It finds and
+// classifies setups; it never places trades. Signals use closed candles only (no lookahead).
+import { POTTER_CONFIG, type PotterConfig } from "./config";
+
+export type Bar = { t: number; o: number; h: number; l: number; c: number };
+export type TfBar = Bar & { end: number };
+export const TFS = ["W", "24H", "8H", "4H", "2H", "1H", "30m", "15m", "5m"] as const;
+export type Tf = (typeof TFS)[number];
+export const TF_NAME: Record<Tf, string> = { W: "Weekly", "24H": "24H", "8H": "8H", "4H": "4H", "2H": "2H", "1H": "1H", "30m": "30m", "15m": "15m", "5m": "5m" };
+const TF_SEC: Record<Tf, number> = { W: 604800, "24H": 86400, "8H": 28800, "4H": 14400, "2H": 7200, "1H": 3600, "30m": 1800, "15m": 900, "5m": 300 };
+/** Timeframes built from the hourly feed; the rest come from the 5-minute feed. */
+export const HOURLY_TFS: Tf[] = ["W", "24H", "8H", "4H", "2H", "1H"];
+
+/** US Eastern offset from UTC in seconds (daylight time: 2nd Sunday of March to 1st Sunday of November). */
+export function etOffsetSec(t: number): number {
+  const y = new Date(t * 1000).getUTCFullYear();
+  const nthSunday = (month: number, n: number) => 1 + ((7 - new Date(Date.UTC(y, month, 1)).getUTCDay()) % 7) + (n - 1) * 7;
+  const start = Date.UTC(y, 2, nthSunday(2, 2), 7) / 1000;
+  const end = Date.UTC(y, 10, nthSunday(10, 1), 6) / 1000;
+  return t >= start && t < end ? -4 * 3600 : -5 * 3600;
+}
+export function etMinuteOfDay(t: number): number {
+  const local = t + etOffsetSec(t);
+  return Math.floor((((local % 86400) + 86400) % 86400) / 60);
+}
+
+function bucket(t: number, tf: Tf): { key: number; end: number } {
+  const off = etOffsetSec(t);
+  const local = t + off;
+  if (tf === "W") {
+    const k = Math.floor((Math.floor(local / 86400) + 3) / 7); // Monday to Sunday
+    return { key: k, end: ((k + 1) * 7 - 3) * 86400 - 2 * 86400 - 4 * 3600 - off }; // Friday 20:00 ET
+  }
+  if (tf === "24H") {
+    const day = Math.floor(local / 86400); // anchored to midnight ET
+    return { key: day, end: day * 86400 + 20 * 3600 - off }; // after-hours ends 20:00 ET
+  }
+  const sec = TF_SEC[tf];
+  if (sec >= 3600) {
+    const k = Math.floor(local / sec);
+    return { key: k, end: (k + 1) * sec - off };
+  }
+  const k = Math.floor(t / sec);
+  return { key: k, end: (k + 1) * sec };
+}
+
+/** Builds candles of one timeframe from smaller bars (extended hours included). */
+export function aggregate(src: Bar[], tf: Tf): TfBar[] {
+  const out: TfBar[] = [];
+  let key = NaN;
+  for (const b of src) {
+    const k = bucket(b.t, tf);
+    const last = out[out.length - 1];
+    if (last && k.key === key) {
+      if (b.h > last.h) last.h = b.h;
+      if (b.l < last.l) last.l = b.l;
+      last.c = b.c;
+    } else {
+      key = k.key;
+      out.push({ t: b.t, o: b.o, h: b.h, l: b.l, c: b.c, end: k.end });
+    }
+  }
+  return out;
+}
+
+const median = (a: number[]) => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)]! : NaN; };
+
+/**
+ * Extended-hours feeds carry stray prints. A price far from the candles on BOTH sides of it is a bad
+ * print, not a move (a real gap stays at the new level), so it is pulled back; the same for a wick far
+ * beyond its own body.
+ */
+export function cleanBars(src: Bar[]): Bar[] {
+  const rets: number[] = [];
+  for (let i = 1; i < src.length; i++) rets.push(Math.abs(src[i]!.c / src[i - 1]!.c - 1));
+  const thr = Math.min(0.06, Math.max(0.01, 8 * (median(rets) || 0)));
+  const out = src.map((b) => ({ ...b }));
+  const med = (from: number, to: number) => median(out.slice(Math.max(0, from), Math.max(0, to)).map((b) => b.c));
+  for (let i = 0; i < out.length; i++) {
+    const b = out[i]!;
+    const before = med(i - 3, i), after = median(src.slice(i + 1, i + 4).map((x) => x.c));
+    const off = (v: number) => Number.isFinite(before) && Number.isFinite(after) && Math.abs(v / before - 1) > thr && Math.abs(v / after - 1) > thr;
+    if (off(b.c)) b.c = before;
+    if (off(b.o)) b.o = before;
+    const hi = Math.max(b.o, b.c), lo = Math.min(b.o, b.c);
+    if (b.h > hi * (1 + thr) || b.h < hi) b.h = hi;
+    if (b.l < lo * (1 - thr) || b.l > lo) b.l = lo;
+  }
+  return out;
+}
+
+export function atrSeries(bars: Bar[], period: number): number[] {
+  const out: number[] = [];
+  let atr = 0;
+  for (let i = 0; i < bars.length; i++) {
+    const b = bars[i]!;
+    const pc = i > 0 ? bars[i - 1]!.c : b.o;
+    const tr = Math.max(b.h - b.l, Math.abs(b.h - pc), Math.abs(b.l - pc));
+    atr = i === 0 ? tr : i < period ? (atr * i + tr) / (i + 1) : (atr * (period - 1) + tr) / period;
+    out.push(atr);
+  }
+  return out;
+}
+
+const bodyHi = (b: Bar) => Math.max(b.o, b.c);
+const bodyLo = (b: Bar) => Math.min(b.o, b.c);
+
+export type Swing = { i: number; kind: "H" | "L"; body: number; wick: number; /** The wave still forming. */ live?: boolean };
+
+/** Waves: a swing is confirmed once price reverses by `swingAtr` ATRs; the wave still forming is added last. */
+export function findSwings(bars: Bar[], atr: number[], cfg: PotterConfig = POTTER_CONFIG): Swing[] {
+  const out: Swing[] = [];
+  if (bars.length < 3) return out;
+  const push = (i: number, kind: "H" | "L") => {
+    const b = bars[i]!;
+    out.push({ i, kind, body: kind === "H" ? bodyHi(b) : bodyLo(b), wick: kind === "H" ? b.h : b.l });
+  };
+  const argExt = (from: number, to: number, kind: "H" | "L") => {
+    let best = from;
+    for (let j = from; j <= to; j++) {
+      if (kind === "H" ? bodyHi(bars[j]!) > bodyHi(bars[best]!) : bodyLo(bars[j]!) < bodyLo(bars[best]!)) best = j;
+    }
+    return best;
+  };
+  let dir = 0, hi = 0, lo = 0;
+  for (let i = 1; i < bars.length; i++) {
+    const b = bars[i]!;
+    const thr = cfg.swingAtr * atr[i]!;
+    if (dir >= 0 && bodyHi(b) > bodyHi(bars[hi]!)) hi = i;
+    if (dir <= 0 && bodyLo(b) < bodyLo(bars[lo]!)) lo = i;
+    if (dir >= 0 && hi < i && bodyHi(bars[hi]!) - bodyLo(b) >= thr) {
+      push(hi, "H"); dir = -1; lo = argExt(hi + 1, i, "L");
+    } else if (dir <= 0 && lo < i && bodyHi(b) - bodyLo(bars[lo]!) >= thr) {
+      push(lo, "L"); dir = 1; hi = argExt(lo + 1, i, "H");
+    }
+  }
+  if (dir > 0) push(hi, "H");
+  else if (dir < 0) push(lo, "L");
+  if (dir !== 0) out[out.length - 1]!.live = true;
+  return out;
+}
+
+export type Structure = {
+  kind: "BOX" | "RANGE";
+  top: number; floor: number; cb: number; height: number;
+  topTouches: number; floorTouches: number;
+  quality: "CLEAN" | "DIRTY";
+  startI: number; lastContactI: number; lastContact: "H" | "L";
+  atr: number;
+  /** in = price still inside; out = closed outside; back = broke out and came back in. */
+  phase: "in" | "out" | "back";
+  brokeDir: 0 | 1 | -1;
+  breakI: number; reenterI: number;
+  /** Punched clean through: no entries, levels only. */
+  isVoid: boolean;
+  /** After coming back in: has price closed on the far side of cost basis from where it re-entered? */
+  retested: boolean;
+  extremeAfterBreak: number;
+  endI: number;
+};
+
+const mean = (a: number[]) => a.reduce((s, v) => s + v, 0) / a.length;
+
+/** Finds consolidation structures from repeated contacts. Two or more waves on BOTH sides = BOX; fewer = RANGE. */
+export function findStructures(bars: Bar[], cfg: PotterConfig = POTTER_CONFIG): Structure[] {
+  const atr = atrSeries(bars, cfg.atrPeriod);
+  const swings = findSwings(bars, atr, cfg);
+  const out: Structure[] = [];
+  let a = 0;
+  while (a < swings.length) {
+    const tops: Swing[] = [], floors: Swing[] = [];
+    let b = a;
+    for (; b < swings.length; b++) {
+      const sw = swings[b]!;
+      const side = sw.kind === "H" ? tops : floors;
+      // Boundaries are zones drawn by eye: the slack grows with the height of the box.
+      const height = tops.length && floors.length ? mean(tops.map((s) => s.body)) - mean(floors.map((s) => s.body)) : 0;
+      const tol = Math.max(cfg.contactAtr * atr[sw.i]!, cfg.contactHeightPct * height);
+      const line = side.length ? mean(side.map((s) => s.body)) : NaN;
+      if (side.length && Math.abs(sw.body - line) > tol) break;
+      // A wave still forming that has closed beyond the line is a break in progress, not a contact.
+      if (side.length && sw.live && (sw.kind === "H" ? sw.body > line + cfg.breakAtr * atr[sw.i]! : sw.body < line - cfg.breakAtr * atr[sw.i]!)) break;
+      side.push(sw);
+    }
+    const isBox = tops.length >= cfg.minContactsPerSide && floors.length >= cfg.minContactsPerSide;
+    const isRange = !isBox && tops.length >= 1 && floors.length >= 1 && tops.length + floors.length >= 3;
+    if (!isBox && !isRange) { a += 1; continue; }
+    const top = mean(tops.map((s) => s.body)), floor = mean(floors.map((s) => s.body));
+    if (!(top > floor)) { a += 1; continue; }
+    const contacts = [...tops, ...floors].sort((x, y) => x.i - y.i);
+    const lastC = contacts[contacts.length - 1]!;
+    const boxAtr = atr[lastC.i]!;
+    const wickiness = mean(contacts.map((s) => Math.abs(s.wick - s.body))) / (boxAtr || 1);
+    const st: Structure = {
+      kind: isBox ? "BOX" : "RANGE", top, floor, cb: (top + floor) / 2, height: top - floor,
+      topTouches: tops.length, floorTouches: floors.length,
+      quality: wickiness > cfg.cleanWickAtr ? "DIRTY" : "CLEAN",
+      startI: contacts[0]!.i, lastContactI: lastC.i, lastContact: lastC.kind, atr: boxAtr,
+      phase: "in", brokeDir: 0, breakI: -1, reenterI: -1, isVoid: false, retested: false,
+      extremeAfterBreak: NaN, endI: lastC.i,
+    };
+    const buf = cfg.breakAtr * boxAtr;
+    for (let i = lastC.i + 1; i < bars.length && !st.isVoid; i++) {
+      const bar = bars[i]!;
+      const pos = bar.c > top + buf ? 1 : bar.c < floor - buf ? -1 : 0;
+      if (st.phase === "in") {
+        if (pos !== 0) { st.phase = "out"; st.brokeDir = pos; st.breakI = i; st.extremeAfterBreak = pos > 0 ? bar.h : bar.l; } else st.endI = i;
+      } else {
+        if (st.brokeDir > 0 ? bar.h > st.extremeAfterBreak : bar.l < st.extremeAfterBreak) st.extremeAfterBreak = st.brokeDir > 0 ? bar.h : bar.l;
+        if (pos === -st.brokeDir) st.isVoid = true;
+        else if (st.phase === "out" && pos === 0) { st.phase = "back"; st.reenterI = i; }
+        else if (st.phase === "back" && pos === st.brokeDir) { st.phase = "out"; st.breakI = i; st.retested = false; }
+        else if (st.phase === "back" && (st.brokeDir > 0 ? bar.c < st.cb : bar.c > st.cb)) st.retested = true;
+      }
+    }
+    out.push(st);
+    // A range hands its last wave to the next structure, so a box that starts there keeps that contact.
+    a = Math.max(isBox ? b : b - 1, a + 1);
+  }
+  return out;
+}
+
+export type Setup = "Cost Basis Break" | "Breakout" | "Breakdown" | "Punchback" | "Punchdown" | "Floor Reclaim" | "Top Rejection" | "EOD 24H" | "Cleaner Entry";
+export type Status = "TRIGGERED" | "READY" | "WATCH";
+export type Target = { price: number; label: string };
+export type Signal = {
+  ticker: string; tf: Tf; setup: Setup; status: Status; dir: "Long" | "Short";
+  top: number; cb: number; floor: number; topTouches: number; floorTouches: number; quality: "CLEAN" | "DIRTY";
+  trigger: number; triggerTf: Tf; stop: number; stopText: string;
+  targets: Target[]; spaceAbove: string; spaceBelow: string; rr1: number | null; rr2: number | null;
+  strike: string; expiry: string; hedge: string; flags: string[]; reason: string; sameBoxOn: Tf[];
+  structuresInPath: number; bars: TfBar[]; box: Structure;
+};
+export type TfState = "BOX" | "RANGE" | "VOID" | "UNBOXABLE";
+export type TfAnalysis = { tf: Tf; state: TfState; box: Structure | null; structures: Structure[]; signal: Signal | null; bars: TfBar[]; live: number };
+
+const fmt = (n: number) => (n >= 1000 ? n.toFixed(0) : n >= 100 ? n.toFixed(2) : n.toFixed(2));
+
+function pathLevels(dir: 1 | -1, entry: number, box: Structure, all: Structure[], bars: Bar[], cfg: PotterConfig) {
+  const edge = dir > 0 ? box.top : box.floor;
+  const near = (o: Structure) => (dir > 0 ? o.floor : o.top);
+  const far = (o: Structure) => (dir > 0 ? o.top : o.floor);
+  const beyond = all
+    .filter((o) => o !== box && o.kind === "BOX" && dir * (near(o) - edge) > 0)
+    .sort((x, y) => dir * (near(x) - near(y)));
+  const nb = beyond[0];
+  const extreme = bars.reduce((m, b) => (dir > 0 ? Math.max(m, b.h) : Math.min(m, b.l)), dir > 0 ? -Infinity : Infinity);
+  const limit = nb ? near(nb) : dir * (extreme - edge) > cfg.minRoomAtr * box.atr ? extreme : null;
+  const list: Target[] = [];
+  const up = dir > 0;
+  if (dir * (edge - entry) > 0) list.push({ price: edge, label: up ? "Box top" : "Box floor" });
+  if (limit != null) {
+    list.push({ price: (edge + limit) / 2, label: `50% of the empty space ${up ? "above" : "below"}` });
+    if (nb) {
+      list.push({ price: near(nb), label: `Next box ${up ? "floor" : "top"}` });
+      list.push({ price: nb.cb, label: "Next box cost basis" });
+      list.push({ price: far(nb), label: `Next box ${up ? "top" : "floor"}` });
+    } else list.push({ price: limit, label: up ? "Prior high" : "Prior low" });
+  } else {
+    list.push({ price: edge + dir * box.height, label: `One box height ${up ? "above" : "below"} (no structure in the way)` });
+  }
+  // First green candle to the left for longs (first red for shorts): its near end is a default target.
+  for (let i = bars.length - 2; i >= 0; i--) {
+    const b = bars[i]!;
+    if (up ? b.c > b.o && b.l > entry : b.c < b.o && b.h < entry) { list.push({ price: up ? b.l : b.h, label: up ? "Bottom of the first green candle to the left" : "Top of the first red candle to the left" }); break; }
+  }
+  // Nearest unfilled gap in the path.
+  for (let i = bars.length - 1; i > 0; i--) {
+    const b = bars[i]!, p = bars[i - 1]!;
+    const lvl = up ? p.l : p.h;
+    if (!(up ? b.h < p.l && lvl > entry : b.l > p.h && lvl < entry)) continue;
+    let filled = false;
+    for (let j = i + 1; j < bars.length && !filled; j++) filled = up ? bars[j]!.h >= lvl : bars[j]!.l <= lvl;
+    if (!filled) { list.push({ price: lvl, label: "Unfilled gap" }); break; }
+  }
+  const tol = 0.25 * box.atr;
+  const targets: Target[] = [];
+  for (const t of list.filter((t) => dir * (t.price - entry) > tol).sort((x, y) => dir * (x.price - y.price))) {
+    if (!targets.some((x) => Math.abs(x.price - t.price) < tol)) targets.push(t);
+  }
+  const space = limit == null ? "Open — no structure" : `${fmt(Math.min(edge, limit))}–${fmt(Math.max(edge, limit))} (50% at ${fmt((edge + limit) / 2)})`;
+  const blocked = Boolean(nb) && Math.abs(near(nb!) - edge) < cfg.minRoomAtr * box.atr;
+  const last = targets[Math.min(1, targets.length - 1)];
+  const structuresInPath = 1 + (last ? beyond.filter((o) => dir * (last.price - near(o)) >= 0).length : 0);
+  return { targets: targets.slice(0, 3), space, blocked, structuresInPath };
+}
+
+/** Reads one timeframe: its active box and, if the rules allow, one signal. `bars` must be closed candles only. */
+export function analyzeTf(ticker: string, tf: Tf, bars: TfBar[], live: number, cfg: PotterConfig = POTTER_CONFIG): TfAnalysis {
+  const recent = bars.slice(-cfg.lookbackBars);
+  const structures = findStructures(recent, cfg);
+  let box: Structure | null = null;
+  for (let i = structures.length - 1; i >= 0 && !box; i--) {
+    const s = structures[i]!;
+    if (live <= s.top + s.height && live >= s.floor - s.height) box = s;
+  }
+  const base = { tf, structures, bars: recent, live };
+  if (!box) return { ...base, state: "UNBOXABLE", box: null, signal: null };
+  if (box.kind === "RANGE") return { ...base, state: "RANGE", box, signal: null };
+  if (box.isVoid) return { ...base, state: "VOID", box, signal: null };
+
+  const n = recent.length;
+  const lastBar = recent[n - 1]!, prev = recent[n - 2] ?? lastBar;
+  const { top, floor, cb, atr } = box;
+  const buf = cfg.breakAtr * atr, ready = cfg.readyAtr * atr;
+  const fresh = (i: number) => i >= n - cfg.freshBars;
+  const tfName = TF_NAME[tf];
+  type Draft = { setup: Setup; status: Status; dir: 1 | -1; trigger: number; stop: number; reason: string };
+  let d: Draft | null = null;
+  const crossUp = prev.c <= cb && lastBar.c > cb, crossDown = prev.c >= cb && lastBar.c < cb;
+
+  if (box.phase === "out") {
+    // Full trigger: a candle CLOSE outside the box.
+    if (fresh(box.breakI)) {
+      d = box.brokeDir > 0
+        ? { setup: "Breakout", status: "TRIGGERED", dir: 1, trigger: recent[box.breakI]!.c, stop: top, reason: `A ${tfName} candle closed above the box top at ${fmt(top)}.` }
+        : { setup: "Breakdown", status: "TRIGGERED", dir: -1, trigger: recent[box.breakI]!.c, stop: floor, reason: `A ${tfName} candle closed below the box floor at ${fmt(floor)}.` };
+    }
+  } else if (box.phase === "back") {
+    // Punchback: broke out up, came back in, retested inside, then closes back above cost basis (mirror: punchdown).
+    const up = box.brokeDir > 0;
+    const setup: Setup = up ? "Punchback" : "Punchdown";
+    const word = up ? "above" : "below";
+    if (box.retested && (up ? crossUp : crossDown)) {
+      d = { setup, status: "TRIGGERED", dir: up ? 1 : -1, trigger: lastBar.c, stop: cb, reason: `Price broke ${up ? "out" : "down"}, came back into the box, retested, and a ${tfName} candle closed back ${word} cost basis at ${fmt(cb)}.` };
+    } else if (box.retested && (up ? lastBar.c <= cb : lastBar.c >= cb) && Math.abs(live - cb) <= ready) {
+      d = { setup, status: "READY", dir: up ? 1 : -1, trigger: cb, stop: cb, reason: `Back inside the box after a ${up ? "breakout" : "breakdown"} and sitting at cost basis ${fmt(cb)} — needs a ${tfName} close ${word} it.` };
+    } else if (up ? lastBar.c <= cb || !box.retested : lastBar.c >= cb || !box.retested) {
+      d = { setup, status: "WATCH", dir: up ? 1 : -1, trigger: cb, stop: cb, reason: `Price came back into the box after a ${up ? "breakout" : "breakdown"}; watching for a retest and a ${tfName} close ${word} cost basis ${fmt(cb)}.` };
+    }
+  } else {
+    const sweptFloor = lastBar.l < floor - buf && lastBar.c > floor, sweptTop = lastBar.h > top + buf && lastBar.c < top;
+    if (crossUp || crossDown) {
+      // Core rule: a candle closes through cost basis. A short needs the close BELOW it first — never short into it.
+      d = crossUp
+        ? { setup: "Cost Basis Break", status: "TRIGGERED", dir: 1, trigger: lastBar.c, stop: cb, reason: `A ${tfName} candle closed up through cost basis at ${fmt(cb)}; next stop is the box top ${fmt(top)}.` }
+        : { setup: "Cost Basis Break", status: "TRIGGERED", dir: -1, trigger: lastBar.c, stop: cb, reason: `A ${tfName} candle closed down through cost basis at ${fmt(cb)}; next stop is the box floor ${fmt(floor)}.` };
+    } else if (sweptFloor) {
+      d = { setup: "Floor Reclaim", status: "WATCH", dir: 1, trigger: cb, stop: floor, reason: `Price dipped under the floor ${fmt(floor)} and closed back above it; long only after a ${tfName} close above cost basis ${fmt(cb)}.` };
+    } else if (sweptTop) {
+      d = { setup: "Top Rejection", status: "WATCH", dir: -1, trigger: cb, stop: top, reason: `Price was rejected at the top ${fmt(top)} and closed back under it; short only after a ${tfName} close below cost basis ${fmt(cb)}.` };
+    } else if (top - live <= ready && live > cb) {
+      d = { setup: "Breakout", status: "READY", dir: 1, trigger: top, stop: top, reason: `Pressing the box top ${fmt(top)} (touch ${box.topTouches}); needs a ${tfName} close above it.` };
+    } else if (live - floor <= ready && live < cb) {
+      d = { setup: "Breakdown", status: "READY", dir: -1, trigger: floor, stop: floor, reason: `Pressing the box floor ${fmt(floor)} (touch ${box.floorTouches}); needs a ${tfName} close below it.` };
+    } else if (Math.abs(live - cb) <= ready) {
+      const up = lastBar.c <= cb;
+      d = { setup: "Cost Basis Break", status: "READY", dir: up ? 1 : -1, trigger: cb, stop: cb, reason: `Sitting at cost basis ${fmt(cb)}; needs a ${tfName} close ${up ? "above" : "below"} it.` };
+    } else {
+      const up = lastBar.c < cb;
+      d = { setup: "Cost Basis Break", status: "WATCH", dir: up ? 1 : -1, trigger: cb, stop: cb, reason: `Inside the box ${up ? "below" : "above"} cost basis ${fmt(cb)}; nothing to do until a ${tfName} candle closes through it.` };
+    }
+  }
+  if (!d) return { ...base, state: "BOX", box, signal: null };
+
+  const path = pathLevels(d.dir, d.trigger, box, structures, recent, cfg);
+  const other = pathLevels(d.dir > 0 ? -1 : 1, d.trigger, box, structures, recent, cfg);
+  const breakSetup = d.setup === "Breakout" || d.setup === "Breakdown";
+  // The blender: a break straight into the next box has no room to travel, so it is not a setup.
+  if (breakSetup && path.blocked) return { ...base, state: "BOX", box, signal: null };
+  const risk = Math.max(Math.abs(d.trigger - d.stop), cfg.minRiskAtr * atr);
+  const rr = (t?: Target) => (t ? Math.round((Math.abs(t.price - d!.trigger) / risk) * 10) / 10 : null);
+  const flags: string[] = [];
+  if (Math.max(box.topTouches, box.floorTouches) >= cfg.exhaustedContacts) flags.push(`${box.topTouches >= cfg.exhaustedContacts ? "Top" : "Floor"} touched ${Math.max(box.topTouches, box.floorTouches)}x — exhausted`);
+  else if ((d.dir > 0 ? box.topTouches : box.floorTouches) >= cfg.standardContacts) flags.push("3rd touch — break zone");
+  const signal: Signal = {
+    ticker, tf, setup: d.setup, status: d.status, dir: d.dir > 0 ? "Long" : "Short",
+    top, cb, floor, topTouches: box.topTouches, floorTouches: box.floorTouches, quality: box.quality,
+    trigger: d.trigger, triggerTf: tf, stop: d.stop,
+    stopText: `Signal invalid if a ${tfName} candle closes ${d.dir > 0 ? "below" : "above"} ${fmt(d.stop)} (manual, close-based stop).`,
+    targets: path.targets, spaceAbove: (d.dir > 0 ? path : other).space, spaceBelow: (d.dir > 0 ? other : path).space,
+    rr1: rr(path.targets[0]), rr2: rr(path.targets[1]),
+    strike: "", expiry: "", hedge: "", flags, reason: d.reason, sameBoxOn: [], structuresInPath: path.structuresInPath, bars: recent, box,
+  };
+  return { ...base, state: "BOX", box, signal };
+}
+
+export type Regime = "Uptrend" | "Downtrend" | "Range";
+/** Index context on the 24H: higher highs and higher lows = uptrend; lower and lower = downtrend. */
+export function regimeOf(daily: Bar[], cfg: PotterConfig = POTTER_CONFIG): Regime {
+  const sw = findSwings(daily, atrSeries(daily, cfg.atrPeriod), cfg);
+  const hs = sw.filter((s) => s.kind === "H").slice(-2), ls = sw.filter((s) => s.kind === "L").slice(-2);
+  if (hs.length < 2 || ls.length < 2) return "Range";
+  const hh = hs[1]!.body > hs[0]!.body, hl = ls[1]!.body > ls[0]!.body;
+  return hh && hl ? "Uptrend" : !hh && !hl ? "Downtrend" : "Range";
+}
+
+export function strikeNear(price: number): number {
+  const step = price < 25 ? 0.5 : price < 250 ? 1 : 5;
+  return Math.round(price / step) * step;
+}
+
+/** Strike at the target, expiry of one week per structure in the path plus a buffer week. */
+export function optionsPlan(s: Signal, regime: Regime, nowSec: number, cfg: PotterConfig = POTTER_CONFIG) {
+  const speculative = TFS.indexOf(s.tf) >= TFS.indexOf("30m");
+  const t1 = s.targets[0], t2 = s.targets[1];
+  const strike = t1 ? `${fmt(strikeNear(t1.price))} ${s.dir === "Long" ? "call" : "put"} (at Target 1)${t2 ? ` or ${fmt(strikeNear(t2.price))} (at Target 2)` : ""}` : "";
+  const bear = regime === "Downtrend";
+  let weeks = s.structuresInPath + cfg.expiryBufferWeeks + (bear ? cfg.bearExtraWeeks : 0);
+  let math = `${s.structuresInPath} structure${s.structuresInPath === 1 ? "" : "s"} + ${cfg.expiryBufferWeeks} buffer${bear ? ` + ${cfg.bearExtraWeeks} for the downtrend` : ""} = ${weeks} week${weeks === 1 ? "" : "s"}`;
+  if (!speculative && weeks * 7 < cfg.minSwingDays) { weeks = Math.ceil(cfg.minSwingDays / 7); math += `, raised to ${weeks} weeks (never inside ~${cfg.minSwingDays} days on a swing)`; }
+  const d = new Date((nowSec + weeks * 7 * 86400) * 1000);
+  d.setUTCDate(d.getUTCDate() + ((5 - d.getUTCDay() + 7) % 7)); // the Friday on or after
+  const expiry = `${d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })} — ${math}`;
+  const hedge = speculative
+    ? "SPECULATIVE lower-timeframe setup: take it unhedged or not at all. 0DTE only as a speculative choice."
+    : s.dir === "Long"
+      ? `Optional hedge: a cheap far out-of-the-money put near ${fmt(strikeNear(s.floor - (s.stop <= s.floor ? s.top - s.floor : 0) * 0.5))}, about 1/4 the size of the long. When hedged, the hedge is the stop.`
+      : "";
+  return { strike, expiry, hedge, speculative };
+}
+
+export type Summary = { ticker: string; state: string; position: string; nearest: string; price: number; top: number | null; cb: number | null; floor: number | null };
+export type ScanResult = { signals: Signal[]; summary: Summary; byTf: TfAnalysis[] };
+
+const sameBox = (a: Structure, b: Structure, cfg: PotterConfig) => {
+  const tol = cfg.sameBoxPct * Math.max(a.height, b.height);
+  return Math.abs(a.top - b.top) <= tol && Math.abs(a.floor - b.floor) <= tol;
+};
+
+/** Scans one ticker top-down across every timeframe. `hourly` and `m5` must include extended hours. */
+export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: number, regime: Regime, cfg: PotterConfig = POTTER_CONFIG): ScanResult {
+  const live = (m5[m5.length - 1] ?? hourly[hourly.length - 1])?.c ?? NaN;
+  const nowMin = etMinuteOfDay(nowSec);
+  const byTf: TfAnalysis[] = [];
+  const closedOf: Partial<Record<Tf, TfBar[]>> = {};
+  for (const tf of TFS) {
+    const all = aggregate(HOURLY_TFS.includes(tf) ? hourly : m5, tf);
+    // No lookahead: only candles that have fully closed. The one exception the strategy names is the
+    // 24H candle read near the close (15:30 ET onwards), its default end-of-day entry.
+    const closed = all.filter((b) => b.end <= nowSec || (tf === "24H" && b === all[all.length - 1] && nowMin >= cfg.eodStartMin && b.end > nowSec && b.end - nowSec < 5 * 3600));
+    closedOf[tf] = closed;
+    if (closed.length < 20) { byTf.push({ tf, state: "UNBOXABLE", box: null, structures: [], signal: null, bars: closed, live }); continue; }
+    byTf.push(analyzeTf(ticker, tf, closed, live, cfg));
+  }
+  const durations = (byTf.find((x) => x.tf === "24H")?.structures ?? []).filter((s) => s.kind === "BOX" && s.phase !== "in").map((s) => s.endI - s.startI + 1);
+  const avgDays = durations.length >= 2 ? mean(durations) : null;
+  const signals: Signal[] = [];
+  byTf.forEach((an, idx) => {
+    const s = an.signal;
+    if (!s || !an.box) return;
+    s.sameBoxOn = byTf.filter((o) => o !== an && o.box && o.box.kind === "BOX" && sameBox(o.box, an.box!, cfg)).map((o) => o.tf);
+    if (s.sameBoxOn.length) s.flags.push(`Same box on ${s.sameBoxOn.map((t) => TF_NAME[t]).join(", ")}`);
+    if (s.tf === "24H" && s.status === "TRIGGERED" && (s.setup === "Cost Basis Break" || s.setup === "Breakout" || s.setup === "Breakdown")) {
+      s.reason = `End-of-day 24H entry (${s.setup.toLowerCase()}): ${s.reason}`;
+      s.setup = "EOD 24H";
+    }
+    // Cleaner entry: price is already through the line but the higher candle has not closed. Step down
+    // and take the lower close as the trigger, only while it is the same box at every step.
+    if (s.status === "READY" && HOURLY_TFS.includes(s.tf) && (s.dir === "Long" ? live > s.trigger : live < s.trigger)) {
+      for (let j = idx + 1; j < byTf.length; j++) {
+        const low = byTf[j]!;
+        if (!low.box || low.box.kind !== "BOX" || !sameBox(low.box, an.box, cfg)) break;
+        const lc = (closedOf[low.tf] ?? [])[(closedOf[low.tf] ?? []).length - 1];
+        if (lc && (s.dir === "Long" ? lc.c > s.trigger : lc.c < s.trigger)) {
+          s.reason = `Cleaner entry: the ${TF_NAME[low.tf]} candle closed ${s.dir === "Long" ? "above" : "below"} ${fmt(s.trigger)} on the same box as the ${TF_NAME[s.tf]}. ${s.reason}`;
+          s.setup = "Cleaner Entry"; s.status = "TRIGGERED"; s.triggerTf = low.tf; s.trigger = lc.c;
+          break;
+        }
+      }
+    }
+    if (s.tf === "24H" && avgDays != null && an.box.phase === "in" && an.box.endI - an.box.startI + 1 > avgDays) s.flags.push(`Over-aged box (${an.box.endI - an.box.startI + 1} days vs ${Math.round(avgDays)} usual) — coiled`);
+    if (regime === "Downtrend") s.flags.push(s.dir === "Long" ? "Bear regime — caution on longs" : "Bear regime — shorts favoured");
+    if (s.rr1 != null && s.rr1 >= cfg.minRewardRisk) s.flags.push(`R/R ${s.rr1} to Target 1`);
+    if (s.status === "TRIGGERED") {
+      const plan = optionsPlan(s, regime, nowSec, cfg);
+      s.strike = plan.strike; s.expiry = plan.expiry; s.hedge = plan.hedge;
+      if (plan.speculative) s.flags.push("SPECULATIVE");
+    }
+    signals.push(s);
+  });
+  const d = byTf.find((x) => x.tf === "24H");
+  const b = d?.box ?? null;
+  let position = "—", nearest = "—";
+  if (b && Number.isFinite(live)) {
+    const near = 0.35 * b.atr;
+    position = live > b.top + near ? "Above the box" : live < b.floor - near ? "Below the box" : Math.abs(live - b.top) <= near ? "At the top" : Math.abs(live - b.floor) <= near ? "At the floor" : live >= b.cb ? "Above cost basis" : "Below cost basis";
+    const lines = [{ n: "top", p: b.top }, { n: "cost basis", p: b.cb }, { n: "floor", p: b.floor }].sort((x, y) => Math.abs(x.p - live) - Math.abs(y.p - live));
+    const l = lines[0]!;
+    nearest = `${(Math.abs(l.p - live) / live * 100).toFixed(1)}% from the ${l.n} (${fmt(l.p)})`;
+  }
+  const state = !d || d.state === "UNBOXABLE" ? "No structure" : d.state === "RANGE" ? "Range (no entries)" : d.state === "VOID" ? "Void box (levels only)" : `${b!.quality === "CLEAN" ? "Clean" : "Dirty"} box`;
+  return { signals, byTf, summary: { ticker, state, position, nearest, price: live, top: b?.top ?? null, cb: b?.cb ?? null, floor: b?.floor ?? null } };
+}
+
+const STATUS_RANK: Record<Status, number> = { TRIGGERED: 0, READY: 1, WATCH: 2 };
+/** TRIGGERED first, then higher timeframe, then box quality, then reward:risk. */
+export function rankSignals(list: Signal[]): Signal[] {
+  return list.slice().sort((a, b) =>
+    STATUS_RANK[a.status] - STATUS_RANK[b.status]
+    || TFS.indexOf(a.tf) - TFS.indexOf(b.tf)
+    || (a.quality === b.quality ? 0 : a.quality === "CLEAN" ? -1 : 1)
+    || (b.rr1 ?? 0) - (a.rr1 ?? 0));
+}
+
+const csvCell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+export function signalsToCsv(list: Signal[]): string {
+  const head = ["Ticker", "Timeframe", "Setup", "Status", "Direction", "Box top", "Cost basis", "Box floor", "Touches (top/floor)", "Box quality", "Trigger", "Trigger timeframe", "Stop / invalidation", "Target 1", "Target 2", "Target 3", "Empty space above", "Empty space below", "R/R to T1", "R/R to T2", "Suggested strike", "Suggested expiry", "Hedge note", "Flags", "Reason"];
+  const rows = list.map((s) => [s.ticker, TF_NAME[s.tf], s.setup, s.status, s.dir, fmt(s.top), fmt(s.cb), fmt(s.floor), `${s.topTouches}/${s.floorTouches}`, s.quality, fmt(s.trigger), TF_NAME[s.triggerTf], s.stopText,
+    ...[0, 1, 2].map((i) => (s.targets[i] ? `${fmt(s.targets[i]!.price)} (${s.targets[i]!.label})` : "")), s.spaceAbove, s.spaceBelow, s.rr1 ?? "", s.rr2 ?? "", s.strike, s.expiry, s.hedge, s.flags.join("; "), s.reason]);
+  return [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\n");
+}

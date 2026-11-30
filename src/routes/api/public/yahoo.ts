@@ -32,7 +32,14 @@ const ALLOWED_SYMBOLS = new Set([
 ]);
 
 // "daily" returns the exchange's official daily bars instead of minute bars.
-const ALLOWED_RANGES = new Set(["5d", "1d", "daily"]);
+// "potter-h" / "potter-m" feed the Potter page: a year of hourly bars and a month of 5-minute bars,
+// both with premarket and after-hours included.
+const ALLOWED_RANGES = new Set(["5d", "1d", "daily", "potter-h", "potter-m"]);
+const RANGE_QUERY: Record<string, string> = {
+  daily: "range=10d&interval=1d",
+  "potter-h": "range=1y&interval=1h&includePrePost=true",
+  "potter-m": "range=1mo&interval=5m&includePrePost=true",
+};
 
 const YAHOO_HEADERS = {
   "User-Agent":
@@ -53,7 +60,7 @@ async function fetchYahooChart(symbol: string, range: string): Promise<Response>
   let lastError = "Yahoo Finance request failed";
 
   for (const host of hosts) {
-    const query = range === "daily" ? "range=10d&interval=1d" : `range=${range}&interval=1m&includePrePost=true`;
+    const query = RANGE_QUERY[range] ?? `range=${range}&interval=1m&includePrePost=true`;
     const url = `https://${host}/v8/finance/chart/${encodeURIComponent(symbol)}?${query}`;
     try {
       const upstream = await fetch(url, { headers: YAHOO_HEADERS });
@@ -63,7 +70,7 @@ async function fetchYahooChart(symbol: string, range: string): Promise<Response>
           status: 200,
           headers: {
             "Content-Type": "application/json; charset=utf-8",
-            "Cache-Control": "public, max-age=10",
+            "Cache-Control": range.startsWith("potter") ? "public, max-age=300" : "public, max-age=10",
             ...CORS_HEADERS,
           },
         });

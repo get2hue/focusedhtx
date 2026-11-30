@@ -10,11 +10,17 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as PotterRouteImport } from './routes/potter'
 import { Route as ApiPublicYahooRouteImport } from './routes/api/public/yahoo'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PotterRoute = PotterRouteImport.update({
+  id: '/potter',
+  path: '/potter',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicYahooRoute = ApiPublicYahooRouteImport.update({
@@ -25,27 +31,31 @@ const ApiPublicYahooRoute = ApiPublicYahooRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/potter': typeof PotterRoute
   '/api/public/yahoo': typeof ApiPublicYahooRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/potter': typeof PotterRoute
   '/api/public/yahoo': typeof ApiPublicYahooRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/potter': typeof PotterRoute
   '/api/public/yahoo': typeof ApiPublicYahooRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/public/yahoo'
+  fullPaths: '/' | '/potter' | '/api/public/yahoo'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/public/yahoo'
-  id: '__root__' | '/' | '/api/public/yahoo'
+  to: '/' | '/potter' | '/api/public/yahoo'
+  id: '__root__' | '/' | '/potter' | '/api/public/yahoo'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  PotterRoute: typeof PotterRoute
   ApiPublicYahooRoute: typeof ApiPublicYahooRoute
 }
 
@@ -56,6 +66,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/potter': {
+      id: '/potter'
+      path: '/potter'
+      fullPath: '/potter'
+      preLoaderRoute: typeof PotterRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/yahoo': {
@@ -70,6 +87,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  PotterRoute: PotterRoute,
   ApiPublicYahooRoute: ApiPublicYahooRoute,
 }
 export const routeTree = rootRouteImport
