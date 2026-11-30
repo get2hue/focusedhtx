@@ -1402,14 +1402,33 @@
       biasClass = "chop";
     }
 
-    // Default visible windows for 15m and 2m
-    const firstToday15 = bars15m.findIndex((b) => b.dateKey === todayDate);
-    const defaultStart15 = firstToday15 >= 0 ? Math.max(0, firstToday15 - 2) : Math.max(0, bars15m.length - 56);
-    const defaultEnd15 = Math.max(0, bars15m.length - 1);
+    // Restrict chart series to the current trading day only (while EMAs/levels stay warmed on full 5d history)
+    const slice15 = Math.max(0, bars15m.findIndex((b) => b.dateKey === todayDate));
+    const candles15Today = bars15m.slice(slice15);
+    const emas15Today = {
+      ema13: emas15.ema13.slice(slice15),
+      ema48: emas15.ema48.slice(slice15),
+      ema200: emas15.ema200.slice(slice15),
+    };
+    const flags15Today = flags15m
+      .filter((f) => f.startIdx >= slice15)
+      .map((f) => ({ ...f, poleStartIdx: Math.max(0, f.poleStartIdx - slice15), startIdx: f.startIdx - slice15, endIdx: f.endIdx - slice15 }));
 
-    const firstToday2 = bars2m.findIndex((b) => b.dateKey === todayDate);
-    const defaultEnd2 = Math.max(0, bars2m.length - 1);
-    const defaultStart2 = Math.max(firstToday2 >= 0 ? firstToday2 : 0, bars2m.length - 75);
+    const slice2 = Math.max(0, bars2m.findIndex((b) => b.dateKey === todayDate));
+    const candles2Today = bars2m.slice(slice2);
+    const emas2Today = {
+      ema13: emas2.ema13.slice(slice2),
+      ema48: emas2.ema48.slice(slice2),
+      ema200: emas2.ema200.slice(slice2),
+    };
+    const flags2Today = flags2m
+      .filter((f) => f.startIdx >= slice2)
+      .map((f) => ({ ...f, poleStartIdx: Math.max(0, f.poleStartIdx - slice2), startIdx: f.startIdx - slice2, endIdx: f.endIdx - slice2 }));
+
+    const defaultStart15 = 0;
+    const defaultEnd15 = Math.max(0, candles15Today.length - 1);
+    const defaultEnd2 = Math.max(0, candles2Today.length - 1);
+    const defaultStart2 = Math.max(0, candles2Today.length - 75);
 
     return {
       symbol,
@@ -1440,8 +1459,8 @@
       entries,
       events,
       series: {
-        "15m": { candles: bars15m, emas: emas15, flags: flags15m, defaultStart: defaultStart15, defaultEnd: defaultEnd15 },
-        "2m": { candles: bars2m, emas: emas2, flags: flags2m, defaultStart: defaultStart2, defaultEnd: defaultEnd2 },
+        "15m": { candles: candles15Today, emas: emas15Today, flags: flags15Today, defaultStart: defaultStart15, defaultEnd: defaultEnd15 },
+        "2m": { candles: candles2Today, emas: emas2Today, flags: flags2Today, defaultStart: defaultStart2, defaultEnd: defaultEnd2 },
       },
     };
   }
