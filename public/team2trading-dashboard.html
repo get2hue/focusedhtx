@@ -174,6 +174,17 @@
   .p-badges { display: flex; gap: 6px; align-items: center; padding-top: 2px; }
   .live-pin, .session-badge { font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
   .live-pin { background: var(--up-bg); color: var(--up-strong); }
+
+  /* Last-updated line and stale warning on each card */
+  .p-fresh { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 6px; font-size: 12.5px; font-weight: 500; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .fresh-dot { width: 7px; height: 7px; border-radius: 50%; background: #b3b9c2; flex-shrink: 0; }
+  .p-fresh.fresh .fresh-dot { background: var(--up); }
+  .p-fresh.stale { background: var(--ready-bg); color: var(--ready); font-weight: 600; padding: 6px 10px; border-radius: 10px; }
+  .p-fresh.stale .fresh-dot { background: #f59e0b; }
+  .p-fresh .link-btn { color: inherit; text-decoration: underline; margin-left: auto; }
+  .p-fresh .link-btn[hidden] { display: none; }
+  .ticker-panel.is-stale .p-price, .watch-row.is-stale .w-price { color: var(--text-muted); }
+  .lg-entry { display: inline-grid; place-items: center; width: 13px; height: 13px; border-radius: 50%; background: var(--up); color: #fff; font-size: 7px; margin-right: 4px; }
   .session-badge { background: var(--surface-2); color: var(--text-muted); }
 
   /* Decision card */
@@ -201,11 +212,11 @@
   .d-steps li.current span { background: rgba(255,255,255,0.25); color: #fff; }
 
   /* Chart */
-  .chart-box { position: relative; width: 100%; height: 440px; background: #f8fafc; user-select: none; overflow: hidden; border-radius: 12px; }
+  .chart-box { position: relative; width: 100%; height: 440px; background: #ffffff; user-select: none; overflow: hidden; border-radius: 12px; }
   .chart-box canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: pan-y; }
   .chart-ohlc { position: absolute; top: 8px; left: 10px; pointer-events: none; max-width: calc(100% - 110px); display: flex; flex-direction: column; gap: 3px; }
   .ohlc-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; background: rgba(255,255,255,0.9); padding: 3px 8px; border-radius: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
-  .chart-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 18px; text-align: center; background: #f8fafc; color: var(--text-muted); font-size: 13.5px; }
+  .chart-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 18px; text-align: center; background: var(--surface-2); color: var(--text-muted); font-size: 13.5px; }
   .chart-empty.hidden { display: none; }
   .candle-timer { position: absolute; top: 8px; left: 10px; display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 11px; border-radius: 999px; background: rgba(255,255,255,0.94); box-shadow: 0 1px 3px rgba(12,13,15,0.1); font-size: 12px; font-weight: 600; color: var(--text-muted); pointer-events: none; }
   .candle-timer strong { font-size: 13.5px; color: var(--text); font-variant-numeric: tabular-nums; }
@@ -216,6 +227,7 @@
   .tf-tabs { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 3px; }
   .tf-tab { border-radius: 999px; padding: 5px 14px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
   .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--text-muted); align-items: center; }
+  .legend span { display: inline-flex; align-items: center; }
   .legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
   .sub-title { font-size: 12px; font-weight: 700; color: var(--text-muted); padding-top: 14px; }
   .c-ema13 { color: #c26d00; font-weight: 600; }
@@ -401,15 +413,19 @@
   };
 
   const CHART_COLORS = {
-    bg: "#f8fafc",
+    bg: "#ffffff",
     sessionPremarket: "#f4ead5",
-    sessionRegular: "#f8fafc",
+    sessionRegular: "#ffffff",
     sessionAfterhours: "#e5e7ec",
     gridLine: "rgba(100, 116, 139, 0.11)",
     openDivider: "rgba(51, 65, 85, 0.48)",
-    axisBg: "#f8fafc",
+    axisBg: "#ffffff",
     axisBorder: "#cbd5e1",
-    axisText: "#7b8594",
+    axisText: "#9aa1ab",
+    axisRule: "#eceef1",
+    entryLong: "#089981",
+    entryShort: "#f23645",
+    aPlusRing: "#f5b301",
     candleUp: "#089981",
     candleDown: "#f23645",
     ema13: "#ff9800",
@@ -427,7 +443,7 @@
     flagBullStroke: "#089981",
     flagBearFill: "rgba(242, 54, 69, 0.06)",
     flagBearStroke: "#f23645",
-    currentPrice: "#089981",
+    currentPrice: "#0c0d0f",
     crosshair: "rgba(30, 41, 59, 0.55)",
     crosshairPill: "#1e293b",
     tagText: "#ffffff",
@@ -474,6 +490,27 @@
     return (15 - (minOfDay % 15)) * 60 - second;
   }
   /*15M_TIMER_END*/
+
+  /*FRESHNESS_START*/
+  // A card's prices count as stale once two scheduled updates in a row were missed (plus 20s grace),
+  // or as soon as an update attempt for that ticker fails.
+  function staleAfterSec(refreshSec) {
+    return refreshSec * 2 + 20;
+  }
+  function freshnessOf(fetchedAtMs, nowMs, refreshSec, failed) {
+    if (!fetchedAtMs) return { state: failed ? "stale" : "none", ageSec: null };
+    const ageSec = Math.max(0, Math.floor((nowMs - fetchedAtMs) / 1000));
+    return { state: failed || ageSec > staleAfterSec(refreshSec) ? "stale" : "fresh", ageSec };
+  }
+  function formatAge(sec) {
+    if (sec < 5) return "just now";
+    if (sec < 60) return `${sec}s ago`;
+    if (sec < 3600) return `${Math.floor(sec / 60)} min ago`;
+    if (sec < 86400) return `${Math.floor(sec / 3600)} hr ago`;
+    const d = Math.floor(sec / 86400);
+    return `${d} day${d === 1 ? "" : "s"} ago`;
+  }
+  /*FRESHNESS_END*/
 
   function classifySession(minOfDay) {
     if (minOfDay < 9 * 60 + 30) return "premarket";
@@ -1385,8 +1422,8 @@
   }
 
   function computeMetrics(candles, viewport, width, height) {
-    const axisWidth = 86;
-    const timeAxisHeight = 25;
+    const axisWidth = 74;
+    const timeAxisHeight = 24;
     const plotLeft = 0;
     const plotTop = 0;
     const plotWidth = Math.max(80, width - axisWidth);
@@ -1432,7 +1469,8 @@
     const end = Math.min(values.length - 1, Math.ceil(vp.endIndex) + 1);
     ctx.save();
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1.4;
+    ctx.globalAlpha = 0.6;
+    ctx.lineWidth = 1.1;
     ctx.lineJoin = "round";
     ctx.beginPath();
     let started = false;
@@ -1472,17 +1510,8 @@
     ctx.fillStyle = CHART_COLORS.sessionRegular;
     ctx.fillRect(plotLeft, plotTop, plotWidth, plotHeight);
 
-    // 1b. Gridlines
-    const priceTicks = computePriceTicks(range, Math.max(3, Math.floor(plotHeight / 90)));
-    ctx.strokeStyle = CHART_COLORS.gridLine;
-    ctx.lineWidth = 1;
-    for (const tick of priceTicks) {
-      const y = Math.round(priceToY(tick, range, plotTop, plotHeight)) + 0.5;
-      ctx.beginPath();
-      ctx.moveTo(plotLeft, y);
-      ctx.lineTo(plotRight, y);
-      ctx.stroke();
-    }
+    // 1b. No gridlines: only a few price labels on the right axis.
+    const priceTicks = computePriceTicks(range, Math.max(2, Math.floor(plotHeight / 120)));
 
     const timeStep = Math.max(1, Math.ceil(96 / Math.max(slotWidth, 1)));
     const timeTicks = [];
@@ -1513,9 +1542,7 @@
       }
     }
 
-    // 1d. Zones: PDH/PDL purple + Resistance red/pink + Support green
-    drawZone(ctx, analysis.resistanceZone, candles, vp, m, CHART_COLORS.resistanceFill, null);
-    drawZone(ctx, analysis.supportZone, candles, vp, m, CHART_COLORS.supportFill, null);
+    // 1d. Support/resistance zones are not drawn; they are listed under Key levels.
 
     // 1e. Live Flag Channels
     for (const fl of series.flags) {
@@ -1527,14 +1554,9 @@
       const yl1 = priceToY(fl.lowerStart, range, plotTop, plotHeight);
       const yl2 = priceToY(fl.lowerEnd, range, plotTop, plotHeight);
       ctx.save();
-      ctx.fillStyle = fl.dir === "bull" ? CHART_COLORS.flagBullFill : CHART_COLORS.flagBearFill;
-      ctx.beginPath();
-      ctx.moveTo(x1, yu1); ctx.lineTo(x2, yu2); ctx.lineTo(x2, yl2); ctx.lineTo(x1, yl1);
-      ctx.closePath();
-      ctx.fill();
       ctx.strokeStyle = fl.dir === "bull" ? CHART_COLORS.flagBullStroke : CHART_COLORS.flagBearStroke;
       ctx.lineWidth = 1;
-      ctx.globalAlpha = 0.6;
+      ctx.globalAlpha = 0.35;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.moveTo(x1, yu1); ctx.lineTo(x2, yu2);
@@ -1557,7 +1579,9 @@
       if (rawY < plotTop || rawY > plotBottom) continue;
       ctx.save();
       ctx.strokeStyle = lv.color;
-      ctx.lineWidth = 1.25;
+      ctx.lineWidth = 1;
+      ctx.globalAlpha = 0.5;
+      ctx.setLineDash([5, 4]);
       const y = Math.round(rawY) + 0.5;
       ctx.beginPath();
       ctx.moveTo(plotLeft, y);
@@ -1597,57 +1621,123 @@
       ctx.fillRect(Math.round(xC - bodyWidth / 2), top, bodyWidth, h);
     }
 
-    // 1i. Strategy markers (BRK, ▲ LONG, ▼ SHORT, ADD, RISK)
-    ctx.font = "700 9.5px ui-monospace, monospace";
+    // 1i. Quiet context marks: level break (small ring) and exit (small cross). Label on hover only.
+    ctx.font = "700 10.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
     ctx.textAlign = "center";
-    const hovered = [];
+    const pills = [];
+    const hoverIdx = crosshair ? crosshair.candleIndex : -1;
     for (const mk of analysis.markers) {
+      if (mk.kind !== "brk" && mk.kind !== "risk") continue;
       const idx = findBarIndexByTs(candles, mk.ts);
       if (idx < startIdx || idx > endIdx) continue;
       const x = indexToX(idx, vp, m);
       const c = candles[idx];
-      const placeAbove = mk.kind === "short" || (mk.kind === "brk" && mk.side === "LONG") || (mk.kind === "risk" && mk.side === "SHORT");
+      const placeAbove = (mk.kind === "brk" && mk.side === "LONG") || (mk.kind === "risk" && mk.side === "SHORT");
       const rawY = priceToY(placeAbove ? c.high : c.low, range, plotTop, plotHeight);
-      const y = Math.max(plotTop + 10, Math.min(plotBottom - 10, placeAbove ? rawY - 10 : rawY + 10));
-      const bg = mk.kind === "long" ? "#089981"
-        : mk.kind === "short" ? "#f23645"
-        : mk.kind === "add" ? "#1d4ed8"
-        : mk.kind === "risk" ? "#b45309"
-        : "#7e22ce";
-      // Small quiet symbols; the full label shows only for the candle under the pointer.
-      if (crosshair && crosshair.candleIndex === idx) {
-        hovered.push({ txt: mk.isAPlus ? `${mk.label} A+` : mk.label, x, y, bg });
-        continue;
-      }
-      ctx.fillStyle = bg;
-      ctx.strokeStyle = bg;
-      ctx.lineWidth = 1.6;
+      const y = Math.max(plotTop + 8, Math.min(plotBottom - 8, placeAbove ? rawY - 9 : rawY + 9));
+      const col = mk.kind === "risk" ? "#b45309" : "#6a717c";
+      if (hoverIdx === idx) pills.push({ txt: mk.kind === "risk" ? "Exit" : `Break ${mk.label.replace("BRK ", "")}`, x, y, bg: col, center: true });
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      if (mk.kind === "long" || mk.kind === "short" || mk.kind === "add") {
-        const up = mk.kind === "long" || (mk.kind === "add" && !placeAbove);
-        const r = mk.kind === "add" ? 3.5 : 5;
-        ctx.moveTo(x, up ? y - r : y + r);
-        ctx.lineTo(x - r, up ? y + r : y - r);
-        ctx.lineTo(x + r, up ? y + r : y - r);
-        ctx.closePath();
-        ctx.fill();
-      } else if (mk.kind === "risk") {
+      if (mk.kind === "risk") {
         ctx.moveTo(x - 3, y - 3); ctx.lineTo(x + 3, y + 3);
         ctx.moveTo(x + 3, y - 3); ctx.lineTo(x - 3, y + 3);
-        ctx.stroke();
       } else {
-        ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+        ctx.arc(x, y, 3, 0, Math.PI * 2);
+      }
+      ctx.stroke();
+    }
+
+    // 1i-2. Entries: the one thing that stands out. A round badge at each entry candle;
+    // the latest entry is labelled, and while it is still open its price is drawn across the chart.
+    const entries = analysis.entries;
+    const latestEntry = entries.length ? entries[entries.length - 1] : null;
+    const stack = {};
+    for (const e of entries) {
+      const idx = findBarIndexByTs(candles, e.entryTs);
+      if (idx < startIdx || idx > endIdx) continue;
+      const c = candles[idx];
+      const isLong = e.dir === "LONG";
+      const isAdd = e.kind === "ADD";
+      const col = isLong ? CHART_COLORS.entryLong : CHART_COLORS.entryShort;
+      const r = isAdd ? 7 : 9;
+      const key = `${idx}|${isLong}`;
+      const n = stack[key] || 0;
+      stack[key] = n + 1;
+      const x = indexToX(idx, vp, m);
+      const rawY = priceToY(isLong ? c.low : c.high, range, plotTop, plotHeight);
+      const off = 15 + n * 21;
+      const y = Math.max(plotTop + r + 3, Math.min(plotBottom - r - 3, isLong ? rawY + off : rawY - off));
+
+      if (e === latestEntry && e.status === "OPEN") {
+        const yE = Math.round(priceToY(e.entryPrice, range, plotTop, plotHeight)) + 0.5;
+        ctx.save();
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = 0.75;
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(x, yE);
+        ctx.lineTo(plotRight, yE);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (e.isAPlus) {
+        ctx.fillStyle = CHART_COLORS.aPlusRing;
+        ctx.beginPath();
+        ctx.arc(x, y, r + 4, 0, Math.PI * 2);
         ctx.fill();
       }
-    }
-    for (const hv of hovered) {
-      const tw = ctx.measureText(hv.txt).width + 8;
-      const bx = Math.max(plotLeft + 2, Math.min(plotRight - tw - 2, hv.x - tw / 2));
-      ctx.fillStyle = hv.bg;
-      ctx.fillRect(bx, hv.y - 7, tw, 14);
       ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(x, y, r + 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      // White arrow (or plus for an add) inside the badge
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = "#ffffff";
+      ctx.beginPath();
+      if (isAdd) {
+        ctx.lineWidth = 1.8;
+        ctx.moveTo(x - 3.5, y); ctx.lineTo(x + 3.5, y);
+        ctx.moveTo(x, y - 3.5); ctx.lineTo(x, y + 3.5);
+        ctx.stroke();
+      } else {
+        const d = isLong ? -1 : 1;
+        ctx.moveTo(x, y + d * 4.2);
+        ctx.lineTo(x - 4.2, y - d * 3);
+        ctx.lineTo(x + 4.2, y - d * 3);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      if (e === latestEntry || hoverIdx === idx) {
+        const word = isAdd ? "Add" : isLong ? "Long" : "Short";
+        pills.push({ txt: `${word} ${e.entryPrice.toFixed(2)}${e.isAPlus ? " · A+" : ""}`, x, y, bg: col, r });
+      }
+    }
+
+    for (const pl of pills) {
+      const tw = ctx.measureText(pl.txt).width + 14;
+      let bx;
+      if (pl.center) bx = pl.x - tw / 2;
+      else bx = pl.x + pl.r + 6 + tw <= plotRight - 4 ? pl.x + pl.r + 6 : pl.x - pl.r - 6 - tw;
+      bx = Math.max(plotLeft + 2, Math.min(plotRight - tw - 2, bx));
+      const by = pl.center ? (pl.y - 22 < plotTop ? pl.y + 6 : pl.y - 22) : pl.y - 9;
+      ctx.fillStyle = pl.bg;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(bx, by, tw, 18, 9);
+      else ctx.rect(bx, by, tw, 18);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(hv.txt, bx + tw / 2, hv.y + 0.5);
+      ctx.fillText(pl.txt, bx + tw / 2, by + 9.5);
     }
 
     // 1j. Dotted current-price horizontal line (green)
@@ -1657,8 +1747,9 @@
       if (yCurr >= plotTop && yCurr <= plotBottom) {
         ctx.save();
         ctx.strokeStyle = CHART_COLORS.currentPrice;
-        ctx.lineWidth = 1.25;
-        ctx.setLineDash([2, 3]);
+        ctx.globalAlpha = 0.45;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([1, 4]);
         ctx.beginPath();
         ctx.moveTo(plotLeft, yCurr);
         ctx.lineTo(plotRight, yCurr);
@@ -1691,7 +1782,7 @@
 
     // Color-coded right-axis tags
     const rawTags = [
-      { id: "curr", label: Number.isFinite(livePinPrice) ? `${analysis.symbol}*` : analysis.symbol, price: displayPrice, color: CHART_COLORS.currentPrice, priority: 10 },
+      { id: "curr", label: "", price: displayPrice, color: CHART_COLORS.currentPrice, priority: 10 },
       { id: "pmh", label: "PMH", price: analysis.pmh, color: CHART_COLORS.pmLevel, priority: 8 },
       { id: "pml", label: "PML", price: analysis.pml, color: CHART_COLORS.pmLevel, priority: 8 },
       { id: "pdh", label: "PDH", price: analysis.pdh, color: CHART_COLORS.pdLevel, priority: 7 },
@@ -1714,19 +1805,25 @@
       ctx.fillText(tick.toFixed(2), plotRight + 6, y);
     }
 
-    ctx.font = "600 9.5px ui-monospace, monospace";
+    ctx.font = "600 10px ui-monospace, monospace";
     for (const tag of placed) {
       const yT = Math.round(tag.y - 8.5);
-      ctx.fillStyle = tag.color;
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(plotRight + 2, yT, axisWidth - 6, 17, 4);
-      else ctx.rect(plotRight + 2, yT, axisWidth - 6, 17);
-      ctx.fill();
       const arrow = tag.clipped === "top" ? "▲" : tag.clipped === "bottom" ? "▼" : "";
-      ctx.fillStyle = CHART_COLORS.tagText;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.fillText(`${tag.label} ${tag.price.toFixed(2)}${arrow}`, plotRight + 6, tag.y + 0.5);
+      if (tag.id === "curr") {
+        // The current price is the only filled tag.
+        ctx.fillStyle = tag.color;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(plotRight + 2, yT, axisWidth - 6, 17, 8.5);
+        else ctx.rect(plotRight + 2, yT, axisWidth - 6, 17);
+        ctx.fill();
+        ctx.fillStyle = CHART_COLORS.tagText;
+        ctx.fillText(tag.price.toFixed(2), plotRight + 9, tag.y + 0.5);
+      } else {
+        ctx.fillStyle = tag.color;
+        ctx.fillText(`${tag.label} ${tag.price.toFixed(2)}${arrow}`, plotRight + 5, tag.y + 0.5);
+      }
     }
 
     if (crosshair && crosshair.y >= plotTop && crosshair.y <= plotBottom) {
@@ -1740,6 +1837,8 @@
     // 3. Bottom Time Axis
     ctx.fillStyle = CHART_COLORS.axisBg;
     ctx.fillRect(plotLeft, plotBottom, plotWidth, timeAxisHeight);
+    ctx.fillStyle = CHART_COLORS.axisRule;
+    ctx.fillRect(plotLeft, Math.round(plotBottom), plotWidth, 1);
 
     ctx.font = "500 10px ui-monospace, monospace";
     ctx.fillStyle = CHART_COLORS.axisText;
@@ -1813,6 +1912,7 @@
       rawBars1m: null,
       analysis: null,
       fetchedAt: null,
+      fetchFailed: false,
       sourceRoute: "None",
       livePinPrice: null,
       viewport: null,
@@ -2092,6 +2192,7 @@
             <div class="p-sym">${sym}<span class="p-name">${TICKER_NAMES[sym] || ""}</span></div>
             <div class="p-price" data-el="price">—</div>
             <div class="p-change" data-el="change">&nbsp;</div>
+            <div class="p-fresh" data-el="fresh"><span class="fresh-dot" aria-hidden="true"></span><span data-el="freshText">Waiting for prices…</span><button type="button" class="link-btn" data-el="freshRetry" hidden>Retry now</button></div>
           </div>
           <div class="p-badges">
             <span class="live-pin" data-el="livePin" style="display:none">Real-time</span>
@@ -2125,6 +2226,7 @@
             <span><i style="background:var(--ema13)"></i>13</span>
             <span><i style="background:var(--ema48)"></i>48</span>
             <span><i style="background:var(--ema200)"></i>200 EMA</span>
+            <span><b class="lg-entry" aria-hidden="true">▲</b>Entry</span>
           </div>
         </div>
 
@@ -2143,6 +2245,9 @@
         panel,
         price: q("price"),
         change: q("change"),
+        fresh: q("fresh"),
+        freshText: q("freshText"),
+        freshRetry: q("freshRetry"),
         livePin: q("livePin"),
         sessionBadge: q("sessionBadge"),
         decision: q("decision"),
@@ -2161,6 +2266,8 @@
         entryCount: q("entryCount"),
         entriesList: q("entriesList"),
       };
+
+      tState.dom.freshRetry.addEventListener("click", () => refreshAll());
 
       // Watchlist row (index funds only)
       if (CORE_SYMBOLS.includes(sym)) {
@@ -2498,6 +2605,7 @@
     }
 
     updateCandleTimer(sym);
+    updateFreshness(sym);
     redrawChartCanvas(sym);
   }
 
@@ -2512,6 +2620,25 @@
     if (!open) return;
     t.dom.timerVal.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
     t.dom.timer.classList.toggle("soon", left <= 60);
+  }
+
+  // Last-updated line on each card; turns into a warning when that ticker's prices stop refreshing.
+  function updateFreshness(sym) {
+    const t = state.tickers[sym];
+    if (!t || !t.dom) return;
+    const f = freshnessOf(t.fetchedAt, Date.now(), settings.refreshSec, t.fetchFailed);
+    const when = t.fetchedAt ? `${getEtParts(Math.floor(t.fetchedAt / 1000)).timeStr} ET` : "";
+    let text;
+    if (f.state === "fresh") text = `Updated ${when} · ${formatAge(f.ageSec)}`;
+    else if (f.state === "none") text = "Waiting for prices…";
+    else if (f.ageSec === null) text = "Prices could not be loaded";
+    else text = `${state.paused ? "Updates paused" : "Prices not updating"} — last update ${when} (${formatAge(f.ageSec)})`;
+    const stale = f.state === "stale";
+    if (t.dom.freshText.textContent !== text) t.dom.freshText.textContent = text;
+    t.dom.fresh.className = `p-fresh ${f.state}`;
+    t.dom.freshRetry.hidden = !stale;
+    t.dom.panel.classList.toggle("is-stale", stale);
+    if (t.watch) t.watch.row.classList.toggle("is-stale", stale);
   }
 
   function activeSymbols() {
@@ -2635,6 +2762,7 @@
     const results = await Promise.all(syms.map((sym) => fetchSymbolData(sym)));
     results.forEach((res, idx) => {
       const sym = syms[idx];
+      state.tickers[sym].fetchFailed = !(res.ok && res.bars1m);
       if (res.ok && res.bars1m) {
         okCount += 1;
         lastOkRoute = res.route;
@@ -2652,6 +2780,7 @@
       }
     });
 
+    for (const sym of syms) updateFreshness(sym);
     updateConnUI(okCount, lastOkRoute, anyCached, syms.length);
     state.countdown = state.backoffSec > 0 ? state.backoffSec : settings.refreshSec;
     refreshInFlight = false;
@@ -2659,7 +2788,7 @@
 
   function startTimer() {
     setInterval(() => {
-      for (const sym of SYMBOLS) updateCandleTimer(sym);
+      for (const sym of SYMBOLS) { updateCandleTimer(sym); updateFreshness(sym); }
       if (state.paused || document.hidden) return;
       state.countdown = Math.max(0, state.countdown - 1);
       document.getElementById("countdownText").textContent = `${state.countdown}s`;
@@ -2801,6 +2930,7 @@
           fetchedAt: now,
           route: "Pasted",
         });
+        state.tickers[targetSym].fetchFailed = false;
         applyBarsToSymbol(targetSym, parsed.bars1m, "Pasted", now);
         document.getElementById("connDot").className = "conn-dot ok";
         document.getElementById("connText").textContent = `Loaded ${targetSym} manually`;
@@ -2826,6 +2956,8 @@
     analyzeTicker,
     deriveDecision,
     secondsTo15mClose,
+    freshnessOf,
+    updateFreshness,
     applyBarsToSymbol,
     refreshAll,
     state,

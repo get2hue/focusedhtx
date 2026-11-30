@@ -38,3 +38,5 @@ use the editor.
 - Every ticker the dashboard loads must be listed both in the HTML's symbol lists (`CORE_SYMBOLS` / `MAG7_SYMBOLS`) and in `ALLOWED_SYMBOLS` in `src/routes/api/public/yahoo.ts`. Why: the price route rejects symbols outside its allowlist.
 - Mag 7 tickers are fetched only while their tab is open and are never cached in localStorage. Why: ten 5-day minute feeds exceed browser storage and waste data.
 - `secondsTo15mClose` sits between `/*15M_TIMER_START*/` and `/*15M_TIMER_END*/` markers in the HTML. Why: `src/test/candle-timer.test.ts` extracts and tests it from there.
+- `freshnessOf` / `formatAge` sit between `/*FRESHNESS_START*/` and `/*FRESHNESS_END*/` markers in the HTML. Why: `src/test/freshness.test.ts` extracts and tests the per-card stale rule from there.
+- Chart entry badges are drawn from `analysis.entries`; `analysis.markers` supplies only the quiet break/exit marks. Why: entries are the one emphasised element on the chart.
