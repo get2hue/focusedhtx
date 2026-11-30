@@ -165,6 +165,11 @@
   @media (max-width: 899px) { .view-focus .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "watch" "panels" "activity"; } }
   .view-grid .ticker-panel { order: var(--ord, 0); display: grid; grid-template-rows: subgrid; grid-row: span 5; row-gap: 18px; }
   .view-grid .ticker-panel.off { display: none; }
+  /* Divider lines between cards: one down each column gap, one under each row. */
+  .view-grid .charts-grid { --cg: 32px; overflow-x: clip; }
+  .view-grid .ticker-panel { position: relative; padding-bottom: 22px; border-bottom: 1px solid var(--border); }
+  .view-grid .setups:not([open]) summary { border-bottom: none; padding-bottom: 0; }
+  .view-grid .ticker-panel::before { content: ""; position: absolute; top: 0; bottom: 22px; left: calc(var(--cg) / -2); width: 1px; background: var(--border); pointer-events: none; }
   .view-grid .p-head { display: grid; grid-template-rows: 1fr auto; align-content: start; }
   .view-grid .p-badges { justify-content: flex-start; min-height: 26px; }
   .all-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -188,7 +193,7 @@
   input.all-search { border: 1px solid var(--border); border-radius: 999px; background: var(--surface); padding: 7px 14px; font-size: 13.5px; width: 220px; max-width: 100%; }
   .all-more { display: none; grid-column: 1 / -1; order: 100000; height: 1px; }
   .view-all .all-more { display: block; }
-  .view-grid .charts-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 32px; align-items: stretch; }
+  .view-grid .charts-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px var(--cg); align-items: stretch; }
   .view-grid .p-price { font-size: 30px; }
   .view-grid .chart-box { height: 340px; }
   @media (max-width: 899px) { .view-grid .charts-grid { grid-template-columns: minmax(0, 1fr); } }
@@ -200,7 +205,7 @@
   .view-compact .d-stat-value { font-size: 16px; }
   @media (min-width: 900px) and (max-width: 1279px) {
     .view-grid .layout { padding-left: 16px; padding-right: 16px; }
-    .view-grid .charts-grid { gap: 18px; }
+    .view-grid .charts-grid { --cg: 24px; }
     .view-grid .decision { padding: 14px; }
     .view-grid .d-title { font-size: 20px; }
     .view-grid .d-stat-value { font-size: 17px; }
