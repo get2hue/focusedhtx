@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { customMarketSymbol } from "@/lib/market-symbol";
 
 // Mirrors the symbol lists in public/team2trading-dashboard.html.
 const ALLOWED_SYMBOLS = new Set([
@@ -87,7 +88,8 @@ export const Route = createFileRoute("/api/public/yahoo")({
       GET: async ({ request }) => {
         const url = new URL(request.url);
         const raw = (url.searchParams.get("symbol") ?? "").trim().toUpperCase();
-        if (!ALLOWED_SYMBOLS.has(raw)) {
+        const isCustom = url.searchParams.get("custom") === "1" && customMarketSymbol.safeParse(raw).success;
+        if (!ALLOWED_SYMBOLS.has(raw) && !isCustom) {
           return Response.json(
             { error: "Invalid symbol." },
             { status: 400, headers: CORS_HEADERS },

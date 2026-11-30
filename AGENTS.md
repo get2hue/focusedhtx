@@ -36,7 +36,8 @@ use the editor.
 - UI wording is derived from the strategy engine's output in `deriveDecision` / `describeAlert`; `analyzeTicker` holds the trading rules. Why: presentation changes must not alter signals.
 - `deriveDecision` presents only an existing entry and its outcome; multi-card panels span five shared subgrid rows. Why: keep entry directions unambiguous and align headers, decisions, charts and controls without fixed-height clipping.
 - The standalone file falls back to the published app's `/api/public/yahoo` (the `APP_ORIGIN` constant in the HTML), and that route sends open CORS headers. Why: outside the app's own address the file has no other working price source; update `APP_ORIGIN` if the published address changes.
-- Every ticker the dashboard loads must be listed both in the HTML's symbol lists (`CORE_SYMBOLS` / `MAG7_SYMBOLS`) and in `ALLOWED_SYMBOLS` in `src/routes/api/public/yahoo.ts`. Why: the price route rejects symbols outside its allowlist.
+- Built-in ticker lists mirror `ALLOWED_SYMBOLS`; Focus custom tickers use `custom=1` with bounded symbol validation on the fixed Yahoo hosts. Why: support custom watchlists without accepting arbitrary URLs.
+- Focus uses `settings.watchlist` as a browser preference and the shared sorted chart grid; `ensureTicker` registers custom symbols lazily. Why: show the chosen group together without modifying built-in lists or persisting price feeds.
 - Mag 7 tickers are fetched only while their tab is open and are never cached in localStorage. Why: ten 5-day minute feeds exceed browser storage and waste data.
 - `secondsTo15mClose` sits between `/*15M_TIMER_START*/` and `/*15M_TIMER_END*/` markers in the HTML. Why: `src/test/candle-timer.test.ts` extracts and tests it from there.
 - `freshnessOf` / `formatAge` sit between `/*FRESHNESS_START*/` and `/*FRESHNESS_END*/` markers in the HTML. Why: `src/test/freshness.test.ts` extracts and tests the per-card stale rule from there.

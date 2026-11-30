@@ -156,6 +156,10 @@
   .ticker-panel.off { display: none; }
   .view-grid .layout { max-width: none; grid-template-columns: minmax(0, 1fr); grid-template-areas: "panels" "activity"; }
   .view-grid .watch { display: none; }
+  .view-focus .watch { display: block; }
+  .view-focus .layout { max-width: none; grid-template-columns: minmax(0, 1fr) 260px; grid-template-areas: "panels watch" "panels activity"; }
+  .view-grid.view-focus .charts-grid { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
+  @media (max-width: 899px) { .view-focus .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "watch" "panels" "activity"; } }
   .view-grid .ticker-panel { order: var(--ord, 0); display: grid; grid-template-rows: subgrid; grid-row: span 5; row-gap: 18px; }
   .view-grid .ticker-panel.off { display: none; }
   .view-grid .p-head { display: grid; grid-template-rows: 1fr auto; align-content: start; }
@@ -210,6 +214,14 @@
   .link-btn:hover { color: var(--text); }
 
   /* Watchlist */
+  .watch-add { display: grid; grid-template-columns: minmax(0, 1fr) 36px; gap: 8px; margin-top: 14px; }
+  .watch-add input { width: 100%; min-width: 0; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 8px 10px; }
+  .watch-add .chip-btn { padding: 0; font-size: 22px; border-radius: 8px; }
+  .watch-message { color: var(--text-muted); font-size: 12.5px; margin-top: 6px; }
+  .watch-item { display: grid; grid-template-columns: minmax(0, 1fr) 28px; align-items: center; gap: 8px; }
+  .watch-remove { width: 28px; height: 28px; color: var(--text-muted); font-size: 20px; border-radius: 6px; }
+  .watch-remove:hover { background: var(--surface-2); color: var(--text); }
+
   .watch-row {
     width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center;
     padding: 13px 10px; margin: 0 -10px; width: calc(100% + 20px); border-radius: 10px; text-align: left; border-bottom: 1px solid var(--border);
@@ -472,6 +484,11 @@
 
     <aside class="watch" aria-label="Watchlist">
       <div class="side-title"><span>Watchlist</span></div>
+      <form id="watchAddForm" class="watch-add">
+        <input id="watchTickerInput" aria-label="Ticker to add to watchlist" placeholder="Add ticker" autocomplete="off" maxlength="15" required />
+        <button type="submit" class="chip-btn" aria-label="Add ticker to watchlist" title="Add ticker">+</button>
+      </form>
+      <p id="watchAddMessage" class="watch-message" role="status"></p>
       <div id="watchList"></div>
     </aside>
 
@@ -2090,11 +2107,24 @@
     evRisk: true,
     view: "grid",
     focus: "SPY",
+    watchlist: [...CORE_SYMBOLS],
     chartType: "candle",
     theme: "light",
     sort: "break",
     filters: { long: false, short: false, gap: false },
   }, loadJsonStorage(STORAGE_KEYS.settings, {}));
+
+  /*CUSTOM_TICKER_START*/
+  function normalizeTicker(raw) {
+    const symbol = String(raw || "").trim().toUpperCase();
+    return /^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/.test(symbol) ? symbol : null;
+  }
+  function normalizeWatchlist(list) {
+    return [...new Set((Array.isArray(list) ? list : CORE_SYMBOLS).map(normalizeTicker).filter(Boolean))];
+  }
+  /*CUSTOM_TICKER_END*/
+  settings.watchlist = normalizeWatchlist(settings.watchlist);
+  for (const sym of settings.watchlist) if (!SYMBOLS.includes(sym)) SYMBOLS.push(sym);
 
   settings.filters = Object.assign({ long: false, short: false, gap: false }, settings.filters, { noEtf: false });
   let alertLog = loadJsonStorage(STORAGE_KEYS.alertsLog, []);
@@ -2113,7 +2143,9 @@
     tickers: {},
   };
 
-  for (const sym of SYMBOLS) {
+  function ensureTicker(sym) {
+    if (state.tickers[sym]) return;
+    if (!SYMBOLS.includes(sym)) SYMBOLS.push(sym);
     state.tickers[sym] = {
       symbol: sym,
       tf: "15m",
@@ -2135,6 +2167,8 @@
       dom: null,
     };
   }
+
+  for (const sym of SYMBOLS) ensureTicker(sym);
 
   // ---------- Alerts (WebAudio + Notification API + Flashing Banner + Log) ----------
   let audioCtx = null;
@@ -2286,13 +2320,14 @@
     const q2 = `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?${yq}`;
     const routes = [];
     const isWeb = window.location && (window.location.protocol === "http:" || window.location.protocol === "https:");
+    const custom = LIST_SYMBOLS.includes(symbol) ? "" : "&custom=1";
     const onAppHost = isWeb && window.location.origin === APP_ORIGIN;
     if (isWeb) {
-      routes.push({ name: "Live Server (Yahoo v8)", url: `/api/public/yahoo?symbol=${encodeURIComponent(symbol)}&range=${range}` });
+      routes.push({ name: "Live Server (Yahoo v8)", url: `/api/public/yahoo?symbol=${encodeURIComponent(symbol)}&range=${range}${custom}` });
     }
     // Opened as a downloaded file or from another site: use the published app's price feed.
     if (!onAppHost) {
-      routes.push({ name: "Live Server (published app)", url: `${APP_ORIGIN}/api/public/yahoo?symbol=${encodeURIComponent(symbol)}&range=${range}` });
+      routes.push({ name: "Live Server (published app)", url: `${APP_ORIGIN}/api/public/yahoo?symbol=${encodeURIComponent(symbol)}&range=${range}${custom}` });
     }
     routes.push({ name: "Direct (query1)", url: q1 });
     routes.push({ name: "Direct (query2)", url: q2 });
@@ -2507,7 +2542,8 @@
       <div class="all-empty" id="allEmpty">No tickers match these filters right now.</div>
       <div class="all-more" id="allMore" aria-hidden="true"></div>`;
     watchList.innerHTML = "";
-    for (const sym of PINNED_SYMBOLS) buildPanel(sym);
+    for (const sym of new Set([...PINNED_SYMBOLS, ...settings.watchlist])) buildPanel(sym);
+    renderWatchlist();
 
     document.getElementById("allSearch").addEventListener("input", (e) => {
       allFilter = e.target.value.trim().toUpperCase();
@@ -2536,7 +2572,7 @@
     });
     // More cards are added as the end of the list scrolls into view.
     new IntersectionObserver((entries) => {
-      if (settings.view === "focus" || !entries.some((en) => en.isIntersecting)) return;
+      if (!entries.some((en) => en.isIntersecting)) return;
       if (allShown < allOrder.length) { allShown += ALL_PAGE; layoutAll(); }
     }, { rootMargin: "900px" }).observe(document.getElementById("allMore"));
   }
@@ -2648,27 +2684,6 @@
       };
 
       tState.dom.freshRetry.addEventListener("click", () => refreshAll());
-
-      // Watchlist row (index funds only)
-      if (CORE_SYMBOLS.includes(sym)) {
-      const row = document.createElement("button");
-      row.type = "button";
-      row.className = "watch-row";
-      row.innerHTML = `
-        <span class="w-sym">${sym}</span>
-        <span class="w-price" data-w="price">—</span>
-        <span class="chip" data-w="chip">Loading</span>
-        <span class="w-chg" data-w="chg">&nbsp;</span>
-      `;
-      row.addEventListener("click", () => setFocus(sym));
-      watchList.appendChild(row);
-      tState.watch = {
-        row,
-        price: row.querySelector('[data-w="price"]'),
-        chip: row.querySelector('[data-w="chip"]'),
-        chg: row.querySelector('[data-w="chg"]'),
-      };
-      }
 
       // Timeframe toggle
       panel.querySelectorAll(".tf-tab").forEach((btn) => {
@@ -2957,17 +2972,52 @@
   let allFilter = "";
   let allProgress = null;
 
+  function renderWatchlist() {
+    const list = document.getElementById("watchList");
+    list.replaceChildren();
+    for (const t of Object.values(state.tickers)) t.watch = null;
+    for (const sym of settings.watchlist) {
+      ensureTicker(sym);
+      buildPanel(sym);
+      const item = document.createElement("div");
+      item.className = "watch-item";
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "watch-row";
+      row.setAttribute("aria-label", `Focus ${sym}`);
+      row.innerHTML = `<span class="w-sym">${sym}</span><span class="w-price" data-w="price">—</span><span class="chip" data-w="chip">Loading</span><span class="w-chg" data-w="chg"></span>`;
+      row.addEventListener("click", () => setFocus(sym));
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "watch-remove";
+      remove.textContent = "×";
+      remove.title = `Remove ${sym}`;
+      remove.setAttribute("aria-label", `Remove ${sym} from watchlist`);
+      remove.addEventListener("click", () => {
+        settings.watchlist = settings.watchlist.filter((s) => s !== sym);
+        if (settings.focus === sym) settings.focus = settings.watchlist[0] || "";
+        saveJsonStorage(STORAGE_KEYS.settings, settings);
+        renderWatchlist(); applyView();
+      });
+      item.append(row, remove); list.append(item);
+      state.tickers[sym].watch = { row, price: row.querySelector('[data-w="price"]'), chip: row.querySelector('[data-w="chip"]'), chg: row.querySelector('[data-w="chg"]') };
+      if (state.tickers[sym].analysis) redrawPanel(sym);
+    }
+  }
+
   // Tickers whose prices are downloaded for the open tab.
   function activeSymbols() {
     if (settings.view === "all") return ALL_SYMBOLS;
     if (settings.view === "etf") return ETF_LIST;
-    return settings.view === "mag7" ? PINNED_SYMBOLS : CORE_SYMBOLS;
+    if (settings.view === "focus") return settings.watchlist;
+    return settings.view === "mag7" ? MAG7_SYMBOLS : CORE_SYMBOLS;
   }
 
   // Tickers that belong to the open tab (cards, banner, activity list).
   function viewSymbols() {
     if (settings.view === "all") return ALL_SYMBOLS;
     if (settings.view === "etf") return ETF_LIST;
+    if (settings.view === "focus") return settings.watchlist;
     return settings.view === "mag7" ? MAG7_SYMBOLS : CORE_SYMBOLS;
   }
 
@@ -3009,7 +3059,6 @@
 
   // Filters and sorts the open tab's cards and shows the first of them; more are added while scrolling.
   function layoutAll() {
-    if (settings.view === "focus") return;
     const base = viewSymbols();
     const keys = new Map(base.map((sym, idx) => [sym, cardKey(sym, idx)]));
     const f = settings.filters;
@@ -3032,7 +3081,9 @@
       t.dom.panel.classList.toggle("off", !on);
       if (on && t.dirty && (t.visible || !isBigView())) redrawPanel(sym);
     }
-    document.getElementById("allEmpty").classList.toggle("on", allOrder.length === 0 && base.some((sym) => state.tickers[sym].analysis));
+    const empty = document.getElementById("allEmpty");
+    empty.textContent = base.length ? "No tickers match these filters right now." : "Your watchlist is empty.";
+    empty.classList.toggle("on", !base.length || (allOrder.length === 0 && base.some((sym) => state.tickers[sym].analysis)));
     const loaded = base.filter((sym) => state.tickers[sym].analysis).length;
     const title = document.getElementById("allTitle");
     const count = allOrder.length === base.length ? `${base.length} tickers` : `${allOrder.length} of ${base.length} tickers`;
@@ -3042,10 +3093,11 @@
   }
 
   function applyView() {
-    if (!CORE_SYMBOLS.includes(settings.focus)) settings.focus = CORE_SYMBOLS[0];
+    if (!settings.watchlist.includes(settings.focus)) settings.focus = settings.watchlist[0] || "";
     if (!VIEWS.includes(settings.view)) settings.view = "grid";
     const v = settings.view;
-    document.body.classList.toggle("view-grid", v !== "focus");
+    document.body.classList.add("view-grid");
+    document.body.classList.toggle("view-focus", v === "focus");
     document.body.classList.toggle("view-compact", v === "mag7" || isBigView());
     document.body.classList.toggle("view-all", isBigView());
     document.getElementById("viewEtfBtn").setAttribute("aria-pressed", String(v === "etf"));
@@ -3057,10 +3109,6 @@
       const t = state.tickers[sym];
       if (!t.dom) continue;
       if (t.watch) t.watch.row.classList.toggle("active", sym === settings.focus);
-      if (v !== "focus") continue;
-      const on = sym === settings.focus;
-      t.dom.panel.classList.toggle("off", !on);
-      if (on && t.dirty) redrawPanel(sym);
     }
     allShown = ALL_PAGE;
     layoutAll();
@@ -3073,6 +3121,14 @@
 
   function setFocus(sym) {
     if (!SYMBOLS.includes(sym)) return;
+    if (settings.view === "focus" && settings.watchlist.includes(sym)) {
+      settings.focus = sym;
+      buildPanel(sym);
+      saveJsonStorage(STORAGE_KEYS.settings, settings);
+      applyView();
+      state.tickers[sym].dom.panel.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
     if (isBigView() || !PINNED_SYMBOLS.includes(sym)) {
       const target = ETF_SYMBOLS.has(sym) ? "etf" : "all";
       if (settings.view !== target) setView(target);
@@ -3094,7 +3150,7 @@
   }
 
   function setView(view) {
-    const needsMore = view !== "focus" && view !== "grid" && settings.view !== view;
+    const needsMore = settings.view !== view;
     if (settings.view !== view) { allFilter = ""; document.getElementById("allSearch").value = ""; }
     settings.view = view;
     saveJsonStorage(STORAGE_KEYS.settings, settings);
@@ -3351,6 +3407,24 @@
 
   // ---------- Wire Controls & Init ----------
   function initControls() {
+    document.getElementById("watchAddForm").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const input = document.getElementById("watchTickerInput");
+      const msg = document.getElementById("watchAddMessage");
+      const sym = normalizeTicker(input.value);
+      if (!sym) { msg.textContent = "Enter a valid ticker, such as AMD or BRK-B."; return; }
+      if (settings.watchlist.includes(sym)) { msg.textContent = `${sym} is already on your watchlist.`; setFocus(sym); return; }
+      ensureTicker(sym);
+      settings.watchlist.push(sym);
+      settings.focus = sym;
+      state.tickers[sym].skipUntil = 0;
+      saveJsonStorage(STORAGE_KEYS.settings, settings);
+      renderWatchlist(); applyView();
+      input.value = "";
+      msg.textContent = `${sym} added.`;
+      if (refreshInFlight) refreshQueued = true;
+      else refreshAll();
+    });
     const refreshSelect = document.getElementById("refreshSelect");
     const pauseBtn = document.getElementById("pauseBtn");
     const fanInput = document.getElementById("fanInput");
