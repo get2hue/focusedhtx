@@ -1,0 +1,92 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+// The dashboard is one standalone HTML file, so the rule is read straight out of it.
+const html = readFileSync(resolve(process.cwd(), "public/team2trading-dashboard.html"), "utf8");
+const source = html.split("/*ALL_SORT_START*/")[1]?.split("/*ALL_SORT_END*/")[0] ?? "";
+type Key = {
+  sym: string;
+  hasData: boolean;
+  firstBreakTs: number | null;
+  gap: number;
+  idx: number;
+  firstBreakDir?: "LONG" | "SHORT" | null;
+  pmGap?: number;
+  chg?: number;
+  isEtf?: boolean;
+};
+type Filters = { long: boolean; short: boolean; gap: boolean; noEtf: boolean };
+const { compareByFirstBreak, compareCards, passesFilters } = new Function(
+  `${source}; return { compareByFirstBreak, compareCards, passesFilters };`,
+)() as {
+  compareByFirstBreak: (a: Key, b: Key) => number;
+  compareCards: (mode: string, a: Key, b: Key) => number;
+  passesFilters: (k: Key, f: Filters) => boolean;
+};
+
+const OPEN = 1_800_000_000;
+const order = (keys: Key[]) => [...keys].sort(compareByFirstBreak).map((k) => k.sym);
+
+describe("All list order", () => {
+  it("puts the earliest first 15min break after the open first", () => {
+    expect(
+      order([
+        { sym: "LATE", hasData: true, firstBreakTs: OPEN + 3 * 900, gap: 0.001, idx: 0 },
+        { sym: "FIRST", hasData: true, firstBreakTs: OPEN + 900, gap: 0.02, idx: 1 },
+        { sym: "MID", hasData: true, firstBreakTs: OPEN + 2 * 900, gap: 0.01, idx: 2 },
+      ]),
+    ).toEqual(["FIRST", "MID", "LATE"]);
+  });
+
+  it("lists tickers with no break after the broken ones, nearest a level first", () => {
+    expect(
+      order([
+        { sym: "FAR", hasData: true, firstBreakTs: null, gap: 0.03, idx: 0 },
+        { sym: "NEAR", hasData: true, firstBreakTs: null, gap: 0.002, idx: 1 },
+        { sym: "BROKE", hasData: true, firstBreakTs: OPEN + 20 * 900, gap: 0.05, idx: 2 },
+      ]),
+    ).toEqual(["BROKE", "NEAR", "FAR"]);
+  });
+
+  it("keeps tickers without prices at the end", () => {
+    expect(
+      order([
+        { sym: "NONE", hasData: false, firstBreakTs: null, gap: Infinity, idx: 0 },
+        { sym: "WAIT", hasData: true, firstBreakTs: null, gap: 0.01, idx: 1 },
+      ]),
+    ).toEqual(["WAIT", "NONE"]);
+  });
+});
+
+describe("sort and filter choices", () => {
+  const base = { hasData: true, firstBreakTs: null, gap: 0.01 };
+  const none: Filters = { long: false, short: false, gap: false, noEtf: false };
+
+  it("sorts by the biggest premarket gap, up or down", () => {
+    const keys: Key[] = [
+      { ...base, sym: "SMALL", idx: 0, pmGap: 0.3 },
+      { ...base, sym: "DOWN", idx: 1, pmGap: -4.2 },
+      { ...base, sym: "UP", idx: 2, pmGap: 2.5 },
+    ];
+    expect([...keys].sort((a, b) => compareCards("gap", a, b)).map((k) => k.sym)).toEqual(["DOWN", "UP", "SMALL"]);
+  });
+
+  it("drops funds when No ETFs is on", () => {
+    expect(passesFilters({ ...base, sym: "SPY", idx: 0, isEtf: true }, { ...none, noEtf: true })).toBe(false);
+    expect(passesFilters({ ...base, sym: "AAPL", idx: 1, isEtf: false }, { ...none, noEtf: true })).toBe(true);
+  });
+
+  it("keeps only gaps of 1% or more for PM gappers", () => {
+    expect(passesFilters({ ...base, sym: "A", idx: 0, pmGap: 0.99 }, { ...none, gap: true })).toBe(false);
+    expect(passesFilters({ ...base, sym: "B", idx: 1, pmGap: -1.4 }, { ...none, gap: true })).toBe(true);
+  });
+
+  it("keeps only the chosen break direction", () => {
+    const long: Key = { ...base, sym: "L", idx: 0, firstBreakTs: OPEN, firstBreakDir: "LONG" };
+    const short: Key = { ...base, sym: "S", idx: 1, firstBreakTs: OPEN, firstBreakDir: "SHORT" };
+    expect(passesFilters(long, { ...none, long: true })).toBe(true);
+    expect(passesFilters(short, { ...none, long: true })).toBe(false);
+    expect(passesFilters(short, { ...none, long: true, short: true })).toBe(true);
+  });
+});

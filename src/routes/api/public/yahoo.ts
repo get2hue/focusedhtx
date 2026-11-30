@@ -1,9 +1,37 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+// Mirrors the symbol lists in public/team2trading-dashboard.html.
 const ALLOWED_SYMBOLS = new Set([
-  "SPY", "QQQ", "IWM",
-  "AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA",
+  "SPY", "QQQ", "IWM", "DIA", "TQQQ", "SQQQ", "SOXL", "SOXS", "UVXY", "VXX", "SPXL", "SPXU",
+  "TNA", "TZA", "FAS", "FAZ", "TECL", "TECS", "FNGU", "FNGD", "LABU", "LABD", "BOIL", "KOLD",
+  "YINN", "YANG", "EDC", "EDZ", "NUGT", "DUST", "JNUG", "JDST", "GUSH", "DRIP", "NRGU", "NRGD",
+  "XLF", "XLK", "XLE", "XLV", "XLI", "XLP", "XLU", "XLY", "XLB", "XLRE", "XLC", "SMH",
+  "SOXX", "ARKK", "TLT", "HYG", "GLD", "SLV", "USO", "UNG", "KRE", "XBI", "XOP", "GDX",
+  "GDXJ", "URA", "TAN", "LIT", "XRT", "ITA", "JETS", "IGV", "FDN", "AAPL", "MSFT", "NVDA",
+  "AMZN", "GOOGL", "GOOG", "META", "TSLA", "AVGO", "ORCL", "CRM", "AMD", "NFLX", "ADBE", "INTC",
+  "IBM", "CSCO", "TXN", "QCOM", "AMAT", "LRCX", "MU", "KLAC", "SNPS", "CDNS", "MRVL", "ARM",
+  "ASML", "TSM", "ANET", "NXPI", "MCHP", "ON", "CRDO", "TSEM", "WDC", "STX", "DELL", "SMCI",
+  "HPQ", "HPE", "P", "PLTR", "PANW", "CRWD", "FTNT", "SNOW", "DDOG", "NET", "ZS", "OKTA",
+  "MDB", "TEAM", "WDAY", "NOW", "SHOP", "APP", "PATH", "AI", "SOUN", "BBAI", "UPST", "COIN",
+  "HOOD", "MSTR", "MARA", "RIOT", "CLSK", "PYPL", "XYZ", "AFRM", "SOFI", "NU", "RDDT", "SPOT",
+  "ROKU", "PINS", "SNAP", "ZM", "PTON", "DKNG", "RBLX", "U", "TTWO", "UBER", "LYFT", "DASH",
+  "ABNB", "BKNG", "EXPE", "GME", "AMC", "DJT", "OPEN", "RKLB", "LUNR", "ASTS", "JOBY", "ACHR",
+  "IONQ", "RGTI", "QBTS", "RIVN", "LCID", "NIO", "XPEV", "LI", "F", "GM", "LLY", "NVO",
+  "UNH", "JNJ", "PFE", "MRK", "ABBV", "AMGN", "GILD", "REGN", "VRTX", "ISRG", "BIIB", "DXCM",
+  "ZBH", "MDT", "SYK", "BSX", "EW", "TMO", "MRNA", "BNTX", "HIMS", "CRSP", "BEAM", "NTLA",
+  "JPM", "BAC", "GS", "MS", "C", "WFC", "AXP", "V", "MA", "COF", "SCHW", "BLK",
+  "BX", "KKR", "APO", "ARES", "CME", "ICE", "PS", "XOM", "CVX", "COP", "EOG", "SLB",
+  "OXY", "MPC", "VLO", "PSX", "EQT", "KMI", "WMB", "BE", "ENPH", "FSLR", "NEE", "DUK",
+  "CEG", "VST", "WMT", "COST", "TGT", "HD", "LOW", "MCD", "SBUX", "CMG", "DIS", "NKE",
+  "LULU", "DECK", "CROX", "PG", "KO", "PEP", "MDLZ", "KHC", "GIS", "CL", "MNST", "STZ",
+  "EL", "TPR", "RL", "RCL", "CCL", "NCLH", "MAR", "HLT", "CAT", "DE", "BA", "LMT",
+  "RTX", "GD", "NOC", "HON", "GE", "MMM", "EMR", "ETN", "PH", "ROK", "CARR", "OTIS",
+  "JCI", "UNP", "NSC", "CSX", "UPS", "FDX", "DAL", "UAL", "AAL", "LUV", "T", "VZ",
+  "TMUS", "CHTR", "CMCSA", "WBD", "PSKY", "BABA", "JD", "PDD", "BIDU", "BILI", "FUTU",
 ]);
+
+// "daily" returns the exchange's official daily bars instead of minute bars.
+const ALLOWED_RANGES = new Set(["5d", "1d", "daily"]);
 
 const YAHOO_HEADERS = {
   "User-Agent":
@@ -18,13 +46,14 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Methods": "GET, OPTIONS",
 };
 
-async function fetchYahooChart(symbol: string): Promise<Response> {
+async function fetchYahooChart(symbol: string, range: string): Promise<Response> {
   const hosts = ["query1.finance.yahoo.com", "query2.finance.yahoo.com"];
   let lastStatus = 502;
   let lastError = "Yahoo Finance request failed";
 
   for (const host of hosts) {
-    const url = `https://${host}/v8/finance/chart/${encodeURIComponent(symbol)}?range=5d&interval=1m&includePrePost=true`;
+    const query = range === "daily" ? "range=10d&interval=1d" : `range=${range}&interval=1m&includePrePost=true`;
+    const url = `https://${host}/v8/finance/chart/${encodeURIComponent(symbol)}?${query}`;
     try {
       const upstream = await fetch(url, { headers: YAHOO_HEADERS });
       if (upstream.ok) {
@@ -64,7 +93,9 @@ export const Route = createFileRoute("/api/public/yahoo")({
             { status: 400, headers: CORS_HEADERS },
           );
         }
-        return fetchYahooChart(raw);
+        const rangeParam = url.searchParams.get("range") ?? "5d";
+        const range = ALLOWED_RANGES.has(rangeParam) ? rangeParam : "5d";
+        return fetchYahooChart(raw, range);
       },
     },
   },

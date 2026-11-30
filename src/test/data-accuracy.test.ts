@@ -1,0 +1,51 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+// The dashboard is one standalone HTML file, so the rules are read straight out of it.
+const html = readFileSync(resolve(process.cwd(), "public/team2trading-dashboard.html"), "utf8");
+const source = html.split("/*DESPIKE_START*/")[1]?.split("/*DESPIKE_END*/")[0] ?? "";
+type Bar = { dateKey: string; open: number; high: number; low: number; close: number };
+type Analysis = { todayDate: string; lastTs: number; lastPrice: number; dayHigh: number; dayLow: number; priorClose: number };
+type Exchange = { dateKey: string; dayHigh: number; dayLow: number; previousClose: number; price: number };
+type Now = { weekday: string; minOfDay: number; dateKey: string; unix: number };
+const { despikeBars, verifyAgainstExchange } = new Function(
+  `${source}; return { despikeBars, verifyAgainstExchange };`,
+)() as {
+  despikeBars: (bars: Bar[]) => Bar[];
+  verifyAgainstExchange: (a: Analysis, meta: Exchange | null, now: Now) => string[];
+};
+
+const bar = (open: number, high: number, low: number, close: number): Bar => ({ dateKey: "2026-11-27", open, high, low, close });
+
+describe("bad prints", () => {
+  it("pulls a stray wick back to the candle body", () => {
+    const bars = despikeBars([bar(728.3, 728.4, 728.2, 728.35), bar(728.35, 728.4, 694.23, 728.35), bar(718.2, 760.07, 718.2, 718.25)]);
+    expect(bars[1]?.low).toBe(728.35);
+    expect(bars[2]?.high).toBe(718.25);
+  });
+
+  it("leaves normal candles untouched", () => {
+    const bars = despikeBars([bar(725.86, 726.09, 724.72, 725.2), bar(725.22, 725.28, 724.31, 724.72)]);
+    expect(bars).toEqual([bar(725.86, 726.09, 724.72, 725.2), bar(725.22, 725.28, 724.31, 724.72)]);
+  });
+});
+
+describe("accuracy check against the exchange", () => {
+  const a: Analysis = { todayDate: "2026-11-30", lastTs: 1_796_060_000, lastPrice: 733.1, dayHigh: 735.74, dayLow: 728.83, priorClose: 728.3 };
+  const exchange: Exchange = { dateKey: "2026-11-30", dayHigh: 735.74, dayLow: 728.83, previousClose: 728.32, price: 733.08 };
+  const open: Now = { weekday: "Mon", minOfDay: 12 * 60, dateKey: "2026-11-30", unix: 1_796_060_060 };
+
+  it("passes when the numbers line up", () => {
+    expect(verifyAgainstExchange(a, exchange, open)).toEqual([]);
+  });
+
+  it("flags a day low that differs from the exchange", () => {
+    expect(verifyAgainstExchange({ ...a, dayLow: 694.23 }, exchange, open)).toHaveLength(1);
+  });
+
+  it("flags prices that stop arriving while the market is open", () => {
+    expect(verifyAgainstExchange(a, exchange, { ...open, unix: a.lastTs + 21 * 60 })).toContain("prices are lagging");
+    expect(verifyAgainstExchange({ ...a, todayDate: "2026-11-27" }, null, open)).toContain("no prices for today yet");
+  });
+});
