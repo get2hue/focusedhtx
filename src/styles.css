@@ -141,6 +141,10 @@
 
 .dark {
   color-scheme: dark;
+  --long: oklch(0.74 0.14 165);
+  --short: oklch(0.72 0.18 22);
+  --ready: oklch(0.8 0.14 75);
+  --brand: oklch(0.66 0.19 265);
   --background: oklch(0.129 0.042 264.695);
   --foreground: oklch(0.984 0.003 247.858);
   --card: oklch(0.208 0.042 265.755);

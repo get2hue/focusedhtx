@@ -54,6 +54,20 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Methods": "GET, OPTIONS",
 };
 
+// The Potter page reads only time and open/high/low/close, so its year-long feeds are cut down to
+// those before they travel to the browser (about half the size, less to parse on a phone).
+function slimChart(body: string): string {
+  try {
+    const res = JSON.parse(body)?.chart?.result?.[0];
+    const q = res?.indicators?.quote?.[0];
+    if (!Array.isArray(res?.timestamp) || !q) return body;
+    const r = (a: unknown) => (Array.isArray(a) ? a.map((v) => (typeof v === "number" ? Math.round(v * 1e4) / 1e4 : null)) : []);
+    return JSON.stringify({ chart: { result: [{ timestamp: res.timestamp, indicators: { quote: [{ open: r(q.open), high: r(q.high), low: r(q.low), close: r(q.close) }] } }] } });
+  } catch {
+    return body;
+  }
+}
+
 async function fetchYahooChart(symbol: string, range: string): Promise<Response> {
   const hosts = ["query1.finance.yahoo.com", "query2.finance.yahoo.com"];
   let lastStatus = 502;
@@ -65,12 +79,13 @@ async function fetchYahooChart(symbol: string, range: string): Promise<Response>
     try {
       const upstream = await fetch(url, { headers: YAHOO_HEADERS });
       if (upstream.ok) {
-        const body = await upstream.text();
+        const potter = range.startsWith("potter");
+        const body = potter ? slimChart(await upstream.text()) : await upstream.text();
         return new Response(body, {
           status: 200,
           headers: {
             "Content-Type": "application/json; charset=utf-8",
-            "Cache-Control": range.startsWith("potter") ? "public, max-age=300" : "public, max-age=10",
+            "Cache-Control": potter ? "public, max-age=600" : "public, max-age=10",
             ...CORS_HEADERS,
           },
         });

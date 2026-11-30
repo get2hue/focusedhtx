@@ -13,12 +13,16 @@ export const HOURLY_TFS: Tf[] = ["W", "24H", "12H", "8H", "4H", "2H", "1H"];
 
 /** US Eastern offset from UTC in seconds (daylight time: 2nd Sunday of March to 1st Sunday of November). */
 export function etOffsetSec(t: number): number {
-  const y = new Date(t * 1000).getUTCFullYear();
-  const nthSunday = (month: number, n: number) => 1 + ((7 - new Date(Date.UTC(y, month, 1)).getUTCDay()) % 7) + (n - 1) * 7;
-  const start = Date.UTC(y, 2, nthSunday(2, 2), 7) / 1000;
-  const end = Date.UTC(y, 10, nthSunday(10, 1), 6) / 1000;
-  return t >= start && t < end ? -4 * 3600 : -5 * 3600;
+  // Called for every bar of every timeframe: the last year's daylight-time window is remembered so
+  // no dates are built per bar.
+  if (t < dst.from || t >= dst.to) {
+    const y = new Date(t * 1000).getUTCFullYear();
+    const nthSunday = (month: number, n: number) => 1 + ((7 - new Date(Date.UTC(y, month, 1)).getUTCDay()) % 7) + (n - 1) * 7;
+    dst = { from: Date.UTC(y, 0, 1) / 1000, to: Date.UTC(y + 1, 0, 1) / 1000, start: Date.UTC(y, 2, nthSunday(2, 2), 7) / 1000, end: Date.UTC(y, 10, nthSunday(10, 1), 6) / 1000 };
+  }
+  return t >= dst.start && t < dst.end ? -4 * 3600 : -5 * 3600;
 }
+let dst = { from: 0, to: 0, start: 0, end: 0 };
 export function etMinuteOfDay(t: number): number {
   const local = t + etOffsetSec(t);
   return Math.floor((((local % 86400) + 86400) % 86400) / 60);
@@ -75,10 +79,20 @@ export function cleanBars(src: Bar[]): Bar[] {
   for (let i = 1; i < src.length; i++) rets.push(Math.abs(src[i]!.c / src[i - 1]!.c - 1));
   const thr = Math.min(0.06, Math.max(0.01, 8 * (median(rets) || 0)));
   const out = src.map((b) => ({ ...b }));
-  const med = (from: number, to: number) => median(out.slice(Math.max(0, from), Math.max(0, to)).map((b) => b.c));
+  // Median close of bars [from, to) — at most three — without building arrays for every bar.
+  const med = (list: Bar[], from: number, to: number) => {
+    const lo = Math.max(0, from), hi = Math.min(list.length, to), n = hi - lo;
+    if (n <= 0) return NaN;
+    const x = list[lo]!.c;
+    if (n === 1) return x;
+    const y = list[lo + 1]!.c;
+    if (n === 2) return Math.max(x, y);
+    const z = list[lo + 2]!.c;
+    return Math.max(Math.min(x, y), Math.min(Math.max(x, y), z));
+  };
   for (let i = 0; i < out.length; i++) {
     const b = out[i]!;
-    const before = med(i - 3, i), after = median(src.slice(i + 1, i + 4).map((x) => x.c));
+    const before = med(out, i - 3, i), after = med(src, i + 1, i + 4);
     const off = (v: number) => Number.isFinite(before) && Number.isFinite(after) && Math.abs(v / before - 1) > thr && Math.abs(v / after - 1) > thr;
     if (off(b.c)) b.c = before;
     if (off(b.o)) b.o = before;
@@ -498,6 +512,14 @@ export function rankSignals(list: Signal[]): Signal[] {
     || TFS.indexOf(a.tf) - TFS.indexOf(b.tf)
     || (a.quality === b.quality ? 0 : a.quality === "CLEAN" ? -1 : 1)
     || (b.rr1 ?? 0) - (a.rr1 ?? 0));
+}
+
+/** Every fired (TRIGGERED) signal on the given timeframes, one group per ticker, best signal first. */
+export function firedByTicker(results: ScanResult[], tfs: readonly Tf[]): { ticker: string; signals: Signal[] }[] {
+  const fired = rankSignals(results.flatMap((r) => r.signals.filter((s) => s.status === "TRIGGERED" && tfs.includes(s.tf))));
+  const groups = new Map<string, Signal[]>();
+  for (const s of fired) groups.set(s.ticker, [...(groups.get(s.ticker) ?? []), s]);
+  return [...groups].map(([ticker, signals]) => ({ ticker, signals }));
 }
 
 const csvCell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;

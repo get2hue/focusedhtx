@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { aggregate, analyzeTf, findStructures, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
+import { aggregate, analyzeTf, firedByTicker, type ScanResult, type Signal, findStructures, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
 // Synthetic candles: price walks one point per candle through the given waypoints.
@@ -99,6 +99,17 @@ describe("PotterBox scanner", () => {
     const hourly: Bar[] = walk(BOX).map(({ t, o, h, l, c }) => ({ t, o, h, l, c }));
     const res = scanTicker("TEST", hourly, [], hourly[hourly.length - 1]!.t + 86400 * 30, "Range", undefined, ["12H", "4H", "2H"]);
     expect(res.byTf.map((x) => x.tf)).toEqual(["12H", "4H", "2H"]);
+  });
+
+  it("groups fired signals by ticker across the offered timeframes and leaves out the rest", () => {
+    const sig = (ticker: string, tf: Signal["tf"], status: Signal["status"]) => ({ ticker, tf, status, quality: "CLEAN", rr1: 2 }) as Signal;
+    const res = (signals: Signal[]) => ({ signals, byTf: [] }) as unknown as ScanResult;
+    const groups = firedByTicker([
+      res([sig("AAA", "2H", "TRIGGERED"), sig("AAA", "W", "TRIGGERED"), sig("AAA", "4H", "READY"), sig("AAA", "1H", "TRIGGERED")]),
+      res([sig("BBB", "24H", "WATCH")]),
+      res([sig("CCC", "24H", "TRIGGERED")]),
+    ], ["W", "24H", "12H", "4H", "2H"]);
+    expect(groups.map((g) => [g.ticker, g.signals.map((s) => s.tf)])).toEqual([["AAA", ["W", "2H"]], ["CCC", ["24H"]]]);
   });
 
   it("uses the Focused dashboard's All list as the watchlist", () => {

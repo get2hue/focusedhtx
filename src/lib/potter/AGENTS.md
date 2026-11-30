@@ -5,4 +5,6 @@
 - Data: the Yahoo route's `potter-h` (1y hourly) and `potter-m` (1mo 5-minute) ranges, always with extended hours, cleaned by `cleanBars`, kept in memory ten minutes (`data.ts`). Why: the strategy needs premarket/after-hours bars, the raw feed has stray prints, and repeat scans must not hammer Yahoo.
 - Scanner only: never add order placement, position sizing or a loss limit. Why: the user's strategy sheet forbids them.
 - The watchlist is `POTTER_ALL` (`watchlist.ts`, a copy of the dashboard's stocks-only `ALL_SYMBOLS`, kept equal by a test) plus the user's manual tickers. Why: the user wants Potter to scan the All list.
-- The page offers only the timeframes in `TF_CHOICES`, scans `HOURLY_TFS` from the hourly feed alone and switches timeframe without a new download. Why: one request per ticker keeps a scan of the whole list fast and light on Yahoo.
+- The page offers only the timeframes in `TF_CHOICES`, scans `HOURLY_TFS` from the hourly feed alone (the route slims `potter-*` feeds to time + OHLC) and switches timeframe without a new download. Why: one request per ticker keeps a scan of the whole list fast and light on Yahoo.
+- The "Fired" filter lists `firedByTicker` groups across all `TF_CHOICES`, ignoring the timeframe switch; cards and table rows are paged (`CARDS_STEP`, `ROWS_STEP`). Why: the user wants every fired chart at once, and long lists must stay quick on phones.
+- Potter's light/dark bulb reads and writes `theme` in the dashboard's saved settings (`SETTINGS_KEY`) and sets `.dark` on `<html>`. Why: both pages must switch together.

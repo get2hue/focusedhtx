@@ -1,7 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Lightbulb, LightbulbOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadHourly } from "@/lib/potter/data";
-import { aggregate, HOURLY_TFS, rankSignals, regimeOf, scanTicker, signalsToCsv, summarize, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
+import { aggregate, firedByTicker, HOURLY_TFS, rankSignals, regimeOf, scanTicker, signalsToCsv, summarize, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
 const TITLE = "Potter — PotterBox scanner";
@@ -25,14 +26,21 @@ const EXTRA_KEY = "potter.extra";
 const OLD_LIST_KEY = "potter.watchlist";
 const TF_KEY = "potter.tf";
 const MAX_EXTRA = 40;
+/** The Focused dashboard's saved settings; its `theme` is shared so both pages switch together. */
+const SETTINGS_KEY = "t2t_settings_v1";
+/** Cards and rows drawn before "Show more", so a long list stays quick on a phone. */
+const CARDS_STEP = 12;
+const ROWS_STEP = 25;
 /** The timeframes the user can switch between. */
 const TF_CHOICES: Tf[] = ["W", "24H", "12H", "4H", "2H"];
 const ALL_SET = new Set(POTTER_ALL);
+/** Price downloads running at once. */
+const SCAN_WORKERS = 16;
 const TICKER = /^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/;
 const price = (n: number) => n.toFixed(2);
-type Filter = "Actionable" | Status | "All";
-const FILTERS: Filter[] = ["Actionable", "TRIGGERED", "READY", "WATCH", "All"];
-const FILTER_NAME: Record<Filter, string> = { Actionable: "Triggered + Ready", TRIGGERED: "Triggered", READY: "Ready", WATCH: "Watch", All: "All" };
+type Filter = "FIRED" | "Actionable" | Status | "All";
+const FILTERS: Filter[] = ["FIRED", "Actionable", "TRIGGERED", "READY", "WATCH", "All"];
+const FILTER_NAME: Record<Filter, string> = { FIRED: "Fired", Actionable: "Triggered + Ready", TRIGGERED: "Triggered", READY: "Ready", WATCH: "Watch", All: "All" };
 
 function PotterPage() {
   const navigate = useNavigate();
@@ -41,6 +49,9 @@ function PotterPage() {
   const [ready, setReady] = useState(false);
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState("");
+  const [dark, setDark] = useState(false);
+  const [cardLimit, setCardLimit] = useState(CARDS_STEP);
+  const [allRows, setAllRows] = useState(false);
   const [results, setResults] = useState<ScanResult[]>([]);
   const watchlist = useMemo(() => [...POTTER_ALL, ...extras], [extras]);
   const signals = useMemo(() => rankSignals(results.flatMap((r) => r.signals.filter((s) => s.tf === tf))), [results, tf]);
@@ -67,9 +78,25 @@ function PotterPage() {
       const savedTf = window.localStorage.getItem(TF_KEY);
       const choice = TF_CHOICES.find((t) => t === savedTf);
       if (choice) setTf(choice);
+      const settings: unknown = JSON.parse(window.localStorage.getItem(SETTINGS_KEY) ?? "null");
+      if (settings && typeof settings === "object" && (settings as Record<string, unknown>)["theme"] === "dark") setDark(true);
     } catch { /* keep the All list and 24H */ }
     setReady(true);
   }, []);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+    return () => document.documentElement.classList.remove("dark");
+  }, [dark]);
+  const toggleTheme = () => {
+    const next = !dark;
+    setDark(next);
+    try {
+      const saved: unknown = JSON.parse(window.localStorage.getItem(SETTINGS_KEY) ?? "null");
+      const settings = saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+      window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...settings, theme: next ? "dark" : "light" }));
+    } catch { /* storage is optional */ }
+  };
 
   const scan = useCallback(async (list: string[]) => {
     const id = ++runId.current;
@@ -97,11 +124,11 @@ function PotterPage() {
         done += 1;
         if (id === runId.current) {
           setProgress({ done, total: list.length });
-          if (done % 12 === 0) publish(); // results appear while the long list is still loading
+          if (done % 24 === 0) publish(); // results appear while the long list is still loading
         }
       }
     };
-    await Promise.all(Array.from({ length: Math.min(8, list.length) }, worker));
+    await Promise.all(Array.from({ length: Math.min(SCAN_WORKERS, list.length) }, worker));
     if (id !== runId.current) return;
     publish();
     setFailed(bad);
@@ -117,6 +144,7 @@ function PotterPage() {
   };
   const pickTf = (next: Tf) => {
     setTf(next);
+    setCardLimit(CARDS_STEP);
     try { window.localStorage.setItem(TF_KEY, next); } catch { /* storage is optional */ }
   };
   const add = () => {
@@ -134,13 +162,17 @@ function PotterPage() {
     URL.revokeObjectURL(url);
   };
 
-  const shown = signals.filter((s) => filter === "All" || (filter === "Actionable" ? s.status !== "WATCH" : s.status === filter));
-  const count = (f: Filter) => signals.filter((s) => f === "All" || (f === "Actionable" ? s.status !== "WATCH" : s.status === f)).length;
+  // "Fired" ignores the timeframe switch: every ticker that fired, with each timeframe it fired on.
+  const firedGroups = useMemo(() => firedByTicker(results, TF_CHOICES), [results]);
+  const firedCount = firedGroups.reduce((n, g) => n + g.signals.length, 0);
+  const isFired = filter === "FIRED";
+  const shown = isFired ? [] : signals.filter((s) => filter === "All" || (filter === "Actionable" ? s.status !== "WATCH" : s.status === filter));
+  const count = (f: Filter) => f === "FIRED" ? firedCount : signals.filter((s) => f === "All" || (f === "Actionable" ? s.status !== "WATCH" : s.status === f)).length;
   const regimeTone = regime === "Uptrend" ? "text-long" : regime === "Downtrend" ? "text-short" : "text-muted-foreground";
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border px-4 py-3 sm:px-6">
+      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border px-3 py-2.5 sm:px-6 sm:py-3">
         <div className="flex items-center gap-2">
           <span className="grid size-[26px] place-items-center rounded-lg bg-foreground text-[11px] font-extrabold text-background">P</span>
           <select
@@ -153,17 +185,21 @@ function PotterPage() {
             <option value="potter">Potter</option>
           </select>
         </div>
-        <p className="min-w-0 text-[13px] text-muted-foreground" role="status">
+        <p className="order-last min-w-0 basis-full text-[12.5px] text-muted-foreground sm:order-none sm:basis-auto sm:text-[13px]" role="status">
           {progress ? `Scanning ${progress.done} of ${progress.total}…` : scannedAt ? `Scanned ${scannedAt} ET · closed candles only · premarket and after-hours included` : "Starting…"}
           {regime && <> · Market (SPY/QQQ 24H): <strong className={regimeTone}>{regime}</strong></>}
         </p>
-        <div className="ml-auto flex gap-2">
-          <button type="button" onClick={() => void scan(watchlist)} disabled={Boolean(progress)} className="rounded-full border border-border bg-card px-4 py-1.5 text-[13px] font-semibold disabled:opacity-50">Scan again</button>
-          <button type="button" onClick={downloadCsv} disabled={!signals.length} className="rounded-full border border-border bg-card px-4 py-1.5 text-[13px] font-semibold disabled:opacity-50">Download CSV</button>
+        <div className="ml-auto flex items-center gap-2">
+          <button type="button" onClick={toggleTheme} aria-label={dark ? "Switch to light mode" : "Switch to dark mode"} title={dark ? "Switch to light mode" : "Switch to dark mode"}
+            className="grid size-8 place-items-center rounded-full border border-border bg-card">
+            {dark ? <LightbulbOff className="size-4" aria-hidden /> : <Lightbulb className="size-4 fill-ready/40" aria-hidden />}
+          </button>
+          <button type="button" onClick={() => void scan(watchlist)} disabled={Boolean(progress)} className="rounded-full border border-border bg-card px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Scan again</button>
+          <button type="button" onClick={downloadCsv} disabled={!signals.length} className="rounded-full border border-border bg-card px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Download CSV</button>
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-[1200px] gap-7 px-4 py-6 sm:px-6">
+      <main className="mx-auto grid max-w-[1200px] gap-5 px-3 py-4 sm:gap-7 sm:px-6 sm:py-6">
         <section aria-label="Watchlist" className="grid gap-2">
           <h2 className="text-[13px] font-bold text-muted-foreground">Watchlist</h2>
           <div className="flex flex-wrap items-center gap-2">
@@ -184,7 +220,7 @@ function PotterPage() {
         </section>
 
         <section aria-label="Signals" className="grid gap-4">
-          <div role="group" aria-label="Timeframe" className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Timeframe" className={`flex flex-wrap items-center gap-2 ${isFired ? "opacity-50" : ""}`}>
             <span className="mr-2 text-[13px] font-bold text-muted-foreground">Timeframe</span>
             {TF_CHOICES.map((t) => (
               <button key={t} type="button" aria-pressed={tf === t} onClick={() => pickTf(t)}
@@ -196,43 +232,73 @@ function PotterPage() {
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="mr-2 text-lg font-bold">Signals</h2>
             {FILTERS.map((f) => (
-              <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}
+              <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); setCardLimit(CARDS_STEP); }}
                 className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${filter === f ? "border-brand bg-brand text-background" : "border-border bg-card text-muted-foreground"}`}>
                 {FILTER_NAME[f]} ({count(f)})
               </button>
             ))}
           </div>
-          {!progress && shown.length === 0 && (
+          {isFired && <p className="text-[13px] text-muted-foreground">Fired shows every timeframe at once (Weekly, 24H, 12H, 4H, 2H), with the chart for each one a ticker fired on.</p>}
+          {isFired && !progress && firedGroups.length === 0 && <p className="rounded-lg border border-border bg-card p-5 text-[15px]">Nothing has fired on this watchlist right now.</p>}
+          {isFired && firedGroups.slice(0, cardLimit).map((g) => (
+            <section key={g.ticker} aria-label={`${g.ticker} fired signals`} className="grid gap-3 border-t border-border pt-4">
+              <h3 className="text-[15px] font-bold">
+                {g.ticker} <span className="font-medium text-muted-foreground">· fired on</span>{" "}
+                {g.signals.map((s) => (
+                  <span key={s.tf} className={`mr-1.5 inline-block rounded-full px-2.5 py-0.5 text-[12px] font-bold text-background ${s.dir === "Long" ? "bg-long" : "bg-short"}`}>{TF_NAME[s.tf]} {s.dir}</span>
+                ))}
+              </h3>
+              <div className="grid gap-4 lg:grid-cols-2">
+                {g.signals.map((s) => <SignalCard key={s.tf} s={s} />)}
+              </div>
+            </section>
+          ))}
+          {isFired && firedGroups.length > cardLimit && (
+            <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-border bg-card px-5 py-2 text-[13px] font-semibold">
+              Show more ({firedGroups.length - cardLimit} tickers left)
+            </button>
+          )}
+          {!isFired && !progress && shown.length === 0 && (
             <p className="rounded-lg border border-border bg-card p-5 text-[15px]">
               {signals.length ? "Nothing here right now. Pick another filter to see the rest." : `No ${TF_NAME[tf]} setups on this watchlist right now. The summary below shows where each ticker sits.`}
             </p>
           )}
           <div className="grid gap-4 lg:grid-cols-2">
-            {shown.map((s) => <SignalCard key={`${s.ticker}-${s.tf}`} s={s} />)}
+            {shown.slice(0, cardLimit).map((s) => <SignalCard key={`${s.ticker}-${s.tf}`} s={s} />)}
           </div>
+          {shown.length > cardLimit && (
+            <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-border bg-card px-5 py-2 text-[13px] font-semibold">
+              Show more ({shown.length - cardLimit} left)
+            </button>
+          )}
         </section>
 
         <section aria-label="Watchlist summary" className="grid gap-3">
           <h2 className="text-lg font-bold">Watchlist summary <span className="text-[13px] font-medium text-muted-foreground">· where each ticker sits on the {TF_NAME[tf]}</span></h2>
           <div className="overflow-x-auto rounded-lg border border-border bg-card">
-            <table className="w-full min-w-[640px] text-left text-[13.5px]">
+            <table className="w-full text-left text-[13px] sm:min-w-[640px] sm:text-[13.5px]">
               <thead className="text-muted-foreground">
-                <tr>{["Ticker", "Price", `${TF_NAME[tf]} structure`, "Where price is", "Nearest line", "Top", "Cost basis", "Floor"].map((h) => <th key={h} className="px-3 py-2 font-semibold">{h}</th>)}</tr>
+                <tr>{["Ticker", "Price", `${TF_NAME[tf]} structure`, "Where price is", "Nearest line", "Top", "Cost basis", "Floor"].map((h, i) => <th key={h} className={`px-2 py-2 font-semibold sm:px-3 ${i === 4 ? "hidden md:table-cell" : i > 4 ? "hidden sm:table-cell" : ""}`}>{h}</th>)}</tr>
               </thead>
               <tbody>
-                {summaries.map((r) => (
+                {(allRows ? summaries : summaries.slice(0, ROWS_STEP)).map((r) => (
                   <tr key={r.ticker} className="border-t border-border">
-                    <td className="px-3 py-2 font-bold">{r.ticker}</td>
-                    <td className="px-3 py-2 tabular-nums">{Number.isFinite(r.price) ? price(r.price) : "—"}</td>
-                    <td className="px-3 py-2">{r.state}</td>
-                    <td className="px-3 py-2">{r.position}</td>
-                    <td className="px-3 py-2">{r.nearest}</td>
-                    {[r.top, r.cb, r.floor].map((v, i) => <td key={i} className="px-3 py-2 tabular-nums">{v == null ? "—" : price(v)}</td>)}
+                    <td className="px-2 py-2 font-bold sm:px-3">{r.ticker}</td>
+                    <td className="px-2 py-2 tabular-nums sm:px-3">{Number.isFinite(r.price) ? price(r.price) : "—"}</td>
+                    <td className="px-2 py-2 sm:px-3">{r.state}</td>
+                    <td className="px-2 py-2 sm:px-3">{r.position}</td>
+                    <td className="hidden px-3 py-2 md:table-cell">{r.nearest}</td>
+                    {[r.top, r.cb, r.floor].map((v, i) => <td key={i} className="hidden px-3 py-2 tabular-nums sm:table-cell">{v == null ? "—" : price(v)}</td>)}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          {summaries.length > ROWS_STEP && (
+            <button type="button" onClick={() => setAllRows(!allRows)} className="justify-self-center rounded-full border border-border bg-card px-5 py-2 text-[13px] font-semibold">
+              {allRows ? "Show fewer" : `Show all ${summaries.length}`}
+            </button>
+          )}
         </section>
 
         <p className="max-w-[80ch] text-[13px] text-muted-foreground">
@@ -258,7 +324,7 @@ function SignalCard({ s }: { s: Signal }) {
     ["R/R to T1", s.rr1 == null ? "—" : String(s.rr1)],
   ];
   return (
-    <article className="grid content-start gap-3 rounded-lg border-[1.5px] border-foreground/80 bg-card p-4">
+    <article className="grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-foreground/80 bg-card p-3 sm:p-4">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-xl font-bold">{s.ticker}</h3>
         <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${statusClass}`}>{s.status}</span>
