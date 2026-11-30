@@ -32,6 +32,5 @@ export const POTTER_CONFIG = {
   lookbackBars: 220,
   /** Minutes after midnight ET when the 24H candle may be read as closing (15:30). */
   eodStartMin: 15 * 60 + 30,
-  defaultWatchlist: ["SPY", "QQQ", "IWM", "AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA"],
 };
 export type PotterConfig = typeof POTTER_CONFIG;

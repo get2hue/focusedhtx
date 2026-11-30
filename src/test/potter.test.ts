@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { aggregate, analyzeTf, findStructures, optionsPlan, type Bar, type TfBar } from "@/lib/potter/engine";
+import { readFileSync } from "node:fs";
+import { aggregate, analyzeTf, findStructures, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
+import { POTTER_ALL } from "@/lib/potter/watchlist";
 
 // Synthetic candles: price walks one point per candle through the given waypoints.
 function walk(points: number[]): TfBar[] {
@@ -79,6 +81,30 @@ describe("PotterBox scanner", () => {
     const days = aggregate(src, "24H");
     expect(days).toHaveLength(2);
     expect(days[0]).toMatchObject({ o: 10, h: 15, l: 8, c: 13 });
+  });
+
+  it("builds two 12H candles a day, split at noon Eastern", () => {
+    const et = (day: number, hour: number) => Date.UTC(2026, 0, day, hour + 5) / 1000;
+    const src: Bar[] = [
+      { t: et(6, 4), o: 10, h: 12, l: 9, c: 11 }, { t: et(6, 11), o: 11, h: 15, l: 10, c: 14 },
+      { t: et(6, 12), o: 14, h: 14.5, l: 8, c: 13 }, { t: et(6, 19), o: 13, h: 13.5, l: 12, c: 12.5 },
+    ];
+    const halves = aggregate(src, "12H");
+    expect(halves).toHaveLength(2);
+    expect(halves[0]).toMatchObject({ o: 10, h: 15, l: 9, c: 14 });
+    expect(halves[1]).toMatchObject({ o: 14, h: 14.5, l: 8, c: 12.5 });
+  });
+
+  it("scans only the timeframes it is asked for", () => {
+    const hourly: Bar[] = walk(BOX).map(({ t, o, h, l, c }) => ({ t, o, h, l, c }));
+    const res = scanTicker("TEST", hourly, [], hourly[hourly.length - 1]!.t + 86400 * 30, "Range", undefined, ["12H", "4H", "2H"]);
+    expect(res.byTf.map((x) => x.tf)).toEqual(["12H", "4H", "2H"]);
+  });
+
+  it("uses the Focused dashboard's All list as the watchlist", () => {
+    const html = readFileSync("public/team2trading-dashboard.html", "utf8");
+    const list = JSON.parse(/const LIST_SYMBOLS = (\[[^\]]*\]);/.exec(html)![1]!) as string[];
+    expect([...POTTER_ALL]).toEqual(list.slice(list.indexOf("AAPL")));
   });
 
   it("sets the strike at the target and the expiry at one week per structure plus a buffer week", () => {

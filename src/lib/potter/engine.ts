@@ -4,12 +4,12 @@ import { POTTER_CONFIG, type PotterConfig } from "./config";
 
 export type Bar = { t: number; o: number; h: number; l: number; c: number };
 export type TfBar = Bar & { end: number };
-export const TFS = ["W", "24H", "8H", "4H", "2H", "1H", "30m", "15m", "5m"] as const;
+export const TFS = ["W", "24H", "12H", "8H", "4H", "2H", "1H", "30m", "15m", "5m"] as const;
 export type Tf = (typeof TFS)[number];
-export const TF_NAME: Record<Tf, string> = { W: "Weekly", "24H": "24H", "8H": "8H", "4H": "4H", "2H": "2H", "1H": "1H", "30m": "30m", "15m": "15m", "5m": "5m" };
-const TF_SEC: Record<Tf, number> = { W: 604800, "24H": 86400, "8H": 28800, "4H": 14400, "2H": 7200, "1H": 3600, "30m": 1800, "15m": 900, "5m": 300 };
+export const TF_NAME: Record<Tf, string> = { W: "Weekly", "24H": "24H", "12H": "12H", "8H": "8H", "4H": "4H", "2H": "2H", "1H": "1H", "30m": "30m", "15m": "15m", "5m": "5m" };
+const TF_SEC: Record<Tf, number> = { W: 604800, "24H": 86400, "12H": 43200, "8H": 28800, "4H": 14400, "2H": 7200, "1H": 3600, "30m": 1800, "15m": 900, "5m": 300 };
 /** Timeframes built from the hourly feed; the rest come from the 5-minute feed. */
-export const HOURLY_TFS: Tf[] = ["W", "24H", "8H", "4H", "2H", "1H"];
+export const HOURLY_TFS: Tf[] = ["W", "24H", "12H", "8H", "4H", "2H", "1H"];
 
 /** US Eastern offset from UTC in seconds (daylight time: 2nd Sunday of March to 1st Sunday of November). */
 export function etOffsetSec(t: number): number {
@@ -418,13 +418,31 @@ const sameBox = (a: Structure, b: Structure, cfg: PotterConfig) => {
   return Math.abs(a.top - b.top) <= tol && Math.abs(a.floor - b.floor) <= tol;
 };
 
-/** Scans one ticker top-down across every timeframe. `hourly` and `m5` must include extended hours. */
-export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: number, regime: Regime, cfg: PotterConfig = POTTER_CONFIG): ScanResult {
+/** Where one ticker sits on one timeframe: its structure, the live price against it and the nearest line. */
+export function summarize(ticker: string, d: TfAnalysis | undefined, live: number): Summary {
+  const b = d?.box ?? null;
+  let position = "—", nearest = "—";
+  if (b && Number.isFinite(live)) {
+    const near = 0.35 * b.atr;
+    position = live > b.top + near ? "Above the box" : live < b.floor - near ? "Below the box" : Math.abs(live - b.top) <= near ? "At the top" : Math.abs(live - b.floor) <= near ? "At the floor" : live >= b.cb ? "Above cost basis" : "Below cost basis";
+    const lines = [{ n: "top", p: b.top }, { n: "cost basis", p: b.cb }, { n: "floor", p: b.floor }].sort((x, y) => Math.abs(x.p - live) - Math.abs(y.p - live));
+    const l = lines[0]!;
+    nearest = `${(Math.abs(l.p - live) / live * 100).toFixed(1)}% from the ${l.n} (${fmt(l.p)})`;
+  }
+  const state = !d || d.state === "UNBOXABLE" ? "No structure" : d.state === "RANGE" ? "Range (no entries)" : d.state === "VOID" ? "Void box (levels only)" : `${b!.quality === "CLEAN" ? "Clean" : "Dirty"} box`;
+  return { ticker, state, position, nearest, price: live, top: b?.top ?? null, cb: b?.cb ?? null, floor: b?.floor ?? null };
+}
+
+/**
+ * Scans one ticker top-down across `tfs` (every timeframe by default). `hourly` and `m5` must include
+ * extended hours; `m5` may be empty when no timeframe under 1H is scanned.
+ */
+export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: number, regime: Regime, cfg: PotterConfig = POTTER_CONFIG, tfs: readonly Tf[] = TFS): ScanResult {
   const live = (m5[m5.length - 1] ?? hourly[hourly.length - 1])?.c ?? NaN;
   const nowMin = etMinuteOfDay(nowSec);
   const byTf: TfAnalysis[] = [];
   const closedOf: Partial<Record<Tf, TfBar[]>> = {};
-  for (const tf of TFS) {
+  for (const tf of tfs) {
     const all = aggregate(HOURLY_TFS.includes(tf) ? hourly : m5, tf);
     // No lookahead: only candles that have fully closed. The one exception the strategy names is the
     // 24H candle read near the close (15:30 ET onwards), its default end-of-day entry.
@@ -469,18 +487,7 @@ export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: num
     }
     signals.push(s);
   });
-  const d = byTf.find((x) => x.tf === "24H");
-  const b = d?.box ?? null;
-  let position = "—", nearest = "—";
-  if (b && Number.isFinite(live)) {
-    const near = 0.35 * b.atr;
-    position = live > b.top + near ? "Above the box" : live < b.floor - near ? "Below the box" : Math.abs(live - b.top) <= near ? "At the top" : Math.abs(live - b.floor) <= near ? "At the floor" : live >= b.cb ? "Above cost basis" : "Below cost basis";
-    const lines = [{ n: "top", p: b.top }, { n: "cost basis", p: b.cb }, { n: "floor", p: b.floor }].sort((x, y) => Math.abs(x.p - live) - Math.abs(y.p - live));
-    const l = lines[0]!;
-    nearest = `${(Math.abs(l.p - live) / live * 100).toFixed(1)}% from the ${l.n} (${fmt(l.p)})`;
-  }
-  const state = !d || d.state === "UNBOXABLE" ? "No structure" : d.state === "RANGE" ? "Range (no entries)" : d.state === "VOID" ? "Void box (levels only)" : `${b!.quality === "CLEAN" ? "Clean" : "Dirty"} box`;
-  return { signals, byTf, summary: { ticker, state, position, nearest, price: live, top: b?.top ?? null, cb: b?.cb ?? null, floor: b?.floor ?? null } };
+  return { signals, byTf, summary: summarize(ticker, byTf.find((x) => x.tf === "24H"), live) };
 }
 
 const STATUS_RANK: Record<Status, number> = { TRIGGERED: 0, READY: 1, WATCH: 2 };

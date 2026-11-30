@@ -1,8 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { POTTER_CONFIG } from "@/lib/potter/config";
-import { loadFiveMinute, loadHourly } from "@/lib/potter/data";
-import { aggregate, rankSignals, regimeOf, scanTicker, signalsToCsv, TF_NAME, type Regime, type Signal, type Status, type Summary } from "@/lib/potter/engine";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { loadHourly } from "@/lib/potter/data";
+import { aggregate, HOURLY_TFS, rankSignals, regimeOf, scanTicker, signalsToCsv, summarize, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
+import { POTTER_ALL } from "@/lib/potter/watchlist";
 
 const TITLE = "Potter — PotterBox scanner";
 const DESCRIPTION = "Scans your watchlist for PotterBox setups: boxes, cost basis, empty space, entry triggers, stops, targets and an options plan. Scanner only — it never places trades.";
@@ -21,7 +21,13 @@ export const Route = createFileRoute("/potter")({
   component: PotterPage,
 });
 
-const STORE_KEY = "potter.watchlist";
+const EXTRA_KEY = "potter.extra";
+const OLD_LIST_KEY = "potter.watchlist";
+const TF_KEY = "potter.tf";
+const MAX_EXTRA = 40;
+/** The timeframes the user can switch between. */
+const TF_CHOICES: Tf[] = ["W", "24H", "12H", "4H", "2H"];
+const ALL_SET = new Set(POTTER_ALL);
 const TICKER = /^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/;
 const price = (n: number) => n.toFixed(2);
 type Filter = "Actionable" | Status | "All";
@@ -30,11 +36,15 @@ const FILTER_NAME: Record<Filter, string> = { Actionable: "Triggered + Ready", T
 
 function PotterPage() {
   const navigate = useNavigate();
-  const [watchlist, setWatchlist] = useState<string[]>(POTTER_CONFIG.defaultWatchlist);
+  const [extras, setExtras] = useState<string[]>([]);
+  const [tf, setTf] = useState<Tf>("24H");
   const [ready, setReady] = useState(false);
   const [draft, setDraft] = useState("");
-  const [signals, setSignals] = useState<Signal[]>([]);
-  const [summaries, setSummaries] = useState<Summary[]>([]);
+  const [note, setNote] = useState("");
+  const [results, setResults] = useState<ScanResult[]>([]);
+  const watchlist = useMemo(() => [...POTTER_ALL, ...extras], [extras]);
+  const signals = useMemo(() => rankSignals(results.flatMap((r) => r.signals.filter((s) => s.tf === tf))), [results, tf]);
+  const summaries = useMemo(() => results.map((r) => summarize(r.summary.ticker, r.byTf.find((x) => x.tf === tf), r.summary.price)), [results, tf]);
   const [failed, setFailed] = useState<string[]>([]);
   const [regime, setRegime] = useState<Regime | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -51,12 +61,13 @@ function PotterPage() {
 
   useEffect(() => {
     try {
-      const saved: unknown = JSON.parse(window.localStorage.getItem(STORE_KEY) ?? "null");
-      if (Array.isArray(saved)) {
-        const list = saved.filter((s): s is string => typeof s === "string" && TICKER.test(s)).slice(0, 40);
-        if (list.length) setWatchlist(list);
-      }
-    } catch { /* keep the default list */ }
+      // Tickers saved before the watchlist became the All list carry over as manual additions.
+      const saved: unknown = JSON.parse(window.localStorage.getItem(EXTRA_KEY) ?? window.localStorage.getItem(OLD_LIST_KEY) ?? "null");
+      if (Array.isArray(saved)) setExtras([...new Set(saved.filter((s): s is string => typeof s === "string" && TICKER.test(s) && !ALL_SET.has(s)))].slice(0, MAX_EXTRA));
+      const savedTf = window.localStorage.getItem(TF_KEY);
+      const choice = TF_CHOICES.find((t) => t === savedTf);
+      if (choice) setTf(choice);
+    } catch { /* keep the All list and 24H */ }
     setReady(true);
   }, []);
 
@@ -72,25 +83,27 @@ function PotterPage() {
     } catch { /* regime stays Range when the indexes cannot be read */ }
     if (id !== runId.current) return;
     setRegime(reg);
-    const found: Signal[] = [], rows: Summary[] = [], bad: string[] = [];
+    const found: ScanResult[] = [], bad: string[] = [];
+    const order = new Map(list.map((sym, i) => [sym, i]));
+    const publish = () => setResults(found.slice().sort((x, y) => (order.get(x.summary.ticker) ?? 0) - (order.get(y.summary.ticker) ?? 0)));
     let next = 0, done = 0;
     const worker = async () => {
       while (next < list.length) {
         const sym = list[next++]!;
         try {
-          const [hourly, m5] = await Promise.all([loadHourly(sym), loadFiveMinute(sym)]);
-          const res = scanTicker(sym, hourly, m5, now, reg);
-          found.push(...res.signals);
-          rows.push(res.summary);
+          // Every offered timeframe is built from the hourly feed, so one download per ticker is enough.
+          found.push(scanTicker(sym, await loadHourly(sym), [], now, reg, undefined, HOURLY_TFS));
         } catch { bad.push(sym); }
         done += 1;
-        if (id === runId.current) setProgress({ done, total: list.length });
+        if (id === runId.current) {
+          setProgress({ done, total: list.length });
+          if (done % 12 === 0) publish(); // results appear while the long list is still loading
+        }
       }
     };
-    await Promise.all(Array.from({ length: Math.min(3, list.length) }, worker));
+    await Promise.all(Array.from({ length: Math.min(8, list.length) }, worker));
     if (id !== runId.current) return;
-    setSignals(rankSignals(found));
-    setSummaries(rows.sort((x, y) => list.indexOf(x.ticker) - list.indexOf(y.ticker)));
+    publish();
     setFailed(bad);
     setScannedAt(new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York" }));
     setProgress(null);
@@ -99,12 +112,19 @@ function PotterPage() {
   useEffect(() => { if (ready) void scan(watchlist); }, [ready, watchlist, scan]);
 
   const save = (list: string[]) => {
-    setWatchlist(list);
-    try { window.localStorage.setItem(STORE_KEY, JSON.stringify(list)); } catch { /* storage is optional */ }
+    setExtras(list);
+    try { window.localStorage.setItem(EXTRA_KEY, JSON.stringify(list)); } catch { /* storage is optional */ }
+  };
+  const pickTf = (next: Tf) => {
+    setTf(next);
+    try { window.localStorage.setItem(TF_KEY, next); } catch { /* storage is optional */ }
   };
   const add = () => {
-    const syms = draft.toUpperCase().split(/[\s,]+/).filter((s) => TICKER.test(s) && !watchlist.includes(s));
-    if (syms.length) save([...watchlist, ...syms].slice(0, 40));
+    const typed = [...new Set(draft.toUpperCase().split(/[\s,]+/).filter((s) => TICKER.test(s)))];
+    const already = typed.filter((s) => watchlist.includes(s));
+    const syms = typed.filter((s) => !watchlist.includes(s));
+    if (syms.length) save([...extras, ...syms].slice(0, MAX_EXTRA));
+    setNote(already.length ? `Already on the list: ${already.join(", ")}` : "");
     setDraft("");
   };
   const downloadCsv = () => {
@@ -147,10 +167,11 @@ function PotterPage() {
         <section aria-label="Watchlist" className="grid gap-2">
           <h2 className="text-[13px] font-bold text-muted-foreground">Watchlist</h2>
           <div className="flex flex-wrap items-center gap-2">
-            {watchlist.map((sym) => (
+            <span className="rounded-full border border-brand bg-brand px-3 py-1 text-[13px] font-semibold text-background">All · {POTTER_ALL.length} stocks</span>
+            {extras.map((sym) => (
               <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-border bg-card py-1 pl-3 pr-1 text-[13px] font-semibold">
                 {sym}
-                <button type="button" aria-label={`Remove ${sym}`} onClick={() => save(watchlist.filter((s) => s !== sym))} className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-muted">×</button>
+                <button type="button" aria-label={`Remove ${sym}`} onClick={() => save(extras.filter((s) => s !== sym))} className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-muted">×</button>
               </span>
             ))}
             <form onSubmit={(e) => { e.preventDefault(); add(); }} className="flex gap-2">
@@ -158,10 +179,20 @@ function PotterPage() {
               <button type="submit" className="rounded-full bg-foreground px-3 py-1 text-[13px] font-semibold text-background">Add</button>
             </form>
           </div>
+          {note && <p className="text-[13px] text-muted-foreground" role="status">{note}</p>}
           {failed.length > 0 && <p className="text-[13px] font-semibold text-ready">No prices for: {failed.join(", ")}</p>}
         </section>
 
         <section aria-label="Signals" className="grid gap-4">
+          <div role="group" aria-label="Timeframe" className="flex flex-wrap items-center gap-2">
+            <span className="mr-2 text-[13px] font-bold text-muted-foreground">Timeframe</span>
+            {TF_CHOICES.map((t) => (
+              <button key={t} type="button" aria-pressed={tf === t} onClick={() => pickTf(t)}
+                className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${tf === t ? "border-brand bg-brand text-background" : "border-border bg-card text-muted-foreground"}`}>
+                {TF_NAME[t]}
+              </button>
+            ))}
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="mr-2 text-lg font-bold">Signals</h2>
             {FILTERS.map((f) => (
@@ -173,7 +204,7 @@ function PotterPage() {
           </div>
           {!progress && shown.length === 0 && (
             <p className="rounded-lg border border-border bg-card p-5 text-[15px]">
-              {signals.length ? "Nothing here right now. Pick another filter to see the rest." : "No setups on this watchlist right now. The summary below shows where each ticker sits."}
+              {signals.length ? "Nothing here right now. Pick another filter to see the rest." : `No ${TF_NAME[tf]} setups on this watchlist right now. The summary below shows where each ticker sits.`}
             </p>
           )}
           <div className="grid gap-4 lg:grid-cols-2">
@@ -182,11 +213,11 @@ function PotterPage() {
         </section>
 
         <section aria-label="Watchlist summary" className="grid gap-3">
-          <h2 className="text-lg font-bold">Watchlist summary <span className="text-[13px] font-medium text-muted-foreground">· where each ticker sits on the 24H</span></h2>
+          <h2 className="text-lg font-bold">Watchlist summary <span className="text-[13px] font-medium text-muted-foreground">· where each ticker sits on the {TF_NAME[tf]}</span></h2>
           <div className="overflow-x-auto rounded-lg border border-border bg-card">
             <table className="w-full min-w-[640px] text-left text-[13.5px]">
               <thead className="text-muted-foreground">
-                <tr>{["Ticker", "Price", "24H structure", "Where price is", "Nearest line", "Top", "Cost basis", "Floor"].map((h) => <th key={h} className="px-3 py-2 font-semibold">{h}</th>)}</tr>
+                <tr>{["Ticker", "Price", `${TF_NAME[tf]} structure`, "Where price is", "Nearest line", "Top", "Cost basis", "Floor"].map((h) => <th key={h} className="px-3 py-2 font-semibold">{h}</th>)}</tr>
               </thead>
               <tbody>
                 {summaries.map((r) => (
@@ -205,7 +236,7 @@ function PotterPage() {
         </section>
 
         <p className="max-w-[80ch] text-[13px] text-muted-foreground">
-          Scanner only: it finds and ranks setups and never places a trade. Position size is your decision. Not checked here: earnings dates, FOMC/CPI dates, live option prices (so no "cheap contract" flag) and the 3m timeframe.
+          Scanner only: it finds and ranks setups and never places a trade. Position size is your decision. Not checked here: earnings dates, FOMC/CPI dates, live option prices (so no "cheap contract" flag) and timeframes under 2H.
         </p>
       </main>
       {scrolled && (
