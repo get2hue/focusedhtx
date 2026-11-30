@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- The dashboard is one self-contained file, `public/team2trading-dashboard.html` (inline CSS + vanilla JS), shown by `src/routes/index.tsx` in an iframe. Why: the user also downloads it as a standalone file.
+- After editing that file, bump the `?v=` number on the iframe URL in `src/routes/index.tsx`. Why: the browser caches the static file.
+- UI wording is derived from the strategy engine's output in `deriveDecision` / `describeAlert`; `analyzeTicker` holds the trading rules. Why: presentation changes must not alter signals.

@@ -6,504 +6,371 @@
 <title>@Team2Trading Live Dashboard — SPY · QQQ · IWM</title>
 <style>
   :root {
-    --bg: #f4f6f9;
+    --bg: #ffffff;
     --surface: #ffffff;
-    --surface-2: #f8fafc;
-    --border: #d5dce6;
-    --border-strong: #b8c4d4;
-    --text: #0f172a;
-    --text-muted: #526075;
+    --surface-2: #f5f6f7;
+    --border: #e7e9ec;
+    --text: #0c0d0f;
+    --text-muted: #6a717c;
     --up: #089981;
-    --up-bg: rgba(8, 153, 129, 0.12);
+    --up-strong: #067a67;
+    --up-bg: rgba(8, 153, 129, 0.09);
     --down: #f23645;
-    --down-bg: rgba(242, 54, 69, 0.12);
+    --down-strong: #c81e2f;
+    --down-bg: rgba(242, 54, 69, 0.08);
+    --ready: #92400e;
+    --ready-bg: #fff5dc;
     --ema13: #ff9800;
     --ema48: #9c27b0;
     --ema200: #e53935;
     --pm: #e53935;
     --pd: #9c27b0;
-    --warn: #b45309;
-    --warn-bg: #fef3c7;
-    --warn-border: #f59e0b;
-    --chop: #475569;
-    --chop-bg: #e2e8f0;
     --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 13px; line-height: 1.4; }
+  html, body { min-height: 100%; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
   button, input, select, textarea { font: inherit; color: inherit; }
-  button { cursor: pointer; }
+  button { cursor: pointer; background: none; border: none; }
+  .num { font-variant-numeric: tabular-nums; }
+  .up { color: var(--up); }
+  .down { color: var(--down); }
 
-  /* Flashing top alert banner */
+  /* Alert banner */
   .alert-banner {
-    display: none;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 9px 14px;
-    font-weight: 600;
-    font-size: 13px;
-    border-bottom: 2px solid transparent;
-    position: sticky;
-    top: 0;
-    z-index: 60;
+    display: none; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 24px; font-weight: 600; font-size: 14px;
+    position: sticky; top: 0; z-index: 60; color: #fff;
   }
   .alert-banner.visible { display: flex; }
-  .alert-banner.bull { background: #065f46; color: #ecfdf5; border-bottom-color: #10b981; }
-  .alert-banner.bear { background: #991b1b; color: #fef2f2; border-bottom-color: #f87171; }
-  .alert-banner.risk { background: #92400e; color: #fffbeb; border-bottom-color: #fbbf24; }
-  .alert-banner.flashing { animation: bannerPulse 0.9s ease-in-out infinite; }
-  @keyframes bannerPulse {
-    0%, 100% { filter: brightness(1); }
-    50% { filter: brightness(1.25); }
-  }
-  .alert-banner-main { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .alert-banner-pill {
-    padding: 2px 7px; border-radius: 3px; font-family: var(--font-mono); font-size: 11px;
-    background: rgba(255,255,255,0.2); letter-spacing: 0.03em; text-transform: uppercase;
-  }
-  .alert-banner-close {
-    background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.35);
-    color: #fff; border-radius: 4px; padding: 3px 9px; font-size: 11px; font-weight: 600;
-  }
+  .alert-banner.bull { background: var(--up-strong); }
+  .alert-banner.bear { background: var(--down-strong); }
+  .alert-banner.risk { background: #92400e; }
+  .alert-banner.flashing { animation: bannerPulse 1s ease-in-out infinite; }
+  @keyframes bannerPulse { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.2); } }
+  @media (prefers-reduced-motion: reduce) { .alert-banner.flashing { animation: none; } }
+  .alert-banner-main { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: inherit; text-align: left; font-weight: 600; }
+  .alert-banner-pill { padding: 2px 9px; border-radius: 999px; font-size: 11px; background: rgba(255,255,255,0.22); letter-spacing: 0.04em; text-transform: uppercase; }
+  .alert-banner-close { background: rgba(255,255,255,0.2); color: #fff; border-radius: 999px; padding: 5px 14px; font-size: 12.5px; font-weight: 600; flex-shrink: 0; }
 
-  /* Stale data banner */
   .stale-banner {
-    display: none;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 6px 14px;
-    background: var(--warn-bg);
-    color: var(--warn);
-    border-bottom: 1px solid var(--warn-border);
-    font-size: 12px;
-    font-weight: 600;
+    display: none; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 24px; background: var(--ready-bg); color: var(--ready); font-size: 13.5px; font-weight: 600;
   }
   .stale-banner.visible { display: flex; }
 
-  /* Header */
+  /* Top bar */
   .topbar {
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
-    padding: 8px 14px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px 14px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 20px;
+    padding: 14px 24px; border-bottom: 1px solid var(--border);
   }
-  .topbar-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .brand { font-weight: 700; font-size: 14px; letter-spacing: -0.01em; display: flex; align-items: center; gap: 6px; }
-  .brand-tag {
-    font-family: var(--font-mono); font-size: 10px; font-weight: 600;
-    background: #0f172a; color: #f8fafc; padding: 2px 6px; border-radius: 3px;
-  }
-  .strategy-note { font-size: 11.5px; color: var(--text-muted); }
-  .delay-badge {
-    font-size: 11px; font-weight: 600; color: var(--warn);
-    background: var(--warn-bg); border: 1px solid #fcd34d;
-    padding: 2px 7px; border-radius: 4px; white-space: nowrap;
-  }
-
-  .topbar-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .ctrl-group {
-    display: inline-flex; align-items: center; gap: 5px;
-    background: var(--surface-2); border: 1px solid var(--border);
-    border-radius: 5px; padding: 3px 7px; font-size: 11.5px;
-  }
-  .ctrl-group label { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
-  .ctrl-btn {
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: 5px; padding: 4px 9px; font-size: 11.5px; font-weight: 600;
-    color: var(--text); transition: background 0.12s;
-  }
-  .ctrl-btn:hover { background: #eef2f7; }
-  .ctrl-btn.active { background: #0f172a; color: #fff; border-color: #0f172a; }
-  .ctrl-btn.primary { background: #089981; color: #fff; border-color: #089981; }
-  .ctrl-btn.primary:hover { background: #067a67; }
-  .ctrl-select, .ctrl-input {
-    border: 1px solid var(--border); border-radius: 4px; background: var(--surface);
-    padding: 2px 5px; font-size: 11.5px; font-family: var(--font-mono);
-  }
-  .ctrl-input.num { width: 58px; text-align: right; }
-  .ctrl-input.key { width: 120px; }
-  .countdown { font-family: var(--font-mono); font-weight: 600; min-width: 34px; text-align: right; }
-  .conn-line {
-    font-family: var(--font-mono); font-size: 11px; color: var(--text-muted);
-    padding: 2px 7px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px;
-  }
-  .conn-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; vertical-align: middle; background: #94a3b8; }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 15px; letter-spacing: -0.01em; }
+  .brand-mark { width: 26px; height: 26px; border-radius: 8px; background: var(--text); color: #fff; display: grid; place-items: center; font-size: 11px; font-weight: 800; }
+  .status { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text-muted); flex-wrap: wrap; }
+  .conn-dot { width: 8px; height: 8px; border-radius: 50%; background: #a3aab5; flex-shrink: 0; }
   .conn-dot.ok { background: var(--up); }
   .conn-dot.warn { background: #f59e0b; }
   .conn-dot.err { background: var(--down); }
+  #connText { color: var(--text); font-weight: 500; }
+  .topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .btn, .ctrl-btn {
+    border: 1px solid var(--border); border-radius: 999px; padding: 7px 15px;
+    font-size: 13px; font-weight: 600; background: var(--surface); transition: background 0.12s;
+  }
+  .btn:hover, .ctrl-btn:hover { background: var(--surface-2); }
+  .btn.active, .ctrl-btn.active, .btn.active:hover, .ctrl-btn.active:hover { background: var(--text); color: #fff; border-color: var(--text); }
+  .ctrl-btn.primary { background: var(--text); color: #fff; border-color: var(--text); }
+  .countdown { color: var(--text-muted); font-weight: 500; margin-left: 4px; font-variant-numeric: tabular-nums; }
+  .seg { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 3px; }
+  .seg-btn { border-radius: 999px; padding: 5px 14px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+  .seg-btn[aria-pressed="true"], .tf-tab.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(12,13,15,0.12); }
 
-  /* Collapsible drawers (Alert Settings & Paste JSON) */
-  .drawer {
-    display: none;
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
-    padding: 10px 14px;
-  }
-  .drawer.open { display: block; }
-  .drawer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
-  .drawer-title { font-weight: 700; font-size: 12px; color: var(--text); text-transform: uppercase; letter-spacing: 0.04em; }
-  .check-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; cursor: pointer; }
-  .paste-area {
-    width: 100%; height: 90px; margin-top: 8px; padding: 8px;
-    font-family: var(--font-mono); font-size: 11px; border: 1px solid var(--border);
-    border-radius: 5px; background: var(--surface-2); resize: vertical;
-  }
-  .yahoo-links { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 11.5px; }
-  .yahoo-links a { color: #0369a1; text-decoration: underline; font-family: var(--font-mono); }
+  /* Settings */
+  .settings { border-bottom: 1px solid var(--border); background: var(--surface-2); padding: 20px 24px; }
+  .settings[hidden] { display: none; }
+  .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px 36px; max-width: 1232px; margin: 0 auto; }
+  .set-title { font-size: 13px; font-weight: 700; margin-bottom: 10px; }
+  .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 13.5px; }
+  .set-row label { color: var(--text); }
+  .set-hint { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .check-pill { display: flex; align-items: center; gap: 8px; font-size: 13.5px; padding: 4px 0; cursor: pointer; }
+  .ctrl-select, .ctrl-input { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 5px 8px; font-size: 13px; }
+  .ctrl-input.num { width: 76px; text-align: right; }
+  .ctrl-input.key { width: 150px; }
+  .settings details { grid-column: 1 / -1; font-size: 13px; }
+  .settings details summary { cursor: pointer; font-weight: 600; color: var(--text-muted); }
+  .paste-area { width: 100%; height: 90px; margin-top: 8px; padding: 8px; font-family: var(--font-mono); font-size: 11.5px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); resize: vertical; }
+  .yahoo-links { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+  .yahoo-links a { color: var(--text); text-decoration: underline; }
 
-  /* Main 3-chart grid */
-  .dashboard-wrap { padding: 10px 12px 18px; display: flex; flex-direction: column; gap: 12px; }
-  .charts-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
-    align-items: start;
+  /* Layout */
+  .layout {
+    max-width: 1280px; margin: 0 auto; padding: 24px 24px 48px;
+    display: grid; grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-areas: "panels watch" "panels activity"; grid-template-rows: auto 1fr;
+    gap: 28px 40px; align-items: start;
   }
-  @media (max-width: 1220px) {
-    .charts-grid { grid-template-columns: 1fr; }
+  .charts-grid { grid-area: panels; min-width: 0; }
+  .watch { grid-area: watch; }
+  .activity { grid-area: activity; }
+  body:not(.view-grid) .ticker-panel:not(.is-focus) { display: none; }
+  .view-grid .layout { max-width: none; grid-template-columns: minmax(0, 1fr); grid-template-areas: "panels" "activity"; }
+  .view-grid .watch { display: none; }
+  .view-grid .charts-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px 32px; align-items: start; }
+  .view-grid .p-price { font-size: 30px; }
+  .view-grid .chart-box { height: 340px; }
+  @media (max-width: 899px) { .view-grid .charts-grid { grid-template-columns: minmax(0, 1fr); } }
+  @media (min-width: 900px) and (max-width: 1279px) {
+    .view-grid .layout { padding-left: 16px; padding-right: 16px; }
+    .view-grid .charts-grid { gap: 28px 18px; }
+    .view-grid .decision { padding: 14px; }
+    .view-grid .d-title { font-size: 20px; }
+    .view-grid .d-stat-value { font-size: 17px; }
+    .view-grid .legend .data-meta { display: none; }
+  }
+  @media (max-width: 899px) {
+    .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "watch" "panels" "activity"; padding: 16px 16px 40px; gap: 22px; }
+    .topbar, .settings { padding-left: 16px; padding-right: 16px; }
+    .chart-box { height: 340px; }
   }
 
-  .ticker-panel {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-  }
+  .side-title { font-size: 13px; font-weight: 700; color: var(--text-muted); display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .link-btn { font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
+  .link-btn:hover { color: var(--text); }
 
-  .panel-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 7px 10px;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface);
-    flex-wrap: wrap;
+  /* Watchlist */
+  .watch-row {
+    width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center;
+    padding: 13px 10px; margin: 0 -10px; width: calc(100% + 20px); border-radius: 10px; text-align: left; border-bottom: 1px solid var(--border);
   }
-  .panel-title-group { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-  .ticker-sym { font-family: var(--font-mono); font-weight: 700; font-size: 14px; }
-  .ticker-price { font-family: var(--font-mono); font-weight: 700; font-size: 13.5px; }
-  .ticker-price.up { color: var(--up); }
-  .ticker-price.down { color: var(--down); }
-  .live-pin {
-    font-family: var(--font-mono); font-size: 10px; font-weight: 700;
-    padding: 1px 5px; border-radius: 3px; background: #dcfce7; color: #166534;
-    border: 1px solid #86efac;
-  }
-  .session-badge {
-    font-family: var(--font-mono); font-size: 10px; font-weight: 700;
-    padding: 1px 6px; border-radius: 3px; text-transform: uppercase;
-  }
-  .session-badge.closed { background: #e2e8f0; color: #334155; }
-  .session-badge.pre { background: #fef3c7; color: #92400e; }
-  .session-badge.reg { background: #dbeafe; color: #1e40af; }
+  .watch-row:hover { background: var(--surface-2); }
+  .watch-row.active { background: var(--surface-2); }
+  .w-sym { font-weight: 700; font-size: 15px; }
+  .w-price { font-weight: 600; font-size: 15px; text-align: right; font-variant-numeric: tabular-nums; }
+  .w-chg { font-size: 12.5px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
+  .chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #b3b9c2; }
+  .chip.long { color: var(--up-strong); } .chip.long::before { background: var(--up); }
+  .chip.short { color: var(--down-strong); } .chip.short::before { background: var(--down); }
+  .chip.ready { color: var(--ready); } .chip.ready::before { background: #f59e0b; }
 
-  .tf-tabs {
-    display: inline-flex;
-    background: #eef2f7;
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    padding: 2px;
-  }
-  .tf-tab {
-    border: none; background: transparent; padding: 3px 8px; border-radius: 3px;
-    font-size: 11px; font-weight: 600; color: var(--text-muted);
-  }
-  .tf-tab.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+  /* Ticker panel */
+  .ticker-panel { min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+  .p-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .p-sym { font-size: 15px; font-weight: 700; }
+  .p-name { color: var(--text-muted); font-weight: 500; margin-left: 6px; }
+  .p-price { font-size: 42px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.12; font-variant-numeric: tabular-nums; }
+  .p-change { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .p-change .muted { color: var(--text-muted); font-weight: 500; }
+  .p-badges { display: flex; gap: 6px; align-items: center; padding-top: 2px; }
+  .live-pin, .session-badge { font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+  .live-pin { background: var(--up-bg); color: var(--up-strong); }
+  .session-badge { background: var(--surface-2); color: var(--text-muted); }
 
-  /* Chart canvas container */
-  .chart-box {
-    position: relative;
-    width: 100%;
-    height: 410px;
-    background: #f8fafc;
-    user-select: none;
-    overflow: hidden;
-  }
-  .chart-box canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
-  .chart-ohlc {
-    position: absolute; top: 6px; left: 8px; pointer-events: none;
-    max-width: calc(100% - 106px);
-    display: flex; flex-direction: column; gap: 2px;
-  }
-  .ohlc-row {
-    display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline;
-    background: rgba(255,255,255,0.82); padding: 2px 6px; border-radius: 3px;
-    font-family: var(--font-mono); font-size: 10.5px;
-  }
-  .chart-empty {
-    position: absolute; inset: 0; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 8px; padding: 18px; text-align: center;
-    background: rgba(248,250,252,0.94); color: var(--text-muted); font-size: 12px;
-  }
+  /* Decision card */
+  .decision { border-radius: 16px; padding: 18px 20px; background: var(--surface-2); display: flex; flex-direction: column; gap: 10px; }
+  .decision.long { background: var(--up-bg); }
+  .decision.short { background: var(--down-bg); }
+  .decision.ready { background: var(--ready-bg); }
+  .d-eyebrow { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .d-title { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+  .decision.long .d-title { color: var(--up-strong); }
+  .decision.short .d-title { color: var(--down-strong); }
+  .decision.ready .d-title { color: var(--ready); }
+  .d-text { font-size: 14.5px; color: #2c3138; max-width: 62ch; }
+  .d-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 4px; }
+  .d-stat { background: rgba(255,255,255,0.72); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+  .d-stat-label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+  .d-stat-value { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+  .d-stat-sub { font-size: 12px; color: var(--text-muted); }
+  .d-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 4px; font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
+  .d-steps li { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px 4px 5px; border-radius: 999px; background: rgba(255,255,255,0.6); }
+  .d-steps li span { width: 19px; height: 19px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: rgba(12,13,15,0.08); }
+  .d-steps li.done { color: var(--text); }
+  .d-steps li.done span { background: var(--text); color: #fff; }
+  .d-steps li.current { background: var(--text); color: #fff; }
+  .d-steps li.current span { background: rgba(255,255,255,0.25); color: #fff; }
+
+  /* Chart */
+  .chart-box { position: relative; width: 100%; height: 440px; background: #f8fafc; user-select: none; overflow: hidden; border-radius: 12px; }
+  .chart-box canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: pan-y; }
+  .chart-ohlc { position: absolute; top: 8px; left: 10px; pointer-events: none; max-width: calc(100% - 110px); display: flex; flex-direction: column; gap: 3px; }
+  .ohlc-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; background: rgba(255,255,255,0.9); padding: 3px 8px; border-radius: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .chart-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 18px; text-align: center; background: #f8fafc; color: var(--text-muted); font-size: 13.5px; }
   .chart-empty.hidden { display: none; }
-
-  /* Status strip under each chart */
-  .status-strip {
-    border-top: 1px solid var(--border);
-    padding: 8px 10px;
-    background: var(--surface-2);
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    font-size: 11.5px;
-  }
-  .bias-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
-  .bias-pill {
-    font-weight: 700; font-size: 11px; padding: 2px 7px; border-radius: 4px;
-    letter-spacing: 0.02em; display: inline-flex; align-items: center; gap: 5px;
-  }
-  .bias-pill.bull { background: var(--up-bg); color: #065f46; border: 1px solid rgba(8,153,129,0.35); }
-  .bias-pill.bear { background: var(--down-bg); color: #991b1b; border: 1px solid rgba(242,54,69,0.35); }
-  .bias-pill.chop { background: var(--chop-bg); color: #334155; border: 1px solid #cbd5e1; }
-  .ema-state-pill {
-    font-family: var(--font-mono); font-size: 10.5px; font-weight: 600;
-    padding: 2px 6px; border-radius: 4px;
-  }
-  .ema-state-pill.bull { background: #dcfce7; color: #166534; }
-  .ema-state-pill.bear { background: #fee2e2; color: #991b1b; }
-  .ema-state-pill.braid { background: #fef3c7; color: #92400e; }
-
-  .levels-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 5px;
-  }
-  .lvl-cell {
-    background: var(--surface); border: 1px solid var(--border); border-radius: 4px;
-    padding: 4px 6px; font-family: var(--font-mono); font-size: 10.5px;
-  }
-  .lvl-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
-  .lvl-name.pd { color: var(--pd); }
-  .lvl-name.pm { color: var(--pm); }
-  .lvl-state { font-size: 9px; padding: 1px 4px; border-radius: 3px; text-transform: uppercase; font-weight: 700; }
-  .lvl-state.armed { background: #dcfce7; color: #166534; }
-  .lvl-state.armed-bear { background: #fee2e2; color: #991b1b; }
-  .lvl-state.held { background: #dbeafe; color: #1e40af; }
-  .lvl-state.disarmed { background: #fef3c7; color: #92400e; }
-  .lvl-state.untouched { background: #f1f5f9; color: #64748b; }
-
-  .meta-strip {
-    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px;
-    font-family: var(--font-mono); font-size: 10.5px; color: var(--text-muted);
-  }
-  .ema-vals { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chart-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-top: -6px; }
+  .tf-tabs { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 3px; }
+  .tf-tab { border-radius: 999px; padding: 5px 14px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--text-muted); align-items: center; }
+  .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
   .c-ema13 { color: #c26d00; font-weight: 600; }
   .c-ema48 { color: var(--ema48); font-weight: 600; }
   .c-ema200 { color: var(--ema200); font-weight: 600; }
 
-  /* Entry cards under each ticker */
-  .entries-box {
-    border-top: 1px solid var(--border);
-    padding: 8px 10px;
-    background: var(--surface);
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .entries-heading {
-    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
-    color: var(--text-muted); display: flex; justify-content: space-between;
-  }
-  .entry-empty { font-size: 11.5px; color: var(--text-muted); font-style: italic; }
-  .entry-card {
-    border: 1px solid var(--border); border-left: 3px solid var(--up);
-    border-radius: 4px; padding: 6px 8px; background: var(--surface-2);
-    display: flex; flex-direction: column; gap: 3px; font-size: 11.5px;
-  }
-  .entry-card.short { border-left-color: var(--down); }
-  .entry-card.invalidated { border-left-color: #94a3b8; opacity: 0.78; }
-  .entry-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
-  .entry-kind { font-family: var(--font-mono); font-weight: 700; font-size: 11px; }
-  .entry-kind.long { color: var(--up); }
-  .entry-kind.short { color: var(--down); }
-  .aplus-tag {
-    background: #0f172a; color: #fbbf24; font-family: var(--font-mono); font-size: 9.5px;
-    font-weight: 700; padding: 1px 5px; border-radius: 3px; margin-left: 4px;
-  }
-  .entry-status {
-    font-family: var(--font-mono); font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 3px;
-  }
-  .entry-status.open { background: #dbeafe; color: #1e40af; }
-  .entry-status.target { background: #dcfce7; color: #166534; }
-  .entry-status.invalidated { background: #fee2e2; color: #991b1b; }
-  .entry-nums {
-    display: flex; flex-wrap: wrap; gap: 4px 10px;
-    font-family: var(--font-mono); font-size: 10.5px; color: var(--text-muted);
-  }
-  .entry-nums strong { color: var(--text); }
+  /* Key levels ladder */
+  .block-title { font-size: 13px; font-weight: 700; color: var(--text-muted); padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  .ladder-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 64px; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+  .l-name { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+  .l-code { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; color: #fff; background: #8b93a0; flex-shrink: 0; }
+  .l-code.pd { background: var(--pd); } .l-code.pm { background: var(--pm); }
+  .l-status { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+  .l-status.long { color: var(--up-strong); } .l-status.short { color: var(--down-strong); } .l-status.failed { color: var(--ready); }
+  .l-price { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+  .l-dist { font-size: 12.5px; color: var(--text-muted); text-align: right; font-variant-numeric: tabular-nums; }
+  .ladder-row.now { background: var(--text); color: #fff; border-radius: 10px; padding: 8px 10px; margin: 4px 0; border-bottom: none; font-weight: 700; }
+  .ladder-row.now .l-dist { color: rgba(255,255,255,0.7); }
 
-  /* Alert Log Panel */
-  .log-panel {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    overflow: hidden;
-  }
-  .log-header {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface-2);
-  }
-  .log-title { font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
-  .log-table-wrap { overflow-x: auto; max-height: 240px; overflow-y: auto; }
-  table.log-table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 11.5px; }
-  table.log-table th, table.log-table td {
-    text-align: left; padding: 6px 10px; border-bottom: 1px solid #edf1f5; white-space: nowrap;
-  }
-  table.log-table th { background: var(--surface-2); color: var(--text-muted); font-weight: 600; position: sticky; top: 0; }
-  .ev-pill { padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 700; }
-  .ev-pill.break { background: #ede9fe; color: #5b21b6; }
-  .ev-pill.entry { background: #dcfce7; color: #166534; }
-  .ev-pill.add { background: #dbeafe; color: #1e40af; }
-  .ev-pill.risk { background: #fee2e2; color: #991b1b; }
+  /* Today's setups */
+  .setups summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 700; color: var(--text-muted); padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  .setups summary::-webkit-details-marker { display: none; }
+  .setups summary::after { content: "Show"; font-weight: 600; font-size: 12.5px; }
+  .setups[open] summary::after { content: "Hide"; }
+  .entry-empty { display: block; font-size: 13.5px; color: var(--text-muted); padding: 12px 0; }
+  .entry-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 11px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+  .entry-kind { font-weight: 700; }
+  .entry-kind.long { color: var(--up-strong); } .entry-kind.short { color: var(--down-strong); }
+  .aplus-tag { background: var(--text); color: #fbbf24; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; margin-left: 6px; }
+  .entry-status { font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; align-self: center; white-space: nowrap; }
+  .entry-status.open { background: var(--text); color: #fff; }
+  .entry-status.target { background: var(--up-bg); color: var(--up-strong); }
+  .entry-status.invalidated { background: var(--surface-2); color: var(--text-muted); }
+  .entry-nums { grid-column: 1 / -1; font-size: 12.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .data-meta { font-size: 12px; color: var(--text-muted); }
+
+  /* Activity */
+  .act-row { width: 100%; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 2px 10px; padding: 11px 0; border-bottom: 1px solid var(--border); text-align: left; font-size: 13.5px; }
+  .act-row:hover .act-what { text-decoration: underline; }
+  .act-time { color: var(--text-muted); font-size: 12.5px; font-variant-numeric: tabular-nums; padding-top: 1px; }
+  .act-what { font-weight: 600; }
+  .act-detail { grid-column: 2; font-size: 12.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .ev-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: #8b93a0; }
+  .ev-dot.long { background: var(--up); } .ev-dot.short { background: var(--down); } .ev-dot.risk { background: #f59e0b; }
+  .act-more { margin-top: 10px; }
 </style>
 </head>
 <body>
-  <!-- Flashing Top Alert Banner -->
+  <!-- Alert banner -->
   <div id="alertBanner" class="alert-banner" role="alert" aria-live="assertive">
-    <div class="alert-banner-main">
+    <button type="button" id="alertBannerView" class="alert-banner-main" title="Show this ticker">
       <span id="alertBannerType" class="alert-banner-pill">ALERT</span>
       <span id="alertBannerText"></span>
-    </div>
+    </button>
     <button type="button" id="alertBannerDismiss" class="alert-banner-close">Dismiss</button>
   </div>
 
-  <!-- Stale Data Banner -->
   <div id="staleBanner" class="stale-banner" role="status">
-    <span id="staleBannerText">STALE DATA — retrying…</span>
-    <button type="button" id="staleRetryBtn" class="ctrl-btn">Retry Now</button>
+    <span id="staleBannerText">Prices are out of date — retrying…</span>
+    <button type="button" id="staleRetryBtn" class="ctrl-btn">Retry now</button>
   </div>
 
-  <!-- Header Bar -->
   <header class="topbar">
-    <div class="topbar-left">
-      <div class="brand">
-        <span class="brand-tag">@Team2Trading</span>
-        <span>SPY · QQQ · IWM Live Dashboard</span>
-      </div>
-      <span class="strategy-note">15m Close Breaks → 2m 13 EMA Pullbacks (max 2) · 48 EMA Adds · 13 EMA Risk</span>
-      <span class="delay-badge" id="delayBadge">Free Yahoo data is ~15m delayed</span>
+    <div class="brand"><span class="brand-mark">T2</span><span>Team2Trading</span></div>
+    <div class="status" id="connStatus">
+      <span class="conn-dot" id="connDot"></span><span id="connText">Connecting…</span>
+      <span aria-hidden="true">·</span><span id="delayBadge">Prices delayed ~15 min</span>
     </div>
-
-    <div class="topbar-controls">
-      <span class="conn-line" id="connStatus"><span class="conn-dot" id="connDot"></span><span id="connText">Connecting…</span></span>
-
-      <div class="ctrl-group">
-        <label for="refreshSelect">Refresh</label>
-        <select id="refreshSelect" class="ctrl-select">
-          <option value="15">15s</option>
-          <option value="30">30s</option>
-          <option value="60" selected>60s</option>
-          <option value="120">120s</option>
-        </select>
-        <span id="countdownText" class="countdown">60s</span>
+    <div class="topbar-actions">
+      <div class="seg" role="group" aria-label="Layout">
+        <button type="button" class="seg-btn" id="viewFocusBtn" aria-pressed="false">Focus</button>
+        <button type="button" class="seg-btn" id="viewGridBtn" aria-pressed="true">All 3</button>
       </div>
-
-      <button type="button" id="refreshNowBtn" class="ctrl-btn primary">Refresh Now</button>
-      <button type="button" id="pauseBtn" class="ctrl-btn">Pause</button>
-
-      <div class="ctrl-group" title="Minimum EMA separation % to count as fanning instead of braided chop">
-        <label for="fanInput">Fan %</label>
-        <input id="fanInput" class="ctrl-input num" type="number" step="0.01" min="0.01" max="1" value="0.05" />
-      </div>
-
-      <div class="ctrl-group" title="Optional free Finnhub key for real-time last-price pin (stored only in localStorage)">
-        <label for="finnhubInput">Finnhub</label>
-        <input id="finnhubInput" class="ctrl-input key" type="password" placeholder="Optional key" autocomplete="off" />
-      </div>
-
-      <button type="button" id="alertSettingsBtn" class="ctrl-btn">Alert Settings</button>
-      <button type="button" id="pasteJsonBtn" class="ctrl-btn">Paste Yahoo JSON</button>
+      <button type="button" id="refreshNowBtn" class="btn">Refresh<span id="countdownText" class="countdown">60s</span></button>
+      <button type="button" id="settingsBtn" class="btn" aria-expanded="false" aria-controls="settingsPanel">Settings</button>
     </div>
   </header>
 
-  <!-- Alert Settings Drawer -->
-  <section id="alertSettingsDrawer" class="drawer" aria-label="Alert settings">
-    <div class="drawer-row">
-      <span class="drawer-title">Alert Channels</span>
-      <label class="check-pill"><input type="checkbox" id="optSound" checked /> Sound (WebAudio)</label>
-      <label class="check-pill"><input type="checkbox" id="optNotif" checked /> Browser Notifications</label>
-      <button type="button" id="reqNotifBtn" class="ctrl-btn">Enable Browser Notifications</button>
-      <span id="notifPermLabel" style="font-size:11px;color:var(--text-muted)"></span>
-      <span class="drawer-title" style="margin-left:8px">Events</span>
-      <label class="check-pill"><input type="checkbox" id="optEvBreak" checked /> 15m Level Break</label>
-      <label class="check-pill"><input type="checkbox" id="optEvEntry" checked /> Pullback Entry</label>
-      <label class="check-pill"><input type="checkbox" id="optEvAdd" checked /> 48 EMA Add</label>
-      <label class="check-pill"><input type="checkbox" id="optEvRisk" checked /> 13 EMA Risk Break</label>
-      <button type="button" id="testSoundBtn" class="ctrl-btn">Test Beep</button>
+  <section id="settingsPanel" class="settings" aria-label="Settings" hidden>
+    <div class="settings-grid">
+      <div>
+        <div class="set-title">Prices</div>
+        <div class="set-row">
+          <label for="refreshSelect">Update every</label>
+          <select id="refreshSelect" class="ctrl-select">
+            <option value="15">15 seconds</option>
+            <option value="30">30 seconds</option>
+            <option value="60" selected>60 seconds</option>
+            <option value="120">2 minutes</option>
+          </select>
+        </div>
+        <div class="set-row">
+          <span>Automatic updates</span>
+          <button type="button" id="pauseBtn" class="ctrl-btn">Pause</button>
+        </div>
+        <div class="set-row">
+          <div><label for="finnhubInput">Real-time price key</label><div class="set-hint">Optional Finnhub key. Stored only in this browser.</div></div>
+          <input id="finnhubInput" class="ctrl-input key" type="password" placeholder="Optional" autocomplete="off" />
+        </div>
+      </div>
+
+      <div id="alertSettingsDrawer">
+        <div class="set-title">Alert me when</div>
+        <label class="check-pill"><input type="checkbox" id="optEvBreak" checked /> A 15m candle breaks a level</label>
+        <label class="check-pill"><input type="checkbox" id="optEvEntry" checked /> A pullback entry fires</label>
+        <label class="check-pill"><input type="checkbox" id="optEvAdd" checked /> A 48 EMA add fires</label>
+        <label class="check-pill"><input type="checkbox" id="optEvRisk" checked /> A trade should be exited (13 EMA)</label>
+      </div>
+
+      <div>
+        <div class="set-title">How to alert</div>
+        <label class="check-pill"><input type="checkbox" id="optSound" checked /> Play a sound</label>
+        <label class="check-pill"><input type="checkbox" id="optNotif" checked /> Browser notification <span id="notifPermLabel" class="set-hint"></span></label>
+        <div class="set-row" style="justify-content:flex-start">
+          <button type="button" id="reqNotifBtn" class="ctrl-btn">Allow notifications</button>
+          <button type="button" id="testSoundBtn" class="ctrl-btn">Test sound</button>
+        </div>
+        <div class="set-row">
+          <div><label for="fanInput">Trend strictness</label><div class="set-hint">Minimum gap between EMAs (%) to count as a trend.</div></div>
+          <input id="fanInput" class="ctrl-input num" type="number" step="0.01" min="0.01" max="1" value="0.05" />
+        </div>
+      </div>
+
+      <details id="pasteJsonDrawer">
+        <summary>Prices not loading? Paste them in manually</summary>
+        <div class="yahoo-links">
+          <span>1. Open and copy everything:</span>
+          <a href="https://query1.finance.yahoo.com/v8/finance/chart/SPY?range=5d&interval=1m&includePrePost=true" target="_blank" rel="noopener">SPY</a>
+          <a href="https://query1.finance.yahoo.com/v8/finance/chart/QQQ?range=5d&interval=1m&includePrePost=true" target="_blank" rel="noopener">QQQ</a>
+          <a href="https://query1.finance.yahoo.com/v8/finance/chart/IWM?range=5d&interval=1m&includePrePost=true" target="_blank" rel="noopener">IWM</a>
+        </div>
+        <textarea id="pasteJsonInput" class="paste-area" placeholder="2. Paste it here…"></textarea>
+        <div class="set-row" style="justify-content:flex-start">
+          <select id="pasteSymbolSelect" class="ctrl-select" aria-label="Ticker">
+            <option value="AUTO">Detect ticker</option>
+            <option value="SPY">SPY</option>
+            <option value="QQQ">QQQ</option>
+            <option value="IWM">IWM</option>
+          </select>
+          <button type="button" id="loadPastedJsonBtn" class="ctrl-btn primary">Load</button>
+          <span id="pasteJsonMsg" class="set-hint"></span>
+        </div>
+      </details>
     </div>
   </section>
 
-  <!-- Manual Fallback: Paste Yahoo JSON Drawer -->
-  <section id="pasteJsonDrawer" class="drawer" aria-label="Paste Yahoo JSON fallback">
-    <div class="drawer-row" style="justify-content:space-between">
-      <div class="yahoo-links">
-        <span class="drawer-title">Manual Fallback — Paste Yahoo v8 JSON:</span>
-        <a href="https://query1.finance.yahoo.com/v8/finance/chart/SPY?range=5d&interval=1m&includePrePost=true" target="_blank" rel="noopener">Open SPY JSON</a>
-        <a href="https://query1.finance.yahoo.com/v8/finance/chart/QQQ?range=5d&interval=1m&includePrePost=true" target="_blank" rel="noopener">Open QQQ JSON</a>
-        <a href="https://query1.finance.yahoo.com/v8/finance/chart/IWM?range=5d&interval=1m&includePrePost=true" target="_blank" rel="noopener">Open IWM JSON</a>
-      </div>
-      <div class="drawer-row">
-        <label for="pasteSymbolSelect" style="font-size:11.5px;color:var(--text-muted)">Symbol (auto-detected if present):</label>
-        <select id="pasteSymbolSelect" class="ctrl-select">
-          <option value="AUTO">Auto-detect</option>
-          <option value="SPY">SPY</option>
-          <option value="QQQ">QQQ</option>
-          <option value="IWM">IWM</option>
-        </select>
-        <button type="button" id="loadPastedJsonBtn" class="ctrl-btn primary">Load JSON</button>
-      </div>
-    </div>
-    <textarea id="pasteJsonInput" class="paste-area" placeholder="Paste raw JSON from query1.finance.yahoo.com/v8/finance/chart/{SYMBOL}?range=5d&interval=1m&includePrePost=true here…"></textarea>
-    <div id="pasteJsonMsg" style="margin-top:4px;font-size:11.5px;color:var(--text-muted)"></div>
-  </section>
+  <main class="layout">
+    <section class="charts-grid" id="chartsGrid" aria-label="Tickers"></section>
 
-  <!-- Main Dashboard -->
-  <main class="dashboard-wrap">
-    <section class="charts-grid" id="chartsGrid" aria-label="Live ticker charts"></section>
+    <aside class="watch" aria-label="Watchlist">
+      <div class="side-title"><span>Watchlist</span></div>
+      <div id="watchList"></div>
+    </aside>
 
-    <!-- Alert Log Panel -->
-    <section class="log-panel" aria-label="Alert log">
-      <div class="log-header">
-        <span class="log-title">Alert Log (<span id="alertLogCount">0</span>)</span>
-        <button type="button" id="clearLogBtn" class="ctrl-btn">Clear Log</button>
+    <aside class="activity" aria-label="Activity">
+      <div class="side-title">
+        <span>Activity today (<span id="alertLogCount">0</span>)</span>
+        <button type="button" id="clearLogBtn" class="link-btn">Clear</button>
       </div>
-      <div class="log-table-wrap">
-        <table class="log-table">
-          <thead>
-            <tr>
-              <th>Time (ET)</th>
-              <th>Ticker</th>
-              <th>Event</th>
-              <th>Side</th>
-              <th>Level</th>
-              <th>Entry / Trigger</th>
-              <th>Next-Zone Target</th>
-              <th>Details</th>
-            </tr>
-          </thead>
-          <tbody id="alertLogBody">
-            <tr><td colspan="8" style="color:var(--text-muted);font-style:italic">No alerts fired yet.</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
+      <div id="alertLogBody"></div>
+      <button type="button" id="alertLogMoreBtn" class="link-btn act-more" hidden>Show all</button>
+    </aside>
   </main>
 <script>
 (() => {
   "use strict";
 
   const SYMBOLS = ["SPY", "QQQ", "IWM"];
+  const TICKER_NAMES = { SPY: "S&P 500", QQQ: "Nasdaq 100", IWM: "Russell 2000" };
   const STORAGE_KEYS = {
     cachePrefix: "t2t_cache_v1_",
     alertsLog: "t2t_alert_log_v1",
@@ -1878,6 +1745,8 @@
     evEntry: true,
     evAdd: true,
     evRisk: true,
+    view: "grid",
+    focus: "SPY",
   }, loadJsonStorage(STORAGE_KEYS.settings, {}));
 
   let alertLog = loadJsonStorage(STORAGE_KEYS.alertsLog, []);
@@ -1947,13 +1816,21 @@
     banner.classList.remove("bull", "bear", "risk", "flashing", "visible");
     const cls = ev.eventType === "RISK_BREAK" ? "risk" : (ev.side === "CALL" || ev.side === "LONG") ? "bull" : "bear";
     const labelMap = {
-      "15M_BREAK": "15M LEVEL BREAK",
-      "PULLBACK_ENTRY": "PULLBACK ENTRY",
-      "EMA48_ADD": "48 EMA ADD",
-      "RISK_BREAK": "13 EMA RISK BREAK",
+      "15M_BREAK": "Level break",
+      "PULLBACK_ENTRY": "Entry",
+      "EMA48_ADD": "Add",
+      "RISK_BREAK": "Exit",
     };
     typeEl.textContent = labelMap[ev.eventType] || "ALERT";
-    textEl.textContent = ev.summary;
+    const d = describeAlert({
+      eventType: ev.eventType,
+      side: ev.side,
+      level: `${ev.level} (${fmtPrice(ev.levelPrice)})`,
+      triggerPrice: fmtPrice(ev.triggerPrice),
+      targetPrice: ev.targetPrice !== null ? fmtPrice(ev.targetPrice) : "next zone",
+    });
+    textEl.textContent = `${ev.ticker} · ${d.what} — ${d.detail} (${ev.timeLabel} ET)`;
+    banner.dataset.ticker = ev.ticker;
     banner.classList.add("visible", cls, "flashing");
   }
 
@@ -2001,28 +1878,44 @@
     }
   }
 
+  let showAllActivity = false;
+  function describeAlert(row) {
+    const isLong = row.side === "CALL" || row.side === "LONG";
+    if (row.eventType === "15M_BREAK") {
+      return { tone: isLong ? "long" : "short", what: `15m close ${isLong ? "above" : "below"} ${row.level}`, detail: `${isLong ? "Long" : "Short"} armed — wait for the 2m pullback` };
+    }
+    if (row.eventType === "PULLBACK_ENTRY") {
+      return { tone: isLong ? "long" : "short", what: `${isLong ? "Long" : "Short"} entry at ${row.triggerPrice}`, detail: `Target ${row.targetPrice} · after ${row.level}` };
+    }
+    if (row.eventType === "EMA48_ADD") {
+      return { tone: isLong ? "long" : "short", what: `Add to ${isLong ? "long" : "short"} at ${row.triggerPrice}`, detail: `48 EMA held · target ${row.targetPrice}` };
+    }
+    return { tone: "risk", what: `Exit ${isLong ? "long" : "short"} at ${row.triggerPrice}`, detail: "2m candle closed through the 13 EMA" };
+  }
+
   function renderAlertLog() {
-    const tbody = document.getElementById("alertLogBody");
+    const body = document.getElementById("alertLogBody");
     const countEl = document.getElementById("alertLogCount");
+    const moreBtn = document.getElementById("alertLogMoreBtn");
     countEl.textContent = String(alertLog.length);
     if (!alertLog.length) {
-      tbody.innerHTML = '<tr><td colspan="8" style="color:var(--text-muted);font-style:italic">No alerts fired yet.</td></tr>';
+      body.innerHTML = '<span class="entry-empty">Nothing yet. Breaks, entries and exits will show up here.</span>';
+      moreBtn.hidden = true;
       return;
     }
-    const pillClass = { "15M_BREAK": "break", "PULLBACK_ENTRY": "entry", "EMA48_ADD": "add", "RISK_BREAK": "risk" };
-    const pillLabel = { "15M_BREAK": "15M BREAK", "PULLBACK_ENTRY": "PULLBACK", "EMA48_ADD": "48 EMA ADD", "RISK_BREAK": "13 EMA RISK" };
-    tbody.innerHTML = alertLog.map((row) => `
-      <tr>
-        <td>${row.time}</td>
-        <td><strong>${row.ticker}</strong></td>
-        <td><span class="ev-pill ${pillClass[row.eventType] || "break"}">${pillLabel[row.eventType] || row.eventType}</span></td>
-        <td>${row.side}</td>
-        <td>${row.level}</td>
-        <td>${row.triggerPrice}</td>
-        <td>${row.targetPrice}</td>
-        <td style="white-space:normal">${row.summary}</td>
-      </tr>
-    `).join("");
+    const LIMIT = 6;
+    const rows = showAllActivity ? alertLog : alertLog.slice(0, LIMIT);
+    body.innerHTML = rows.map((row) => {
+      const d = describeAlert(row);
+      return `
+      <button type="button" class="act-row" data-ticker="${row.ticker}">
+        <span class="act-time">${row.time}</span>
+        <span class="act-what"><span class="ev-dot ${d.tone}"></span>${row.ticker} · ${d.what}</span>
+        <span class="act-detail">${d.detail}</span>
+      </button>`;
+    }).join("");
+    moreBtn.hidden = alertLog.length <= LIMIT;
+    moreBtn.textContent = showAllActivity ? "Show fewer" : `Show all ${alertLog.length}`;
   }
 
   // ---------- Free Yahoo Finance Fetch Chain + Relays + Cache ----------
@@ -2094,10 +1987,10 @@
     const badge = document.getElementById("delayBadge");
     if (!finnhubKey) {
       for (const sym of SYMBOLS) state.tickers[sym].livePinPrice = null;
-      badge.textContent = "Free Yahoo data is ~15m delayed";
+      badge.textContent = "Prices delayed ~15 min";
       return;
     }
-    badge.textContent = "Yahoo history (~15m) + Finnhub LIVE price pin";
+    badge.textContent = "Real-time price on";
     // Initial REST quotes
     for (const sym of SYMBOLS) {
       try {
@@ -2138,57 +2031,64 @@
   // ---------- Build 3-Panel Dashboard DOM ----------
   function buildPanels() {
     const grid = document.getElementById("chartsGrid");
+    const watchList = document.getElementById("watchList");
     grid.innerHTML = "";
+    watchList.innerHTML = "";
     for (const sym of SYMBOLS) {
       const panel = document.createElement("article");
       panel.className = "ticker-panel";
       panel.dataset.symbol = sym;
       panel.innerHTML = `
-        <div class="panel-header">
-          <div class="panel-title-group">
-            <span class="ticker-sym">${sym}</span>
-            <span class="ticker-price" data-el="price">—</span>
-            <span class="live-pin" data-el="livePin" style="display:none">LIVE</span>
-            <span class="session-badge closed" data-el="sessionBadge" style="display:none">SESSION CLOSED</span>
+        <header class="p-head">
+          <div>
+            <div class="p-sym">${sym}<span class="p-name">${TICKER_NAMES[sym] || ""}</span></div>
+            <div class="p-price" data-el="price">—</div>
+            <div class="p-change" data-el="change">&nbsp;</div>
           </div>
-          <div class="tf-tabs" role="tablist" aria-label="${sym} timeframe">
-            <button type="button" class="tf-tab active" data-tf="15m" role="tab" aria-selected="true">15m Breaks</button>
-            <button type="button" class="tf-tab" data-tf="2m" role="tab" aria-selected="false">2m Entries</button>
+          <div class="p-badges">
+            <span class="live-pin" data-el="livePin" style="display:none">Real-time</span>
+            <span class="session-badge" data-el="sessionBadge" style="display:none">Market closed</span>
           </div>
-        </div>
+        </header>
+
+        <section class="decision" data-el="decision" aria-label="${sym} what to do now">
+          <div class="d-eyebrow"><span>What to do now</span><span data-el="trend"></span></div>
+          <div class="d-title" data-el="dTitle">Loading…</div>
+          <p class="d-text" data-el="dText">Getting today's prices.</p>
+          <div class="d-stats" data-el="dStats"></div>
+          <ol class="d-steps" data-el="dSteps"></ol>
+        </section>
 
         <div class="chart-box" data-el="chartBox">
-          <canvas data-el="canvas" aria-label="${sym} live candlestick chart"></canvas>
+          <canvas data-el="canvas" aria-label="${sym} candlestick chart, today's regular session"></canvas>
           <div class="chart-ohlc" data-el="ohlc"></div>
           <div class="chart-empty" data-el="empty">
-            <strong>Loading ${sym} data…</strong>
-            <span>Fetching 5-day 1m extended-hours history from Yahoo Finance (or paste JSON above).</span>
+            <strong>Loading ${sym}…</strong>
           </div>
         </div>
 
-        <div class="status-strip" data-el="statusStrip">
-          <div class="bias-row">
-            <span class="bias-pill chop" data-el="biasPill">Awaiting data</span>
-            <span class="ema-state-pill braid" data-el="emaState">EMA: —</span>
+        <div class="chart-foot">
+          <div class="tf-tabs" role="tablist" aria-label="${sym} timeframe">
+            <button type="button" class="tf-tab active" data-tf="15m" role="tab" aria-selected="true">15m · Breaks</button>
+            <button type="button" class="tf-tab" data-tf="2m" role="tab" aria-selected="false">2m · Entries</button>
           </div>
-          <div class="levels-grid" data-el="levelsGrid"></div>
-          <div class="meta-strip">
-            <span class="ema-vals" data-el="emaVals">13: — · 48: — · 200: —</span>
-            <span data-el="targets">Targets: —</span>
-          </div>
-          <div class="meta-strip">
-            <span data-el="scenarioText">Scenario: —</span>
-            <span data-el="dataMeta">Source: —</span>
+          <div class="legend">
+            <span><i style="background:var(--ema13)"></i>13 EMA</span>
+            <span><i style="background:var(--ema48)"></i>48 EMA</span>
+            <span><i style="background:var(--ema200)"></i>200 EMA</span>
+            <span class="data-meta" data-el="dataMeta"></span>
           </div>
         </div>
 
-        <div class="entries-box" data-el="entriesBox">
-          <div class="entries-heading">
-            <span>Fired Entries</span>
-            <span data-el="entryCount">0</span>
-          </div>
-          <div data-el="entriesList"><span class="entry-empty">No qualifying entries fired.</span></div>
-        </div>
+        <section>
+          <div class="block-title">Key levels</div>
+          <div data-el="levelsGrid"></div>
+        </section>
+
+        <details class="setups">
+          <summary><span>Today's setups (<span data-el="entryCount">0</span>)</span></summary>
+          <div data-el="entriesList"><span class="entry-empty">No setups have fired today.</span></div>
+        </details>
       `;
       grid.appendChild(panel);
 
@@ -2197,21 +2097,42 @@
       tState.dom = {
         panel,
         price: q("price"),
+        change: q("change"),
         livePin: q("livePin"),
         sessionBadge: q("sessionBadge"),
+        decision: q("decision"),
+        trend: q("trend"),
+        dTitle: q("dTitle"),
+        dText: q("dText"),
+        dStats: q("dStats"),
+        dSteps: q("dSteps"),
         chartBox: q("chartBox"),
         canvas: q("canvas"),
         ohlc: q("ohlc"),
         empty: q("empty"),
-        biasPill: q("biasPill"),
-        emaState: q("emaState"),
         levelsGrid: q("levelsGrid"),
-        emaVals: q("emaVals"),
-        targets: q("targets"),
-        scenarioText: q("scenarioText"),
         dataMeta: q("dataMeta"),
         entryCount: q("entryCount"),
         entriesList: q("entriesList"),
+      };
+
+      // Watchlist row
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "watch-row";
+      row.innerHTML = `
+        <span class="w-sym">${sym}</span>
+        <span class="w-price" data-w="price">—</span>
+        <span class="chip" data-w="chip">Loading</span>
+        <span class="w-chg" data-w="chg">&nbsp;</span>
+      `;
+      row.addEventListener("click", () => setFocus(sym));
+      watchList.appendChild(row);
+      tState.watch = {
+        row,
+        price: row.querySelector('[data-w="price"]'),
+        chip: row.querySelector('[data-w="chip"]'),
+        chg: row.querySelector('[data-w="chg"]'),
       };
 
       // Timeframe toggle
@@ -2293,31 +2214,138 @@
     }
     t.metrics = renderChart(ctx, t.analysis, t.tf, t.viewport, w, h, t.crosshair, t.livePinPrice);
 
-    // Update top-left OHLC & EMA readout
-    const idx = t.crosshair ? t.crosshair.candleIndex : series.candles.length - 1;
-    const c = series.candles[idx];
+    // Candle readout appears only while hovering the chart
+    const c = t.crosshair ? series.candles[t.crosshair.candleIndex] : null;
     if (c) {
+      const idx = t.crosshair.candleIndex;
       const up = c.close >= c.open;
       const col = up ? "var(--up)" : "var(--down)";
-      const e13 = series.emas.ema13[idx];
-      const e48 = series.emas.ema48[idx];
-      const e200 = series.emas.ema200[idx];
       t.dom.ohlc.innerHTML = `
         <div class="ohlc-row">
-          <strong>${sym} ${t.tf}</strong>
-          <span>O <strong style="color:${col}">${c.open.toFixed(2)}</strong></span>
-          <span>H <strong style="color:${col}">${c.high.toFixed(2)}</strong></span>
-          <span>L <strong style="color:${col}">${c.low.toFixed(2)}</strong></span>
-          <span>C <strong style="color:${col}">${c.close.toFixed(2)}</strong></span>
-          <span style="color:var(--text-muted)">${c.label} ET</span>
+          <strong>${c.label} ET</strong>
+          <span>Open <strong style="color:${col}">${c.open.toFixed(2)}</strong></span>
+          <span>High <strong style="color:${col}">${c.high.toFixed(2)}</strong></span>
+          <span>Low <strong style="color:${col}">${c.low.toFixed(2)}</strong></span>
+          <span>Close <strong style="color:${col}">${c.close.toFixed(2)}</strong></span>
         </div>
         <div class="ohlc-row">
-          <span class="c-ema13">13: ${fmtPrice(e13)}</span>
-          <span class="c-ema48">48: ${fmtPrice(e48)}</span>
-          <span class="c-ema200">200: ${fmtPrice(e200)}</span>
+          <span class="c-ema13">13: ${fmtPrice(series.emas.ema13[idx])}</span>
+          <span class="c-ema48">48: ${fmtPrice(series.emas.ema48[idx])}</span>
+          <span class="c-ema200">200: ${fmtPrice(series.emas.ema200[idx])}</span>
         </div>
       `;
+    } else {
+      t.dom.ohlc.innerHTML = "";
     }
+  }
+
+  // ---------- Plain-language decision (reads the strategy engine's output; changes no rule) ----------
+  const LEVEL_NAMES = { PDH: "Yesterday's high", PDL: "Yesterday's low", PMH: "Premarket high", PML: "Premarket low" };
+
+  function pctAway(price, ref) {
+    if (!Number.isFinite(price) || !Number.isFinite(ref) || ref === 0) return "";
+    const p = ((price - ref) / ref) * 100;
+    const txt = Math.abs(p).toFixed(2);
+    if (txt === "0.00") return "0.00%";
+    return `${p >= 0 ? "+" : "−"}${txt}%`;
+  }
+
+  function deriveDecision(a, refPrice) {
+    const price = Number.isFinite(refPrice) ? refPrice : a.lastPrice;
+    const lv = a.levels;
+    const fin = (l) => l && Number.isFinite(l.price);
+    const active = Object.values(lv).filter((l) => fin(l) && l.armedDir).sort((x, y) => (y.armedTs || 0) - (x.armedTs || 0));
+    const openEntries = a.entries.filter((e) => e.status === "OPEN").sort((x, y) => y.entryTs - x.entryTs);
+    const inChop = a.pmh !== null && a.pml !== null && price > a.pml && price < a.pmh;
+
+    const pickTrigger = (names, dir) => {
+      const all = names.map((n) => lv[n]).filter(fin);
+      const isBeyond = (l) => (dir === "LONG" ? l.price >= price : l.price <= price);
+      // Prefer levels not broken yet; a broken level counts again once price has slipped back through it.
+      const cands = all.filter((l) => !l.armedDir || isBeyond(l));
+      if (!cands.length) return null;
+      const beyond = cands.filter(isBeyond);
+      const pool = beyond.length ? beyond : cands;
+      return pool.sort((x, y) => Math.abs(x.price - price) - Math.abs(y.price - price))[0];
+    };
+    const longTrig = pickTrigger(["PDH", "PMH"], "LONG");
+    const shortTrig = pickTrigger(["PDL", "PML"], "SHORT");
+    const triggerStats = [
+      { label: "Go long above", value: longTrig ? fmtPrice(longTrig.price) : "—", sub: longTrig ? `${LEVEL_NAMES[longTrig.name]} · ${pctAway(longTrig.price, price)}` : "Already broken" },
+      { label: "Go short below", value: shortTrig ? fmtPrice(shortTrig.price) : "—", sub: shortTrig ? `${LEVEL_NAMES[shortTrig.name]} · ${pctAway(shortTrig.price, price)}` : "Already broken" },
+    ];
+
+    if (a.sessionClosed) {
+      const n = a.entries.length;
+      return {
+        kind: "closed", tone: "wait", chip: "Closed", chipTone: "", step: 0,
+        title: "Market closed",
+        text: `${n === 0 ? "No setups fired" : n === 1 ? "1 setup fired" : `${n} setups fired`} in the last session. Signals resume at 9:30 ET.`,
+        stats: triggerStats,
+      };
+    }
+
+    if (openEntries.length) {
+      const e = openEntries[0];
+      const isLong = e.dir === "LONG";
+      return {
+        kind: "live", tone: isLong ? "long" : "short", chip: isLong ? "Long is on" : "Short is on", chipTone: isLong ? "long" : "short", step: 3,
+        title: isLong ? "Long trade is on" : "Short trade is on",
+        text: `Entry fired at ${e.entryLabel} ET on a pullback after the ${e.level} break. Stay in while 2m candles keep closing ${isLong ? "above" : "below"} the 13 EMA.`,
+        stats: [
+          { label: "Entry", value: fmtPrice(e.entryPrice), sub: `${e.entryLabel} ET${e.isAPlus ? " · A+ flag" : ""}` },
+          { label: "Target", value: Number.isFinite(e.targetPrice) ? fmtPrice(e.targetPrice) : "Next zone", sub: Number.isFinite(e.targetPrice) ? pctAway(e.targetPrice, price) : "" },
+          { label: `Exit if 2m closes ${isLong ? "below" : "above"}`, value: fmtPrice(a.curEmas.ema13), sub: "13 EMA" },
+        ],
+      };
+    }
+
+    if (active.length && !inChop) {
+      const l = active[0];
+      const isLong = l.armedDir === "LONG";
+      const used = a.entries.filter((e) => e.level === l.name && e.armedLabel === l.armedLabel && e.triggerSource.includes("13 EMA")).length;
+      const target = isLong ? a.nextTargetAbove : a.nextTargetBelow;
+      const where = `15m candle closed ${isLong ? "above" : "below"} ${LEVEL_NAMES[l.name].toLowerCase()} (${fmtPrice(l.price)}) at ${l.armedLabel} ET.`;
+      const backStat = { label: `Off if 15m closes back ${isLong ? "below" : "above"}`, value: fmtPrice(l.price), sub: l.name };
+      if (used >= 2) {
+        return {
+          kind: "spent", tone: "wait", chip: "Wait", chipTone: "", step: 1,
+          title: "No new entry — break is used up",
+          text: `${where} Both pullback entries for this break have fired. Wait for a fresh 15m break.`,
+          stats: [backStat, ...triggerStats.filter((s) => s.value !== "—")].slice(0, 3),
+        };
+      }
+      const fanning = a.emaState.state === (isLong ? "BULLISH_FANNING" : "BEARISH_FANNING");
+      return {
+        kind: "ready", tone: "ready", chip: isLong ? "Get ready: long" : "Get ready: short", chipTone: "ready", step: 2,
+        title: isLong ? "Get ready to go long" : "Get ready to go short",
+        text: `${where} ${fanning
+          ? `Enter when a 2m candle pulls back to the 13 EMA and closes ${isLong ? "above" : "below"} it.`
+          : "The EMAs are tangled right now — no entry until the 13, 48 and 200 line up in order."}`,
+        stats: [
+          { label: "Entry zone", value: fmtPrice(a.curEmas.ema13), sub: "2m 13 EMA" },
+          { label: "Target", value: target ? fmtPrice(target.price) : "Next zone", sub: target ? pctAway(target.price, price) : "" },
+          backStat,
+        ],
+      };
+    }
+
+    if (inChop) {
+      return {
+        kind: "chop", tone: "wait", chip: "Stay out", chipTone: "", step: 1,
+        title: "Stay out — chop zone",
+        text: "Price is stuck between the premarket high and low. No trades in here until a 15m candle closes outside.",
+        stats: triggerStats,
+      };
+    }
+
+    const lean = a.biasClass === "bull" ? "Leaning bullish, but nothing" : a.biasClass === "bear" ? "Leaning bearish, but nothing" : "Nothing";
+    return {
+      kind: "wait", tone: "wait", chip: "Wait", chipTone: "", step: 1,
+      title: "Wait for a 15m break",
+      text: `${lean} to do until a 15m candle closes beyond one of these levels.`,
+      stats: triggerStats,
+    };
   }
 
   function redrawPanel(sym) {
@@ -2330,82 +2358,128 @@
     }
 
     const dispPrice = Number.isFinite(t.livePinPrice) ? t.livePinPrice : a.lastPrice;
-    const isUp = a.priorClose != null ? dispPrice >= a.priorClose : true;
-    d.price.textContent = fmtPrice(dispPrice);
-    d.price.className = `ticker-price ${isUp ? "up" : "down"}`;
+    const hasPrior = a.priorClose != null && a.priorClose > 0;
+    const chg = hasPrior ? dispPrice - a.priorClose : 0;
+    const isUp = chg >= 0;
+    const chgText = hasPrior
+      ? `${isUp ? "+" : "−"}$${Math.abs(chg).toFixed(2)} (${isUp ? "+" : "−"}${Math.abs((chg / a.priorClose) * 100).toFixed(2)}%)`
+      : "";
+    d.price.textContent = `$${fmtPrice(dispPrice)}`;
+    d.change.innerHTML = hasPrior ? `<span class="${isUp ? "up" : "down"}">${chgText}</span> <span class="muted">Today</span>` : "&nbsp;";
     d.livePin.style.display = Number.isFinite(t.livePinPrice) ? "inline-block" : "none";
     d.sessionBadge.style.display = a.sessionClosed ? "inline-block" : "none";
-    d.sessionBadge.textContent = "SESSION CLOSED";
 
-    // Bias pill + EMA state
-    d.biasPill.className = `bias-pill ${a.biasClass}`;
-    d.biasPill.textContent = a.emaLadder;
-    d.emaState.className = `ema-state-pill ${a.emaState.state === "BULLISH_FANNING" ? "bull" : a.emaState.state === "BEARISH_FANNING" ? "bear" : "braid"}`;
-    d.emaState.textContent = a.emaState.label;
-
-    // 4 Levels grid
-    const order = ["PDH", "PDL", "PMH", "PML"];
-    d.levelsGrid.innerHTML = order.map((name) => {
-      const lv = a.levels[name];
-      const isPd = name === "PDH" || name === "PDL";
-      const stCls = lv.state === "ARMED"
-        ? (lv.armedDir === "SHORT" ? "armed-bear" : "armed")
-        : lv.state === "HELD" ? "held"
-        : lv.state === "DISARMED" ? "disarmed" : "untouched";
-      return `
-        <div class="lvl-cell">
-          <div class="lvl-head">
-            <span class="lvl-name ${isPd ? "pd" : "pm"}">${name}</span>
-            <span class="lvl-state ${stCls}">${lv.state}</span>
-          </div>
-          <div>${fmtPrice(lv.price)}</div>
-        </div>
-      `;
+    // Decision card
+    const dec = deriveDecision(a, dispPrice);
+    t.decision = dec;
+    d.decision.className = `decision ${dec.tone}`;
+    d.dTitle.textContent = dec.title;
+    d.dText.textContent = dec.text;
+    d.trend.textContent = a.biasClass === "bull" ? "Trend up" : a.biasClass === "bear" ? "Trend down" : "No clear trend";
+    d.dStats.innerHTML = dec.stats.map((s) => `
+      <div class="d-stat">
+        <div class="d-stat-label">${s.label}</div>
+        <div class="d-stat-value">${s.value}</div>
+        <div class="d-stat-sub">${s.sub || "&nbsp;"}</div>
+      </div>`).join("");
+    const steps = ["15m break", "2m pullback", "Manage trade"];
+    d.dSteps.innerHTML = dec.step === 0 ? "" : steps.map((label, i) => {
+      const n = i + 1;
+      const cls = n < dec.step ? "done" : n === dec.step ? "current" : "";
+      return `<li class="${cls}"><span>${n < dec.step ? "✓" : n}</span>${label}</li>`;
     }).join("");
 
-    // EMAs & Targets & Data Age
-    d.emaVals.innerHTML = `
-      <span class="c-ema13">13: ${fmtPrice(a.curEmas.ema13)}</span>
-      <span class="c-ema48">48: ${fmtPrice(a.curEmas.ema48)}</span>
-      <span class="c-ema200">200: ${fmtPrice(a.curEmas.ema200)}</span>
-    `;
-    const upT = a.nextTargetAbove ? a.nextTargetAbove.label : "—";
-    const dnT = a.nextTargetBelow ? a.nextTargetBelow.label : "—";
-    d.targets.textContent = `▲ ${upT} · ▼ ${dnT}`;
-    d.scenarioText.textContent = a.scenario;
-    const ageStr = t.fetchedAt ? `${Math.max(0, Math.round((Date.now() - t.fetchedAt) / 1000))}s ago` : "—";
-    d.dataMeta.textContent = `${t.sourceRoute} · ${ageStr} · ${a.todayDate}`;
+    // Watchlist row
+    if (t.watch) {
+      t.watch.price.textContent = `$${fmtPrice(dispPrice)}`;
+      t.watch.chg.textContent = chgText;
+      t.watch.chg.className = `w-chg ${isUp ? "up" : "down"}`;
+      t.watch.chip.textContent = dec.chip;
+      t.watch.chip.className = `chip ${dec.chipTone}`;
+    }
 
-    // Entry cards
+    // Key levels ladder (highest first, current price in its place)
+    const rows = [];
+    for (const name of ["PDH", "PDL", "PMH", "PML"]) {
+      const lv = a.levels[name];
+      if (!Number.isFinite(lv.price)) continue;
+      let status = "", stCls = "";
+      if (lv.armedDir === "LONG") { status = "Broken — holding above"; stCls = "long"; }
+      else if (lv.armedDir === "SHORT") { status = "Broken — holding below"; stCls = "short"; }
+      else if (lv.state === "DISARMED") { status = "Break failed"; stCls = "failed"; }
+      rows.push({ code: name, cls: name[1] === "D" ? "pd" : "pm", label: LEVEL_NAMES[name], price: lv.price, status, stCls });
+    }
+    if (a.nextTargetAbove && a.nextTargetAbove.label.startsWith("Res")) {
+      rows.push({ code: "RES", cls: "", label: "Next resistance", price: a.nextTargetAbove.price, status: "", stCls: "" });
+    }
+    if (a.nextTargetBelow && a.nextTargetBelow.label.startsWith("Sup")) {
+      rows.push({ code: "SUP", cls: "", label: "Next support", price: a.nextTargetBelow.price, status: "", stCls: "" });
+    }
+    rows.push({ now: true, price: dispPrice });
+    rows.sort((x, y) => y.price - x.price);
+    d.levelsGrid.innerHTML = rows.map((r) => r.now
+      ? `<div class="ladder-row now"><span class="l-name">${sym} now</span><span class="l-price">${fmtPrice(r.price)}</span><span class="l-dist"></span></div>`
+      : `<div class="ladder-row">
+          <span class="l-name"><span class="l-code ${r.cls}">${r.code}</span><span>${r.label}</span>${r.status ? `<span class="l-status ${r.stCls}">${r.status}</span>` : ""}</span>
+          <span class="l-price">${fmtPrice(r.price)}</span>
+          <span class="l-dist">${pctAway(r.price, dispPrice)}</span>
+        </div>`).join("");
+
+    const ageStr = t.fetchedAt ? `${Math.max(0, Math.round((Date.now() - t.fetchedAt) / 1000))}s ago` : "—";
+    d.dataMeta.textContent = `Updated ${ageStr}`;
+
+    // Today's setups
     d.entryCount.textContent = String(a.entries.length);
     if (!a.entries.length) {
-      d.entriesList.innerHTML = '<span class="entry-empty">No qualifying entries fired.</span>';
+      d.entriesList.innerHTML = '<span class="entry-empty">No setups have fired today.</span>';
     } else {
+      const statusText = { "OPEN": "Open", "AT TARGET": "Hit target", "INVALIDATED": "Exited" };
       d.entriesList.innerHTML = a.entries.map((e) => {
         const stCls = e.status === "AT TARGET" ? "target" : e.status === "INVALIDATED" ? "invalidated" : "open";
-        const cardCls = `entry-card ${e.dir === "SHORT" ? "short" : ""} ${e.status === "INVALIDATED" ? "invalidated" : ""}`;
+        const kindText = e.kind === "ADD" ? `Add to ${e.dir === "LONG" ? "long" : "short"}` : (e.dir === "LONG" ? "Long" : "Short");
         return `
-          <div class="${cardCls}">
-            <div class="entry-card-top">
-              <div>
-                <span class="entry-kind ${e.dir === "LONG" ? "long" : "short"}">${e.dir === "LONG" ? "▲" : "▼"} ${e.kind}</span>
-                <span>on <strong>${e.level}</strong> (${e.triggerSource})</span>
-                ${e.isAPlus ? '<span class="aplus-tag">A+ FLAG</span>' : ""}
-              </div>
-              <span class="entry-status ${stCls}">${e.status}</span>
+          <div class="entry-card">
+            <div>
+              <span class="entry-kind ${e.dir === "LONG" ? "long" : "short"}">${e.dir === "LONG" ? "▲" : "▼"} ${kindText}</span>
+              at ${fmtPrice(e.entryPrice)} · ${e.entryLabel} ET
+              ${e.isAPlus ? '<span class="aplus-tag">A+ FLAG</span>' : ""}
             </div>
-            <div class="entry-nums">
-              <span>15m Break: <strong>${e.armedLabel} ET</strong></span>
-              <span>2m Entry: <strong>${e.entryLabel} ET @ ${fmtPrice(e.entryPrice)}</strong></span>
-              <span>Target: <strong>${e.targetLabel}</strong></span>
-              <span>13 EMA Risk: <strong>${fmtPrice(e.riskEma13)}</strong></span>
-            </div>
+            <span class="entry-status ${stCls}">${statusText[e.status] || e.status}</span>
+            <div class="entry-nums">${e.level} break at ${e.armedLabel} · ${e.triggerSource} · Target ${e.targetLabel}</div>
           </div>
         `;
       }).join("");
     }
 
     redrawChartCanvas(sym);
+  }
+
+  function applyView() {
+    if (!SYMBOLS.includes(settings.focus)) settings.focus = SYMBOLS[0];
+    const grid = settings.view === "grid";
+    document.body.classList.toggle("view-grid", grid);
+    document.getElementById("viewFocusBtn").setAttribute("aria-pressed", String(!grid));
+    document.getElementById("viewGridBtn").setAttribute("aria-pressed", String(grid));
+    for (const sym of SYMBOLS) {
+      const t = state.tickers[sym];
+      if (!t.dom) continue;
+      t.dom.panel.classList.toggle("is-focus", sym === settings.focus);
+      if (t.watch) t.watch.row.classList.toggle("active", sym === settings.focus);
+    }
+  }
+
+  function setFocus(sym) {
+    if (!SYMBOLS.includes(sym)) return;
+    settings.focus = sym;
+    saveJsonStorage(STORAGE_KEYS.settings, settings);
+    applyView();
+    if (settings.view === "grid") state.tickers[sym].dom.panel.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function setView(view) {
+    settings.view = view;
+    saveJsonStorage(STORAGE_KEYS.settings, settings);
+    applyView();
   }
 
   function applyBarsToSymbol(symbol, bars1m, routeName, fetchedAt) {
@@ -2447,14 +2521,14 @@
       state.lastRoute = routeName;
       dot.className = "conn-dot ok";
       const et = getEtParts(Math.floor(state.lastGoodPullAt / 1000));
-      txt.textContent = `${routeName} · ${et.timeStr} ET`;
+      txt.textContent = `Live · updated ${et.timeStr.slice(0, 5)} ET`;
       staleBanner.classList.remove("visible");
     } else if (okCount > 0) {
       state.stale = false;
       state.backoffSec = 0;
       state.lastGoodPullAt = Date.now();
       dot.className = "conn-dot warn";
-      txt.textContent = `Partial (${okCount}/3) via ${routeName}`;
+      txt.textContent = `${okCount} of 3 tickers updated`;
       staleBanner.classList.remove("visible");
     } else {
       state.stale = true;
@@ -2462,10 +2536,10 @@
       dot.className = "conn-dot err";
       const lastTs = state.lastGoodPullAt || Math.max(0, ...SYMBOLS.map((s) => state.tickers[s].fetchedAt || 0));
       const lastStr = lastTs ? getEtParts(Math.floor(lastTs / 1000)).timeStr : "none";
-      txt.textContent = anyCached ? `Cache (stale · ${lastStr})` : "Offline — Paste Yahoo JSON";
+      txt.textContent = anyCached ? `Out of date · last ${lastStr} ET` : "Offline";
       staleText.textContent = anyCached
-        ? `STALE DATA — last good pull at ${lastStr} ET. Retrying in ${state.backoffSec}s.`
-        : `STALE DATA — Yahoo Finance fetch failed. Retrying in ${state.backoffSec}s or use Paste Yahoo JSON.`;
+        ? `Prices are out of date — last update ${lastStr} ET. Retrying in ${state.backoffSec}s.`
+        : `Prices could not be loaded. Retrying in ${state.backoffSec}s — or paste them in under Settings.`;
       staleBanner.classList.add("visible");
     }
   }
@@ -2474,7 +2548,7 @@
     if (refreshInFlight) return;
     refreshInFlight = true;
     const txt = document.getElementById("connText");
-    txt.textContent = "Refreshing…";
+    txt.textContent = "Updating…";
     let okCount = 0;
     let lastOkRoute = "None";
     let anyCached = false;
@@ -2495,7 +2569,7 @@
       } else {
         const empty = state.tickers[sym].dom.empty;
         empty.classList.remove("hidden");
-        empty.innerHTML = `<strong>${sym}: No data yet</strong><span>All fetch routes were blocked or offline. Click <b>Paste Yahoo JSON</b> above to load ${sym} directly.</span>`;
+        empty.innerHTML = `<strong>${sym}: No data yet</strong><span>Prices could not be loaded. Open <b>Settings</b> to paste them in manually.</span>`;
       }
     });
 
@@ -2511,7 +2585,7 @@
         const t = state.tickers[sym];
         if (t.analysis && t.fetchedAt && t.dom) {
           const age = Math.max(0, Math.round((Date.now() - t.fetchedAt) / 1000));
-          t.dom.dataMeta.textContent = `${t.sourceRoute} · ${age}s ago · ${t.analysis.todayDate}`;
+          t.dom.dataMeta.textContent = `Updated ${age}s ago`;
         }
       }
       if (state.paused || document.hidden) return;
@@ -2529,10 +2603,6 @@
     const pauseBtn = document.getElementById("pauseBtn");
     const fanInput = document.getElementById("fanInput");
     const finnhubInput = document.getElementById("finnhubInput");
-    const alertSettingsBtn = document.getElementById("alertSettingsBtn");
-    const alertSettingsDrawer = document.getElementById("alertSettingsDrawer");
-    const pasteJsonBtn = document.getElementById("pasteJsonBtn");
-    const pasteJsonDrawer = document.getElementById("pasteJsonDrawer");
 
     refreshSelect.value = String(settings.refreshSec);
     fanInput.value = String(settings.fanPct);
@@ -2546,8 +2616,8 @@
 
     function updateNotifLabel() {
       const lbl = document.getElementById("notifPermLabel");
-      if (typeof Notification === "undefined") lbl.textContent = "(Not supported in this browser)";
-      else lbl.textContent = `(Permission: ${Notification.permission})`;
+      if (typeof Notification === "undefined") lbl.textContent = "(not supported in this browser)";
+      else lbl.textContent = Notification.permission === "granted" ? "(allowed)" : "(not allowed yet)";
     }
     updateNotifLabel();
 
@@ -2564,6 +2634,7 @@
     pauseBtn.addEventListener("click", () => {
       state.paused = !state.paused;
       pauseBtn.textContent = state.paused ? "Resume" : "Pause";
+      if (state.paused) document.getElementById("countdownText").textContent = "paused";
       pauseBtn.classList.toggle("active", state.paused);
     });
 
@@ -2585,14 +2656,28 @@
       syncFinnhubOverlay();
     });
 
-    alertSettingsBtn.addEventListener("click", () => {
-      const open = alertSettingsDrawer.classList.toggle("open");
-      alertSettingsBtn.classList.toggle("active", open);
+    const settingsBtn = document.getElementById("settingsBtn");
+    const settingsPanel = document.getElementById("settingsPanel");
+    settingsBtn.addEventListener("click", () => {
+      settingsPanel.hidden = !settingsPanel.hidden;
+      settingsBtn.classList.toggle("active", !settingsPanel.hidden);
+      settingsBtn.setAttribute("aria-expanded", String(!settingsPanel.hidden));
     });
 
-    pasteJsonBtn.addEventListener("click", () => {
-      const open = pasteJsonDrawer.classList.toggle("open");
-      pasteJsonBtn.classList.toggle("active", open);
+    document.getElementById("viewFocusBtn").addEventListener("click", () => setView("focus"));
+    document.getElementById("viewGridBtn").addEventListener("click", () => setView("grid"));
+
+    document.getElementById("alertBannerView").addEventListener("click", (e) => {
+      const sym = e.currentTarget.parentElement.dataset.ticker;
+      if (sym) setFocus(sym);
+    });
+    document.getElementById("alertLogBody").addEventListener("click", (e) => {
+      const row = e.target.closest("[data-ticker]");
+      if (row) setFocus(row.dataset.ticker);
+    });
+    document.getElementById("alertLogMoreBtn").addEventListener("click", () => {
+      showAllActivity = !showAllActivity;
+      renderAlertLog();
     });
 
     document.getElementById("alertBannerDismiss").addEventListener("click", () => {
@@ -2645,7 +2730,7 @@
         });
         applyBarsToSymbol(targetSym, parsed.bars1m, "Pasted", now);
         document.getElementById("connDot").className = "conn-dot ok";
-        document.getElementById("connText").textContent = `Pasted (${targetSym})`;
+        document.getElementById("connText").textContent = `Loaded ${targetSym} manually`;
         document.getElementById("staleBanner").classList.remove("visible");
         msg.textContent = `Loaded ${parsed.bars1m.length} 1m bars for ${targetSym} from pasted Yahoo JSON.`;
       } catch (err) {
@@ -2666,6 +2751,7 @@
     parseYahooChartJson,
     resampleBars,
     analyzeTicker,
+    deriveDecision,
     applyBarsToSymbol,
     refreshAll,
     state,
@@ -2674,6 +2760,7 @@
   };
 
   buildPanels();
+  applyView();
   initControls();
   renderAlertLog();
   startTimer();
