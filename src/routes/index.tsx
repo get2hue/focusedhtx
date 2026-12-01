@@ -24,7 +24,7 @@ function Index() {
   return (
     <div className="h-dvh w-full overflow-hidden bg-background">
       <iframe
-        src="/team2trading-dashboard.html?v=46"
+        src="/team2trading-dashboard.html?v=47"
         title="Focused Live Dashboard — SPY · QQQ · IWM"
         className="h-full w-full border-0"
       />

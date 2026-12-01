@@ -41,6 +41,12 @@ describe("price refresh follows the 15-minute candle close", () => {
     expect(secondsToNextRefresh(at("14:40:00"), 3600)).toBe(20 * 60 + LAG);
   });
 
+  it("pulls the charts on screen just after every minute", () => {
+    expect(secondsToNextRefresh(at("14:40:00"), 60)).toBe(LAG); // -> 14:40:08
+    expect(secondsToNextRefresh(at("14:40:08"), 60)).toBe(60); // -> 14:41:08
+    expect(secondsToNextRefresh(at("14:40:30"), 60)).toBe(38);
+  });
+
   it("treats prices pulled before the last close as due", () => {
     expect(lastRefreshSlot(at("14:50:00"), 900)).toBe(at("14:45:08"));
     expect(lastRefreshSlot(at("14:45:03"), 900)).toBe(at("14:30:08"));

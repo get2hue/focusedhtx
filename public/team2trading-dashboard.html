@@ -451,7 +451,7 @@
         <button type="button" class="seg-btn" id="chartLineBtn" aria-pressed="false">Line</button>
       </div>
       <button type="button" id="themeBtn" class="btn icon-btn" aria-label="Switch to dark mode" title="Switch to dark mode"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="bulb-glass" d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></button>
-      <button type="button" id="refreshNowBtn" class="btn">Refresh<span id="countdownText" class="countdown">15:00</span></button>
+      <button type="button" id="refreshNowBtn" class="btn">Refresh<span id="countdownText" class="countdown">1:00</span></button>
       <button type="button" id="settingsBtn" class="btn" aria-expanded="false" aria-controls="settingsPanel">Settings</button>
       </div>
     </div>
@@ -462,7 +462,11 @@
       <div>
         <div class="set-title">Prices</div>
         <div class="set-row">
-          <label for="refreshSelect">Update at every</label>
+          <span>Charts on screen update</span>
+          <span>every minute</span>
+        </div>
+        <div class="set-row">
+          <label for="refreshSelect">Whole list updates at every</label>
           <select id="refreshSelect" class="ctrl-select">
             <option value="900" selected>15min candle close</option>
             <option value="1800">30 minutes</option>
@@ -2093,6 +2097,8 @@
 
   // Prices are never pulled more often than this (one 15-minute candle), so the price source does not block us.
   const MIN_REFRESH_SEC = 900;
+  // The charts on screen are pulled again every minute, so they stay close to live.
+  const LIVE_SEC = 60;
   function fmtCountdown(sec) {
     const s = Math.max(0, Math.round(sec));
     return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : `${s}s`;
@@ -2140,6 +2146,7 @@
     paused: false,
     countdown: secondsToNextRefresh(Date.now(), settings.refreshSec),
     nextAt: Date.now() + secondsToNextRefresh(Date.now(), settings.refreshSec) * 1000,
+    liveAt: Date.now() + secondsToNextRefresh(Date.now(), LIVE_SEC) * 1000,
     backoffSec: 0,
     lastGoodPullAt: null,
     lastRoute: "Connecting…",
@@ -2980,7 +2987,8 @@
   function updateFreshness(sym) {
     const t = state.tickers[sym];
     if (!t || !t.dom) return;
-    const f = freshnessOf(t.fetchedAt, Date.now(), settings.refreshSec, t.fetchFailed);
+    // Short tabs are pulled every minute; in the long lists a card may wait for the next whole-list pull.
+    const f = freshnessOf(t.fetchedAt, Date.now(), isBigView() ? settings.refreshSec : LIVE_SEC, t.fetchFailed);
     const when = t.fetchedAt ? `${getEtParts(Math.floor(t.fetchedAt / 1000)).timeStr} ET` : "";
     let text;
     if (f.state === "fresh") text = `Updated ${when} · ${formatAge(f.ageSec)}`;
@@ -3350,8 +3358,17 @@
     state.countdown = sec;
   }
 
+  // The tickers whose charts are on screen: the whole tab on the short tabs, and in the long lists
+  // (All, ETFs) only the cards in view, so hundreds of tickers are never pulled every minute.
+  function liveSymbols() {
+    if (!isBigView()) return activeSymbols();
+    return activeSymbols().filter((sym) => { const t = state.tickers[sym]; return t.dom && t.visible && !t.dom.panel.classList.contains("off"); });
+  }
+
+  // onlyDue === "live" is the every-minute pull of the charts on screen.
   async function refreshAll(onlyDue) {
     if (refreshInFlight) return;
+    const live = onlyDue === "live";
     // A ticker is due once a candle has closed since its prices were last pulled.
     const slot = lastRefreshSlot(Date.now(), settings.refreshSec);
     const isDue = (sym) => { const t = state.tickers[sym]; return !t.analysis || t.fetchFailed || !t.fetchedAt || t.fetchedAt < slot; };
@@ -3359,13 +3376,14 @@
     refreshInFlight = true;
     refreshStartedAt = Date.now();
     const txt = document.getElementById("connText");
-    txt.textContent = "Updating…";
+    if (!live) txt.textContent = "Updating…";
     let okCount = 0;
     let lastOkRoute = "None";
     let anyCached = false;
 
-    const syms = activeSymbols().filter((sym) => !(state.tickers[sym].skipUntil > Date.now()) && (onlyDue !== true || isDue(sym)));
-    const isAll = isBigView();
+    const syms = (live ? liveSymbols() : activeSymbols()).filter((sym) => !(state.tickers[sym].skipUntil > Date.now()) && (onlyDue !== true || isDue(sym)));
+    if (live && !syms.length) { refreshInFlight = false; return; }
+    const isAll = isBigView() && !live;
     let done = 0;
     let lastLayout = 0;
     if (isAll) { allProgress = 0; layoutAll(); }
@@ -3427,12 +3445,13 @@
       t.noSource = !t.analysis && t.fetchFailed && okCount > 0;
     }
     // Tickers the price source has no bars for do not count against the connection.
-    const reachable = isAll ? syms.filter((sym) => state.tickers[sym].analysis || !state.tickers[sym].fetchFailed).length : syms.length;
+    const reachable = isBigView() ? syms.filter((sym) => state.tickers[sym].analysis || !state.tickers[sym].fetchFailed).length : syms.length;
     updateConnUI(Math.min(okCount, reachable), lastOkRoute, anyCached, Math.max(reachable, okCount ? 1 : syms.length));
     updateHeartbeat();
-    scheduleNext(state.backoffSec);
+    // The every-minute pull leaves the whole-list schedule alone unless the price source is failing.
+    if (!live || state.backoffSec > 0) scheduleNext(state.backoffSec);
     refreshInFlight = false;
-    lastRefreshDoneAt = Date.now();
+    if (!live) lastRefreshDoneAt = Date.now();
     updateRefreshInfo();
     if (refreshQueued) { refreshQueued = false; refreshAll(true); }
   }
@@ -3642,13 +3661,18 @@
   }
 
   // Last successful price pull and the next scheduled one, in the top bar.
+  // The next pull of any kind: the every-minute one, unless the price source is failing or nothing is on screen.
+  function nextPullAt() {
+    return state.backoffSec > 0 ? state.nextAt : Math.min(state.nextAt, state.liveAt);
+  }
+
   function updateRefreshInfo() {
     const el = document.getElementById("refreshInfo");
     const hm = (ms) => `${getEtParts(Math.floor(ms / 1000)).timeStr.slice(0, 5)} ET`;
     const last = state.lastGoodPullAt ? `Last refresh ${hm(state.lastGoodPullAt)}` : "No successful refresh yet";
-    const next = refreshInFlight ? "refreshing now" : state.paused ? "next: paused" : `next ${hm(state.nextAt)}`;
+    const next = refreshInFlight ? "refreshing now" : state.paused ? "next: paused" : `next ${hm(nextPullAt())}`;
     // Amber once the last good pull is older than two update intervals, or the latest pull failed.
-    const late = state.stale || !state.lastGoodPullAt || Date.now() - state.lastGoodPullAt > settings.refreshSec * 2000 + 20000;
+    const late = state.stale || !state.lastGoodPullAt || Date.now() - state.lastGoodPullAt > LIVE_SEC * 2000 + 20000;
     const text = `${last} · ${next}`;
     if (el.textContent !== text) el.textContent = text;
     el.className = late ? "verify warn" : "verify";
@@ -3666,9 +3690,12 @@
       if (Date.now() >= nextHealAt) runSelfHeal();
       if (state.paused) return;
       state.countdown = Math.max(0, Math.ceil((state.nextAt - Date.now()) / 1000));
-      document.getElementById("countdownText").textContent = fmtCountdown(state.countdown);
+      document.getElementById("countdownText").textContent = fmtCountdown(Math.max(0, Math.ceil((nextPullAt() - Date.now()) / 1000)));
       if (state.countdown <= 0) {
         refreshAll();
+      } else if (Date.now() >= state.liveAt && !refreshInFlight) {
+        state.liveAt = Date.now() + secondsToNextRefresh(Date.now(), LIVE_SEC) * 1000;
+        if (state.backoffSec === 0) refreshAll("live");
       }
     }, 1000);
   }
