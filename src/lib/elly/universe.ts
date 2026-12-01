@@ -1,0 +1,13 @@
+// Everything the EllyD morning scan reads: the Focused dashboard's whole list (its funds, then its stocks).
+import { POTTER_ALL } from "@/lib/potter/watchlist";
+
+/** A copy of the dashboard's ETF list, kept equal by a test. */
+export const ELLY_ETFS: readonly string[] = [
+  "SPY", "QQQ", "IWM", "DIA", "TQQQ", "SQQQ", "SOXL", "SOXS", "UVXY", "VXX", "SPXL", "SPXU",
+  "TNA", "TZA", "FAS", "FAZ", "TECL", "TECS", "FNGU", "FNGD", "LABU", "LABD", "BOIL", "KOLD",
+  "YINN", "YANG", "EDC", "EDZ", "NUGT", "DUST", "JNUG", "JDST", "GUSH", "DRIP", "NRGU", "NRGD",
+  "XLF", "XLK", "XLE", "XLV", "XLI", "XLP", "XLU", "XLY", "XLB", "XLRE", "XLC", "SMH",
+  "SOXX", "ARKK", "TLT", "HYG", "GLD", "SLV", "USO", "UNG", "KRE", "XBI", "XOP", "GDX",
+  "GDXJ", "URA", "TAN", "LIT", "XRT", "ITA", "JETS", "IGV", "FDN",
+];
+export const SCAN_UNIVERSE: readonly string[] = [...new Set([...ELLY_ETFS, ...POTTER_ALL])];

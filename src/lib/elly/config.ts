@@ -2,6 +2,8 @@
 export const ELLY_CONFIG = {
   emaFast: 8,
   emaSlow: 20,
+  /** Drawn on the chart only, never a trigger. */
+  emaMid: 21,
   /** Levels are areas: the band around a level is the larger of these two (dollars, share of price). */
   tolMin: 0.03,
   tolPct: 0.0004,
@@ -40,6 +42,9 @@ export const ELLY_CONFIG = {
   /** Premarket gappers: a gap counts as strong from this percent, and this many show per page. */
   gapMinPct: 1,
   gapsPerPage: 5,
+  /** Morning trade list: this many of the strongest candidates get their exact levels checked, and this many make the list. */
+  pickVerify: 24,
+  pickCount: 10,
 } as const;
 
 export type LevelSet = "ALL4" | "EITHER" | "PD_ONLY";

@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { customMarketSymbol } from "@/lib/market-symbol";
 
-// Today's 5-minute prices (premarket included) and yesterday's close for up to 20 stocks in one
-// request, for the premarket gappers list on the EllyD page. Public prices only.
+// Today's 5-minute prices (premarket included), yesterday's close and yesterday's session range for up
+// to 20 stocks in one request, for the morning scan on the EllyD page. Public prices only.
 const MAX_SYMBOLS = 20;
+const DAY_SEC = 86400, SESSION_SEC = 23400, PRE_SEC = 19800;
 const HEADERS = {
   "User-Agent":
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -16,7 +17,7 @@ type Spark = {
     result?: {
       symbol?: string;
       response?: {
-        meta?: { previousClose?: number; chartPreviousClose?: number; longName?: string; shortName?: string; currentTradingPeriod?: { regular?: { start?: number; end?: number } } };
+        meta?: { previousClose?: number; chartPreviousClose?: number; longName?: string; shortName?: string; currentTradingPeriod?: { pre?: { start?: number }; regular?: { start?: number; end?: number } } };
         timestamp?: number[];
         indicators?: { quote?: { close?: (number | null)[] }[] };
       }[];
@@ -33,14 +34,23 @@ function slim(json: Spark) {
     const ts = r?.timestamp, closes = r?.indicators?.quote?.[0]?.close;
     if (!row.symbol || typeof prev !== "number" || typeof open !== "number" || !Array.isArray(ts) || !Array.isArray(closes)) continue;
     const t: number[] = [], c: (number | null)[] = [];
+    // Today starts with the premarket; older bars only give yesterday's session range.
+    const dayStart = r?.meta?.currentTradingPeriod?.pre?.start ?? open - PRE_SEC, session = typeof end === "number" ? end - open : SESSION_SEC;
+    let yDay = Infinity, yHi: number | null = null, yLo: number | null = null;
     for (let i = 0; i < ts.length; i++) {
       const at = ts[i], v = closes[i];
+      if (typeof at === "number" && at < dayStart) {
+        const back = Math.ceil((open - at) / DAY_SEC), into = back * DAY_SEC - (open - at);
+        if (typeof v !== "number" || into >= Math.max(session, SESSION_SEC) || back > yDay) continue;
+        if (back < yDay) { yDay = back; yHi = v; yLo = v; } else { yHi = Math.max(yHi ?? v, v); yLo = Math.min(yLo ?? v, v); }
+        continue;
+      }
       // After-hours prices are left out: the list is about the premarket and the session.
       if (typeof at !== "number" || (typeof end === "number" && at >= end)) continue;
       t.push(at);
       c.push(typeof v === "number" ? Math.round(v * 1e4) / 1e4 : null);
     }
-    feeds.push({ symbol: row.symbol, name: r?.meta?.shortName ?? r?.meta?.longName ?? row.symbol, prev, open, t, c });
+    feeds.push({ symbol: row.symbol, name: r?.meta?.shortName ?? r?.meta?.longName ?? row.symbol, prev, open, t, c, ...(yHi != null && yLo != null ? { yHi, yLo } : {}) });
   }
   return feeds;
 }
@@ -58,7 +68,7 @@ export const Route = createFileRoute("/api/public/gappers")({
         let status = 502;
         for (const host of ["query1.finance.yahoo.com", "query2.finance.yahoo.com"]) {
           try {
-            const upstream = await fetch(`https://${host}/v7/finance/spark?symbols=${encodeURIComponent(symbols.join(","))}&range=1d&interval=5m&includePrePost=true`, { headers: HEADERS });
+            const upstream = await fetch(`https://${host}/v7/finance/spark?symbols=${encodeURIComponent(symbols.join(","))}&range=2d&interval=5m&includePrePost=true`, { headers: HEADERS });
             if (upstream.ok) {
               return Response.json({ feeds: slim((await upstream.json()) as Spark) }, { headers: { "Cache-Control": "public, max-age=30", ...CORS_HEADERS } });
             }

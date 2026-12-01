@@ -139,6 +139,22 @@ describe("EllyD replay rules", () => {
   });
 });
 
+describe("EllyD chart lines", () => {
+  it("gives every session candle the 8 EMA, the 21 EMA and the session's VWAP", () => {
+    const r = run(BASE);
+    expect(r.candles.length).toBeGreaterThan(5);
+    for (const c of r.candles) { expect(Number.isFinite(c.e8)).toBe(true); expect(Number.isFinite(c.e21)).toBe(true); }
+    // Every bar trades 1000 shares, so VWAP is the plain average of the typical prices so far: it sits inside the day's range.
+    const lastC = r.candles[r.candles.length - 1]!;
+    expect(lastC.vwap).toBeGreaterThan(r.lod!);
+    expect(lastC.vwap).toBeLessThan(r.hod!);
+    expect(r.vwap).toBe(lastC.vwap);
+    // The slower line trails the faster one in an up move.
+    const top = r.candles[10]!;
+    expect(top.e21).toBeLessThan(top.e8);
+  });
+});
+
 describe("EllyD plan details", () => {
   it("starts with the core rules only: the extra filters are off", () => {
     expect(DEFAULT_SETTINGS.gates).toMatchObject({ ruleOfThrees: false, indexSanity: false, riskReward: false });

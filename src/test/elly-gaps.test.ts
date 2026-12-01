@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { gapOf, rankGaps, type GapFeed } from "@/lib/elly/gaps";
+import { readFileSync } from "node:fs";
+import { gapOf, pickOf, rankGaps, rankPicks, type GapFeed } from "@/lib/elly/gaps";
+import { SCAN_UNIVERSE } from "@/lib/elly/universe";
 
 const OPEN = 1_000_000;
 const feed = (symbol: string, prev: number, pre: (number | null)[], session: number[] = []): GapFeed => ({
@@ -32,5 +34,41 @@ describe("EllyD premarket gappers", () => {
     expect(rankGaps(gaps, 1).map((g) => g.symbol)).toEqual(["D", "B", "C"]);
     expect(rankGaps(gaps, 1, "UP").map((g) => g.symbol)).toEqual(["D", "C"]);
     expect(rankGaps(gaps, 1, "DOWN").map((g) => g.symbol)).toEqual(["B"]);
+  });
+});
+
+describe("EllyD morning trade list", () => {
+  // Yesterday ranged 98–102 and closed at 100.
+  const withRange = (symbol: string, pre: number[], session: number[] = []) => gapOf({ ...feed(symbol, 100, pre, session), yHi: 102, yLo: 98 })!;
+
+  it("picks calls above yesterday's high and puts below yesterday's low", () => {
+    expect(pickOf(withRange("UP", [103]))).toMatchObject({ dir: "LONG", level: 102, price: 103 });
+    expect(pickOf(withRange("DOWN", [97]))).toMatchObject({ dir: "SHORT", level: 98, price: 97 });
+  });
+
+  it("leaves out a stock still inside yesterday's range, however big the gap", () => {
+    expect(pickOf(withRange("IN", [101.9]))).toBeNull();
+    expect(pickOf(withRange("EDGE", [102]))).toBeNull();
+    expect(pickOf(gapOf(feed("NORANGE", 100, [110]))!)).toBeNull();
+  });
+
+  it("lets the exchange's exact high and low overrule the feed's stand-in", () => {
+    expect(pickOf(withRange("WICK", [103]), { pdh: 103.5, pdl: 97 })).toBeNull();
+    expect(pickOf(withRange("WICK", [103]), { pdh: 102.6, pdl: 97 })).toMatchObject({ dir: "LONG", level: 102.6 });
+  });
+
+  it("keeps a pick fixed at its premarket price after the open", () => {
+    expect(pickOf(withRange("FADE", [103], [101, 100]))).toMatchObject({ dir: "LONG", price: 103 });
+  });
+
+  it("ranks picks by the size of the gap, either way", () => {
+    const list = rankPicks([withRange("A", [103]), withRange("B", [94]), withRange("C", [100.5]), withRange("D", [105])]);
+    expect(list.map((p) => p.symbol)).toEqual(["B", "D", "A"]);
+  });
+
+  it("scans the Focused dashboard's whole list", () => {
+    const html = readFileSync("dashboard/team2trading-dashboard.html", "utf8");
+    const list = JSON.parse(/const LIST_SYMBOLS = (\[[^\]]*\]);/.exec(html)![1]!) as string[];
+    expect([...SCAN_UNIVERSE].sort()).toEqual([...new Set(list)].sort());
   });
 });

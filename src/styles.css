@@ -91,6 +91,9 @@
   --color-ema-13: var(--ema-13);
   --color-ema-48: var(--ema-48);
   --color-ema-200: var(--ema-200);
+  --color-ema-8: var(--ema-8);
+  --color-ema-21: var(--ema-21);
+  --color-vwap: var(--vwap);
   --color-level-pm: var(--level-pm);
   --color-level-pd: var(--level-pd);
   --color-session-pre: var(--session-pre);
@@ -153,6 +156,9 @@
   --ema-13: oklch(0.755 0.175 64);
   --ema-48: oklch(0.495 0.195 316);
   --ema-200: oklch(0.58 0.225 24);
+  --ema-8: oklch(0.34 0.17 265);
+  --ema-21: oklch(0.5 0.22 305);
+  --vwap: oklch(0.66 0.25 350);
   --level-pm: oklch(0.58 0.225 24);
   --level-pd: oklch(0.495 0.195 316);
   --session-pre: oklch(0.955 0.032 82);
@@ -170,6 +176,9 @@
   --short: oklch(0.72 0.18 22);
   --ready: oklch(0.8 0.14 75);
   --brand: oklch(0.66 0.19 265);
+  --ema-8: oklch(0.62 0.19 262);
+  --ema-21: oklch(0.72 0.17 305);
+  --vwap: oklch(0.76 0.19 350);
   --background: oklch(0.129 0.042 264.695);
   --foreground: oklch(0.984 0.003 247.858);
   --card: oklch(0.208 0.042 265.755);

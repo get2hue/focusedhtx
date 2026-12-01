@@ -17,12 +17,12 @@ export type AlertKind = "TRIGGER" | "STOP_MOVED" | "TARGET1" | "SCALE" | "TARGET
 export type Alert = { id: string; symbol: string; t: number; kind: AlertKind; dir: Dir | null; text: string; plan?: Plan };
 export type Side = { t: number; side: number };
 export type DayType = "INSIDE" | "OUTSIDE_BULL" | "OUTSIDE_BEAR" | "OUTSIDE_BOTH";
-export type ChartBar = EBar & { e8: number; e20: number };
+export type ChartBar = EBar & { e8: number; e20: number; e21: number; vwap: number | null };
 export type Analysis = {
   symbol: string; price: number | null; state: State; dir: Dir | null; reason: string;
   levels: Record<LevelName, number | null>;
   broken: { name: LevelName; price: number } | null;
-  ema8: number | null; ema20: number | null;
+  ema8: number | null; ema20: number | null; ema21: number | null; vwap: number | null;
   nearest: { name: LevelName; price: number } | null;
   dayType: DayType | null; rr: number | null; aPlus: boolean; plan: Plan | null;
   hod: number | null; lod: number | null; stopOuts: number; premarket: boolean;
@@ -119,7 +119,7 @@ type Pos = { s: 1 | -1; entry: number; stop: number; t1: number; t2: number | nu
 export function analyze({ symbol, fiveMin, daily, oneMin, index, settings: S, doneAt }: Args): Analysis {
   const empty: Analysis = {
     symbol, price: null, state: "CHOP", dir: null, reason: "No prices yet", levels: { PMH: null, PML: null, PDH: null, PDL: null }, broken: null,
-    ema8: null, ema20: null, nearest: null, dayType: null, rr: null, aPlus: false, plan: null, hod: null, lod: null, stopOuts: 0, premarket: false,
+    ema8: null, ema20: null, ema21: null, vwap: null, nearest: null, dayType: null, rr: null, aPlus: false, plan: null, hod: null, lod: null, stopOuts: 0, premarket: false,
     alerts: [], candles: [], sides: [], updated: null,
   };
   const lastBar = fiveMin[fiveMin.length - 1];
@@ -153,14 +153,14 @@ export function analyze({ symbol, fiveMin, daily, oneMin, index, settings: S, do
   const tightening = last3.length === 3 && last3[0]!.h - last3[0]!.l > last3[1]!.h - last3[1]!.l && last3[1]!.h - last3[1]!.l > last3[2]!.h - last3[2]!.l;
 
   const taps3 = S.threeMinute && oneMin?.length ? threeMinTaps(oneMin, level, today) : [];
-  const e8 = liveEma(C.emaFast), e20 = liveEma(C.emaSlow), e30 = liveEma(C.emaFast);
+  const e8 = liveEma(C.emaFast), e20 = liveEma(C.emaSlow), e21 = liveEma(C.emaMid), e30 = liveEma(C.emaFast);
   const tens: EBar[] = [], candles: ChartBar[] = [], alerts: Alert[] = [], sides: Side[] = [];
   const breaks: Partial<Record<LevelName, number>> = {};
   let cur: EBar | null = null, cur30: EBar | null = null;
   let hod = -Infinity, lod = Infinity, pv = 0, vol = 0, stopOuts = 0;
   let pos: Pos | null = null, lastPlan: Plan | null = null;
   let state: State = "CHOP", reason = "Waiting for the open", dir: Dir | null = null, lastLogged = "";
-  let ema8 = 0, ema20 = 0, steps = 0, lastTriggerCandle = -1, rrNow: number | null = null, aPlusNow = false;
+  let ema8 = 0, ema20 = 0, ema21 = 0, vwapNow: number | null = null, steps = 0, lastTriggerCandle = -1, rrNow: number | null = null, aPlusNow = false;
   const extended: Record<string, boolean> = {};
   const tap: Record<string, { ext: number; first: number; last: number } | null> = {};
   const push = (t: number, kind: AlertKind, d: Dir | null, text: string, plan?: Plan) => {
@@ -191,15 +191,15 @@ export function analyze({ symbol, fiveMin, daily, oneMin, index, settings: S, do
     if (!cur || cur.t !== bucket) {
       if (cur) {
         const done: EBar = cur, at = et(done.t);
-        const live8 = e8.live(done.c), live20 = e20.live(done.c);
-        e8.commit(done.c); e20.commit(done.c); tens.push(done);
-        if (at.day === today && at.min >= C.open && at.min < C.close) { candles.push({ ...done, e8: live8, e20: live20 }); onClose(done); }
+        const live8 = e8.live(done.c), live20 = e20.live(done.c), live21 = e21.live(done.c);
+        e8.commit(done.c); e20.commit(done.c); e21.commit(done.c); tens.push(done);
+        if (at.day === today && at.min >= C.open && at.min < C.close) { candles.push({ ...done, e8: live8, e20: live20, e21: live21, vwap: vwapNow }); onClose(done); }
       }
       cur = { t: bucket, o: b.o, h: b.h, l: b.l, c: b.c };
     } else { cur.h = Math.max(cur.h, b.h); cur.l = Math.min(cur.l, b.l); cur.c = b.c; }
     const b30 = Math.floor(b.t / 1800) * 1800;
     if (!cur30 || cur30.t !== b30) { if (cur30) e30.commit(cur30.c); cur30 = { t: b30, o: b.o, h: b.h, l: b.l, c: b.c }; } else cur30.c = b.c;
-    ema8 = e8.live(cur.c); ema20 = e20.live(cur.c);
+    ema8 = e8.live(cur.c); ema20 = e20.live(cur.c); ema21 = e21.live(cur.c);
     const ema30 = e30.live(cur30.c);
     sides.push({ t: b.t, side: Math.sign(b.c - ema8) });
     if (day !== today || min < C.open || min >= C.close) continue;
@@ -211,6 +211,7 @@ export function analyze({ symbol, fiveMin, daily, oneMin, index, settings: S, do
     hod = Math.max(hod, b.h); lod = Math.min(lod, b.l);
     if (b.v) { pv += ((b.h + b.l + b.c) / 3) * b.v; vol += b.v; }
     const vwap = vol > 0 ? pv / vol : null;
+    vwapNow = vwap;
     const spy = sideAt(index?.spy, b.t), qqq = sideAt(index?.qqq, b.t);
     let justClosed = false;
 
@@ -382,7 +383,7 @@ export function analyze({ symbol, fiveMin, daily, oneMin, index, settings: S, do
   }
 
   const price = lastBar.c;
-  if (cur) { const at = et(cur.t); if (at.day === today && at.min >= C.open && at.min < C.close) candles.push({ ...cur, e8: ema8, e20: ema20 }); }
+  if (cur) { const at = et(cur.t); if (at.day === today && at.min >= C.open && at.min < C.close) candles.push({ ...cur, e8: ema8, e20: ema20, e21: ema21, vwap: vwapNow }); }
   const premarket = steps === 0;
   const lastLevel = (Object.keys(breaks) as LevelName[]).sort((a, b) => (breaks[b] ?? 0) - (breaks[a] ?? 0))[0];
   const unbroken = (Object.keys(lv) as LevelName[]).filter((n) => lv[n] != null && breaks[n] == null).sort((a, b) => Math.abs(price - lv[a]!) - Math.abs(price - lv[b]!))[0];
@@ -397,7 +398,7 @@ export function analyze({ symbol, fiveMin, daily, oneMin, index, settings: S, do
   return {
     symbol, price, state, dir, reason, levels: lv,
     broken: lastLevel ? { name: lastLevel, price: lv[lastLevel]! } : null,
-    ema8, ema20, nearest: unbroken ? { name: unbroken, price: lv[unbroken]! } : null,
+    ema8, ema20, ema21, vwap: vwapNow, nearest: unbroken ? { name: unbroken, price: lv[unbroken]! } : null,
     dayType, rr: rrNow != null && Number.isFinite(rrNow) ? rrNow : null, aPlus: aPlusNow, plan: state === "TRIGGERED" ? (pos?.plan ?? lastPlan) : null,
     hod: Number.isFinite(hod) ? hod : null, lod: Number.isFinite(lod) ? lod : null, stopOuts, premarket, alerts, candles, sides, updated: lastBar.t,
   };
