@@ -34,13 +34,18 @@ const ALLOWED_SYMBOLS = new Set([
 // "daily" returns the exchange's official daily bars instead of minute bars.
 // "potter-h" / "potter-m" feed the Potter page: a year of hourly bars and a month of 5-minute bars,
 // both with premarket and after-hours included.
-const ALLOWED_RANGES = new Set(["5d", "1d", "daily", "potter-h", "potter-m", "matty-d"]);
+const ALLOWED_RANGES = new Set(["5d", "1d", "daily", "potter-h", "potter-m", "matty-d", "elly-m", "elly-d", "elly-1"]);
 const RANGE_QUERY: Record<string, string> = {
   daily: "range=10d&interval=1d",
   "potter-h": "range=1y&interval=1h&includePrePost=true",
   "potter-m": "range=1mo&interval=5m&includePrePost=true",
   // The Matty page: two years of exchange daily bars (weekly candles are built from them).
   "matty-d": "range=2y&interval=1d",
+  // The EllyD page: five days of 5-minute bars with premarket (10-minute candles are built from them),
+  // three months of daily bars, and today's 1-minute bars for the opening 3-minute trigger.
+  "elly-m": "range=5d&interval=5m&includePrePost=true",
+  "elly-d": "range=3mo&interval=1d",
+  "elly-1": "range=1d&interval=1m&includePrePost=true",
 };
 
 const YAHOO_HEADERS = {
@@ -58,13 +63,14 @@ const CORS_HEADERS = {
 
 // The Potter page reads only time and open/high/low/close, so its year-long feeds are cut down to
 // those before they travel to the browser (about half the size, less to parse on a phone).
-function slimChart(body: string): string {
+function slimChart(body: string, withVolume = false): string {
   try {
     const res = JSON.parse(body)?.chart?.result?.[0];
     const q = res?.indicators?.quote?.[0];
     if (!Array.isArray(res?.timestamp) || !q) return body;
     const r = (a: unknown) => (Array.isArray(a) ? a.map((v) => (typeof v === "number" ? Math.round(v * 1e4) / 1e4 : null)) : []);
-    return JSON.stringify({ chart: { result: [{ timestamp: res.timestamp, indicators: { quote: [{ open: r(q.open), high: r(q.high), low: r(q.low), close: r(q.close) }] } }] } });
+    const quote = { open: r(q.open), high: r(q.high), low: r(q.low), close: r(q.close), ...(withVolume ? { volume: q.volume } : {}) };
+    return JSON.stringify({ chart: { result: [{ timestamp: res.timestamp, indicators: { quote: [quote] } }] } });
   } catch {
     return body;
   }
@@ -81,13 +87,16 @@ async function fetchYahooChart(symbol: string, range: string): Promise<Response>
     try {
       const upstream = await fetch(url, { headers: YAHOO_HEADERS });
       if (upstream.ok) {
-        const potter = range.startsWith("potter") || range.startsWith("matty");
-        const body = potter ? slimChart(await upstream.text()) : await upstream.text();
+        const elly = range.startsWith("elly");
+        const potter = range.startsWith("potter") || range.startsWith("matty") || elly;
+        // The EllyD feeds are live, so only its daily bars are kept for long.
+        const keep = potter && (!elly || range === "elly-d");
+        const body = potter ? slimChart(await upstream.text(), elly) : await upstream.text();
         return new Response(body, {
           status: 200,
           headers: {
             "Content-Type": "application/json; charset=utf-8",
-            "Cache-Control": potter ? "public, max-age=600" : "public, max-age=10",
+            "Cache-Control": keep ? "public, max-age=600" : "public, max-age=10",
             ...CORS_HEADERS,
           },
         });

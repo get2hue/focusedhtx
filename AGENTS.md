@@ -52,7 +52,7 @@ use the editor.
 - Data issues fix themselves: `clampToExchange` / `extendToExchange` fit today's bars to the exchange's range, a failing ticker is re-downloaded, one with no bars is set aside (`noSource`); notices are one line for 5s (`showNotice`, `BriefNotice`). Why: no piling warnings.
 - The self-healing check (`settingsProblems`, `diagnoseSite`, `healSummary`) sits (tested by `src/test/self-heal.test.ts`); `runSelfHeal` runs it from the 1s timer in the open page, repairs via `applyHealFixes`, and reports in `#healText` / `#healBar`. Why: the dashboard is a static file with no server job, so it must check and repair itself in the browser.
 - The line chart's colour comes from `lineTone`: the first 15m break, else the day's direction. Why: the line must agree with the card's break tag.
-- Scanners: `src/routes/_authenticated/{potter,matty}.tsx` + `src/lib/{potter,matty}/` (own `AGENTS.md`). Calculator: `src/lib/calculator.ts`, log in browser storage.
-- Page `<select>` order Focused, Calculator, Potter, Matty, Account (`#pageSelect`); React pages share `PageChrome.tsx`. Why: iframe; one look.
+- Scanners: `src/routes/_authenticated/{potter,matty,ellyd}.tsx` + `src/lib/{potter,matty,elly}/` (own `AGENTS.md`). Calculator: `src/lib/calculator.ts`, log in browser storage.
+- Page `<select>` order Focused, Calculator, EllyD, Potter, Matty, Account; React pages share `PageChrome.tsx`. Why: iframe; one look.
 - A 2m card gets `tf-2m` (full row, taller chart). Why: readability.
 - Borders use `--box-border` / `--divider`; selected switches `--accent`. Why: both themes.

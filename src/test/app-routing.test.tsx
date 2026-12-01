@@ -33,7 +33,7 @@ describe("Potter page", () => {
 describe("Sign-in wall", () => {
   const router = () => createRouter({ routeTree, context: { queryClient: new QueryClient() } });
   it("keeps every page of the site behind the sign-in check", () => {
-    for (const path of ["/", "/calculator", "/potter", "/matty", "/account"]) {
+    for (const path of ["/", "/calculator", "/ellyd", "/potter", "/matty", "/account"]) {
       expect(router().matchRoutes(path).map((m) => m.routeId)).toContain("/_authenticated");
     }
   });

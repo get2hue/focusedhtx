@@ -9,6 +9,7 @@ const SETTINGS_KEY = "t2t_settings_v1";
 const PAGES = [
   { value: "focused", label: "Focused", to: "/" },
   { value: "calculator", label: "Calculator", to: "/calculator" },
+  { value: "ellyd", label: "EllyD", to: "/ellyd" },
   { value: "potter", label: "Potter", to: "/potter" },
   { value: "matty", label: "Matty", to: "/matty" },
   { value: "account", label: "Account", to: "/account" },

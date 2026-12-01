@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { dashboardHtmlQuery } from "@/lib/dashboard.query";
 
 /** Pages the dashboard's own page picker may open. */
-const PAGE_PATHS = { calculator: "/calculator", potter: "/potter", matty: "/matty", account: "/account" } as const;
+const PAGE_PATHS = { calculator: "/calculator", ellyd: "/ellyd", potter: "/potter", matty: "/matty", account: "/account" } as const;
 const isPage = (v: unknown): v is keyof typeof PAGE_PATHS => typeof v === "string" && Object.hasOwn(PAGE_PATHS, v);
 
 const TITLE = "Focused Live Dashboard — SPY · QQQ · IWM";
@@ -49,7 +49,7 @@ function Index() {
   useEffect(() => {
     if (!data) return;
     const timer = window.setTimeout(() => {
-      for (const to of [PAGE_PATHS.calculator, PAGE_PATHS.potter, PAGE_PATHS.matty]) void router.preloadRoute({ to }).catch(() => undefined);
+      for (const to of [PAGE_PATHS.calculator, PAGE_PATHS.ellyd, PAGE_PATHS.potter, PAGE_PATHS.matty]) void router.preloadRoute({ to }).catch(() => undefined);
     }, 3000);
     return () => window.clearTimeout(timer);
   }, [data, router]);

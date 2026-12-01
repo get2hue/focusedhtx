@@ -14,6 +14,7 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedAccountRouteImport } from './routes/_authenticated/account'
 import { Route as AuthenticatedCalculatorRouteImport } from './routes/_authenticated/calculator'
+import { Route as AuthenticatedEllydRouteImport } from './routes/_authenticated/ellyd'
 import { Route as AuthenticatedMattyRouteImport } from './routes/_authenticated/matty'
 import { Route as AuthenticatedPotterRouteImport } from './routes/_authenticated/potter'
 import { Route as ApiPublicYahooRouteImport } from './routes/api/public/yahoo'
@@ -42,6 +43,11 @@ const AuthenticatedCalculatorRoute = AuthenticatedCalculatorRouteImport.update({
   path: '/calculator',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedEllydRoute = AuthenticatedEllydRouteImport.update({
+  id: '/ellyd',
+  path: '/ellyd',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedMattyRoute = AuthenticatedMattyRouteImport.update({
   id: '/matty',
   path: '/matty',
@@ -63,6 +69,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/account': typeof AuthenticatedAccountRoute
   '/calculator': typeof AuthenticatedCalculatorRoute
+  '/ellyd': typeof AuthenticatedEllydRoute
   '/matty': typeof AuthenticatedMattyRoute
   '/potter': typeof AuthenticatedPotterRoute
   '/api/public/yahoo': typeof ApiPublicYahooRoute
@@ -71,6 +78,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/account': typeof AuthenticatedAccountRoute
   '/calculator': typeof AuthenticatedCalculatorRoute
+  '/ellyd': typeof AuthenticatedEllydRoute
   '/matty': typeof AuthenticatedMattyRoute
   '/potter': typeof AuthenticatedPotterRoute
   '/': typeof AuthenticatedIndexRoute
@@ -82,6 +90,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/_authenticated/account': typeof AuthenticatedAccountRoute
   '/_authenticated/calculator': typeof AuthenticatedCalculatorRoute
+  '/_authenticated/ellyd': typeof AuthenticatedEllydRoute
   '/_authenticated/matty': typeof AuthenticatedMattyRoute
   '/_authenticated/potter': typeof AuthenticatedPotterRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
@@ -94,6 +103,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/account'
     | '/calculator'
+    | '/ellyd'
     | '/matty'
     | '/potter'
     | '/api/public/yahoo'
@@ -102,6 +112,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/account'
     | '/calculator'
+    | '/ellyd'
     | '/matty'
     | '/potter'
     | '/'
@@ -112,6 +123,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/_authenticated/account'
     | '/_authenticated/calculator'
+    | '/_authenticated/ellyd'
     | '/_authenticated/matty'
     | '/_authenticated/potter'
     | '/_authenticated/'
@@ -161,6 +173,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCalculatorRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/ellyd': {
+      id: '/_authenticated/ellyd'
+      path: '/ellyd'
+      fullPath: '/ellyd'
+      preLoaderRoute: typeof AuthenticatedEllydRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/matty': {
       id: '/_authenticated/matty'
       path: '/matty'
@@ -188,6 +207,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAccountRoute: typeof AuthenticatedAccountRoute
   AuthenticatedCalculatorRoute: typeof AuthenticatedCalculatorRoute
+  AuthenticatedEllydRoute: typeof AuthenticatedEllydRoute
   AuthenticatedMattyRoute: typeof AuthenticatedMattyRoute
   AuthenticatedPotterRoute: typeof AuthenticatedPotterRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
@@ -196,6 +216,7 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAccountRoute: AuthenticatedAccountRoute,
   AuthenticatedCalculatorRoute: AuthenticatedCalculatorRoute,
+  AuthenticatedEllydRoute: AuthenticatedEllydRoute,
   AuthenticatedMattyRoute: AuthenticatedMattyRoute,
   AuthenticatedPotterRoute: AuthenticatedPotterRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
