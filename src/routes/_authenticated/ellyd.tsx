@@ -447,12 +447,6 @@ function Detail({ a, box, levelSet, onRemove }: { a: Analysis; box: string; leve
         ))}
       </ul>
 
-      <dl className="grid grid-cols-4 gap-2 lg:grid-cols-7">
-        {([["PDH", a.levels.PDH, ""], ["PDL", a.levels.PDL, ""], ["PMH", a.levels.PMH, ""], ["PML", a.levels.PML, ""], ["8 EMA", a.ema8, "text-ema-8"], ["21 EMA", a.ema21, "text-ema-21"], ["VWAP", a.vwap, "text-vwap"]] as const).map(([n, v, cls]) => (
-          <div key={n} className={`min-w-0 ${tile}`}><dt className={`text-[11.5px] font-bold uppercase tracking-wide ${cls || "text-muted-foreground"}`}>{n}</dt><dd className="truncate text-[15px] font-bold tabular-nums sm:text-[16px]">{money(v)}</dd></div>
-        ))}
-      </dl>
-
       <LevelsChart a={a} />
     </section>
   );
@@ -490,15 +484,15 @@ function LevelsChart({ a }: { a: Analysis }) {
   const H = W < 640 ? 380 : 500, padR = 78, padY = 22;
   const bars = a.candles;
   const lines = [
-    { p: a.levels.PDH, label: "PDH", cls: "stroke-foreground fill-foreground", dash: "" },
-    { p: a.levels.PDL, label: "PDL", cls: "stroke-foreground fill-foreground", dash: "" },
-    { p: a.levels.PMH, label: "PMH", cls: "stroke-long fill-long", dash: "2 4" },
-    { p: a.levels.PML, label: "PML", cls: "stroke-long fill-long", dash: "2 4" },
+    { p: a.levels.PDH, label: "PDH", cls: "stroke-ema-21 fill-ema-21", dash: "" },
+    { p: a.levels.PDL, label: "PDL", cls: "stroke-ema-21 fill-ema-21", dash: "" },
+    { p: a.levels.PMH, label: "PMH", cls: "stroke-long fill-long", dash: "" },
+    { p: a.levels.PML, label: "PML", cls: "stroke-short fill-short", dash: "" },
     ...(a.plan ? [{ p: a.plan.stop, label: "Stop", cls: "stroke-short fill-short", dash: "6 4" }] : []),
   ].filter((l): l is { p: number; label: string; cls: string; dash: string } => l.p != null);
   const hod = bars.length ? Math.max(...bars.map((b) => b.h)) : 0, lod = bars.length ? Math.min(...bars.map((b) => b.l)) : 0;
   // The price scale hugs the candles so they fill the height; only a level right beside today's range
-  // widens it. Levels further away are listed above the chart, and the moving lines are clipped at the edge.
+  // widens it. Far-off levels do not widen the scale, and the moving lines are clipped at the edge.
   const reach = (hod - lod) * 0.2 || hod * 0.001 || 1;
   const near = lines.filter((l) => l.p <= hod + reach && l.p >= lod - reach);
   const all = [hod, lod, ...near.map((l) => l.p)];
@@ -564,7 +558,7 @@ function LevelsChart({ a }: { a: Analysis }) {
       </svg>
       )}
       <p className="flex flex-wrap gap-x-4 text-[12px] font-semibold text-muted-foreground">
-        <span><span className="text-ema-8">▬</span> 8 EMA</span><span><span className="text-ema-21">▬</span> 21 EMA</span><span><span className="text-vwap">┅</span> VWAP</span><span>━ PDH / PDL</span><span><span className="text-long">┄</span> PMH / PML</span><span><span className="text-long">▲</span> calls entry</span><span><span className="text-short">▼</span> puts entry</span><span>10-minute candles · 09:30–16:00 ET</span>
+        <span><span className="text-ema-8">▬</span> 8 EMA</span><span><span className="text-ema-21">▬</span> 21 EMA</span><span><span className="text-vwap">┅</span> VWAP</span><span><span className="text-ema-21">━</span> PDH / PDL</span><span><span className="text-long">━</span> PMH</span><span><span className="text-short">━</span> PML</span><span><span className="text-long">▲</span> calls entry</span><span><span className="text-short">▼</span> puts entry</span><span>10-minute candles · 09:30–16:00 ET</span>
       </p>
     </div>
   );

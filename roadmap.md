@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] EllyD: remove the seven level/indicator value boxes; 8 EMA #2962ff; solid green PMH, red PML and purple PDH/PDL
+
 - [x] EllyD page
 - [x] Focused › All: 10 tickers per page
 - [x] Focused: a newly opened 2 min chart replaces the previous one (Focus tab unchanged)
