@@ -27,7 +27,7 @@ const ticker = (symbol: string, over: Partial<Ticker> = {}): Ticker => ({
   symbol, hasData: true, issues: 0, stale: false, noSource: false, blankChart: false, ...over,
 });
 const healthy = (over: Partial<Snapshot> = {}): Snapshot => ({
-  now: T0, startedAt: T0 - 3_600_000, hidden: false, paused: false, refreshSec: 600,
+  now: T0, startedAt: T0 - 3_600_000, hidden: false, paused: false, refreshSec: 900,
   refreshInFlight: false, refreshStartedAt: T0 - 30_000, lastRefreshDoneAt: T0 - 20_000,
   offline: false, settingsBad: [], storageOk: true, scriptErrors: 0,
   tickers: [ticker("SPY"), ticker("QQQ"), ticker("IWM")], ...over,
@@ -49,7 +49,7 @@ describe("self-healing health check", () => {
   });
 
   it("flags updates that stopped, but not while paused or in a hidden tab", () => {
-    const quiet = { lastRefreshDoneAt: T0 - 31 * 60_000 };
+    const quiet = { lastRefreshDoneAt: T0 - 46 * 60_000 };
     expect(codes(healthy(quiet))).toEqual(["stalled"]);
     expect(codes(healthy({ ...quiet, paused: true }))).toEqual([]);
     expect(codes(healthy({ ...quiet, hidden: true }))).toEqual([]);
@@ -74,7 +74,7 @@ describe("self-healing health check", () => {
   });
 
   it("spots saved preferences that make no sense", () => {
-    const good = { view: "grid", sort: "break", refreshSec: 600, fanPct: 0.05, watchlist: ["SPY"], chartType: "candle", theme: "light", filters: {} };
+    const good = { view: "grid", sort: "break", refreshSec: 900, fanPct: 0.05, watchlist: ["SPY"], chartType: "candle", theme: "light", filters: {} };
     const views = ["focus", "grid", "mag7", "all", "etf"];
     const sorts = ["break", "gap", "change", "az"];
     expect(settingsProblems(good, views, sorts)).toEqual([]);

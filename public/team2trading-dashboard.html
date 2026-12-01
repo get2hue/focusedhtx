@@ -451,7 +451,7 @@
         <button type="button" class="seg-btn" id="chartLineBtn" aria-pressed="false">Line</button>
       </div>
       <button type="button" id="themeBtn" class="btn icon-btn" aria-label="Switch to dark mode" title="Switch to dark mode"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="bulb-glass" d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></button>
-      <button type="button" id="refreshNowBtn" class="btn">Refresh<span id="countdownText" class="countdown">10:00</span></button>
+      <button type="button" id="refreshNowBtn" class="btn">Refresh<span id="countdownText" class="countdown">15:00</span></button>
       <button type="button" id="settingsBtn" class="btn" aria-expanded="false" aria-controls="settingsPanel">Settings</button>
       </div>
     </div>
@@ -462,11 +462,11 @@
       <div>
         <div class="set-title">Prices</div>
         <div class="set-row">
-          <label for="refreshSelect">Update every</label>
+          <label for="refreshSelect">Update at every</label>
           <select id="refreshSelect" class="ctrl-select">
-            <option value="600" selected>10 minutes</option>
-            <option value="900">15 minutes</option>
+            <option value="900" selected>15min candle close</option>
             <option value="1800">30 minutes</option>
+            <option value="3600">1 hour</option>
           </select>
         </div>
         <div class="set-row">
@@ -716,6 +716,16 @@
   function secondsTo15mClose(minOfDay, second) {
     if (minOfDay < 570 || minOfDay >= 960) return null;
     return (15 - (minOfDay % 15)) * 60 - second;
+  }
+  // Prices are pulled a few seconds after each 15-minute candle closes (:00, :15, :30, :45), so the
+  // closed candle is already in the feed. Longer intervals (30 min, 1 hr) land on the same closes.
+  const REFRESH_LAG_MS = 8000;
+  function lastRefreshSlot(nowMs, refreshSec) {
+    const step = refreshSec * 1000;
+    return Math.floor((nowMs - REFRESH_LAG_MS) / step) * step + REFRESH_LAG_MS;
+  }
+  function secondsToNextRefresh(nowMs, refreshSec) {
+    return Math.max(1, Math.ceil((lastRefreshSlot(nowMs, refreshSec) + refreshSec * 1000 - nowMs) / 1000));
   }
   /*15M_TIMER_END*/
 
@@ -2081,8 +2091,8 @@
     try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
   }
 
-  // Prices are never pulled more often than this, so the price source does not block us.
-  const MIN_REFRESH_SEC = 600;
+  // Prices are never pulled more often than this (one 15-minute candle), so the price source does not block us.
+  const MIN_REFRESH_SEC = 900;
   function fmtCountdown(sec) {
     const s = Math.max(0, Math.round(sec));
     return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : `${s}s`;
@@ -2105,7 +2115,8 @@
     filters: { long: false, short: false, gap: false },
   };
   const settings = Object.assign({}, DEFAULT_SETTINGS, loadJsonStorage(STORAGE_KEYS.settings, {}));
-  if (!(settings.refreshSec >= MIN_REFRESH_SEC)) settings.refreshSec = MIN_REFRESH_SEC;
+  // Only whole multiples of a 15-minute candle are allowed, so every pull lands on a candle close.
+  if (![900, 1800, 3600].includes(settings.refreshSec)) settings.refreshSec = MIN_REFRESH_SEC;
 
   /*CUSTOM_TICKER_START*/
   function normalizeTicker(raw) {
@@ -2127,7 +2138,8 @@
 
   const state = {
     paused: false,
-    countdown: settings.refreshSec,
+    countdown: secondsToNextRefresh(Date.now(), settings.refreshSec),
+    nextAt: Date.now() + secondsToNextRefresh(Date.now(), settings.refreshSec) * 1000,
     backoffSec: 0,
     lastGoodPullAt: null,
     lastRoute: "Connecting…",
@@ -3331,10 +3343,18 @@
 
   // onlyDue (tab switches, a newly added ticker): pull only tickers with no prices yet or prices
   // older than the update interval, so moving between tabs never re-downloads fresh data.
+  // Sets when the next automatic pull happens: the next candle close, or a retry delay after a failure.
+  function scheduleNext(retrySec) {
+    const sec = retrySec > 0 ? retrySec : secondsToNextRefresh(Date.now(), settings.refreshSec);
+    state.nextAt = Date.now() + sec * 1000;
+    state.countdown = sec;
+  }
+
   async function refreshAll(onlyDue) {
     if (refreshInFlight) return;
-    const dueMs = settings.refreshSec * 1000;
-    const isDue = (sym) => { const t = state.tickers[sym]; return !t.analysis || t.fetchFailed || !t.fetchedAt || Date.now() - t.fetchedAt >= dueMs; };
+    // A ticker is due once a candle has closed since its prices were last pulled.
+    const slot = lastRefreshSlot(Date.now(), settings.refreshSec);
+    const isDue = (sym) => { const t = state.tickers[sym]; return !t.analysis || t.fetchFailed || !t.fetchedAt || t.fetchedAt < slot; };
     if (onlyDue === true && !activeSymbols().some(isDue)) return;
     refreshInFlight = true;
     refreshStartedAt = Date.now();
@@ -3410,7 +3430,7 @@
     const reachable = isAll ? syms.filter((sym) => state.tickers[sym].analysis || !state.tickers[sym].fetchFailed).length : syms.length;
     updateConnUI(Math.min(okCount, reachable), lastOkRoute, anyCached, Math.max(reachable, okCount ? 1 : syms.length));
     updateHeartbeat();
-    if (onlyDue !== true || state.backoffSec > 0) state.countdown = state.backoffSec > 0 ? state.backoffSec : settings.refreshSec;
+    scheduleNext(state.backoffSec);
     refreshInFlight = false;
     lastRefreshDoneAt = Date.now();
     updateRefreshInfo();
@@ -3428,7 +3448,7 @@
     const bad = [];
     if (!views.includes(s.view)) bad.push("view");
     if (!sorts.includes(s.sort)) bad.push("sort");
-    if (!(Number.isFinite(s.refreshSec) && s.refreshSec >= 600 && s.refreshSec <= 3600)) bad.push("refreshSec");
+    if (!(Number.isFinite(s.refreshSec) && s.refreshSec >= 900 && s.refreshSec <= 3600 && s.refreshSec % 900 === 0)) bad.push("refreshSec");
     if (!(Number.isFinite(s.fanPct) && s.fanPct > 0)) bad.push("fanPct");
     if (!Array.isArray(s.watchlist)) bad.push("watchlist");
     if (!["candle", "line"].includes(s.chartType)) bad.push("chartType");
@@ -3554,7 +3574,7 @@
           settings[key] = JSON.parse(JSON.stringify(DEFAULT_SETTINGS[key]));
         }
         saveJsonStorage(STORAGE_KEYS.settings, settings);
-        state.countdown = Math.min(state.countdown, settings.refreshSec);
+        scheduleNext(0);
         applyAppearance();
         applyView();
         needRefresh = true;
@@ -3626,7 +3646,7 @@
     const el = document.getElementById("refreshInfo");
     const hm = (ms) => `${getEtParts(Math.floor(ms / 1000)).timeStr.slice(0, 5)} ET`;
     const last = state.lastGoodPullAt ? `Last refresh ${hm(state.lastGoodPullAt)}` : "No successful refresh yet";
-    const next = refreshInFlight ? "refreshing now" : state.paused ? "next: paused" : `next ${hm(Date.now() + state.countdown * 1000)}`;
+    const next = refreshInFlight ? "refreshing now" : state.paused ? "next: paused" : `next ${hm(state.nextAt)}`;
     // Amber once the last good pull is older than two update intervals, or the latest pull failed.
     const late = state.stale || !state.lastGoodPullAt || Date.now() - state.lastGoodPullAt > settings.refreshSec * 2000 + 20000;
     const text = `${last} · ${next}`;
@@ -3645,7 +3665,7 @@
       }
       if (Date.now() >= nextHealAt) runSelfHeal();
       if (state.paused) return;
-      state.countdown = Math.max(0, state.countdown - 1);
+      state.countdown = Math.max(0, Math.ceil((state.nextAt - Date.now()) / 1000));
       document.getElementById("countdownText").textContent = fmtCountdown(state.countdown);
       if (state.countdown <= 0) {
         refreshAll();
@@ -3743,7 +3763,7 @@
 
     refreshSelect.addEventListener("change", () => {
       settings.refreshSec = Math.max(MIN_REFRESH_SEC, Number(refreshSelect.value) || MIN_REFRESH_SEC);
-      state.countdown = settings.refreshSec;
+      scheduleNext(0);
       document.getElementById("countdownText").textContent = fmtCountdown(state.countdown);
       saveJsonStorage(STORAGE_KEYS.settings, settings);
     });
@@ -3873,7 +3893,7 @@
 
     // Pause while hidden; immediate refresh when visible again
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && !state.paused && Date.now() - (lastRefreshDoneAt || 0) >= settings.refreshSec * 1000) {
+      if (!document.hidden && !state.paused && (lastRefreshDoneAt || 0) < lastRefreshSlot(Date.now(), settings.refreshSec)) {
         refreshAll();
       }
     });
@@ -3896,6 +3916,7 @@
     layoutAll,
     getAllOrder: () => allOrder,
     secondsTo15mClose,
+    secondsToNextRefresh,
     freshnessOf,
     updateFreshness,
     applyBarsToSymbol,
