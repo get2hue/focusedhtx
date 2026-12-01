@@ -1,0 +1,252 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { Minus, Plus, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { BackToTop, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
+import { entryPnl, logToCsv, MAX_PROJECTION_DAYS, money, parseAmount, project, sizePosition, totalPnl, type LogEntry } from "@/lib/calculator";
+
+const TITLE = "Calculator — contract sizing and session log";
+const DESCRIPTION = "Work out how many option contracts your balance buys, see the compounding projection day by day, and keep a session log of each trading day.";
+
+export const Route = createFileRoute("/calculator")({
+  head: () => ({
+    meta: [
+      { title: TITLE },
+      { name: "description", content: DESCRIPTION },
+      { property: "og:title", content: TITLE },
+      { property: "og:description", content: DESCRIPTION },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: CalculatorPage,
+});
+
+const INPUTS_KEY = "calculator.inputs";
+const LOG_KEY = "calculator.log";
+type Inputs = { balance: string; cost: string; allocation: string; target: string; days: string };
+const DEFAULTS: Inputs = { balance: "10000", cost: "65", allocation: "100", target: "30", days: "10" };
+const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
+const pnlTone = (n: number) => (n > 0 ? "text-long" : n < 0 ? "text-short" : "text-foreground");
+const inputClass = "w-full min-w-0 rounded-md border border-border bg-background px-3 py-2.5 text-[16px] font-semibold tabular-nums";
+
+function Field({ label, prefix, suffix, children }: { label: string; prefix?: string; suffix?: string; children: ReactNode }) {
+  return (
+    <label className="grid min-w-0 gap-1 text-[13px] font-semibold text-muted-foreground">
+      {label}
+      <span className="flex items-center gap-2 text-foreground">
+        {prefix && <span aria-hidden className="text-[16px] text-muted-foreground">{prefix}</span>}
+        {children}
+        {suffix && <span aria-hidden className="text-[16px] text-muted-foreground">{suffix}</span>}
+      </span>
+    </label>
+  );
+}
+
+function Stat({ label, value, tone = "text-foreground" }: { label: string; value: string; tone?: string }) {
+  return (
+    <div className="rounded-lg border border-border bg-background p-4">
+      <dt className="text-[13px] font-semibold text-muted-foreground">{label}</dt>
+      <dd className={`mt-1 text-2xl font-bold tabular-nums ${tone}`}>{value}</dd>
+    </div>
+  );
+}
+
+function Stepper({ label, value, onStep }: { label: string; value: string; onStep: (by: number) => void }) {
+  const btn = "grid size-8 place-items-center rounded-full border border-border bg-background";
+  return (
+    <div className="flex items-center gap-2 text-[15px] font-semibold">
+      <button type="button" className={btn} aria-label={`Lower ${label.toLowerCase()}`} onClick={() => onStep(-1)}><Minus className="size-4" aria-hidden /></button>
+      <span className="min-w-[7.5rem] text-center tabular-nums">{label}: {value}</span>
+      <button type="button" className={btn} aria-label={`Raise ${label.toLowerCase()}`} onClick={() => onStep(1)}><Plus className="size-4" aria-hidden /></button>
+    </div>
+  );
+}
+
+function CalculatorPage() {
+  const [dark, toggleTheme] = usePageTheme();
+  const [inputs, setInputs] = useState<Inputs>(DEFAULTS);
+  // The projection follows today's inputs until its own steppers are used.
+  const [projDays, setProjDays] = useState<number | null>(null);
+  const [projTarget, setProjTarget] = useState<number | null>(null);
+  const [log, setLog] = useState<LogEntry[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [draft, setDraft] = useState({ date: "", day: "1", contracts: "", start: "", end: "", notes: "" });
+
+  useEffect(() => {
+    try {
+      const saved: unknown = JSON.parse(window.localStorage.getItem(INPUTS_KEY) ?? "null");
+      if (saved && typeof saved === "object") {
+        const next = { ...DEFAULTS };
+        for (const key of Object.keys(DEFAULTS) as (keyof Inputs)[]) {
+          const v = (saved as Record<string, unknown>)[key];
+          if (typeof v === "string") next[key] = v;
+        }
+        setInputs(next);
+      }
+      const savedLog: unknown = JSON.parse(window.localStorage.getItem(LOG_KEY) ?? "null");
+      if (Array.isArray(savedLog)) {
+        setLog(savedLog.filter((e): e is LogEntry => Boolean(e) && typeof e === "object" && typeof (e as LogEntry).id === "string" && typeof (e as LogEntry).date === "string"
+          && [(e as LogEntry).day, (e as LogEntry).contracts, (e as LogEntry).start, (e as LogEntry).end].every((n) => typeof n === "number" && Number.isFinite(n)) && typeof (e as LogEntry).notes === "string"));
+      }
+    } catch { /* start fresh */ }
+    setDraft((d) => ({ ...d, date: today() }));
+    setLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      window.localStorage.setItem(INPUTS_KEY, JSON.stringify(inputs));
+      window.localStorage.setItem(LOG_KEY, JSON.stringify(log));
+    } catch { /* storage is optional */ }
+  }, [loaded, inputs, log]);
+
+  const base = { balance: parseAmount(inputs.balance), contractCost: parseAmount(inputs.cost), allocationPct: parseAmount(inputs.allocation), targetPct: parseAmount(inputs.target) };
+  const sizing = sizePosition(base);
+  const days = Math.min(MAX_PROJECTION_DAYS, Math.max(1, Math.round(projDays ?? (parseAmount(inputs.days) || 1))));
+  const target = projTarget ?? base.targetPct;
+  const rows = useMemo(() => project({ balance: base.balance, contractCost: base.contractCost, allocationPct: base.allocationPct, targetPct: target }, days),
+    [base.balance, base.contractCost, base.allocationPct, target, days]);
+  const total = totalPnl(log);
+  const set = (key: keyof Inputs) => (e: { target: { value: string } }) => setInputs({ ...inputs, [key]: e.target.value });
+
+  // Blank log fields fall back to the obvious value, so one tap on "Add entry" is enough.
+  const last = log[log.length - 1];
+  const fallbackStart = last ? last.end : base.balance;
+  const startText = draft.start || fallbackStart.toFixed(2);
+  const contractsText = draft.contracts || String(sizePosition({ ...base, balance: parseAmount(startText) }).contracts);
+  const endText = draft.end;
+  const canAdd = endText.trim() !== "" && draft.date !== "";
+  const addEntry = () => {
+    if (!canAdd) return;
+    const day = Math.max(1, Math.round(parseAmount(draft.day) || 1));
+    const entry: LogEntry = { id: `${Date.now()}-${log.length}`, date: draft.date, day, contracts: Math.max(0, Math.round(parseAmount(contractsText))), start: parseAmount(startText), end: parseAmount(endText), notes: draft.notes.trim() };
+    setLog([...log, entry]);
+    setDraft({ date: draft.date, day: String(day + 1), contracts: "", start: "", end: "", notes: "" });
+  };
+  const exportCsv = () => {
+    const url = URL.createObjectURL(new Blob([logToCsv(log)], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = "session-log.csv"; a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const card = "grid gap-4 rounded-xl border border-border bg-card p-4 sm:p-6";
+  const th = "px-3 py-2 text-right font-semibold first:text-left";
+  const td = "px-3 py-2.5 text-right tabular-nums first:text-left";
+  return (
+    <div className="min-h-dvh bg-background text-foreground">
+      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border px-3 py-2.5 sm:px-6 sm:py-3">
+        <PageSelect page="calculator" />
+        <div className="ml-auto"><ThemeBulb dark={dark} onToggle={toggleTheme} /></div>
+      </header>
+
+      <main className="mx-auto grid max-w-[1000px] gap-5 px-3 py-5 sm:px-6 sm:py-8">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Contract Calculator</h1>
+          <p className="mt-1 text-[14.5px] text-muted-foreground">How many contracts to buy today, where compounding takes you, and a log of each session.</p>
+        </div>
+
+        <section aria-labelledby="inputs-h" className={card}>
+          <h2 id="inputs-h" className="text-lg font-bold">Today's inputs</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Starting balance" prefix="$"><input className={inputClass} inputMode="decimal" value={inputs.balance} onChange={set("balance")} /></Field>
+            <Field label="Contract cost" prefix="$"><input className={inputClass} inputMode="decimal" value={inputs.cost} onChange={set("cost")} /></Field>
+            <Field label="Capital allocation" suffix="%"><input className={inputClass} inputMode="decimal" value={inputs.allocation} onChange={set("allocation")} /></Field>
+            <Field label="Daily target return" suffix="%"><input className={inputClass} inputMode="decimal" value={inputs.target} onChange={(e) => { set("target")(e); setProjTarget(null); }} /></Field>
+            <Field label="Projection days"><input className={inputClass} inputMode="numeric" value={inputs.days} onChange={(e) => { set("days")(e); setProjDays(null); }} /></Field>
+          </div>
+        </section>
+
+        <section aria-labelledby="sizing-h" className={card}>
+          <h2 id="sizing-h" className="text-lg font-bold">Position sizing</h2>
+          <dl className="grid grid-cols-2 gap-3 sm:gap-4">
+            <Stat label="Contracts" value={sizing.contracts.toLocaleString("en-US")} />
+            <Stat label="Deployed capital" value={money(sizing.deployed)} />
+            <Stat label="Remaining cash" value={money(sizing.remaining)} />
+            <Stat label="Daily target" value={money(sizing.target)} tone="text-long" />
+          </dl>
+          {sizing.contracts === 0 && <p className="text-[13.5px] font-semibold text-ready">This balance and allocation do not cover one contract at that cost.</p>}
+        </section>
+
+        <section aria-labelledby="projection-h" className={card}>
+          <h2 id="projection-h" className="text-lg font-bold">Compounding projection</h2>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <Stepper label="Days" value={String(days)} onStep={(by) => setProjDays(Math.min(MAX_PROJECTION_DAYS, Math.max(1, days + by)))} />
+            <Stepper label="Target" value={`${target.toFixed(1)}%`} onStep={(by) => setProjTarget(Math.max(0, Math.round((target + by) * 10) / 10))} />
+            {(projDays !== null || projTarget !== null) && (
+              <button type="button" onClick={() => { setProjDays(null); setProjTarget(null); }} className="ml-auto rounded-full border border-border bg-background px-4 py-1.5 text-[13px] font-semibold">Use today's inputs</button>
+            )}
+          </div>
+          <div className="overflow-x-auto rounded-lg border border-border bg-background">
+            <table className="w-full min-w-[560px] text-[14px]">
+              <thead className="text-muted-foreground">
+                <tr>{["Day", "Start", "Contracts", "Deployed", "Gain", "End"].map((h) => <th key={h} className={th}>{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.day} className="border-t border-border">
+                    <td className={td}>{r.day}</td>
+                    <td className={td}>{money(r.start)}</td>
+                    <td className={td}>{r.contracts.toLocaleString("en-US")}</td>
+                    <td className={td}>{money(r.deployed)}</td>
+                    <td className={`${td} font-semibold text-long`}>{money(r.gain)}</td>
+                    <td className={`${td} font-bold`}>{money(r.end)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-[13px] text-muted-foreground">A projection, not a promise: it assumes every day hits the target with no losing days.</p>
+        </section>
+
+        <section aria-labelledby="log-h" className={card}>
+          <h2 id="log-h" className="text-lg font-bold">Session log</h2>
+          <form onSubmit={(e) => { e.preventDefault(); addEntry(); }} className="grid gap-4">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+              <Field label="Date"><input type="date" className={inputClass} value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} /></Field>
+              <Field label="Day #"><input className={inputClass} inputMode="numeric" value={draft.day} onChange={(e) => setDraft({ ...draft, day: e.target.value })} /></Field>
+              <Field label="Contracts"><input className={inputClass} inputMode="numeric" value={draft.contracts} placeholder={contractsText} onChange={(e) => setDraft({ ...draft, contracts: e.target.value })} /></Field>
+              <Field label="Start balance" prefix="$"><input className={inputClass} inputMode="decimal" value={draft.start} placeholder={startText} onChange={(e) => setDraft({ ...draft, start: e.target.value })} /></Field>
+              <Field label="End balance" prefix="$"><input className={inputClass} inputMode="decimal" value={draft.end} placeholder="Type it in" onChange={(e) => setDraft({ ...draft, end: e.target.value })} /></Field>
+              <Field label="Notes"><input className={`${inputClass} font-normal`} value={draft.notes} placeholder="Optional" maxLength={200} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} /></Field>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <button type="submit" disabled={!canAdd} className="rounded-md bg-long px-5 py-2.5 text-[15px] font-bold text-background disabled:opacity-50">Add entry</button>
+              <p className={`ml-auto text-[16px] font-bold tabular-nums ${pnlTone(total)}`}>Total P&L: {money(total)}</p>
+              <button type="button" onClick={exportCsv} disabled={!log.length} className="rounded-full border border-border bg-background px-4 py-1.5 text-[13px] font-semibold disabled:opacity-50">Export CSV</button>
+            </div>
+          </form>
+          {log.length === 0 ? (
+            <p className="text-[14.5px] text-muted-foreground">No entries yet. Type today's end balance and press Add entry.</p>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-border bg-background">
+              <table className="w-full min-w-[620px] text-[14px]">
+                <thead className="text-muted-foreground">
+                  <tr>{["Date", "Day", "Contracts", "Start", "End", "P&L", "Notes", ""].map((h) => <th key={h} className={th}>{h}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {log.map((e) => (
+                    <tr key={e.id} className="border-t border-border">
+                      <td className={td}>{e.date}</td>
+                      <td className={td}>{e.day}</td>
+                      <td className={td}>{e.contracts.toLocaleString("en-US")}</td>
+                      <td className={td}>{money(e.start)}</td>
+                      <td className={td}>{money(e.end)}</td>
+                      <td className={`${td} font-bold ${pnlTone(entryPnl(e))}`}>{money(entryPnl(e))}</td>
+                      <td className="max-w-[220px] px-3 py-2.5 text-left text-muted-foreground">{e.notes}</td>
+                      <td className="px-2 py-1 text-right">
+                        <button type="button" aria-label={`Delete day ${e.day} entry`} onClick={() => setLog(log.filter((x) => x.id !== e.id))} className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-muted"><Trash2 className="size-4" aria-hidden /></button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="text-[13px] text-muted-foreground">The log is saved in this browser on this device only.</p>
+        </section>
+      </main>
+      <BackToTop />
+    </div>
+  );
+}

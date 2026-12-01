@@ -417,6 +417,7 @@
     <div class="brand"><span class="brand-mark">F</span>
       <select id="pageSelect" class="page-select" aria-label="Page">
         <option value="focused" selected>Focused</option>
+        <option value="calculator">Calculator</option>
         <option value="potter">Potter</option>
       </select>
     </div>
@@ -3637,15 +3638,16 @@
     window.addEventListener("scroll", syncToTop, { passive: true });
     toTop.addEventListener("click", () => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
     syncToTop();
-    // Page switcher: Potter is a separate page of the app.
+    // Page switcher: Calculator and Potter are separate pages of the app.
     const pageSelect = document.getElementById("pageSelect");
     pageSelect.addEventListener("change", () => {
-      if (pageSelect.value !== "potter") return;
+      if (pageSelect.value !== "potter" && pageSelect.value !== "calculator") return;
+      const path = `/${pageSelect.value}`;
       try {
-        if (window.top !== window.self && window.top.location.origin === window.location.origin) { window.top.location.assign("/potter"); return; }
+        if (window.top !== window.self && window.top.location.origin === window.location.origin) { window.top.location.assign(path); return; }
       } catch { /* opened inside another site: fall through */ }
       const web = window.location.protocol === "http:" || window.location.protocol === "https:";
-      window.location.assign(`${web ? "" : APP_ORIGIN}/potter`);
+      window.location.assign(`${web ? "" : APP_ORIGIN}${path}`);
     });
     window.addEventListener("pageshow", () => { pageSelect.value = "focused"; });
     document.getElementById("watchAddForm").addEventListener("submit", (event) => {

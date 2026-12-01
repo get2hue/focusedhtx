@@ -52,7 +52,7 @@ use the editor.
 - Data issues are fixed without the user: `clampToExchange` pulls today's bars inside the exchange's official day range, and a ticker that still fails `verifyAgainstExchange` is re-downloaded in full immediately. Why: the user does not want to act on data warnings.
 - The self-healing check (`settingsProblems`, `diagnoseSite`, `healSummary`) sits (tested by `src/test/self-heal.test.ts`); `runSelfHeal` runs it from the 1s timer in the open page, repairs via `applyHealFixes`, and reports in `#healText` / `#healBar`. Why: the dashboard is a static file with no server job, so it must check and repair itself in the browser.
 - The line chart's colour comes from `lineTone`: the first 15m break, else the day's direction. Why: the line must agree with the card's break tag.
-- Potter page: `src/routes/potter.tsx`; rules in `src/lib/potter/` (see its `AGENTS.md`).
-- Page switcher: a `<select>` in each header (`#pageSelect` navigates the top window). Why: the dashboard is in an iframe.
+- Potter: `src/routes/potter.tsx`, rules in `src/lib/potter/` (own `AGENTS.md`). Calculator: `src/routes/calculator.tsx`, maths in `src/lib/calculator.ts`; its log stays in browser storage. Why: no accounts.
+- Page `<select>` order: Focused, Calculator, Potter (`#pageSelect` navigates the top window; React pages use `src/components/PageChrome.tsx` for dropdown, shared-theme bulb, back-to-top). Why: the dashboard is in an iframe; one look and theme.
 - A 2m card gets `tf-2m` (full row, taller chart). Why: 195 candles are unreadable at card width.
 - Borders/dividers use `--box-border` / `--divider`; selected switches use `--accent`. Why: visible in both themes.

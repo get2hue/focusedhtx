@@ -1,6 +1,6 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Lightbulb, LightbulbOff } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BackToTop, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { loadHourly } from "@/lib/potter/data";
 import { aggregate, firedByTicker, HOURLY_TFS, regimeOf, scanTicker, signalsOn, signalsToCsv, summarize, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
@@ -26,8 +26,6 @@ const EXTRA_KEY = "potter.extra";
 const OLD_LIST_KEY = "potter.watchlist";
 const TF_KEY = "potter.tf";
 const MAX_EXTRA = 40;
-/** The Focused dashboard's saved settings; its `theme` is shared so both pages switch together. */
-const SETTINGS_KEY = "t2t_settings_v1";
 /** Cards and rows drawn before "Show more", so a long list stays quick on a phone. */
 const CARDS_STEP = 12;
 const ROWS_STEP = 25;
@@ -52,13 +50,12 @@ const filterHelp = (f: Filter, tfName: string) =>
 const STATUS_WORD: Record<Status, string> = { TRIGGERED: "Fired", READY: "Ready", WATCH: "Watch" };
 
 function PotterPage() {
-  const navigate = useNavigate();
   const [extras, setExtras] = useState<string[]>([]);
   const [tf, setTf] = useState<Tf>("24H");
   const [ready, setReady] = useState(false);
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState("");
-  const [dark, setDark] = useState(false);
+  const [dark, toggleTheme] = usePageTheme();
   const [cardLimit, setCardLimit] = useState(CARDS_STEP);
   const [allRows, setAllRows] = useState(false);
   const [results, setResults] = useState<ScanResult[]>([]);
@@ -71,13 +68,6 @@ function PotterPage() {
   const [scannedAt, setScannedAt] = useState<string>("");
   const [filter, setFilter] = useState<Filter>("FIRED");
   const runId = useRef(0);
-  const [scrolled, setScrolled] = useState(false);
-  useEffect(() => {
-    const sync = () => setScrolled(window.scrollY > 400);
-    sync();
-    window.addEventListener("scroll", sync, { passive: true });
-    return () => window.removeEventListener("scroll", sync);
-  }, []);
 
   useEffect(() => {
     try {
@@ -87,25 +77,10 @@ function PotterPage() {
       const savedTf = window.localStorage.getItem(TF_KEY);
       const choice = TF_CHOICES.find((t) => t === savedTf);
       if (choice) setTf(choice);
-      const settings: unknown = JSON.parse(window.localStorage.getItem(SETTINGS_KEY) ?? "null");
-      if (settings && typeof settings === "object" && (settings as Record<string, unknown>)["theme"] === "dark") setDark(true);
     } catch { /* keep the All list and 24H */ }
     setReady(true);
   }, []);
 
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-    return () => document.documentElement.classList.remove("dark");
-  }, [dark]);
-  const toggleTheme = () => {
-    const next = !dark;
-    setDark(next);
-    try {
-      const saved: unknown = JSON.parse(window.localStorage.getItem(SETTINGS_KEY) ?? "null");
-      const settings = saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
-      window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...settings, theme: next ? "dark" : "light" }));
-    } catch { /* storage is optional */ }
-  };
 
   const scan = useCallback(async (list: string[]) => {
     const id = ++runId.current;
@@ -182,27 +157,13 @@ function PotterPage() {
   return (
     <div className="min-h-dvh bg-background text-foreground">
       <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border px-3 py-2.5 sm:px-6 sm:py-3">
-        <div className="flex items-center gap-2">
-          <span className="grid size-[26px] place-items-center rounded-lg bg-foreground text-[11px] font-extrabold text-background">P</span>
-          <select
-            aria-label="Page"
-            value="potter"
-            onChange={(e) => { if (e.target.value === "focused") void navigate({ to: "/" }); }}
-            className="cursor-pointer rounded-full border border-border bg-card px-2.5 py-1 text-[15px] font-bold"
-          >
-            <option value="focused">Focused</option>
-            <option value="potter">Potter</option>
-          </select>
-        </div>
+        <PageSelect page="potter" />
         <p className="order-last min-w-0 basis-full text-[12.5px] text-muted-foreground sm:order-none sm:basis-auto sm:text-[13px]" role="status">
           {progress ? `Scanning ${progress.done} of ${progress.total}…` : scannedAt ? `Scanned ${scannedAt} ET · closed candles only · premarket and after-hours included` : "Starting…"}
           {regime && <> · Market (SPY/QQQ 24H): <strong className={regimeTone}>{regime}</strong></>}
         </p>
         <div className="ml-auto flex items-center gap-2">
-          <button type="button" onClick={toggleTheme} aria-label={dark ? "Switch to light mode" : "Switch to dark mode"} title={dark ? "Switch to light mode" : "Switch to dark mode"}
-            className="grid size-8 place-items-center rounded-full border border-border bg-card">
-            {dark ? <LightbulbOff className="size-4" aria-hidden /> : <Lightbulb className="size-4 fill-ready/40" aria-hidden />}
-          </button>
+          <ThemeBulb dark={dark} onToggle={toggleTheme} />
           <button type="button" onClick={() => void scan(watchlist)} disabled={Boolean(progress)} className="rounded-full border border-border bg-card px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Scan again</button>
           <button type="button" onClick={downloadCsv} disabled={!signals.length} className="rounded-full border border-border bg-card px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Download CSV</button>
         </div>
@@ -314,10 +275,7 @@ function PotterPage() {
           Scanner only: it finds and ranks setups and never places a trade. Position size is your decision. Not checked here: earnings dates, FOMC/CPI dates, live option prices (so no "cheap contract" flag) and timeframes under 2H.
         </p>
       </main>
-      {scrolled && (
-        <button type="button" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-          className="fixed bottom-4 right-4 z-50 grid size-10 place-items-center rounded-full bg-brand text-lg font-bold text-background shadow-lg">↑</button>
-      )}
+      <BackToTop />
     </div>
   );
 }

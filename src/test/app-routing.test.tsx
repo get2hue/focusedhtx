@@ -16,6 +16,13 @@ describe("App routing", () => {
   });
 });
 
+describe("Calculator page", () => {
+  it("has its own page at /calculator", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes("/calculator").at(-1)?.routeId).toBe("/calculator");
+  });
+});
+
 describe("Potter page", () => {
   it("has its own page at /potter", () => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
