@@ -599,7 +599,7 @@
   const ALL_SYMBOLS = LIST_SYMBOLS.slice(LIST_SYMBOLS.indexOf("AAPL"));
   const ETF_SYMBOLS = new Set(ETF_LIST);
   const SYMBOLS = [...new Set([...PINNED_SYMBOLS, ...LIST_SYMBOLS])];
-  const APP_ORIGIN = "https://qqq-breakout-compass.lovable.app";
+  const APP_ORIGIN = "https://focusedhtx.lovable.app";
   const TICKER_NAMES = {
     SPY: "S&P 500", QQQ: "Nasdaq 100", IWM: "Russell 2000",
     AAPL: "Apple", MSFT: "Microsoft", NVDA: "Nvidia", GOOGL: "Alphabet", AMZN: "Amazon", META: "Meta", TSLA: "Tesla",
@@ -2095,7 +2095,16 @@
         ctx.beginPath();
         if (ctx.roundRect) ctx.roundRect(plotRight + 2, yT, axisWidth - 6, 17, 8.5);
         else ctx.rect(plotRight + 2, yT, axisWidth - 6, 17);
+        // Drop shadow under the pill, then a thin contrasting outline around it.
+        ctx.save();
+        ctx.shadowColor = settings.theme === "dark" ? "rgba(223,227,232,0.45)" : "rgba(44,49,56,0.45)";
+        ctx.shadowBlur = 8;
+        ctx.shadowOffsetY = 3;
         ctx.fill();
+        ctx.restore();
+        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = CHART_COLORS.tagText;
+        ctx.stroke();
         ctx.fillStyle = CHART_COLORS.tagText;
         ctx.fillText(tag.price.toFixed(2), plotRight + 9, tag.y + 0.5);
       } else {
