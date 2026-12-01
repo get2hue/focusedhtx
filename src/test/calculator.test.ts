@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { entryPnl, logToCsv, parseAmount, project, sizePosition, totalPnl, type LogEntry } from "@/lib/calculator";
+import { entryPct, entryPnl, logToCsv, parseAmount, project, sizePosition, totalPct, totalPnl, type LogEntry } from "@/lib/calculator";
 
 const INPUT = { balance: 10000, contractCost: 65, allocationPct: 100, targetPct: 30 };
 
@@ -25,15 +25,24 @@ describe("Contract calculator", () => {
   });
 
   it("totals the session log as end minus start for every entry", () => {
-    const e = (start: number, end: number): LogEntry => ({ id: `${start}`, date: "2026-11-30", day: 1, contracts: 10, start, end, notes: "" });
+    const e = (start: number, end: number): LogEntry => ({ id: `${start}`, date: "2026-11-30", day: 1, contracts: 10, start, end });
     expect(entryPnl(e(10000, 9400))).toBe(-600);
     expect(totalPnl([e(10000, 12983.5), e(12983.5, 12383.5)])).toBe(2383.5);
     expect(totalPnl([])).toBe(0);
   });
 
+  it("works out the percentage made from the start and end balance", () => {
+    const e = (start: number, end: number): LogEntry => ({ id: `${start}`, date: "2026-11-30", day: 1, contracts: 10, start, end });
+    expect(entryPct(e(10000, 12500))).toBe(25);
+    expect(entryPct(e(10000, 9400))).toBe(-6);
+    expect(entryPct(e(0, 500))).toBe(0);
+    expect(totalPct([e(10000, 12000), e(12000, 11000)])).toBe(10);
+    expect(totalPct([])).toBe(0);
+  });
+
   it("exports the log with its P&L and reads typed amounts", () => {
-    const csv = logToCsv([{ id: "a", date: "2026-11-30", day: 1, contracts: 16, start: 10000, end: 10450.25, notes: 'held "too long"' }]);
-    expect(csv.split("\n")[1]).toBe('"2026-11-30","1","16","10000.00","10450.25","450.25","held ""too long"""');
+    const csv = logToCsv([{ id: "a", date: "2026-11-30", day: 1, contracts: 16, start: 10000, end: 10450.25 }]);
+    expect(csv.split("\n")[1]).toBe('"2026-11-30","1","16","10000.00","10450.25","450.25","4.50%"');
     expect(parseAmount("$10,000.50")).toBe(10000.5);
     expect(parseAmount("30%")).toBe(30);
   });

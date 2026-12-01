@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { BackToTop, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
-import { entryPnl, logToCsv, MAX_PROJECTION_DAYS, money, parseAmount, project, sizePosition, totalPnl, type LogEntry } from "@/lib/calculator";
+import { entryPct, entryPnl, logToCsv, MAX_PROJECTION_DAYS, money, parseAmount, pct, project, sizePosition, totalPct, totalPnl, type LogEntry } from "@/lib/calculator";
 
 const TITLE = "Calculator — contract sizing and session log";
 const DESCRIPTION = "Work out how many option contracts your balance buys, see the compounding projection day by day, and keep a session log of each trading day.";
@@ -71,7 +71,7 @@ function CalculatorPage() {
   const [projTarget, setProjTarget] = useState<number | null>(null);
   const [log, setLog] = useState<LogEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [draft, setDraft] = useState({ date: "", day: "1", contracts: "", start: "", end: "", notes: "" });
+  const [draft, setDraft] = useState({ date: "", day: "1", contracts: "", start: "", end: "" });
 
   useEffect(() => {
     try {
@@ -87,7 +87,7 @@ function CalculatorPage() {
       const savedLog: unknown = JSON.parse(window.localStorage.getItem(LOG_KEY) ?? "null");
       if (Array.isArray(savedLog)) {
         setLog(savedLog.filter((e): e is LogEntry => Boolean(e) && typeof e === "object" && typeof (e as LogEntry).id === "string" && typeof (e as LogEntry).date === "string"
-          && [(e as LogEntry).day, (e as LogEntry).contracts, (e as LogEntry).start, (e as LogEntry).end].every((n) => typeof n === "number" && Number.isFinite(n)) && typeof (e as LogEntry).notes === "string"));
+          && [(e as LogEntry).day, (e as LogEntry).contracts, (e as LogEntry).start, (e as LogEntry).end].every((n) => typeof n === "number" && Number.isFinite(n))));
       }
     } catch { /* start fresh */ }
     setDraft((d) => ({ ...d, date: today() }));
@@ -120,9 +120,9 @@ function CalculatorPage() {
   const addEntry = () => {
     if (!canAdd) return;
     const day = Math.max(1, Math.round(parseAmount(draft.day) || 1));
-    const entry: LogEntry = { id: `${Date.now()}-${log.length}`, date: draft.date, day, contracts: Math.max(0, Math.round(parseAmount(contractsText))), start: parseAmount(startText), end: parseAmount(endText), notes: draft.notes.trim() };
+    const entry: LogEntry = { id: `${Date.now()}-${log.length}`, date: draft.date, day, contracts: Math.max(0, Math.round(parseAmount(contractsText))), start: parseAmount(startText), end: parseAmount(endText) };
     setLog([...log, entry]);
-    setDraft({ date: draft.date, day: String(day + 1), contracts: "", start: "", end: "", notes: "" });
+    setDraft({ date: draft.date, day: String(day + 1), contracts: "", start: "", end: "" });
   };
   const exportCsv = () => {
     const url = URL.createObjectURL(new Blob([logToCsv(log)], { type: "text/csv" }));
@@ -211,11 +211,10 @@ function CalculatorPage() {
               <Field label="Contracts"><input className={inputClass} inputMode="numeric" value={draft.contracts} placeholder={contractsText} onChange={(e) => setDraft({ ...draft, contracts: e.target.value })} /></Field>
               <Field label="Start balance" prefix="$"><input className={inputClass} inputMode="decimal" value={draft.start} placeholder={startText} onChange={(e) => setDraft({ ...draft, start: e.target.value })} /></Field>
               <Field label="End balance" prefix="$"><input className={inputClass} inputMode="decimal" value={draft.end} placeholder="Type it in" onChange={(e) => setDraft({ ...draft, end: e.target.value })} /></Field>
-              <Field label="Notes"><input className={`${inputClass} font-normal`} value={draft.notes} placeholder="Optional" maxLength={200} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} /></Field>
             </div>
             <div className="grid grid-cols-2 items-center gap-3 sm:flex sm:gap-4">
               <button type="submit" disabled={!canAdd} className="col-span-2 h-11 rounded-md bg-long px-5 text-[15px] font-bold text-background disabled:opacity-50">Add entry</button>
-              <p className={`text-[16px] sm:ml-auto font-bold tabular-nums ${pnlTone(total)}`}>Total P&L: {money(total)}</p>
+              <p className={`text-[16px] sm:ml-auto font-bold tabular-nums ${pnlTone(total)}`}>Total P&L: {money(total)}{log.length > 0 && <span data-testid="total-pct"> ({pct(totalPct(log))})</span>}</p>
               <button type="button" onClick={exportCsv} disabled={!log.length} className="justify-self-end rounded-full border border-border bg-background px-4 py-2 text-[13px] font-semibold disabled:opacity-50">Export CSV</button>
             </div>
           </form>
@@ -225,7 +224,7 @@ function CalculatorPage() {
             <div className="overflow-x-auto rounded-lg border border-border bg-background">
               <table className="w-full text-[13px] sm:text-[14px]">
                 <thead className="text-muted-foreground">
-                  <tr>{["Date", "Day", "Contracts", "Start", "End", "P&L", "Notes", ""].map((h) => <th key={h} className={`${th} ${h === "Contracts" || h === "Start" || h === "Notes" ? hideSm : ""}`}>{h}</th>)}</tr>
+                  <tr>{["Date", "Day", "Contracts", "Start", "End", "P&L", "Percentage", ""].map((h) => <th key={h} className={`${th} ${h === "Contracts" || h === "Start" ? hideSm : ""}`}>{h}</th>)}</tr>
                 </thead>
                 <tbody>
                   {log.map((e) => (
@@ -236,7 +235,7 @@ function CalculatorPage() {
                       <td className={`${td} ${hideSm}`}>{money(e.start)}</td>
                       <td className={td}>{money(e.end)}</td>
                       <td className={`${td} font-bold ${pnlTone(entryPnl(e))}`}>{money(entryPnl(e))}</td>
-                      <td className={`max-w-[220px] px-3 py-2.5 text-left text-muted-foreground ${hideSm}`}>{e.notes}</td>
+                      <td className={`${td} font-bold ${pnlTone(entryPnl(e))}`}>{pct(entryPct(e))}</td>
                       <td className="px-2 py-1 text-right">
                         <button type="button" aria-label={`Delete day ${e.day} entry`} onClick={() => setLog(log.filter((x) => x.id !== e.id))} className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-muted"><Trash2 className="size-4" aria-hidden /></button>
                       </td>

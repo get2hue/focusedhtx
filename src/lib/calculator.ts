@@ -32,14 +32,19 @@ export function project(input: SizingInput, days: number): ProjectionRow[] {
   return rows;
 }
 
-export type LogEntry = { id: string; date: string; day: number; contracts: number; start: number; end: number; notes: string };
+export type LogEntry = { id: string; date: string; day: number; contracts: number; start: number; end: number };
 export const entryPnl = (e: Pick<LogEntry, "start" | "end">) => cents(e.end - e.start);
+/** Percentage made on one entry: end balance against its start balance. */
+export const entryPct = (e: Pick<LogEntry, "start" | "end">) => (e.start > 0 ? Math.round((e.end - e.start) / e.start * 10000) / 100 : 0);
+/** Percentage made over the whole log: total P&L against the first entry's start balance. */
+export const totalPct = (log: LogEntry[]) => { const first = log[0]; return first && first.start > 0 ? Math.round(totalPnl(log) / first.start * 10000) / 100 : 0; };
+export const pct = (n: number) => `${n > 0 ? "+" : ""}${n.toFixed(2)}%`;
 export const totalPnl = (log: LogEntry[]) => cents(log.reduce((sum, e) => sum + entryPnl(e), 0));
 
 const cell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
 export function logToCsv(log: LogEntry[]): string {
-  const head = ["Date", "Day #", "Contracts", "Start balance", "End balance", "P&L", "Notes"];
-  const rows = log.map((e) => [e.date, e.day, e.contracts, e.start.toFixed(2), e.end.toFixed(2), entryPnl(e).toFixed(2), e.notes]);
+  const head = ["Date", "Day #", "Contracts", "Start balance", "End balance", "P&L", "Percentage"];
+  const rows = log.map((e) => [e.date, e.day, e.contracts, e.start.toFixed(2), e.end.toFixed(2), entryPnl(e).toFixed(2), `${entryPct(e).toFixed(2)}%`]);
   return [head, ...rows].map((r) => r.map(cell).join(",")).join("\n");
 }
 
