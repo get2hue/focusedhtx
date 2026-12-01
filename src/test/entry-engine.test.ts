@@ -35,19 +35,29 @@ const armed = (levelName: string, over: Partial<Lifecycle> = {}): Lifecycle =>
   ({ levelName, levelPrice: 100.2, dir: "LONG", armedTs: 0, armedLabel: "09:45", disarmedTs: null, gen: 1, ...over });
 
 describe("2-minute entries after a 15min break", () => {
-  it("enters on the first fresh pullback to the 13 EMA at the close of that 2m candle", () => {
+  it("enters the moment price touches the 13 EMA on the first fresh pullback, at the 13 EMA price", () => {
     const r = run([AWAY, TOUCH], [armed("PDH")]);
-    expect(r.entries.map((e) => [e.dir, e.entryPrice, e.status])).toEqual([["LONG", 101.4, "OPEN"]]);
+    expect(r.entries.map((e) => [e.dir, e.entryPrice, e.status])).toEqual([["LONG", 101, "OPEN"]]);
   });
 
-  it("needs an armed break, a move away first, and a closed candle", () => {
+  it("does not wait for the 2m candle to close", () => {
+    const r = run([AWAY, [101.2, 101.05, 101.4, false]], [armed("PDH")]);
+    expect(r.entries.map((e) => [e.entryPrice, e.status])).toEqual([[101, "OPEN"]]);
+  });
+
+  it("needs an armed break and a move away first", () => {
     expect(run([AWAY, TOUCH], []).entries).toEqual([]);
     expect(run([TOUCH, TOUCH], [armed("PDH")]).entries).toEqual([]);
-    expect(run([AWAY, [101.2, 101.05, 101.4, false]], [armed("PDH")]).entries).toEqual([]);
+    expect(run([AWAY, [101.8, 101.5, 102, false]], [armed("PDH")]).entries).toEqual([]);
   });
 
-  it("does not enter on a candle that closes against the trade", () => {
-    expect(run([AWAY, [101.5, 101.05, 101.3]], [armed("PDH")]).entries).toEqual([]);
+  it("calls a false start at once when the touch candle closes through the 13 EMA", () => {
+    const r = run([AWAY, FAIL], [armed("PDH")]);
+    expect(r.entries.map((e) => [e.entryPrice, e.status, e.riskPrice])).toEqual([[101, "INVALIDATED", 100.9]]);
+  });
+
+  it("stays out when the 13 EMA is back under the broken level", () => {
+    expect(run([AWAY, TOUCH], [armed("PDH", { levelPrice: 101.3 })]).entries).toEqual([]);
   });
 
   it("stays out inside the premarket range and when the EMAs are not stacked", () => {

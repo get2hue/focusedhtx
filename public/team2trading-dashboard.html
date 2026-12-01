@@ -1116,6 +1116,12 @@
 
   // ---------- Core Focused Strategy Engine ----------
   /*ENTRY_ENGINE_START*/
+  // The time a candle CLOSED (its signal exists only from then), not the time it started.
+  function closeLabel(b) {
+    if (!Number.isFinite(b.minOfDay) || !Number.isFinite(b.endTs) || !Number.isFinite(b.ts)) return b.label;
+    const min = b.minOfDay + Math.round((b.endTs - b.ts) / 60);
+    return `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+  }
   function classifyEmaAt(idx, closes, emas, fanPct) {
     const c = closes[idx];
     const e13 = emas.ema13[idx];
@@ -1151,103 +1157,120 @@
     return { state: "BRAIDED", label: "Braided / Chop — No Trade", gap1Pct: Math.abs(gap1Pct), gap2Pct: Math.abs(gap2Pct) };
   }
 
-  // 2-minute entries. A 15min close beyond a level arms that side; the entry is the first fresh
-  // pullback to the 13 EMA on a CLOSED 2m candle that closes back in the trade direction, while the
-  // EMAs are stacked and fanning, the broken level still holds and price is outside the premarket range.
-  // One trade at a time per ticker and one entry per break (no adds); the trade ends at its target
-  // or on one 2m close through the 13 EMA.
+  // 2-minute entries. A 15min close beyond a level arms that side; the entry fires THE MOMENT price
+  // touches the 13 EMA on the first fresh pullback (also inside a candle that is still forming), at
+  // the 13 EMA price, while the EMAs are stacked and fanning, the broken level still holds and the
+  // entry is outside the premarket range. No candle close is waited for (the user's choice: earlier
+  // entries, more false starts). One trade at a time per ticker and one entry per break (no adds);
+  // the trade ends at its target or on one 2m close through the 13 EMA, the entry candle's included.
   function findEntries(o) {
     const { symbol, todayDate, bars2m, emas2, closes2, lifecycles, pmh, pml, fanPct, flags2m, targetAbove, targetBelow } = o;
     const entries = [], events = [], markers = [];
     const track = lifecycles.map((lc) => ({ lc, used: false, away: false }));
     const rank = (name) => (name === "PDH" || name === "PDL" ? 0 : 1);
     let open = null;
+    // One closed 2m candle through the 13 EMA = out.
+    const failOnClose = (b, e13) => {
+      const long = open.dir === "LONG";
+      if (!(b.closed && (long ? b.close < e13 : b.close > e13))) return false;
+      open.status = "INVALIDATED";
+      open.riskTs = b.ts;
+      open.riskLabel = closeLabel(b);
+      open.riskPrice = b.close;
+      markers.push({ ts: b.ts, label: "RISK", kind: "risk", price: long ? b.low : b.high, side: open.dir });
+      events.push({
+        dedupKey: `${todayDate}|${symbol}|${open.level}|${open.dir}|RISK|${open.id}`,
+        eventType: "RISK_BREAK", ticker: symbol, side: open.dir, level: open.level, levelPrice: open.levelPrice,
+        triggerPrice: b.close, targetPrice: open.targetPrice, timeLabel: closeLabel(b), ts: b.endTs,
+        summary: `${symbol} 13 EMA RISK BREAK — ${open.kind} (${open.level}) closed ${fmtPrice(b.close)} vs 13 EMA ${fmtPrice(e13)} at ${closeLabel(b)} ET`,
+      });
+      open = null;
+      return true;
+    };
     for (let i = 0; i < bars2m.length; i++) {
       const b = bars2m[i];
       if (b.dateKey !== todayDate || b.session !== "regular") continue;
       const e13 = emas2.ema13[i], e48 = emas2.ema48[i], e200 = emas2.ema200[i];
       if (!Number.isFinite(e13) || !Number.isFinite(e48) || !Number.isFinite(e200)) continue;
 
-      // The open trade: target reached, or one closed 2m candle through the 13 EMA = out.
+      // The open trade: target reached, or a close through the 13 EMA.
+      let justExited = false;
       if (open) {
         const long = open.dir === "LONG";
         if (open.targetPrice !== null && (long ? b.high >= open.targetPrice : b.low <= open.targetPrice)) {
           open.status = "AT TARGET";
           open = null;
-        } else if (b.closed && (long ? b.close < e13 : b.close > e13)) {
-          open.status = "INVALIDATED";
-          open.riskTs = b.ts;
-          open.riskLabel = b.label;
-          open.riskPrice = b.close;
-          markers.push({ ts: b.ts, label: "RISK", kind: "risk", price: long ? b.low : b.high, side: open.dir });
-          events.push({
-            dedupKey: `${todayDate}|${symbol}|${open.level}|${open.dir}|RISK|${open.id}`,
-            eventType: "RISK_BREAK", ticker: symbol, side: open.dir, level: open.level, levelPrice: open.levelPrice,
-            triggerPrice: b.close, targetPrice: open.targetPrice, timeLabel: b.label, ts: b.endTs,
-            summary: `${symbol} 13 EMA RISK BREAK — ${open.kind} (${open.level}) closed ${fmtPrice(b.close)} vs 13 EMA ${fmtPrice(e13)} at ${b.label} ET`,
-          });
-          open = null;
-        }
+          justExited = true;
+        } else if (failOnClose(b, e13)) justExited = true;
       }
-      if (!b.closed) continue;
 
       const active = track.filter((t) => b.ts >= t.lc.armedTs && (t.lc.disarmedTs === null || b.ts < t.lc.disarmedTs));
       if (!active.length) continue;
-      // Fresh = price moved away from the 13 EMA since the break (or since the last entry).
-      for (const t of active) {
-        if (t.lc.dir === "LONG" ? b.low > e13 * 1.001 : b.high < e13 * 0.999) t.away = true;
+      // The 13 EMA as it stood going into this candle: the price the pullback has to reach.
+      const prev13 = i > 0 ? emas2.ema13[i - 1] : NaN;
+      const line = Number.isFinite(prev13) ? prev13 : e13;
+      if (!open && !justExited) {
+        const ema = classifyEmaAt(i, closes2, emas2, fanPct);
+        const priceAt = (long) => (long ? Math.min(b.open, line) : Math.max(b.open, line));
+        const ready = active.filter((t) => {
+          if (t.used || !t.away) return false;
+          const long = t.lc.dir === "LONG";
+          const price = priceAt(long);
+          if (pmh !== null && pml !== null && price > pml && price < pmh) return false;
+          const touched = long ? b.low <= line * 1.001 : b.high >= line * 0.999;
+          const holding = long ? price > t.lc.levelPrice : price < t.lc.levelPrice;
+          const trend = long ? ema.state === "BULLISH_FANNING" && price > e200 : ema.state === "BEARISH_FANNING" && price < e200;
+          return touched && holding && trend;
+        }).sort((x, y) => rank(x.lc.levelName) - rank(y.lc.levelName) || y.lc.armedTs - x.lc.armedTs);
+        const pick = ready[0];
+        if (pick) {
+          const lc = pick.lc;
+          const price = priceAt(lc.dir === "LONG");
+          // Levels broken the same way share this one entry.
+          for (const t of active) if (t.lc.dir === lc.dir) { t.used = true; t.away = false; }
+
+          const stackedFlag = (flags2m || []).some((f) =>
+            ((lc.dir === "LONG" && f.dir === "bull") || (lc.dir === "SHORT" && f.dir === "bear")) && Math.abs(f.endIdx - i) <= 4);
+          const target = lc.dir === "LONG" ? targetAbove(price) : targetBelow(price);
+          const entry = {
+            id: `${lc.levelName}_g${lc.gen}_p1`,
+            kind: lc.dir,
+            triggerSource: "13 EMA touch",
+            dir: lc.dir,
+            level: lc.levelName,
+            levelPrice: lc.levelPrice,
+            armedLabel: lc.armedLabel,
+            entryLabel: b.label,
+            entryTs: b.ts,
+            entryPrice: price,
+            targetPrice: target ? target.price : null,
+            targetLabel: target ? target.label : "Next Zone",
+            riskEma13: e13,
+            isAPlus: stackedFlag,
+            status: "OPEN",
+          };
+          entries.push(entry);
+          open = entry;
+          markers.push({
+            ts: b.ts, label: lc.dir === "LONG" ? "▲ LONG" : "▼ SHORT", kind: lc.dir === "LONG" ? "long" : "short",
+            price: lc.dir === "LONG" ? b.low : b.high, side: lc.dir, isAPlus: stackedFlag,
+          });
+          events.push({
+            dedupKey: `${todayDate}|${symbol}|${lc.levelName}|${lc.dir}|ENTRY_1|g${lc.gen}`,
+            eventType: "PULLBACK_ENTRY", ticker: symbol, side: lc.dir, level: lc.levelName, levelPrice: lc.levelPrice,
+            triggerPrice: price, targetPrice: entry.targetPrice, timeLabel: b.label, ts: b.ts,
+            summary: `${symbol} ${lc.dir}${stackedFlag ? " (A+ FLAG)" : ""} on ${lc.levelName} — Entry ${fmtPrice(price)} → Target ${entry.targetLabel} (${b.label} ET)`,
+          });
+          // A touch candle that closes through the 13 EMA is a false start: out at once.
+          failOnClose(b, e13);
+        }
       }
-      if (open) continue;
-      if (pmh !== null && pml !== null && b.close > pml && b.close < pmh) continue;
-
-      const ema = classifyEmaAt(i, closes2, emas2, fanPct);
-      const ready = active.filter((t) => {
-        if (t.used || !t.away) return false;
-        const long = t.lc.dir === "LONG";
-        const holding = long ? b.close > t.lc.levelPrice : b.close < t.lc.levelPrice;
-        const touched = long ? b.low <= e13 * 1.001 : b.high >= e13 * 0.999;
-        const closedBack = long ? b.close > e13 && b.close >= b.open : b.close < e13 && b.close <= b.open;
-        const trend = long ? ema.state === "BULLISH_FANNING" && b.close > e200 : ema.state === "BEARISH_FANNING" && b.close < e200;
-        return holding && touched && closedBack && trend;
-      }).sort((x, y) => rank(x.lc.levelName) - rank(y.lc.levelName) || y.lc.armedTs - x.lc.armedTs);
-      const pick = ready[0];
-      if (!pick) continue;
-      const lc = pick.lc;
-      // Levels broken the same way share this one entry.
-      for (const t of active) if (t.lc.dir === lc.dir) { t.used = true; t.away = false; }
-
-      const stackedFlag = (flags2m || []).some((f) =>
-        ((lc.dir === "LONG" && f.dir === "bull") || (lc.dir === "SHORT" && f.dir === "bear")) && Math.abs(f.endIdx - i) <= 4);
-      const target = lc.dir === "LONG" ? targetAbove(b.close) : targetBelow(b.close);
-      const entry = {
-        id: `${lc.levelName}_g${lc.gen}_p1`,
-        kind: lc.dir,
-        triggerSource: "1st 13 EMA Pullback",
-        dir: lc.dir,
-        level: lc.levelName,
-        levelPrice: lc.levelPrice,
-        armedLabel: lc.armedLabel,
-        entryLabel: b.label,
-        entryTs: b.ts,
-        entryPrice: b.close,
-        targetPrice: target ? target.price : null,
-        targetLabel: target ? target.label : "Next Zone",
-        riskEma13: e13,
-        isAPlus: stackedFlag,
-        status: "OPEN",
-      };
-      entries.push(entry);
-      open = entry;
-      markers.push({
-        ts: b.ts, label: lc.dir === "LONG" ? "▲ LONG" : "▼ SHORT", kind: lc.dir === "LONG" ? "long" : "short",
-        price: lc.dir === "LONG" ? b.low : b.high, side: lc.dir, isAPlus: stackedFlag,
-      });
-      events.push({
-        dedupKey: `${todayDate}|${symbol}|${lc.levelName}|${lc.dir}|ENTRY_1|g${lc.gen}`,
-        eventType: "PULLBACK_ENTRY", ticker: symbol, side: lc.dir, level: lc.levelName, levelPrice: lc.levelPrice,
-        triggerPrice: b.close, targetPrice: entry.targetPrice, timeLabel: b.label, ts: b.endTs,
-        summary: `${symbol} ${lc.dir}${stackedFlag ? " (A+ FLAG)" : ""} on ${lc.levelName} — Entry ${fmtPrice(b.close)} → Target ${entry.targetLabel} (${b.label} ET)`,
-      });
+      // Fresh = a whole candle stayed off the 13 EMA since the break (or since the last entry).
+      if (b.closed) {
+        for (const t of active) {
+          if (t.lc.dir === "LONG" ? b.low > e13 * 1.001 : b.high < e13 * 0.999) t.away = true;
+        }
+      }
     }
     return { entries, events, markers };
   }
@@ -1500,7 +1523,7 @@
         lvl.state = "ARMED";
         lvl.armedDir = chk.dir;
         lvl.armedTs = b.endTs;
-        lvl.armedLabel = b.label;
+        lvl.armedLabel = closeLabel(b);
 
         const lc = {
           levelName: chk.name,
@@ -1508,7 +1531,7 @@
           dir: chk.dir,
           armedBarTs: b.ts,
           armedTs: b.endTs,
-          armedLabel: b.label,
+          armedLabel: closeLabel(b),
           disarmedTs: null,
           gen: lvl.gen,
         };
@@ -1535,9 +1558,9 @@
           levelPrice: chk.price,
           triggerPrice: b.close,
           targetPrice: chk.dir === "LONG" ? (getNextTargetAbove(b.close)?.price ?? null) : (getNextTargetBelow(b.close)?.price ?? null),
-          timeLabel: b.label,
+          timeLabel: closeLabel(b),
           ts: b.endTs,
-          summary: `${symbol} ${chk.dir === "LONG" ? "CALL" : "PUT"} ARMED — 15m closed beyond ${chk.name} (${fmtPrice(chk.price)}) at ${b.label} ET`,
+          summary: `${symbol} ${chk.dir === "LONG" ? "CALL" : "PUT"} ARMED — 15m closed beyond ${chk.name} (${fmtPrice(chk.price)}) at ${closeLabel(b)} ET`,
         });
       }
     }
@@ -2226,6 +2249,12 @@
   function isBannerEntry(ev) {
     return ev.eventType === "PULLBACK_ENTRY" && ["CALL", "LONG", "PUT", "SHORT"].includes(ev.side);
   }
+  // An entry is announced (banner, chime, notification) only while it is still takeable: within a
+  // few minutes of its candle closing. An older one is logged quietly and spelled out in the card.
+  const ENTRY_ALERT_MAX_AGE_SEC = 300;
+  function isFreshEntry(ev, nowSec) {
+    return Number.isFinite(ev.ts) && nowSec - ev.ts <= ENTRY_ALERT_MAX_AGE_SEC;
+  }
   /*ENTRY_BANNER_END*/
 
   function showAlertBanner(ev) {
@@ -2280,6 +2309,8 @@
 
       // Banner, sound and notification only for tickers in the tab that is open.
       if (!viewSymbols().includes(ev.ticker)) continue;
+      // The move has already happened: no late call to action.
+      if (!isFreshEntry(ev, Date.now() / 1000)) continue;
       showAlertBanner(ev);
       playChime(ev.eventType);
 

@@ -45,7 +45,7 @@ use the editor.
 - Price updates keep a compact copy (`t.slim`) and fetch `range=1d` after the first `5d` load; `range=daily` supplies the exchange's official prior-day high/low/close, which override the minute bars in `analyzeTicker`. Why: speed, and minute bars have gaps and bad prints (early-close days).
 - Bar sessions follow `meta.tradingPeriods`, and `despikeBars` / `verifyAgainstExchange` (tested by `src/test/data-accuracy.test.ts`). Why: half days and stray prints corrupted PDH/PDL.
 - The engine emits one entry per 15m break and no 48 EMA adds; the chart draws no entry, marker or failure marks at all; the card spells entries and failures out from `analysis.entries`, while `isBannerEntry` gates the banner to entry events only. Why: chart marks and non-entry banner notices confuse the user's entry decisions.
-- 2m entry rules: `findEntries` (tested by `src/test/entry-engine.test.ts`): closed 2m bars, one open trade per ticker, same-direction levels share an entry. Why: the user's rule sheet, minus adds.
+- 2m entry rules: `findEntries` (tested by `src/test/entry-engine.test.ts`): fires on the 13 EMA touch, forming bars included; one open trade per ticker; alerts only while `isFreshEntry`. Why: closed-bar entries came late.
 - `refreshAll("live")` pulls on-screen tickers (`liveSymbols`) every `settings.liveSec`; whole lists at 15m closes. Why: no Yahoo ban.
 - `quiet` in `renderChart` strips the 2m chart (no flags, only broken levels). Why: the user found it busy.
 - Theme and chart type live in `settings.theme` / `settings.chartType`; CSS uses the `:root[data-theme="dark"]` variables and the canvas uses `CHART_COLORS` (swapped in `applyAppearance`). Why: no hard-coded colours in either theme.
