@@ -43,6 +43,20 @@ const STATUS_HELP: Record<StatusFilter, string> = {
 };
 
 /** The 5-minute feed is only worth downloading when a gap is open or price is close to a major level. */
+const SETUP_HELP: [string, string][] = [
+  ["All setups", "Every setup type together."],
+  ["Box", "Price went sideways between a top and a floor. It fires when a candle closes outside the box."],
+  ["Gap Fill", "The stock opened away from yesterday's close. The trade is back toward that close to fill the gap."],
+  ["Get Money", "One huge candle that ran too far. The trade is the fade: a big push up means Puts, a big drop means Calls."],
+  ["Blind Man", "Price pokes past a major level, grabs the stops, then a 5-minute candle closes back. The trade goes with the snap-back."],
+];
+const SIGNAL_HELP: [string, string][] = [
+  ["Fired", "The trigger happened on a closed candle. These are the trades."],
+  ["Ready", "Price is at the level and only needs the closing candle."],
+  ["Watch", "The setup exists but price is not at the trigger yet. Nothing to do."],
+  ["All", "Fired, Ready and Watch together."],
+];
+
 function needsFiveMinute(r: ScanResult, dayAtr: number): boolean {
   if (r.signals.some((s) => s.setup === "Gap Fill")) return true;
   const p = r.plan.price;
@@ -63,6 +77,7 @@ function MattyPage() {
   const [setup, setSetup] = useState<Setup | "All">("All");
   const [cardLimit, setCardLimit] = useState(CARDS_STEP);
   const [allRows, setAllRows] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const runId = useRef(0);
   const watchlist = useMemo(() => [...POTTER_ALL, ...extras], [extras]);
 
@@ -168,6 +183,27 @@ function MattyPage() {
         </section>
 
         <section aria-label="Signals" className="grid gap-4">
+          <div className="grid gap-2">
+            <button type="button" aria-expanded={helpOpen} aria-controls="matty-filter-help" onClick={() => setHelpOpen(!helpOpen)} className="inline-flex items-center gap-2 justify-self-start rounded-full border border-border bg-card px-3 py-1 text-[13px] font-semibold">
+              <span aria-hidden="true" className="grid size-4 place-items-center rounded-full bg-brand text-[11px] font-bold text-background">?</span>
+              What the filters mean
+              <span aria-hidden="true" className={`text-[10px] text-muted-foreground transition-transform ${helpOpen ? "rotate-180" : ""}`}>▼</span>
+            </button>
+            {helpOpen && (
+              <div id="matty-filter-help" className="grid gap-4 rounded-lg border-[1.5px] border-foreground/80 bg-card p-3 text-[13.5px] sm:grid-cols-2 sm:p-4">
+                {([["Setup", SETUP_HELP], ["Signals", SIGNAL_HELP]] as const).map(([title, rows]) => (
+                  <div key={title} className="grid content-start gap-1.5">
+                    <h3 className="text-[13px] font-bold text-muted-foreground">{title}</h3>
+                    <dl className="grid gap-1.5">
+                      {rows.map(([name, text]) => (
+                        <div key={name}><dt className="inline font-bold">{name}: </dt><dd className="inline text-muted-foreground">{text}</dd></div>
+                      ))}
+                    </dl>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
           <div role="group" aria-label="Setup" className="flex flex-wrap items-center gap-2">
             <span className="mr-2 text-[13px] font-bold text-muted-foreground">Setup</span>
             {(["All", ...SETUPS] as const).map((s) => (
