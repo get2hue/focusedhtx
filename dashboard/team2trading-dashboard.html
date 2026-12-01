@@ -143,6 +143,8 @@
   /* Every control in the top area carries the same outline as the page picker. */
   .seg-main, .topbar-tools .seg, .topbar-tools .btn { border: 1px solid var(--pill-border); }
   .seg-main { border-width: 1.5px; }
+  /* The Candles / Line switch is exactly as tall as the Settings pill beside it. */
+  .topbar-tools .seg-btn { padding: 4px 14px; }
   .seg-main .seg-btn { padding: 9px 26px; font-size: 15px; }
   .to-top { position: fixed; right: 16px; bottom: 16px; z-index: 70; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 18px; font-weight: 700; display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0,0,0,0.25); }
   .to-top[hidden] { display: none; }
@@ -160,7 +162,7 @@
     .topbar { padding-left: 16px; padding-right: 16px; column-gap: 12px; }
     .topbar-tools { gap: 5px; }
     .topbar-tools .btn { padding: 6px 10px; font-size: 12.5px; }
-    .topbar-tools .seg-btn { padding: 5px 10px; font-size: 12.5px; }
+    .topbar-tools .seg-btn { padding: 3px 10px; font-size: 12.5px; }
     .topbar-tools .rate-select { font-size: 12.5px; }
     .status { font-size: 11px; }
     .status .heartbeat { width: 22px; }
@@ -174,6 +176,7 @@
     .topbar-tools { gap: 6px; margin-left: 0; }
     .btn, .ctrl-btn { padding: 6px 10px; font-size: 12.5px; }
     .seg-btn { padding: 5px 11px; font-size: 12.5px; }
+    .topbar-tools .seg-btn { padding: 3px 11px; }
     .seg-main { display: flex; width: 100%; }
     .seg-main .seg-btn { flex: 1 1 auto; padding: 9px 8px; font-size: 14px; }
     .view-grid .chart-box { height: 300px; }
