@@ -1820,7 +1820,7 @@
     ctx.stroke();
   }
 
-  function drawEma(ctx, values, color, vp, m, alpha = 0.6, width = 1.1) {
+  function drawEma(ctx, values, color, vp, m, alpha = 0.6, width = 2) {
     const start = Math.max(0, Math.floor(vp.startIndex) - 1);
     const end = Math.min(values.length - 1, Math.ceil(vp.endIndex) + 1);
     ctx.save();
@@ -1940,10 +1940,10 @@
       if (rawY < plotTop || rawY > plotBottom) continue;
       ctx.save();
       ctx.strokeStyle = lv.color;
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 2;
       ctx.globalAlpha = 0.5;
       ctx.setLineDash([5, 4]);
-      const y = Math.round(rawY) + 0.5;
+      const y = Math.round(rawY); // a 2px line sits sharp on a whole pixel
       ctx.beginPath();
       ctx.moveTo(plotLeft, y);
       ctx.lineTo(plotRight, y);
@@ -1954,7 +1954,7 @@
     // 1g. Solid EMAs (200 red, 48 purple, 13 orange)
     drawEma(ctx, series.emas.ema200, CHART_COLORS.ema200, vp, m, quiet ? 0.3 : 0.6);
     drawEma(ctx, series.emas.ema48, CHART_COLORS.ema48, vp, m, quiet ? 0.3 : 0.6);
-    drawEma(ctx, series.emas.ema13, CHART_COLORS.ema13, vp, m, quiet ? 0.95 : 0.6, quiet ? 1.6 : 1.1);
+    drawEma(ctx, series.emas.ema13, CHART_COLORS.ema13, vp, m, quiet ? 0.95 : 0.6);
 
     // 1h. Thick TradingView-style candlesticks with full-length wicks
     // Candles never overlap: when they are packed tightly the body narrows and the wick fades.
