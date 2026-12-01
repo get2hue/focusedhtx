@@ -5,3 +5,6 @@
 - `/api/public/yahoo` stays open. Why: it returns only public prices and the standalone dashboard file needs it.
 
 - `_authenticated/index.tsx` re-fetches the dashboard HTML every 2 min and on window focus; only a changed copy reloads the iframe. Why: an open tab otherwise keeps an old dashboard.
+- The gate reads the saved session locally (`getSession`) and remembers an approved person's roles for `ACCESS_FRESH_MS`; it also starts `dashboardHtmlQuery` for `/` alongside the access check. Why: a network check on every page switch made every page slow; the database and server functions still verify each call.
+- The dashboard's page picker posts `focused:navigate` to `_authenticated/index.tsx`, which navigates with the router (direct load only as a fallback). Why: a full reload on every switch was slow.
+- Potter and Matty keep their last finished scan in a module variable (`lastScan`) and show it at once on return while a new scan runs. Why: an empty page during every rescan felt slow.

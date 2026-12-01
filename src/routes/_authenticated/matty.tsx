@@ -24,6 +24,10 @@ export const Route = createFileRoute("/_authenticated/matty")({
 });
 
 const EXTRA_KEY = "matty.extra";
+/** The last finished scan, kept while the tab is open so coming back to this page shows it at once. */
+let lastScan: { results: ScanResult[]; failed: string[]; scannedAt: string } | null = null;
+/** A short pause that lets the page stay responsive while a long list is worked through. */
+const breathe = () => new Promise<void>((r) => window.setTimeout(r, 0));
 const MAX_EXTRA = 40;
 const CARDS_STEP = 12;
 const ROWS_STEP = 25;
@@ -69,10 +73,10 @@ function MattyPage() {
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState("");
   const [dark, toggleTheme] = usePageTheme();
-  const [results, setResults] = useState<ScanResult[]>([]);
-  const [failed, setFailed] = useState<string[]>([]);
+  const [results, setResults] = useState<ScanResult[]>(() => lastScan?.results ?? []);
+  const [failed, setFailed] = useState<string[]>(() => lastScan?.failed ?? []);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [scannedAt, setScannedAt] = useState("");
+  const [scannedAt, setScannedAt] = useState(() => lastScan?.scannedAt ?? "");
   const [status, setStatus] = useState<StatusFilter>("TRIGGERED");
   const [setup, setSetup] = useState<Setup | "All">("All");
   const [cardLimit, setCardLimit] = useState(CARDS_STEP);
@@ -111,16 +115,20 @@ function MattyPage() {
         done += 1;
         if (id === runId.current) {
           setProgress({ done, total: list.length });
-          if (done % 24 === 0) publish();
+          // A finished scan stays up until the new one is complete.
+          if (done % 24 === 0 && !lastScan) publish();
         }
+        if (done % 8 === 0) await breathe();
       }
     };
     await Promise.all(Array.from({ length: Math.min(SCAN_WORKERS, list.length) }, worker));
     if (id !== runId.current) return;
     publish();
     setFailed(bad);
-    setScannedAt(new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York" }));
+    const at = new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York" });
+    setScannedAt(at);
     setProgress(null);
+    lastScan = { results: found.slice().sort((x, y) => (order.get(x.plan.ticker) ?? 0) - (order.get(y.plan.ticker) ?? 0)), failed: bad, scannedAt: at };
   }, []);
 
   useEffect(() => { if (ready) void scan(watchlist); }, [ready, watchlist, scan]);

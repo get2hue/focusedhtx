@@ -1,8 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useState } from "react";
-import { getDashboardHtml } from "@/lib/dashboard.functions";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { dashboardHtmlQuery } from "@/lib/dashboard.query";
+
+/** Pages the dashboard's own page picker may open. */
+const PAGE_PATHS = { calculator: "/calculator", potter: "/potter", matty: "/matty", account: "/account" } as const;
+const isPage = (v: unknown): v is keyof typeof PAGE_PATHS => typeof v === "string" && Object.hasOwn(PAGE_PATHS, v);
 
 const TITLE = "Focused Live Dashboard — SPY · QQQ · IWM";
 const DESCRIPTION = "Live 3-chart trading dashboard for SPY, QQQ, and IWM with 15min breaks, simple 2min entries and live alerts.";
@@ -22,16 +25,34 @@ export const Route = createFileRoute("/_authenticated/")({
 });
 
 function Index() {
-  const fetchHtml = useServerFn(getDashboardHtml);
+  const router = useRouter();
+  const frame = useRef<HTMLIFrameElement>(null);
   const { data, isError, refetch } = useQuery({
-    queryKey: ["dashboard-html"],
-    queryFn: () => fetchHtml(),
+    ...dashboardHtmlQuery,
     // Re-check for a newer copy of the page; an unchanged copy keeps the same data, so the open dashboard is not reloaded.
-    staleTime: 30_000,
     refetchInterval: 120_000,
     refetchOnWindowFocus: true,
-    retry: 1,
   });
+  // The dashboard's page picker asks this page to switch, so the next page opens without a full reload.
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin || event.source !== frame.current?.contentWindow) return;
+      const msg: unknown = event.data;
+      if (!msg || typeof msg !== "object") return;
+      const { type, page } = msg as { type?: unknown; page?: unknown };
+      if (type === "focused:navigate" && isPage(page)) void router.navigate({ to: PAGE_PATHS[page] });
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [router]);
+  // Once the dashboard is up, fetch the other pages' code quietly so the first switch is instant.
+  useEffect(() => {
+    if (!data) return;
+    const timer = window.setTimeout(() => {
+      for (const to of [PAGE_PATHS.calculator, PAGE_PATHS.potter, PAGE_PATHS.matty]) void router.preloadRoute({ to }).catch(() => undefined);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [data, router]);
   // The page arrives only after the sign-in check, so it is shown from memory instead of a public address.
   const [src, setSrc] = useState<string>();
   useEffect(() => {
@@ -44,7 +65,7 @@ function Index() {
   return (
     <div className="h-dvh w-full overflow-hidden bg-background">
       {src ? (
-        <iframe src={src} title={TITLE} className="h-full w-full border-0" />
+        <iframe ref={frame} src={src} title={TITLE} className="h-full w-full border-0" />
       ) : (
         <div className="grid h-full place-items-center px-4 text-center text-[14px] text-muted-foreground" role="status">
           {isError ? (

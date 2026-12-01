@@ -46,6 +46,10 @@ const filterHelp = (f: Filter, tfName: string) =>
   : f === "READY" ? `Ready: not fired yet. Price is sitting at the line and needs a ${tfName} candle to close through it.`
   : f === "WATCH" ? `Watch: not fired and not at the line yet. A ${tfName} setup is forming — nothing to do.`
   : `Every ${tfName} setup together: fired, ready and watch.`;
+/** The last finished scan, kept while the tab is open so coming back to this page shows it at once. */
+let lastScan: { results: ScanResult[]; failed: string[]; regime: Regime; scannedAt: string } | null = null;
+/** A short pause that lets the page stay responsive while a long list is worked through. */
+const breathe = () => new Promise<void>((r) => window.setTimeout(r, 0));
 /** The word shown for each signal state. */
 const STATUS_WORD: Record<Status, string> = { TRIGGERED: "Fired", READY: "Ready", WATCH: "Watch" };
 
@@ -58,14 +62,14 @@ function PotterPage() {
   const [dark, toggleTheme] = usePageTheme();
   const [cardLimit, setCardLimit] = useState(CARDS_STEP);
   const [allRows, setAllRows] = useState(false);
-  const [results, setResults] = useState<ScanResult[]>([]);
+  const [results, setResults] = useState<ScanResult[]>(() => lastScan?.results ?? []);
   const watchlist = useMemo(() => [...POTTER_ALL, ...extras], [extras]);
   const signals = useMemo(() => signalsOn(results, tf), [results, tf]);
   const summaries = useMemo(() => results.map((r) => summarize(r.summary.ticker, r.byTf.find((x) => x.tf === tf), r.summary.price)), [results, tf]);
-  const [failed, setFailed] = useState<string[]>([]);
-  const [regime, setRegime] = useState<Regime | null>(null);
+  const [failed, setFailed] = useState<string[]>(() => lastScan?.failed ?? []);
+  const [regime, setRegime] = useState<Regime | null>(() => lastScan?.regime ?? null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [scannedAt, setScannedAt] = useState<string>("");
+  const [scannedAt, setScannedAt] = useState<string>(() => lastScan?.scannedAt ?? "");
   const [filter, setFilter] = useState<Filter>("FIRED");
   const runId = useRef(0);
 
@@ -108,16 +112,20 @@ function PotterPage() {
         done += 1;
         if (id === runId.current) {
           setProgress({ done, total: list.length });
-          if (done % 24 === 0) publish(); // results appear while the long list is still loading
+          // Results appear while the long list is still loading; a finished scan stays up until the new one is complete.
+          if (done % 24 === 0 && !lastScan) publish();
         }
+        if (done % 8 === 0) await breathe();
       }
     };
     await Promise.all(Array.from({ length: Math.min(SCAN_WORKERS, list.length) }, worker));
     if (id !== runId.current) return;
     publish();
     setFailed(bad);
-    setScannedAt(new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York" }));
+    const at = new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York" });
+    setScannedAt(at);
     setProgress(null);
+    lastScan = { results: found.slice().sort((x, y) => (order.get(x.summary.ticker) ?? 0) - (order.get(y.summary.ticker) ?? 0)), failed: bad, regime: reg, scannedAt: at };
   }, []);
 
   useEffect(() => { if (ready) void scan(watchlist); }, [ready, watchlist, scan]);

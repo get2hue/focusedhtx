@@ -3873,10 +3873,17 @@
       if (!["potter", "calculator", "matty", "account"].includes(pageSelect.value)) return;
       const web = /^https?:/.test(window.location.origin);
       const target = `${web ? window.location.origin : APP_ORIGIN}/${pageSelect.value}`;
-      try {
-        if (window.top !== window.self && window.top.location.origin === window.location.origin) { window.top.location.assign(target); return; }
-      } catch { /* opened inside another site: fall through */ }
-      window.location.assign(target);
+      const go = () => {
+        try {
+          if (window.top !== window.self && window.top.location.origin === window.location.origin) { window.top.location.assign(target); return; }
+        } catch { /* opened inside another site: fall through */ }
+        window.location.assign(target);
+      };
+      // Inside the app the surrounding page switches without a full reload; if it does not answer, load the page directly.
+      if (web && window.parent !== window.self) {
+        try { window.parent.postMessage({ type: "focused:navigate", page: pageSelect.value }, window.location.origin); setTimeout(go, 700); return; } catch { /* fall through */ }
+      }
+      go();
     });
     window.addEventListener("pageshow", () => { pageSelect.value = "focused"; });
     document.getElementById("watchAddForm").addEventListener("submit", (event) => {

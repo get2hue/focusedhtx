@@ -2,16 +2,36 @@ import { createFileRoute, Outlet, redirect, useRouter } from "@tanstack/react-ro
 import { usePageTheme } from "@/components/PageChrome";
 import { useSignOut } from "@/hooks/use-sign-out";
 import { supabase } from "@/integrations/supabase/client";
-import { accessFor } from "@/lib/access";
+import { accessFor, type AppRole } from "@/lib/access";
+import { dashboardHtmlQuery } from "@/lib/dashboard.query";
+
+/** How long an approved person's access is remembered, so switching pages does not wait on the network. */
+const ACCESS_FRESH_MS = 2 * 60 * 1000;
 
 // Every page under this folder needs a signed-in account that the owner has approved.
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
-  beforeLoad: async () => {
-    const { data } = await supabase.auth.getUser();
-    if (!data.user) throw redirect({ to: "/auth" });
-    const { data: roles } = await supabase.from("user_roles").select("role").eq("user_id", data.user.id);
-    return { user: { id: data.user.id, email: data.user.email ?? "" }, ...accessFor((roles ?? []).map((r) => r.role)) };
+  beforeLoad: async ({ context, location }) => {
+    // The saved session is read without a network trip; the database and every server function
+    // still verify the person themselves, so this check only decides what the page shows.
+    const { data } = await supabase.auth.getSession();
+    const user = data.session?.user;
+    if (!user) throw redirect({ to: "/auth" });
+    // The dashboard download starts now, alongside the access check, instead of after it.
+    if (location.pathname === "/") void context.queryClient.prefetchQuery(dashboardHtmlQuery);
+    const rolesKey = ["my-roles", user.id];
+    const roles = await context.queryClient.fetchQuery({
+      queryKey: rolesKey,
+      staleTime: ACCESS_FRESH_MS,
+      queryFn: async (): Promise<AppRole[]> => {
+        const { data: rows } = await supabase.from("user_roles").select("role").eq("user_id", user.id);
+        return (rows ?? []).map((r) => r.role);
+      },
+    });
+    const access = accessFor(roles);
+    // Someone still waiting is asked again every time, so an approval shows up straight away.
+    if (!access.approved) context.queryClient.removeQueries({ queryKey: rolesKey });
+    return { user: { id: user.id, email: user.email ?? "" }, ...access };
   },
   component: Gate,
 });
