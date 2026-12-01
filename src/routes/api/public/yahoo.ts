@@ -34,11 +34,13 @@ const ALLOWED_SYMBOLS = new Set([
 // "daily" returns the exchange's official daily bars instead of minute bars.
 // "potter-h" / "potter-m" feed the Potter page: a year of hourly bars and a month of 5-minute bars,
 // both with premarket and after-hours included.
-const ALLOWED_RANGES = new Set(["5d", "1d", "daily", "potter-h", "potter-m", "matty-d", "elly-m", "elly-d", "elly-1"]);
+const ALLOWED_RANGES = new Set(["5d", "1d", "daily", "potter-h", "potter-m", "potter-mo", "matty-d", "elly-m", "elly-d", "elly-1"]);
+const SLOW_RANGES = new Set(["potter-h", "potter-m", "potter-mo", "matty-d", "elly-d"]);
 const RANGE_QUERY: Record<string, string> = {
   daily: "range=10d&interval=1d",
   "potter-h": "range=1y&interval=1h&includePrePost=true",
   "potter-m": "range=1mo&interval=5m&includePrePost=true",
+  "potter-mo": "range=20y&interval=1mo",
   // The Matty page: two years of exchange daily bars (weekly candles are built from them).
   "matty-d": "range=2y&interval=1d",
   // The EllyD page: five days of 5-minute bars with premarket (10-minute candles are built from them),
@@ -130,7 +132,18 @@ export const Route = createFileRoute("/api/public/yahoo")({
         }
         const rangeParam = url.searchParams.get("range") ?? "5d";
         const range = ALLOWED_RANGES.has(rangeParam) ? rangeParam : "5d";
-        return fetchYahooChart(raw, range);
+        // Slow-moving feeds (hourly, daily, monthly history) are kept at the edge for ten minutes, so a
+        // repeat scan or a reload is answered at once and Yahoo is asked far less often.
+        const edge = SLOW_RANGES.has(range) ? (globalThis as { caches?: { default?: Cache } }).caches?.default : undefined;
+        const key = new Request(`https://edge-cache.local/yahoo/${encodeURIComponent(raw)}/${range}`);
+        if (edge) {
+          try { const hit = await edge.match(key); if (hit) return hit; } catch { /* fall through to a fresh download */ }
+        }
+        const fresh = await fetchYahooChart(raw, range);
+        if (edge && fresh.ok) {
+          try { await edge.put(key, fresh.clone()); } catch { /* caching is optional */ }
+        }
+        return fresh;
       },
     },
   },

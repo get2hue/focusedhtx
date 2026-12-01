@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
-import { loadHourly } from "@/lib/potter/data";
+import { loadHourly, loadMonthly } from "@/lib/potter/data";
 import { aggregate, firedByTicker, HOURLY_TFS, regimeOf, scanTicker, signalsOn, signalsToCsv, summarize, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
@@ -30,7 +30,12 @@ const MAX_EXTRA = 40;
 const CARDS_STEP = 12;
 const ROWS_STEP = 25;
 /** The timeframes the user can switch between. */
-const TF_CHOICES: Tf[] = ["W", "24H", "12H", "4H", "2H"];
+const TF_CHOICES: Tf[] = ["M", "W", "24H", "12H", "4H", "2H"];
+/** What a scan reads: Monthly from the monthly feed, the rest (hidden 8H and 1H included) from the hourly feed. */
+const SCAN_TFS: Tf[] = ["M", ...HOURLY_TFS];
+/** Each timeframe has its own colour wherever fired signals are listed. */
+const TF_TONE: Partial<Record<Tf, string>> = { M: "bg-tf-m", W: "bg-tf-w", "24H": "bg-tf-24", "12H": "bg-tf-12", "4H": "bg-tf-4", "2H": "bg-tf-2" };
+const TF_EDGE: Partial<Record<Tf, string>> = { M: "border-t-tf-m", W: "border-t-tf-w", "24H": "border-t-tf-24", "12H": "border-t-tf-12", "4H": "border-t-tf-4", "2H": "border-t-tf-2" };
 const ALL_SET = new Set(POTTER_ALL);
 /** Price downloads running at once. */
 const SCAN_WORKERS = 16;
@@ -41,7 +46,7 @@ type Filter = "FIRED" | Status | "All";
 const FILTERS: Filter[] = ["FIRED", "TRIGGERED", "READY", "WATCH", "All"];
 const filterName = (f: Filter, tfName: string) => f === "FIRED" ? "Fired · all timeframes" : `${f === "TRIGGERED" ? "Fired" : f === "READY" ? "Ready" : f === "WATCH" ? "Watch" : "All"} · ${tfName}`;
 const filterHelp = (f: Filter, tfName: string) =>
-  f === "FIRED" ? "Fired: the entry has happened — a candle closed through the line. Shown for every timeframe at once (Weekly, 24H, 12H, 4H, 2H), with a chart for each one a ticker fired on."
+  f === "FIRED" ? "Fired: the entry has happened — a candle closed through the line. Shown for every timeframe at once (Monthly, Weekly, 24H, 12H, 4H, 2H), with a chart for each one a ticker fired on."
   : f === "TRIGGERED" ? `Fired on the ${tfName} only: the same entries as "Fired · all timeframes", narrowed to the timeframe picked above.`
   : f === "READY" ? `Ready: not fired yet. Price is sitting at the line and needs a ${tfName} candle to close through it.`
   : f === "WATCH" ? `Watch: not fired and not at the line yet. A ${tfName} setup is forming — nothing to do.`
@@ -107,7 +112,9 @@ function PotterPage() {
         const sym = list[next++]!;
         try {
           // Every offered timeframe is built from the hourly feed, so one download per ticker is enough.
-          found.push(scanTicker(sym, await loadHourly(sym), [], now, reg, undefined, HOURLY_TFS));
+          // Monthly candles are optional: a ticker without them is still scanned on the other timeframes.
+          const [hourly, monthly] = await Promise.all([loadHourly(sym), loadMonthly(sym).catch(() => [])]);
+          found.push(scanTicker(sym, hourly, [], now, reg, undefined, SCAN_TFS, monthly));
         } catch { bad.push(sym); }
         done += 1;
         if (id === runId.current) {
@@ -221,11 +228,11 @@ function PotterPage() {
               <h3 className="text-[15px] font-bold">
                 {g.ticker} <span className="font-medium text-muted-foreground">· fired on</span>{" "}
                 {g.signals.map((s) => (
-                  <span key={s.tf} className={`mr-1.5 inline-block rounded-full px-2.5 py-0.5 text-[12px] font-bold text-background ${s.dir === "Long" ? "bg-long" : "bg-short"}`}>{TF_NAME[s.tf]} {s.dir}</span>
+                  <span key={s.tf} className={`mr-1.5 inline-block rounded-full border border-white/30 px-2.5 py-0.5 text-[12px] font-bold text-white ${TF_TONE[s.tf] ?? "bg-foreground"}`}>{TF_NAME[s.tf]} {s.dir === "Long" ? "▲ Long" : "▼ Short"}</span>
                 ))}
               </h3>
               <div className="grid gap-4 lg:grid-cols-2">
-                {g.signals.map((s) => <SignalCard key={s.tf} s={s} />)}
+                {g.signals.map((s) => <SignalCard key={s.tf} s={s} colour />)}
               </div>
             </section>
           ))}
@@ -287,7 +294,7 @@ function PotterPage() {
   );
 }
 
-function SignalCard({ s }: { s: Signal }) {
+function SignalCard({ s, colour = false }: { s: Signal; colour?: boolean }) {
   const long = s.dir === "Long";
   const tone = long ? "text-long" : "text-short";
   const statusClass = s.status === "TRIGGERED" ? (long ? "bg-long text-background" : "bg-short text-background") : s.status === "READY" ? "bg-ready text-background" : "bg-muted text-muted-foreground";
@@ -298,12 +305,12 @@ function SignalCard({ s }: { s: Signal }) {
     ["R/R to T1", s.rr1 == null ? "—" : String(s.rr1)],
   ];
   return (
-    <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className="grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4">
+    <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className={`grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4 ${colour ? `border-t-[5px] ${TF_EDGE[s.tf] ?? ""}` : ""}`}>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-xl font-bold">{s.ticker}</h3>
         <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${statusClass}`}>{STATUS_WORD[s.status]}</span>
         <span className={`text-[15px] font-bold ${tone}`}>{s.dir} · {s.setup}</span>
-        <span className="ml-auto rounded-full bg-muted px-2.5 py-0.5 text-[12px] font-semibold">{TF_NAME[s.tf]}{s.triggerTf !== s.tf ? ` (fired on ${TF_NAME[s.triggerTf]})` : ""}</span>
+        <span className={`ml-auto rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${colour ? `border border-white/30 text-white ${TF_TONE[s.tf] ?? "bg-foreground"}` : "bg-muted"}`}>{TF_NAME[s.tf]}{s.triggerTf !== s.tf ? ` (fired on ${TF_NAME[s.triggerTf]})` : ""}</span>
       </div>
       <p className="text-[14.5px]">{s.reason}</p>
       <dl className="grid grid-cols-3 gap-x-3 gap-y-2 sm:grid-cols-6">

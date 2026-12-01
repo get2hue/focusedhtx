@@ -40,7 +40,7 @@ use the editor.
 - Focus uses `settings.watchlist` as a browser preference and the shared sorted chart grid; `ensureTicker` registers custom symbols lazily. Why: show the chosen group together without modifying built-in lists or persisting price feeds.
 - Mag 7 tickers are fetched only while their tab is open and are never cached in localStorage. Why: ten 5-day minute feeds exceed browser storage and waste data.
 - Tested HTML functions sit (15M_TIMER, FRESHNESS, DESPIKE, ALL_SORT, ENTRY_ENGINE, ENTRY_CARD, SELFHEAL, LINE_TONE). Why: `src/test/*.test.ts` extract them from there.
-- Symbol lists `CORE_SYMBOLS`, `MAG7_SYMBOLS`, `LIST_SYMBOLS` (split at AAPL into `ETF_LIST` and stocks-only `ALL_SYMBOLS`) must all be in `ALLOWED_SYMBOLS`. Only `PINNED_SYMBOLS` and Focus `settings.watchlist` are built up front; other cards are built lazily by `buildPanel` and paged by `layoutAll`. Why: hundreds of charts at once exhaust memory.
+- Symbol lists `CORE_SYMBOLS`, `MAG7_SYMBOLS`, `LIST_SYMBOLS` (split at AAPL into `ETF_LIST` and stocks-only `ALL_SYMBOLS`) must all be in `ALLOWED_SYMBOLS`. Only `PINNED_SYMBOLS` and Focus `settings.watchlist` are built up front; other cards are built lazily by `buildPanel` and paged by `layoutAll`; All shows `ALL_PER_PAGE` per page. Why: hundreds of charts at once exhaust memory.
 - Tickers outside the open tab are neither fetched nor shown in the banner/activity (`activeSymbols` / `viewSymbols`). Why: the user wants each tab to show only its own group.
 - Price updates keep a compact copy (`t.slim`) and fetch `range=1d` after the first `5d` load; `range=daily` supplies the exchange's official prior-day high/low/close, which override the minute bars in `analyzeTicker`. Why: speed, and minute bars have gaps and bad prints (early-close days).
 - Bar sessions follow `meta.tradingPeriods`, and `despikeBars` / `verifyAgainstExchange` (tested by `src/test/data-accuracy.test.ts`). Why: half days and stray prints corrupted PDH/PDL.
@@ -52,7 +52,7 @@ use the editor.
 - Data issues fix themselves: `clampToExchange` / `extendToExchange` fit today's bars to the exchange's range, a failing ticker is re-downloaded, one with no bars is set aside (`noSource`); notices are one line for 5s (`showNotice`, `BriefNotice`). Why: no piling warnings.
 - The self-healing check (`settingsProblems`, `diagnoseSite`, `healSummary`) sits (tested by `src/test/self-heal.test.ts`); `runSelfHeal` runs it from the 1s timer in the open page, repairs via `applyHealFixes`, and reports in `#healText` / `#healBar`. Why: the dashboard is a static file with no server job, so it must check and repair itself in the browser.
 - The line chart's colour comes from `lineTone`: the first 15m break, else the day's direction. Why: the line must agree with the card's break tag.
-- Scanners: `src/routes/_authenticated/{potter,matty,ellyd}.tsx` + `src/lib/{potter,matty,elly}/` (own `AGENTS.md`). Calculator: `src/lib/calculator.ts`, log in browser storage.
+- Scanners: `_authenticated/{potter,matty,ellyd}.tsx` + `src/lib/{potter,matty,elly}/` (own `AGENTS.md`). Calculator: `src/lib/calculator.ts`, log in browser storage.
 - Page `<select>` order Focused, Calculator, EllyD, Potter, Matty, Account; React pages share `PageChrome.tsx`. Why: iframe; one look.
-- A 2m card gets `tf-2m` (full row, taller chart). Why: readability.
+- A 2m card gets `tf-2m` (full row, taller chart); one open outside Focus. Why: readability.
 - Borders use `--box-border` / `--divider`; selected switches `--accent`. Why: both themes.

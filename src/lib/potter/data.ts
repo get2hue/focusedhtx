@@ -22,7 +22,7 @@ export function parseChart(json: unknown): Bar[] {
   return out;
 }
 
-async function load(symbol: string, range: "potter-h" | "potter-m"): Promise<Bar[]> {
+async function load(symbol: string, range: "potter-h" | "potter-m" | "potter-mo"): Promise<Bar[]> {
   const key = `${symbol}:${range}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < KEEP_MS) return hit.bars;
@@ -35,3 +35,5 @@ async function load(symbol: string, range: "potter-h" | "potter-m"): Promise<Bar
 
 export const loadHourly = (symbol: string) => load(symbol, "potter-h");
 export const loadFiveMinute = (symbol: string) => load(symbol, "potter-m");
+/** Twenty years of the exchange's monthly bars, for the Monthly timeframe. */
+export const loadMonthly = (symbol: string) => load(symbol, "potter-mo");

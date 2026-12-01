@@ -48,6 +48,12 @@
   --color-short: var(--short);
   --color-ready: var(--ready);
   --color-brand: var(--brand);
+  --color-tf-m: var(--tf-m);
+  --color-tf-w: var(--tf-w);
+  --color-tf-24: var(--tf-24);
+  --color-tf-12: var(--tf-12);
+  --color-tf-4: var(--tf-4);
+  --color-tf-2: var(--tf-2);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
@@ -103,6 +109,13 @@
   --short: oklch(0.52 0.19 22);
   --ready: oklch(0.5 0.12 55);
   --brand: oklch(0.53 0.24 265);
+  /* Potter timeframe colours: Monthly gold, Weekly purple, 24H black, 12H blue, 4H green, 2H red. */
+  --tf-m: oklch(0.62 0.14 85);
+  --tf-w: oklch(0.47 0.2 305);
+  --tf-24: oklch(0.15 0 0);
+  --tf-12: oklch(0.5 0.2 258);
+  --tf-4: oklch(0.5 0.14 150);
+  --tf-2: oklch(0.52 0.21 25);
   --foreground: oklch(0.19 0.02 255);
   --card: oklch(0.993 0.01 95);
   --card-foreground: oklch(0.19 0.02 255);

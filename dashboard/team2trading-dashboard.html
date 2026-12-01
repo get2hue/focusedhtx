@@ -262,6 +262,11 @@
   .all-title { font-size: 13.5px; font-weight: 600; color: var(--text-muted); }
   input.all-search { border: 1px solid var(--border); border-radius: 999px; background: var(--surface); padding: 7px 14px; font-size: 13.5px; width: 220px; max-width: 100%; }
   .all-more { display: none; grid-column: 1 / -1; order: 100000; height: 1px; }
+  .pager { grid-column: 1 / -1; order: 100001; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 18px 0 6px; }
+  .pager[hidden] { display: none; }
+  .pager .btn { border-color: var(--pill-border); }
+  .pager .btn:disabled { opacity: 0.4; cursor: default; }
+  .pager-text { font-size: 13px; font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; }
   .view-all .all-more { display: block; }
   .view-grid .charts-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px var(--cg); align-items: stretch; }
   .view-grid .p-price { font-size: 30px; }
@@ -2664,14 +2669,19 @@
         </div>
       </div>
       <div class="all-empty" id="allEmpty">No tickers match these filters right now.</div>
-      <div class="all-more" id="allMore" aria-hidden="true"></div>`;
+      <div class="all-more" id="allMore" aria-hidden="true"></div>
+      <nav class="pager" id="allPager" aria-label="Pages" hidden>
+        <button type="button" class="btn" id="pagePrev">‹ Previous</button>
+        <span class="pager-text" id="pageText" aria-live="polite"></span>
+        <button type="button" class="btn" id="pageNext">Next ›</button>
+      </nav>`;
     watchList.innerHTML = "";
     for (const sym of new Set([...PINNED_SYMBOLS, ...settings.watchlist])) buildPanel(sym);
     renderWatchlist();
 
     document.getElementById("allSearch").addEventListener("input", (e) => {
       allFilter = e.target.value.trim().toUpperCase();
-      allShown = ALL_PAGE;
+      allShown = ALL_PAGE; allPageIdx = 0;
       layoutAll();
     });
     const sortSelect = document.getElementById("sortSelect");
@@ -2680,7 +2690,7 @@
     sortSelect.addEventListener("change", () => {
       settings.sort = sortSelect.value;
       saveJsonStorage(STORAGE_KEYS.settings, settings);
-      allShown = ALL_PAGE;
+      allShown = ALL_PAGE; allPageIdx = 0;
       layoutAll();
     });
     grid.querySelectorAll(".chip-btn").forEach((btn) => {
@@ -2690,14 +2700,21 @@
         settings.filters[key] = !settings.filters[key];
         btn.setAttribute("aria-pressed", String(settings.filters[key]));
         saveJsonStorage(STORAGE_KEYS.settings, settings);
-        allShown = ALL_PAGE;
+        allShown = ALL_PAGE; allPageIdx = 0;
         layoutAll();
       });
     });
+    const turnPage = (by) => {
+      allPageIdx += by;
+      layoutAll();
+      document.getElementById("allTitle").scrollIntoView({ block: "start" });
+    };
+    document.getElementById("pagePrev").addEventListener("click", () => turnPage(-1));
+    document.getElementById("pageNext").addEventListener("click", () => turnPage(1));
     // More cards are added as the end of the list scrolls into view.
     new IntersectionObserver((entries) => {
       if (!entries.some((en) => en.isIntersecting)) return;
-      if (allShown < allOrder.length) { allShown += ALL_PAGE; layoutAll(); }
+      if (settings.view !== "all" && allShown < allOrder.length) { allShown += ALL_PAGE; layoutAll(); }
     }, { rootMargin: "900px" }).observe(document.getElementById("allMore"));
   }
 
@@ -2717,6 +2734,24 @@
       }
     }
   }, { rootMargin: "400px" });
+
+  // Switches one card between its 15-minute and 2-minute chart.
+  function setPanelTf(sym, tf) {
+    const t = state.tickers[sym];
+    t.tf = tf;
+    t.dom.panel.classList.toggle("tf-2m", tf === "2m");
+    t.dom.panel.querySelectorAll(".tf-tab").forEach((b) => {
+      const active = b.dataset.tf === tf;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", String(active));
+    });
+    if (t.analysis) {
+      const s = t.analysis.series[tf];
+      t.viewport = { startIndex: s.defaultStart, endIndex: s.defaultEnd };
+      t.crosshair = null;
+    }
+    redrawPanel(sym);
+  }
 
   function buildPanel(sym) {
     const grid = document.getElementById("chartsGrid");
@@ -2814,19 +2849,12 @@
         btn.addEventListener("click", () => {
           const tf = btn.dataset.tf;
           if (tState.tf === tf) return;
-          tState.tf = tf;
-          panel.classList.toggle("tf-2m", tf === "2m");
-          panel.querySelectorAll(".tf-tab").forEach((b) => {
-            const active = b.dataset.tf === tf;
-            b.classList.toggle("active", active);
-            b.setAttribute("aria-selected", String(active));
-          });
-          if (tState.analysis) {
-            const s = tState.analysis.series[tf];
-            tState.viewport = { startIndex: s.defaultStart, endIndex: s.defaultEnd };
-            tState.crosshair = null;
+          // Outside the Focus tab only one 2-minute chart is open at a time: the newest replaces the last one.
+          if (tf === "2m" && settings.view !== "focus") {
+            for (const other of SYMBOLS) if (other !== sym && state.tickers[other].dom && state.tickers[other].tf === "2m") setPanelTf(other, "15m");
           }
-          redrawPanel(sym);
+          setPanelTf(sym, tf);
+          if (tf === "2m" && settings.view !== "focus") panel.scrollIntoView({ block: "nearest" });
         });
       });
 
@@ -3132,6 +3160,9 @@
   const ALL_PAGE = 24;
   let allOrder = ALL_SYMBOLS.slice();
   let allShown = ALL_PAGE;
+  // The All tab shows ten tickers at a time with Previous / Next; the other lists grow while scrolling.
+  const ALL_PER_PAGE = 10;
+  let allPageIdx = 0;
   let allFilter = "";
   let allProgress = null;
 
@@ -3242,12 +3273,20 @@
       .filter((sym) => (!search || sym.includes(search) || state.tickers[sym].name.toUpperCase().includes(search))
         && (!filtering || (keys.get(sym).hasData && passesFilters(keys.get(sym), f))))
       .sort((x, y) => compareCards(settings.sort, keys.get(x), keys.get(y)));
-    const shown = new Set(allOrder.slice(0, allShown));
+    const paged = settings.view === "all";
+    const pages = Math.max(1, Math.ceil(allOrder.length / ALL_PER_PAGE));
+    allPageIdx = Math.min(Math.max(0, allPageIdx), pages - 1);
+    const from = paged ? allPageIdx * ALL_PER_PAGE : 0, to = paged ? from + ALL_PER_PAGE : allShown;
+    const shown = new Set(allOrder.slice(from, to));
     allOrder.forEach((sym, i) => {
-      if (i >= allShown) return;
+      if (i < from || i >= to) return;
       buildPanel(sym);
       state.tickers[sym].dom.panel.style.setProperty("--ord", String(i + 1));
     });
+    document.getElementById("allPager").hidden = !paged || pages < 2;
+    document.getElementById("pageText").textContent = `Page ${allPageIdx + 1} of ${pages}`;
+    document.getElementById("pagePrev").disabled = allPageIdx === 0;
+    document.getElementById("pageNext").disabled = allPageIdx >= pages - 1;
     for (const sym of SYMBOLS) {
       const t = state.tickers[sym];
       if (!t.dom) continue;
@@ -3284,7 +3323,7 @@
       if (!t.dom) continue;
       if (t.watch) t.watch.row.classList.toggle("active", sym === settings.focus);
     }
-    allShown = ALL_PAGE;
+    allShown = ALL_PAGE; allPageIdx = 0;
     layoutAll();
     // An alert for a ticker outside the open tab does not stay on screen.
     const banner = document.getElementById("alertBanner");
@@ -3307,7 +3346,7 @@
       const target = ETF_SYMBOLS.has(sym) ? "etf" : "all";
       if (settings.view !== target) setView(target);
       allFilter = sym;
-      allShown = ALL_PAGE;
+      allShown = ALL_PAGE; allPageIdx = 0;
       document.getElementById("allSearch").value = sym;
       layoutAll();
       return;

@@ -8,3 +8,5 @@
 - The gate reads the saved session locally (`getSession`) and remembers an approved person's roles for `ACCESS_FRESH_MS`; it also starts `dashboardHtmlQuery` for `/` alongside the access check. Why: a network check on every page switch made every page slow; the database and server functions still verify each call.
 - The dashboard's page picker posts `focused:navigate` to `_authenticated/index.tsx`, which navigates with the router (direct load only as a fallback). Why: a full reload on every switch was slow.
 - Potter and Matty keep their last finished scan in a module variable (`lastScan`) and show it at once on return while a new scan runs. Why: an empty page during every rescan felt slow.
+- `/api/public/yahoo` keeps slow history feeds (`SLOW_RANGES`) in the edge cache for ten minutes; live feeds are never kept. Why: repeat scans were slow and hit Yahoo for unchanged data.
+- The web font stylesheet is added by a small head script, not a blocking `<link>`. Why: first paint must not wait on Google Fonts.

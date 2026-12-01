@@ -4,10 +4,10 @@ import { POTTER_CONFIG, type PotterConfig } from "./config";
 
 export type Bar = { t: number; o: number; h: number; l: number; c: number };
 export type TfBar = Bar & { end: number };
-export const TFS = ["W", "24H", "12H", "8H", "4H", "2H", "1H", "30m", "15m", "5m"] as const;
+export const TFS = ["M", "W", "24H", "12H", "8H", "4H", "2H", "1H", "30m", "15m", "5m"] as const;
 export type Tf = (typeof TFS)[number];
-export const TF_NAME: Record<Tf, string> = { W: "Weekly", "24H": "24H", "12H": "12H", "8H": "8H", "4H": "4H", "2H": "2H", "1H": "1H", "30m": "30m", "15m": "15m", "5m": "5m" };
-const TF_SEC: Record<Tf, number> = { W: 604800, "24H": 86400, "12H": 43200, "8H": 28800, "4H": 14400, "2H": 7200, "1H": 3600, "30m": 1800, "15m": 900, "5m": 300 };
+export const TF_NAME: Record<Tf, string> = { M: "Monthly", W: "Weekly", "24H": "24H", "12H": "12H", "8H": "8H", "4H": "4H", "2H": "2H", "1H": "1H", "30m": "30m", "15m": "15m", "5m": "5m" };
+const TF_SEC: Record<Tf, number> = { M: 2678400, W: 604800, "24H": 86400, "12H": 43200, "8H": 28800, "4H": 14400, "2H": 7200, "1H": 3600, "30m": 1800, "15m": 900, "5m": 300 };
 /** Timeframes built from the hourly feed; the rest come from the 5-minute feed. */
 export const HOURLY_TFS: Tf[] = ["W", "24H", "12H", "8H", "4H", "2H", "1H"];
 
@@ -31,6 +31,11 @@ export function etMinuteOfDay(t: number): number {
 function bucket(t: number, tf: Tf): { key: number; end: number } {
   const off = etOffsetSec(t);
   const local = t + off;
+  if (tf === "M") {
+    // Calendar months in New York time; the candle closes when the next month starts.
+    const d = new Date(local * 1000), y = d.getUTCFullYear(), m = d.getUTCMonth();
+    return { key: y * 12 + m, end: Date.UTC(y, m + 1, 1) / 1000 - off };
+  }
   if (tf === "W") {
     const k = Math.floor((Math.floor(local / 86400) + 3) / 7); // Monday to Sunday
     return { key: k, end: ((k + 1) * 7 - 3) * 86400 - 2 * 86400 - 4 * 3600 - off }; // Friday 20:00 ET
@@ -292,7 +297,8 @@ function pathLevels(dir: 1 | -1, entry: number, box: Structure, all: Structure[]
   }
   const tol = 0.25 * box.atr;
   const targets: Target[] = [];
-  for (const t of list.filter((t) => dir * (t.price - entry) > tol).sort((x, y) => dir * (x.price - y.price))) {
+  // A measured move on a tall, long-term box can point below zero; a price cannot go there.
+  for (const t of list.filter((t) => t.price > 0 && dir * (t.price - entry) > tol).sort((x, y) => dir * (x.price - y.price))) {
     if (!targets.some((x) => Math.abs(x.price - t.price) < tol)) targets.push(t);
   }
   const space = limit == null ? "Open — no structure" : `${fmt(Math.min(edge, limit))}–${fmt(Math.max(edge, limit))} (50% at ${fmt((edge + limit) / 2)})`;
@@ -452,15 +458,16 @@ export function summarize(ticker: string, d: TfAnalysis | undefined, live: numbe
 
 /**
  * Scans one ticker top-down across `tfs` (every timeframe by default). `hourly` and `m5` must include
- * extended hours; `m5` may be empty when no timeframe under 1H is scanned.
+ * extended hours; `m5` may be empty when no timeframe under 1H is scanned. Monthly candles come from
+ * the exchange's own monthly bars (`monthly`), since the hourly feed only reaches back a year.
  */
-export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: number, regime: Regime, cfg: PotterConfig = POTTER_CONFIG, tfs: readonly Tf[] = TFS): ScanResult {
+export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: number, regime: Regime, cfg: PotterConfig = POTTER_CONFIG, tfs: readonly Tf[] = TFS, monthly: Bar[] = []): ScanResult {
   const live = (m5[m5.length - 1] ?? hourly[hourly.length - 1])?.c ?? NaN;
   const nowMin = etMinuteOfDay(nowSec);
   const byTf: TfAnalysis[] = [];
   const closedOf: Partial<Record<Tf, TfBar[]>> = {};
   for (const tf of tfs) {
-    const all = aggregate(HOURLY_TFS.includes(tf) ? hourly : m5, tf);
+    const all = aggregate(tf === "M" ? monthly : HOURLY_TFS.includes(tf) ? hourly : m5, tf);
     // No lookahead: only candles that have fully closed. The one exception the strategy names is the
     // 24H candle read near the close (15:30 ET onwards), its default end-of-day entry.
     const closed = all.filter((b) => b.end <= nowSec || (tf === "24H" && b === all[all.length - 1] && nowMin >= cfg.eodStartMin && b.end > nowSec && b.end - nowSec < 5 * 3600));
