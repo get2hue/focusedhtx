@@ -1179,8 +1179,9 @@
 
   // 2-minute entries. A 15min close beyond a level arms that side; the entry fires THE MOMENT price
   // touches the 13 EMA on the first fresh pullback (also inside a candle that is still forming), at
-  // the 13 EMA price, while the EMAs are stacked and fanning, the broken level still holds and the
-  // entry is outside the premarket range. No candle close is waited for (the user's choice: earlier
+  // the 13 EMA price, while the EMAs are stacked and fanning and the broken level still holds. A
+  // PDH/PDL break may be entered inside the premarket range (blocking it left SPY and QQQ
+  // with a break and no entry). No candle close is waited for (the user's choice: earlier
   // entries, more false starts). One trade at a time per ticker and one entry per break (no adds);
   // the trade ends at its target or on one 2m close through the 13 EMA, the entry candle's included.
   function findEntries(o) {
@@ -1236,7 +1237,6 @@
           if (t.used || !t.away) return false;
           const long = t.lc.dir === "LONG";
           const price = priceAt(long);
-          if (pmh !== null && pml !== null && price > pml && price < pmh) return false;
           const touched = long ? b.low <= line * 1.001 : b.high >= line * 0.999;
           const holding = long ? price > t.lc.levelPrice : price < t.lc.levelPrice;
           const trend = long ? ema.state === "BULLISH_FANNING" && price > e200 : ema.state === "BEARISH_FANNING" && price < e200;

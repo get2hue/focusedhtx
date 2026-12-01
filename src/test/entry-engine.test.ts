@@ -60,8 +60,8 @@ describe("2-minute entries after a 15min break", () => {
     expect(run([AWAY, TOUCH], [armed("PDH", { levelPrice: 101.3 })]).entries).toEqual([]);
   });
 
-  it("stays out inside the premarket range and when the EMAs are not stacked", () => {
-    expect(run([AWAY, TOUCH], [armed("PDH")], { pmh: 105, pml: 99 }).entries).toEqual([]);
+  it("enters a held break even inside the premarket range, but stays out when the EMAs are not stacked", () => {
+    expect(run([AWAY, TOUCH], [armed("PDH")], { pmh: 105, pml: 99 }).entries.map((e) => e.level)).toEqual(["PDH"]);
     const braided = { ema13: [101, 101], ema48: [101.2, 101.2], ema200: [100, 100] };
     expect(run([AWAY, TOUCH], [armed("PDH")], { emas2: braided }).entries).toEqual([]);
   });
