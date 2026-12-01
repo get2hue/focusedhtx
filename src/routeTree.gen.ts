@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CalculatorRouteImport } from './routes/calculator'
+import { Route as MattyRouteImport } from './routes/matty'
 import { Route as PotterRouteImport } from './routes/potter'
 import { Route as ApiPublicYahooRouteImport } from './routes/api/public/yahoo'
 
@@ -22,6 +23,11 @@ const IndexRoute = IndexRouteImport.update({
 const CalculatorRoute = CalculatorRouteImport.update({
   id: '/calculator',
   path: '/calculator',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MattyRoute = MattyRouteImport.update({
+  id: '/matty',
+  path: '/matty',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PotterRoute = PotterRouteImport.update({
@@ -38,12 +44,14 @@ const ApiPublicYahooRoute = ApiPublicYahooRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/calculator': typeof CalculatorRoute
+  '/matty': typeof MattyRoute
   '/potter': typeof PotterRoute
   '/api/public/yahoo': typeof ApiPublicYahooRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/calculator': typeof CalculatorRoute
+  '/matty': typeof MattyRoute
   '/potter': typeof PotterRoute
   '/api/public/yahoo': typeof ApiPublicYahooRoute
 }
@@ -51,20 +59,28 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/calculator': typeof CalculatorRoute
+  '/matty': typeof MattyRoute
   '/potter': typeof PotterRoute
   '/api/public/yahoo': typeof ApiPublicYahooRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/calculator' | '/potter' | '/api/public/yahoo'
+  fullPaths: '/' | '/calculator' | '/matty' | '/potter' | '/api/public/yahoo'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/calculator' | '/potter' | '/api/public/yahoo'
-  id: '__root__' | '/' | '/calculator' | '/potter' | '/api/public/yahoo'
+  to: '/' | '/calculator' | '/matty' | '/potter' | '/api/public/yahoo'
+  id:
+    | '__root__'
+    | '/'
+    | '/calculator'
+    | '/matty'
+    | '/potter'
+    | '/api/public/yahoo'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CalculatorRoute: typeof CalculatorRoute
+  MattyRoute: typeof MattyRoute
   PotterRoute: typeof PotterRoute
   ApiPublicYahooRoute: typeof ApiPublicYahooRoute
 }
@@ -83,6 +99,13 @@ declare module '@tanstack/react-router' {
       path: '/calculator'
       fullPath: '/calculator'
       preLoaderRoute: typeof CalculatorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/matty': {
+      id: '/matty'
+      path: '/matty'
+      fullPath: '/matty'
+      preLoaderRoute: typeof MattyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/potter': {
@@ -105,6 +128,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CalculatorRoute: CalculatorRoute,
+  MattyRoute: MattyRoute,
   PotterRoute: PotterRoute,
   ApiPublicYahooRoute: ApiPublicYahooRoute,
 }

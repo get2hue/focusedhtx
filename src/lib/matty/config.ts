@@ -1,0 +1,61 @@
+// Every MattyDayTrades rule is a named number here, so the strategy can be tuned in one place.
+export const MATTY_CONFIG = {
+  atrPeriod: 14,
+  /** Candles on each side that a high/low must beat to count as a prior high/low. */
+  pivotSpan: 2,
+  /** Prior highs/lows within this many ATRs of each other are one level zone. */
+  zoneAtr: 0.5,
+  /** Touches a zone needs to be trade-grade (major). Fewer = minor, context only. */
+  majorTouches: 3,
+  /** Closed candles read per timeframe when drawing levels. */
+  levelLookback: { W: 104, D: 250, "4H": 250, "1H": 300 },
+  /** Thin price action: a daily candle this many ATRs tall, mostly body, that few other candles sit inside. */
+  thinRangeAtr: 1.8,
+  thinBodyPct: 0.7,
+  thinMaxBarsInside: 2,
+  thinLookback: 120,
+  /** Box: candles in the range, most ATRs tall it may be, tests needed per side, how near an edge counts as a test. */
+  boxMinBars: 15,
+  boxMaxBars: 60,
+  boxMaxAtr: 4,
+  /** Sideways check: each third of the box must be centred within this share of its height from the middle. */
+  boxDriftPct: 0.2,
+  boxMinTests: 2,
+  boxTouchPct: 0.15,
+  /** A trigger stays actionable for this many closed candles. */
+  freshBars: 3,
+  /** Price within this many ATRs of a trigger is READY. */
+  readyAtr: 0.25,
+  /** Gap fill: smallest gap (percent of yesterday's close), sessions looked back for an unfilled gap. */
+  gapMinPct: 1,
+  gapLookbackDays: 3,
+  gapReadyAtr: 0.15,
+  /** Get Money: the impulse candle must be this many ATRs and this many median ranges tall, mostly body. */
+  impulseAtrMult: 2.5,
+  impulseMedianMult: 2.5,
+  impulseMedianLookback: 20,
+  impulseBodyPct: 0.5,
+  /** Candles back an impulse may be, per timeframe. */
+  impulseLookback: { W: 4, D: 10 },
+  trappedLookbackDays: 120,
+  /** Blind Man: how far (5-minute ATRs) a wick must pass the zone, how many 5-minute candles it may stay beyond, stop buffer. */
+  sweepAtr: 0.1,
+  sweepMaxBars: 6,
+  sweepStopAtr: 0.1,
+  /** A retest or FVG entry must come within this many 5-minute candles of the snap-back close. */
+  sweepEntryBars: 12,
+  blindFreshBars: 6,
+  /** A major level within this many daily ATRs of price is on Blind Man watch. */
+  blindWatchAtr: 0.5,
+  /** Premium stops, shown as text: option prices are not available here. */
+  premiumStopSwing: "-25%",
+  premiumStopDay: "-18% to -20%",
+  /** Options flow filter (ranking only). */
+  flowPremium: 100_000,
+  flowPremiumFloor: 50_000,
+  flowMaxDte: 30,
+  /** SPX gamma stack example threshold; unused until a gamma provider is connected. */
+  gammaStack: 1_500_000_000,
+  chartBars: 90,
+};
+export type MattyConfig = typeof MATTY_CONFIG;

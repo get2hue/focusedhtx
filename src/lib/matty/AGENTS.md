@@ -1,0 +1,10 @@
+# src/lib/matty
+
+- `engine.ts` holds the MattyDayTrades rules; every threshold is a named value in `config.ts` (tested by `src/test/matty.test.ts`). Why: the strategy must stay tunable in one place.
+- Levels come first (`findLevels` → `mergeLevels`); every setup takes its trigger, stop and targets from levels, and `applyFlow` can only mark or list, never create a signal. Why: "levels are the strategy" in the user's sheet.
+- Signals read closed candles only (`closedAt`), regular session only (`regular`). Why: no lookahead.
+- Get Money is a fade (impulse up → Puts); Blind Man entries come only from 5-minute candles after a wick sweep. Why: the sheet calls the reverse a failed build.
+- Scanner only: never add order placement, position sizing or a loss limit. Why: the sheet forbids them.
+- Options flow, gamma and the SPX module have no data provider: show them as unavailable, never invent values. Why: the sheet's rule.
+- Watchlist: `POTTER_ALL` plus the user's manual tickers (`matty.extra`). Why: the user asked for the All list.
+- Data: the Yahoo route's `matty-d` (2y daily) plus Potter's `potter-h`; the 5-minute `potter-m` feed is downloaded only when `needsFiveMinute` (open gap or price near a major level). Why: keep a scan of the whole list light on Yahoo.

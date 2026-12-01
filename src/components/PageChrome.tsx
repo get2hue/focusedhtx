@@ -10,6 +10,7 @@ const PAGES = [
   { value: "focused", label: "Focused", to: "/" },
   { value: "calculator", label: "Calculator", to: "/calculator" },
   { value: "potter", label: "Potter", to: "/potter" },
+  { value: "matty", label: "Matty", to: "/matty" },
 ] as const;
 export type PageName = (typeof PAGES)[number]["value"];
 
@@ -42,7 +43,7 @@ export function PageSelect({ page }: { page: PageName }) {
   const navigate = useNavigate();
   return (
     <div className="flex items-center gap-2">
-      <span className="grid size-[26px] place-items-center rounded-lg bg-foreground text-[11px] font-extrabold text-background">{page === "calculator" ? "C" : "P"}</span>
+      <span className="grid size-[26px] place-items-center rounded-lg bg-foreground text-[11px] font-extrabold text-background">{page.charAt(0).toUpperCase()}</span>
       <span className="relative inline-flex">
       <select
         aria-label="Page"

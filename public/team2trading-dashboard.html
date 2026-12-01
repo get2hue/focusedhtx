@@ -422,6 +422,7 @@
         <option value="focused" selected>Focused</option>
         <option value="calculator">Calculator</option>
         <option value="potter">Potter</option>
+        <option value="matty">Matty</option>
       </select></span>
     </div>
     <div class="status" id="connStatus" role="status">
@@ -3668,7 +3669,7 @@
     // Page switcher: Calculator and Potter are separate pages of the app.
     const pageSelect = document.getElementById("pageSelect");
     pageSelect.addEventListener("change", () => {
-      if (pageSelect.value !== "potter" && pageSelect.value !== "calculator") return;
+      if (!["potter", "calculator", "matty"].includes(pageSelect.value)) return;
       const path = `/${pageSelect.value}`;
       try {
         if (window.top !== window.self && window.top.location.origin === window.location.origin) { window.top.location.assign(path); return; }

@@ -34,11 +34,13 @@ const ALLOWED_SYMBOLS = new Set([
 // "daily" returns the exchange's official daily bars instead of minute bars.
 // "potter-h" / "potter-m" feed the Potter page: a year of hourly bars and a month of 5-minute bars,
 // both with premarket and after-hours included.
-const ALLOWED_RANGES = new Set(["5d", "1d", "daily", "potter-h", "potter-m"]);
+const ALLOWED_RANGES = new Set(["5d", "1d", "daily", "potter-h", "potter-m", "matty-d"]);
 const RANGE_QUERY: Record<string, string> = {
   daily: "range=10d&interval=1d",
   "potter-h": "range=1y&interval=1h&includePrePost=true",
   "potter-m": "range=1mo&interval=5m&includePrePost=true",
+  // The Matty page: two years of exchange daily bars (weekly candles are built from them).
+  "matty-d": "range=2y&interval=1d",
 };
 
 const YAHOO_HEADERS = {
@@ -79,7 +81,7 @@ async function fetchYahooChart(symbol: string, range: string): Promise<Response>
     try {
       const upstream = await fetch(url, { headers: YAHOO_HEADERS });
       if (upstream.ok) {
-        const potter = range.startsWith("potter");
+        const potter = range.startsWith("potter") || range.startsWith("matty");
         const body = potter ? slimChart(await upstream.text()) : await upstream.text();
         return new Response(body, {
           status: 200,
