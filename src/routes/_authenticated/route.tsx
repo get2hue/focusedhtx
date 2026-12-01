@@ -28,7 +28,7 @@ function Waiting({ email }: { email: string }) {
   const signOut = useSignOut();
   return (
     <main className="grid min-h-dvh place-items-center bg-background px-4 text-foreground">
-      <div className="w-full max-w-sm rounded-2xl border border-foreground/40 bg-card shadow-box p-6 text-center">
+      <div className="w-full max-w-sm rounded-2xl border border-edge bg-card shadow-box p-6 text-center">
         <span className="mx-auto grid size-10 place-items-center rounded-xl bg-foreground text-[17px] font-extrabold text-background">F</span>
         <h1 className="mt-4 text-xl font-bold">Waiting for approval</h1>
         <p className="mt-2 text-[14px] text-muted-foreground">
@@ -36,7 +36,7 @@ function Waiting({ email }: { email: string }) {
         </p>
         <div className="mt-5 grid gap-2">
           <button type="button" onClick={() => void router.invalidate()} className="h-11 rounded-full bg-foreground text-[15px] font-bold text-background">Check again</button>
-          <button type="button" onClick={() => void signOut()} className="h-11 rounded-full border border-border bg-card text-[15px] font-semibold">Sign out</button>
+          <button type="button" onClick={() => void signOut()} className="h-11 rounded-full border border-edge bg-card shadow-box text-[15px] font-semibold">Sign out</button>
         </div>
       </div>
     </main>

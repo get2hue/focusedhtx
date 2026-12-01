@@ -12,6 +12,7 @@
     --border: #e1d9c5;
     --divider: #a89d82;
     --box-border: #2c3138;
+    --divider-shadow: rgba(44,49,56,0.34);
     --shadow: 0 1px 2px rgba(44,49,56,0.10), 0 6px 16px rgba(44,49,56,0.13);
     --accent: #e8590c; --on-accent: #ffffff;
     --text: #0c0d0f;
@@ -43,7 +44,7 @@
 
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #0b0c0e; --surface: #0b0c0e; --surface-2: #191b1f; --border: #2a2d33; --divider: #5d636e; --box-border: #dfe3e8; --shadow: 0 1px 2px rgba(0,0,0,0.5), 0 8px 20px rgba(0,0,0,0.6); --accent: #ff8a3d; --on-accent: #0b0c0e;
+    --bg: #0b0c0e; --surface: #0b0c0e; --surface-2: #191b1f; --border: #2a2d33; --divider: #5d636e; --box-border: #dfe3e8; --divider-shadow: rgba(223,227,232,0.30); --shadow: 0 1px 2px rgba(0,0,0,0.5), 0 8px 20px rgba(0,0,0,0.6); --accent: #ff8a3d; --on-accent: #0b0c0e;
     --text: #f2f3f5; --text-muted: #9199a5;
     --up: #1fc7a8; --up-strong: #3ddbbd; --up-bg: rgba(31, 199, 168, 0.13);
     --down: #ff5967; --down-strong: #ff7d88; --down-bg: rgba(255, 89, 103, 0.13);
@@ -221,9 +222,10 @@
   .view-grid .ticker-panel.off { display: none; }
   /* Divider lines between cards: one down each column gap, one under each row. */
   .view-grid .charts-grid { --cg: 32px; overflow-x: clip; }
-  .view-grid .ticker-panel { position: relative; padding-bottom: 22px; border-bottom: 1px solid var(--divider); }
+  .view-grid .ticker-panel { position: relative; padding-bottom: 22px; }
+  .view-grid .ticker-panel::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--divider); box-shadow: 0 2px 6px var(--divider-shadow); pointer-events: none; }
   .view-grid .setups:not([open]) summary { border-bottom: none; padding-bottom: 0; }
-  .view-grid .ticker-panel::before { content: ""; position: absolute; top: 0; bottom: 22px; left: calc(var(--cg) / -2); width: 1px; background: var(--divider); pointer-events: none; }
+  .view-grid .ticker-panel::before { content: ""; position: absolute; top: 0; bottom: 22px; left: calc(var(--cg) / -2); width: 1px; background: var(--divider); box-shadow: 2px 0 6px var(--divider-shadow); pointer-events: none; }
   .view-grid .p-head { display: grid; grid-template-rows: 1fr auto; align-content: start; }
   .view-grid .p-badges { justify-content: flex-start; min-height: 26px; }
   .all-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

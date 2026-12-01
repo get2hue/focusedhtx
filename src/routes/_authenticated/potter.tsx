@@ -156,7 +156,7 @@ function PotterPage() {
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border px-3 py-2.5 shadow-box sm:px-6 sm:py-3 relative z-10">
+      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-divider px-3 py-2.5 shadow-box sm:px-6 sm:py-3 relative z-10">
         <PageSelect page="potter" />
         <p className="order-last min-w-0 basis-full text-[12.5px] text-muted-foreground sm:order-none sm:basis-auto sm:text-[13px]" role="status">
           {progress ? `Scanning ${progress.done} of ${progress.total}…` : scannedAt ? `Scanned ${scannedAt} ET · closed candles only · premarket and after-hours included` : "Starting…"}
@@ -164,8 +164,8 @@ function PotterPage() {
         </p>
         <div className="ml-auto flex items-center gap-2">
           <ThemeBulb dark={dark} onToggle={toggleTheme} />
-          <button type="button" onClick={() => void scan(watchlist)} disabled={Boolean(progress)} className="rounded-full border border-border bg-card px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Scan again</button>
-          <button type="button" onClick={downloadCsv} disabled={!signals.length} className="rounded-full border border-border bg-card px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Download CSV</button>
+          <button type="button" onClick={() => void scan(watchlist)} disabled={Boolean(progress)} className="rounded-full border border-edge bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Scan again</button>
+          <button type="button" onClick={downloadCsv} disabled={!signals.length} className="rounded-full border border-edge bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Download CSV</button>
         </div>
       </header>
 
@@ -173,16 +173,16 @@ function PotterPage() {
         <section aria-label="Watchlist" className="grid gap-2">
           <h2 className="text-[13px] font-bold text-muted-foreground">Watchlist</h2>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-brand bg-brand px-3 py-1 text-[13px] font-semibold text-background">All · {POTTER_ALL.length} stocks</span>
+            <span className="rounded-full border border-brand bg-brand shadow-box px-3 py-1 text-[13px] font-semibold text-background">All · {POTTER_ALL.length} stocks</span>
             {extras.map((sym) => (
-              <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-border bg-card py-1 pl-3 pr-1 text-[13px] font-semibold">
+              <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-edge bg-card shadow-box py-1 pl-3 pr-1 text-[13px] font-semibold">
                 {sym}
                 <button type="button" aria-label={`Remove ${sym}`} onClick={() => save(extras.filter((s) => s !== sym))} className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-muted">×</button>
               </span>
             ))}
             <form onSubmit={(e) => { e.preventDefault(); add(); }} className="flex gap-2">
-              <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add ticker" aria-label="Add ticker" className="w-28 rounded-full border border-border bg-card px-3 py-1 text-[13px]" />
-              <button type="submit" className="rounded-full bg-foreground px-3 py-1 text-[13px] font-semibold text-background">Add</button>
+              <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add ticker" aria-label="Add ticker" className="w-28 rounded-full border border-edge bg-card shadow-box px-3 py-1 text-[13px]" />
+              <button type="submit" className="rounded-full bg-foreground shadow-box px-3 py-1 text-[13px] font-semibold text-background">Add</button>
             </form>
           </div>
         </section>
@@ -192,7 +192,7 @@ function PotterPage() {
             <span className="mr-2 text-[13px] font-bold text-muted-foreground">Timeframe</span>
             {TF_CHOICES.map((t) => (
               <button key={t} type="button" aria-pressed={tf === t} onClick={() => pickTf(t)}
-                className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${tf === t ? "border-brand bg-brand text-background" : "border-border bg-card text-muted-foreground"}`}>
+                className={`rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${tf === t ? "border-brand bg-brand text-background" : "border-edge bg-card text-muted-foreground"}`}>
                 {TF_NAME[t]}
               </button>
             ))}
@@ -201,15 +201,15 @@ function PotterPage() {
             <h2 className="mr-2 text-lg font-bold">Signals</h2>
             {FILTERS.map((f) => (
               <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); setCardLimit(CARDS_STEP); }}
-                className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${filter === f ? "border-brand bg-brand text-background" : "border-border bg-card text-muted-foreground"}`}>
+                className={`rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${filter === f ? "border-brand bg-brand text-background" : "border-edge bg-card text-muted-foreground"}`}>
                 {filterName(f, TF_NAME[tf])} ({count(f)})
               </button>
             ))}
           </div>
           <p className="text-[13px] text-muted-foreground" data-testid="filter-help">{filterHelp(filter, TF_NAME[tf])}</p>
-          {isFired && !progress && firedGroups.length === 0 && <p className="rounded-lg border border-border bg-card shadow-box p-5 text-[15px]">Nothing has fired on this watchlist right now.</p>}
+          {isFired && !progress && firedGroups.length === 0 && <p className="rounded-lg border border-edge bg-card shadow-box p-5 text-[15px]">Nothing has fired on this watchlist right now.</p>}
           {isFired && firedGroups.slice(0, cardLimit).map((g) => (
-            <section key={g.ticker} aria-label={`${g.ticker} fired signals`} className="grid gap-3 border-t border-border pt-4">
+            <section key={g.ticker} aria-label={`${g.ticker} fired signals`} className="grid gap-3 border-t border-divider pt-4">
               <h3 className="text-[15px] font-bold">
                 {g.ticker} <span className="font-medium text-muted-foreground">· fired on</span>{" "}
                 {g.signals.map((s) => (
@@ -222,12 +222,12 @@ function PotterPage() {
             </section>
           ))}
           {isFired && firedGroups.length > cardLimit && (
-            <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-border bg-card px-5 py-2 text-[13px] font-semibold">
+            <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-edge bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
               Show more ({firedGroups.length - cardLimit} tickers left)
             </button>
           )}
           {!isFired && !progress && shown.length === 0 && (
-            <p className="rounded-lg border border-border bg-card shadow-box p-5 text-[15px]">
+            <p className="rounded-lg border border-edge bg-card shadow-box p-5 text-[15px]">
               {signals.length ? "Nothing here right now. Pick another filter to see the rest." : `No ${TF_NAME[tf]} setups on this watchlist right now. The summary below shows where each ticker sits.`}
             </p>
           )}
@@ -235,7 +235,7 @@ function PotterPage() {
             {shown.slice(0, cardLimit).map((s) => <SignalCard key={`${s.ticker}-${s.tf}`} s={s} />)}
           </div>
           {shown.length > cardLimit && (
-            <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-border bg-card px-5 py-2 text-[13px] font-semibold">
+            <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-edge bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
               Show more ({shown.length - cardLimit} left)
             </button>
           )}
@@ -243,14 +243,14 @@ function PotterPage() {
 
         <section aria-label="Watchlist summary" className="grid gap-3">
           <h2 className="text-lg font-bold">Watchlist summary <span className="text-[13px] font-medium text-muted-foreground">· where each ticker sits on the {TF_NAME[tf]}</span></h2>
-          <div className="overflow-x-auto rounded-lg border border-border bg-card shadow-box">
+          <div className="overflow-x-auto rounded-lg border border-edge bg-card shadow-box">
             <table className="w-full text-left text-[13px] sm:min-w-[640px] sm:text-[13.5px]">
               <thead className="text-muted-foreground">
                 <tr>{["Ticker", "Price", `${TF_NAME[tf]} structure`, "Where price is", "Nearest line", "Top", "Cost basis", "Floor"].map((h, i) => <th key={h} className={`px-2 py-2 font-semibold sm:px-3 ${i === 4 ? "hidden md:table-cell" : i > 4 ? "hidden sm:table-cell" : ""}`}>{h}</th>)}</tr>
               </thead>
               <tbody>
                 {(allRows ? summaries : summaries.slice(0, ROWS_STEP)).map((r) => (
-                  <tr key={r.ticker} className="border-t border-border">
+                  <tr key={r.ticker} className="border-t border-divider">
                     <td className="px-2 py-2 font-bold sm:px-3">{r.ticker}</td>
                     <td className="px-2 py-2 tabular-nums sm:px-3">{Number.isFinite(r.price) ? price(r.price) : "—"}</td>
                     <td className="px-2 py-2 sm:px-3">{r.state}</td>
@@ -263,7 +263,7 @@ function PotterPage() {
             </table>
           </div>
           {summaries.length > ROWS_STEP && (
-            <button type="button" onClick={() => setAllRows(!allRows)} className="justify-self-center rounded-full border border-border bg-card px-5 py-2 text-[13px] font-semibold">
+            <button type="button" onClick={() => setAllRows(!allRows)} className="justify-self-center rounded-full border border-edge bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
               {allRows ? "Show fewer" : `Show all ${summaries.length}`}
             </button>
           )}
@@ -290,7 +290,7 @@ function SignalCard({ s }: { s: Signal }) {
     ["R/R to T1", s.rr1 == null ? "—" : String(s.rr1)],
   ];
   return (
-    <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className="grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-foreground/80 bg-card shadow-box p-3 sm:p-4">
+    <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className="grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-xl font-bold">{s.ticker}</h3>
         <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${statusClass}`}>{STATUS_WORD[s.status]}</span>

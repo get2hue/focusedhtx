@@ -62,18 +62,18 @@ function AccountPage() {
   const signOut = useSignOut();
   return (
     <div className="min-h-dvh bg-background text-foreground">
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border px-3 py-2.5 shadow-box sm:px-6 sm:py-3 relative z-10">
+      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-divider px-3 py-2.5 shadow-box sm:px-6 sm:py-3 relative z-10">
         <PageSelect page="account" />
         <div className="ml-auto"><ThemeBulb dark={dark} onToggle={toggleTheme} /></div>
       </header>
       <main className="mx-auto grid max-w-2xl gap-5 px-3 py-5 sm:px-6">
-        <section className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-foreground/40 bg-card shadow-box p-4">
+        <section className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-edge bg-card shadow-box p-4">
           <div className="min-w-0">
             <h1 className="text-[13px] font-semibold text-muted-foreground">Signed in as</h1>
             <p className="truncate text-[17px] font-bold">{user.email}</p>
             <p className="text-[13px] text-muted-foreground">{isAdmin ? "Owner — you decide who gets in." : "You have access."}</p>
           </div>
-          <button type="button" onClick={() => void signOut()} className="h-10 shrink-0 rounded-full border border-foreground/40 bg-card px-4 text-[14px] font-bold">Sign out</button>
+          <button type="button" onClick={() => void signOut()} className="h-10 shrink-0 rounded-full border border-edge bg-card shadow-box px-4 text-[14px] font-bold">Sign out</button>
         </section>
         {isAdmin && <People ownId={user.id} />}
       </main>
@@ -97,8 +97,8 @@ function People({ ownId }: { ownId: string }) {
   const waiting = people.filter((p) => p.status === "waiting").length;
 
   return (
-    <section className="rounded-2xl border border-foreground/40 bg-card shadow-box">
-      <div className="border-b border-border px-4 py-3">
+    <section className="rounded-2xl border border-edge bg-card shadow-box">
+      <div className="border-b border-divider px-4 py-3">
         <h2 className="text-[17px] font-bold">People</h2>
         <p className="text-[13px] text-muted-foreground" role="status">
           {people.length} registered · {waiting ? `${waiting} waiting for your approval` : "nobody waiting"}
@@ -107,7 +107,7 @@ function People({ ownId }: { ownId: string }) {
       </div>
       <ul>
         {people.map((p) => (
-          <li key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border px-4 py-3 last:border-b-0">
+          <li key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-divider px-4 py-3 last:border-b-0">
             <div className="min-w-0">
               <p className="truncate text-[15px] font-semibold">{p.email || "No email"}{p.id === ownId && <span className="font-normal text-muted-foreground"> (you)</span>}</p>
               <p className="text-[12.5px] text-muted-foreground">
@@ -115,10 +115,10 @@ function People({ ownId }: { ownId: string }) {
               </p>
             </div>
             {p.status === "waiting" && (
-              <button type="button" disabled={change.isPending} onClick={() => change.mutate({ person: p, allow: true })} className="h-9 shrink-0 rounded-full bg-foreground px-4 text-[13px] font-bold text-background disabled:opacity-50">Approve</button>
+              <button type="button" disabled={change.isPending} onClick={() => change.mutate({ person: p, allow: true })} className="h-9 shrink-0 rounded-full bg-foreground shadow-box px-4 text-[13px] font-bold text-background disabled:opacity-50">Approve</button>
             )}
             {p.status === "approved" && (
-              <button type="button" disabled={change.isPending} onClick={() => change.mutate({ person: p, allow: false })} className="h-9 shrink-0 rounded-full border border-border bg-card px-4 text-[13px] font-semibold disabled:opacity-50">Remove access</button>
+              <button type="button" disabled={change.isPending} onClick={() => change.mutate({ person: p, allow: false })} className="h-9 shrink-0 rounded-full border border-edge bg-card shadow-box px-4 text-[13px] font-semibold disabled:opacity-50">Remove access</button>
             )}
           </li>
         ))}
