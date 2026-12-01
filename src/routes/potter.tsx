@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BackToTop, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
+import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { loadHourly } from "@/lib/potter/data";
 import { aggregate, firedByTicker, HOURLY_TFS, regimeOf, scanTicker, signalsOn, signalsToCsv, summarize, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
@@ -185,8 +185,6 @@ function PotterPage() {
               <button type="submit" className="rounded-full bg-foreground px-3 py-1 text-[13px] font-semibold text-background">Add</button>
             </form>
           </div>
-          {note && <p className="text-[13px] text-muted-foreground" role="status">{note}</p>}
-          {failed.length > 0 && <p className="text-[13px] font-semibold text-ready">No prices for: {failed.join(", ")}</p>}
         </section>
 
         <section aria-label="Signals" className="grid gap-4">
@@ -275,6 +273,7 @@ function PotterPage() {
           Scanner only: it finds and ranks setups and never places a trade. Position size is your decision. Not checked here: earnings dates, FOMC/CPI dates, live option prices (so no "cheap contract" flag) and timeframes under 2H.
         </p>
       </main>
+      <BriefNotice text={note || (failed.length ? `No prices for ${failed.slice(0, 3).join(", ")}${failed.length > 3 ? ` +${failed.length - 3}` : ""} — skipped` : "")} />
       <BackToTop />
     </div>
   );

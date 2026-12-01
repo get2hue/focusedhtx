@@ -109,11 +109,11 @@
   #dataDate { color: var(--text); font-weight: 600; }
   .verify.ok { color: var(--up-strong); font-weight: 600; }
   .verify.warn { color: var(--ready); font-weight: 700; }
-  .issue-bar { padding: 9px 24px; background: var(--ready-bg); color: var(--ready); font-size: 13px; font-weight: 600; }
-  .issue-bar[hidden] { display: none; }
-  .heal-bar { padding: 9px 24px; background: var(--up-bg); color: var(--up-strong); font-size: 13px; font-weight: 600; }
-  .heal-bar.working { background: var(--ready-bg); color: var(--ready); }
-  .heal-bar[hidden] { display: none; }
+  /* One short notice at a time: a single line that shows briefly and goes away by itself. */
+  .notice { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 70; max-width: min(92vw, 520px);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 8px 16px; border-radius: 999px;
+    background: var(--text); color: var(--on-text); font-size: 13px; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,0.22); }
+  .notice[hidden] { display: none; }
   /* Group tabs sit on the left; display and refresh controls are pushed to the far right. */
   .topbar-actions { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; flex: 1 1 100%; }
   .topbar-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
@@ -145,7 +145,11 @@
     .seg-btn { padding: 5px 11px; font-size: 12.5px; }
     .view-grid .chart-box { height: 300px; }
   }
-  .page-select { font: inherit; font-weight: 700; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 5px 10px; cursor: pointer; }
+  /* The page dropdown is drawn as one complete pill button with its own arrow. */
+  .page-select-wrap { position: relative; display: inline-flex; }
+  .page-select { font: inherit; font-weight: 700; color: var(--text); background: var(--surface); border: 1px solid var(--box-border); border-radius: 999px; padding: 6px 34px 6px 14px; cursor: pointer; appearance: none; line-height: 1.3; }
+  .page-select:hover { background: var(--surface-2); }
+  .page-select-wrap::after { content: ""; position: absolute; right: 14px; top: 50%; width: 7px; height: 7px; border-right: 2px solid var(--text); border-bottom: 2px solid var(--text); transform: translateY(-70%) rotate(45deg); pointer-events: none; }
 
   /* Settings */
   .settings { border-bottom: 1px solid var(--border); background: var(--surface-2); padding: 20px 24px; }
@@ -409,17 +413,16 @@
     <button type="button" id="staleRetryBtn" class="ctrl-btn">Retry now</button>
   </div>
 
-  <div id="issueBar" class="issue-bar" role="status" hidden></div>
-  <div id="healBar" class="heal-bar" role="status" hidden></div>
+  <div id="noticeBar" class="notice" role="status" hidden></div>
 
   <button type="button" id="toTopBtn" class="to-top" aria-label="Back to top" hidden>↑</button>
   <header class="topbar">
     <div class="brand"><span class="brand-mark">F</span>
-      <select id="pageSelect" class="page-select" aria-label="Page">
+      <span class="page-select-wrap"><select id="pageSelect" class="page-select" aria-label="Page">
         <option value="focused" selected>Focused</option>
         <option value="calculator">Calculator</option>
         <option value="potter">Potter</option>
-      </select>
+      </select></span>
     </div>
     <div class="status" id="connStatus" role="status">
       <svg id="heartbeat" class="heartbeat flat" viewBox="0 0 64 20" width="64" height="20" aria-hidden="true">
@@ -895,6 +898,21 @@
 
   // Compares a ticker's numbers with the exchange's own figures that come with every price update.
   // Returns the list of things that do not line up (empty = verified).
+  // Minute bars can miss the print that set the day's high or low. The exchange's figure is the
+  // true one, so the candle nearest to it has its wick stretched to reach it.
+  function extendToExchange(bars, meta) {
+    if (!meta || !Number.isFinite(meta.dayHigh) || !Number.isFinite(meta.dayLow) || !(meta.dayHigh > meta.dayLow)) return 0;
+    let top = null, bottom = null;
+    for (const b of bars) {
+      if (b.dateKey !== meta.dateKey || b.session !== "regular") continue;
+      if (!top || b.high > top.high) top = b;
+      if (!bottom || b.low < bottom.low) bottom = b;
+    }
+    let fixed = 0;
+    if (top && top.high < meta.dayHigh) { top.high = meta.dayHigh; fixed += 1; }
+    if (bottom && bottom.low > meta.dayLow) { bottom.low = meta.dayLow; fixed += 1; }
+    return fixed;
+  }
   function verifyAgainstExchange(a, meta, now) {
     const issues = [];
     const off = (x, y, tol) => Number.isFinite(x) && Number.isFinite(y) && y > 0 && Math.abs(x - y) / y > tol;
@@ -3068,6 +3086,7 @@
     const filtering = f.long || f.short || f.gap;
     const search = isBigView() ? allFilter : "";
     allOrder = base
+      .filter((sym) => !state.tickers[sym].noSource)
       .filter((sym) => (!search || sym.includes(search) || state.tickers[sym].name.toUpperCase().includes(search))
         && (!filtering || (keys.get(sym).hasData && passesFilters(keys.get(sym), f))))
       .sort((x, y) => compareCards(settings.sort, keys.get(x), keys.get(y)));
@@ -3187,8 +3206,7 @@
     const beat = document.getElementById("heartbeat");
     const dateEl = document.getElementById("dataDate");
     const verifyEl = document.getElementById("verifyText");
-    const issueBar = document.getElementById("issueBar");
-    if (!syms.length) { dateEl.textContent = "No data yet"; verifyEl.textContent = ""; beat.classList.add("flat"); issueBar.hidden = true; return; }
+    if (!syms.length) { dateEl.textContent = "No data yet"; verifyEl.textContent = ""; beat.classList.add("flat"); return; }
     let latest = state.tickers[syms[0]].analysis;
     for (const sym of syms) { const a = state.tickers[sym].analysis; if (a.lastTs > latest.lastTs) latest = a; }
     const [y, mo, d] = latest.todayDate.split("-").map(Number);
@@ -3201,10 +3219,7 @@
       : `${syms.length} of ${syms.length} verified ${now.timeStr} ET`;
     verifyEl.className = bad.length ? "verify warn" : "verify ok";
     beat.classList.toggle("flat", state.stale || state.paused);
-    issueBar.hidden = !bad.length;
-    if (bad.length) {
-      issueBar.textContent = `Auto-fixing: ${bad.slice(0, 4).map((sym) => `${sym} — ${state.tickers[sym].issues[0]}`).join(" · ")}${bad.length > 4 ? ` · and ${bad.length - 4} more` : ""}. Being fixed automatically — nothing for you to do.`;
-    }
+    if (bad.length) showNotice(`Fixing prices for ${bad.slice(0, 3).join(", ")}${bad.length > 3 ? ` +${bad.length - 3}` : ""} automatically`);
   }
 
   function applyBarsToSymbol(symbol, bars1m, routeName, fetchedAt) {
@@ -3213,6 +3228,7 @@
     const figures = exchangeFigures(t);
     const clean = despikeBars(bars1m);
     clampToExchange(clean, figures);
+    extendToExchange(clean, figures);
     const analysis = analyzeTicker(symbol, clean, settings.fanPct, t.daily);
     const firstLoad = !t.analysis;
     t.issues = verifyAgainstExchange(analysis, figures, nowEtInfo());
@@ -3241,6 +3257,7 @@
       if (!bars) continue;
       const clean = despikeBars(bars);
       clampToExchange(clean, exchangeFigures(t));
+      extendToExchange(clean, exchangeFigures(t));
       t.analysis = analyzeTicker(sym, clean, settings.fanPct, t.daily);
       redrawPanel(sym);
       processEvents(t.analysis.events);
@@ -3361,6 +3378,9 @@
       if (t.issues && t.issues.length) t.slimAt = 0;
       // A ticker the price source has nothing for is retried only every 15 minutes.
       if (!t.analysis && t.fetchFailed) t.skipUntil = Date.now() + 15 * 60 * 1000;
+      // While other tickers load fine, one with no bars at all (halted, renamed, delisted) is the
+      // price source having nothing for it: it is set aside quietly instead of reported as an error.
+      t.noSource = !t.analysis && t.fetchFailed && okCount > 0;
     }
     // Tickers the price source has no bars for do not count against the connection.
     const reachable = isAll ? syms.filter((sym) => state.tickers[sym].analysis || !state.tickers[sym].fetchFailed).length : syms.length;
@@ -3447,7 +3467,18 @@
   const healStartedAt = Date.now();
   let nextHealAt = healStartedAt + 60 * 1000; // first check a minute after opening, then every 30 minutes
   let healRunning = false;
-  let healHideTimer = null;
+  // One short line, shown for a few seconds, then gone. The same text is not repeated within ten minutes.
+  let noticeTimer = null;
+  let lastNotice = { text: "", at: 0 };
+  function showNotice(text) {
+    if (text === lastNotice.text && Date.now() - lastNotice.at < 10 * 60 * 1000) return;
+    lastNotice = { text, at: Date.now() };
+    const bar = document.getElementById("noticeBar");
+    bar.textContent = text;
+    bar.hidden = false;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => { bar.hidden = true; }, 5000);
+  }
   let scriptErrors = 0;
   let storageGivenUp = false;
   window.addEventListener("error", () => { scriptErrors += 1; });
@@ -3528,15 +3559,11 @@
 
   function showHealResult(summary) {
     const el = document.getElementById("healText");
-    const bar = document.getElementById("healBar");
     const time = getEtParts(Math.floor(Date.now() / 1000)).timeStr.slice(0, 5);
     el.textContent = `Health check ${time} ET · ${summary.short}`;
     el.className = summary.state === "working" ? "verify warn" : "verify ok";
-    clearTimeout(healHideTimer);
-    bar.hidden = summary.state === "clear";
-    bar.classList.toggle("working", summary.state === "working");
-    if (summary.state !== "clear") bar.textContent = `Health check ${time} ET — ${summary.text}${summary.state === "fixed" ? " Nothing for you to do." : ""}`;
-    if (summary.state === "fixed") healHideTimer = setTimeout(() => { bar.hidden = true; }, 2 * 60 * 1000);
+    el.title = summary.text || "The dashboard checks itself every 30 minutes and repairs anything it finds.";
+    if (summary.state !== "clear") showNotice(summary.state === "working" ? `Still fixing ${summary.short.replace("fixing ", "")} — retrying by itself` : `Fixed ${summary.short.replace("fixed ", "")} automatically`);
   }
 
   async function runSelfHeal() {

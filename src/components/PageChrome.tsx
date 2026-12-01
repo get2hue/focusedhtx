@@ -1,7 +1,7 @@
 // Header pieces shared by the app's own pages (Calculator, Potter): the page dropdown, the
 // light/dark bulb and the back-to-top arrow.
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowUp, Lightbulb, LightbulbOff } from "lucide-react";
+import { ArrowUp, ChevronDown, Lightbulb, LightbulbOff } from "lucide-react";
 import { useEffect, useState } from "react";
 
 /** The Focused dashboard's saved settings; its `theme` is shared so every page switches together. */
@@ -43,14 +43,17 @@ export function PageSelect({ page }: { page: PageName }) {
   return (
     <div className="flex items-center gap-2">
       <span className="grid size-[26px] place-items-center rounded-lg bg-foreground text-[11px] font-extrabold text-background">{page === "calculator" ? "C" : "P"}</span>
+      <span className="relative inline-flex">
       <select
         aria-label="Page"
         value={page}
         onChange={(e) => { const next = PAGES.find((p) => p.value === e.target.value); if (next && next.value !== page) void navigate({ to: next.to }); }}
-        className="cursor-pointer rounded-full border border-border bg-card px-2.5 py-1 text-[15px] font-bold"
+        className="cursor-pointer appearance-none rounded-full border border-foreground/40 bg-card py-1.5 pl-3.5 pr-9 text-[15px] font-bold leading-tight hover:bg-muted"
       >
         {PAGES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
       </select>
+      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2" aria-hidden />
+      </span>
     </div>
   );
 }
@@ -80,5 +83,22 @@ export function BackToTop() {
       className="fixed bottom-4 right-4 z-50 grid size-10 place-items-center rounded-full bg-brand text-background shadow-lg">
       <ArrowUp className="size-5" aria-hidden />
     </button>
+  );
+}
+
+/** One short notice at a time: a single line that shows for a few seconds, then goes away by itself. */
+export function BriefNotice({ text }: { text: string }) {
+  const [shown, setShown] = useState("");
+  useEffect(() => {
+    setShown(text);
+    if (!text) return;
+    const timer = window.setTimeout(() => setShown(""), 5000);
+    return () => window.clearTimeout(timer);
+  }, [text]);
+  if (!shown) return null;
+  return (
+    <p role="status" className="fixed left-1/2 top-2.5 z-[70] max-w-[min(92vw,520px)] -translate-x-1/2 truncate rounded-full bg-foreground px-4 py-2 text-[13px] font-semibold text-background shadow-lg">
+      {shown}
+    </p>
   );
 }

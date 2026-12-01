@@ -9,9 +9,10 @@ type Bar = { dateKey: string; open: number; high: number; low: number; close: nu
 type Analysis = { todayDate: string; lastTs: number; lastPrice: number; dayHigh: number; dayLow: number; priorClose: number };
 type Exchange = { dateKey: string; dayHigh: number; dayLow: number; previousClose: number; price: number };
 type Now = { weekday: string; minOfDay: number; dateKey: string; unix: number };
-const { despikeBars, verifyAgainstExchange, clampToExchange } = new Function(
-  `${source}; return { despikeBars, verifyAgainstExchange, clampToExchange };`,
+const { despikeBars, verifyAgainstExchange, clampToExchange, extendToExchange } = new Function(
+  `${source}; return { despikeBars, verifyAgainstExchange, clampToExchange, extendToExchange };`,
 )() as {
+  extendToExchange: (bars: Bar[], meta: Exchange | null) => number;
   clampToExchange: (bars: Bar[], meta: Exchange | null) => number;
   despikeBars: (bars: Bar[]) => Bar[];
   verifyAgainstExchange: (a: Analysis, meta: Exchange | null, now: Now) => string[];
@@ -65,5 +66,24 @@ describe("automatic fix against the exchange's day range", () => {
   it("leaves other days and premarket bars alone", () => {
     const bars: Bar[] = [{ ...today(139, 139.2, 137, 139), session: "premarket" }, { ...today(139, 139.2, 137, 139), dateKey: "2026-11-27" }];
     expect(clampToExchange(bars, exchange)).toBe(0);
+  });
+});
+
+describe("candles that missed the day's extreme", () => {
+  it("stretches the nearest wick to the exchange's low and high so the check passes (EQT: 51.52 vs 50.80)", () => {
+    const reg = (open: number, high: number, low: number, close: number): Bar => ({ ...bar(open, high, low, close), session: "regular" });
+    const bars = [reg(52, 52.4, 51.9, 52.1), reg(52.1, 52.2, 51.52, 51.7), reg(51.7, 52.0, 51.6, 51.9)];
+    const meta: Exchange = { dateKey: "2026-11-27", dayHigh: 52.6, dayLow: 50.8, previousClose: 52, price: 51.9 };
+    expect(extendToExchange(bars, meta)).toBe(2);
+    expect(Math.min(...bars.map((b) => b.low))).toBe(50.8);
+    expect(Math.max(...bars.map((b) => b.high))).toBe(52.6);
+    expect(bars[1]).toMatchObject({ open: 52.1, close: 51.7 });
+    const a: Analysis = { todayDate: "2026-11-27", lastTs: 0, lastPrice: 51.9, dayHigh: 52.6, dayLow: 50.8, priorClose: 52 };
+    expect(verifyAgainstExchange(a, meta, { weekday: "Fri", minOfDay: 1140, dateKey: "2026-11-27", unix: 0 })).toEqual([]);
+  });
+
+  it("leaves candles alone when they already reach the exchange's range", () => {
+    const bars: Bar[] = [{ ...bar(52, 52.6, 50.8, 52.1), session: "regular" }];
+    expect(extendToExchange(bars, { dateKey: "2026-11-27", dayHigh: 52.6, dayLow: 50.8, previousClose: 52, price: 52.1 })).toBe(0);
   });
 });
