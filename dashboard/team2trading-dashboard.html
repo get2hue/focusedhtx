@@ -13,6 +13,7 @@
     --divider: #a89d82;
     --box-border: #2c3138;
     --divider-shadow: rgba(44,49,56,0.34);
+    --shadow-pill: 0 2px 3px rgba(44,49,56,0.22), 0 8px 16px rgba(44,49,56,0.30);
     --shadow: 0 1px 2px rgba(44,49,56,0.10), 0 6px 16px rgba(44,49,56,0.13);
     --accent: #e8590c; --on-accent: #ffffff;
     --text: #0c0d0f;
@@ -44,7 +45,7 @@
 
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #0b0c0e; --surface: #0b0c0e; --surface-2: #191b1f; --border: #2a2d33; --divider: #5d636e; --box-border: #dfe3e8; --divider-shadow: rgba(223,227,232,0.30); --shadow: 0 1px 2px rgba(0,0,0,0.5), 0 8px 20px rgba(0,0,0,0.6); --accent: #ff8a3d; --on-accent: #0b0c0e;
+    --bg: #0b0c0e; --surface: #0b0c0e; --surface-2: #191b1f; --border: #2a2d33; --divider: #5d636e; --box-border: #dfe3e8; --divider-shadow: rgba(223,227,232,0.30); --shadow-pill: 0 0 0 1px rgba(0,0,0,0.6), 0 6px 18px rgba(223,227,232,0.26); --shadow: 0 1px 2px rgba(0,0,0,0.5), 0 8px 20px rgba(0,0,0,0.6); --accent: #ff8a3d; --on-accent: #0b0c0e;
     --text: #f2f3f5; --text-muted: #9199a5;
     --up: #1fc7a8; --up-strong: #3ddbbd; --up-bg: rgba(31, 199, 168, 0.13);
     --down: #ff5967; --down-strong: #ff7d88; --down-bg: rgba(255, 89, 103, 0.13);
@@ -137,9 +138,10 @@
   /* Every selected switch is a solid colour so the choice is obvious. */
   .seg-btn[aria-pressed="true"], .tf-tab.active { background: var(--accent); color: var(--on-accent); box-shadow: 0 2px 8px rgba(232,89,12,0.32); }
   /* The group tabs are the main switch of the page: larger and wider than the other switches. */
-  .seg-main { padding: 4px; }
+  .seg-main { padding: 4px; box-shadow: var(--shadow-pill); }
   /* Every control in the top area carries the same outline as the page picker. */
   .seg-main, .topbar-tools .seg, .topbar-tools .btn { border: 1px solid var(--box-border); }
+  .seg-main { border-width: 1.5px; }
   .seg-main .seg-btn { padding: 9px 26px; font-size: 15px; }
   .to-top { position: fixed; right: 16px; bottom: 16px; z-index: 70; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 18px; font-weight: 700; display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0,0,0,0.25); }
   .to-top[hidden] { display: none; }
