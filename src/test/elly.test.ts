@@ -23,7 +23,8 @@ const DAILY: EBar[] = [
 const YESTERDAY = bars(at(13, 9, 30), flat(78, 100), 100);
 // Premarket: PMH 100.50, PML 99.60.
 const PREMARKET = bars(at(14, 8, 0), [{ c: 100.2, h: 100.5 }, { c: 100, l: 99.6 }, ...flat(16, 100.1)], 100);
-const S: Settings = { ...DEFAULT_SETTINGS, emaMaxDistPct: 1 };
+// The replay runs with every extra filter switched on; the page starts with the core rules only.
+const S: Settings = { ...DEFAULT_SETTINGS, emaMaxDistPct: 1, threeMinute: true, gates: { threeTrade: true, dailyLoss: true, giveBack: true, ruleOfThrees: true, indexSanity: true, riskReward: true } };
 const day = (regular: Step[], open = 100.1) => [...YESTERDAY, ...PREMARKET, ...bars(at(14, 9, 30), regular, open)];
 const run = (regular: Step[], settings: Settings = S, extra: Partial<Parameters<typeof analyze>[0]> = {}) => analyze({ symbol: "TEST", fiveMin: day(regular), daily: DAILY, settings, ...extra });
 const triggers = (alerts: Alert[]) => alerts.filter((a) => a.kind === "TRIGGER");
@@ -139,6 +140,11 @@ describe("EllyD replay rules", () => {
 });
 
 describe("EllyD plan details", () => {
+  it("starts with the core rules only: the extra filters are off", () => {
+    expect(DEFAULT_SETTINGS.gates).toMatchObject({ ruleOfThrees: false, indexSanity: false, riskReward: false });
+    expect(DEFAULT_SETTINGS.threeMinute).toBe(false);
+  });
+
   it("blocks calls after three green days", () => {
     const green: EBar[] = [9, 12, 13].map((d, i) => ({ t: at(d, 9, 30), o: 99 + i * 0.2, c: 99.6 + i * 0.2, h: 100.4, l: 98.9 - i * 0.3 }));
     const r = run(BASE, S, { daily: green });

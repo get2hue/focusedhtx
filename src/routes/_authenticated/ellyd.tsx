@@ -24,7 +24,7 @@ export const Route = createFileRoute("/_authenticated/ellyd")({
   component: EllyPage,
 });
 
-const WATCH_KEY = "ellyd.watch", SETTINGS_KEY = "ellyd.settings", TRADES_KEY = "ellyd.trades", SIZE_KEY = "ellyd.size";
+const WATCH_KEY = "ellyd.watch", SETTINGS_KEY = "ellyd.settings.v2", TRADES_KEY = "ellyd.trades", SIZE_KEY = "ellyd.size";
 const PINNED = ["SPY", "QQQ"];
 const STARTER = ["NVDA", "TSLA", "AAPL", "META", "AMZN", "MSFT", "AMD"];
 const MAX_EXTRA = 30;
@@ -41,11 +41,9 @@ const GAP_SIDES: [GapSide, string][] = [["ALL", "All"], ["UP", "Gap up"], ["DOWN
 const pct = (n: number) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(2)}%`;
 
 const money = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? "—" : n.toFixed(2));
-const signed = (n: number) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(2)}`;
 const dollars = (n: number) => `${n < 0 ? "−" : ""}$${Math.abs(n).toFixed(0)}`;
 const STATE_WORD: Record<State, string> = { CHOP: "No trade", WATCH: "Watch", READY: "Ready", TRIGGERED: "Triggered", DONE: "Done" };
-const DAY_WORD = { INSIDE: "Inside", OUTSIDE_BULL: "Outside ↑", OUTSIDE_BEAR: "Outside ↓", OUTSIDE_BOTH: "Outside ↑↓" } as const;
-const TRIGGER_WORD = { L: "Level retest", E: "8 EMA tap", "3M": "3-minute open" } as const;
+const TRIGGER_WORD = { L: "L entry · level retest held", E: "E entry · 8 EMA tap", "3M": "3-minute open entry" } as const;
 const LEVEL_SETS: [LevelSet, string, string][] = [
   ["ALL4", "All 4", "Strict: both the premarket level and the previous-day level must be cleared."],
   ["EITHER", "Either", "A break of the premarket level or the previous-day level arms the setup."],
@@ -61,6 +59,39 @@ const GATE_NAMES: [keyof Gates, string][] = [
   ["threeTrade", "Three Trade Rule"], ["dailyLoss", "−5% daily loss"], ["giveBack", "Give-Back Rule"],
   ["ruleOfThrees", "Rule of Threes"], ["indexSanity", "SPY/QQQ sanity"], ["riskReward", "Risk:reward"],
 ];
+
+/** The few words on a board chip: what to do with this ticker right now. */
+function chipWord(a: Analysis): string {
+  const side = a.dir === "LONG" ? "calls" : "puts";
+  if (a.state === "TRIGGERED") return `Buy ${side}`;
+  if (a.state === "READY") return `Ready · ${side}`;
+  if (a.state === "WATCH") return `${side} only`;
+  return a.state === "DONE" ? "Done" : "No trade";
+}
+
+type Check = { label: string; ok: boolean | null; note: string };
+/** The gate as a checklist, read straight from the analysis: out of the middle, an outside day, and the 8 EMA agreeing. */
+function gateChecks(a: Analysis, levelSet: LevelSet): Check[] {
+  const { PMH, PML, PDH, PDL } = a.levels, p = a.price;
+  const out: Check[] = [];
+  if (levelSet !== "PD_ONLY") {
+    if (PMH == null || PML == null || p == null) out.push({ label: "Out of the middle", ok: null, note: "No premarket levels yet" });
+    else if (p > PMH) out.push({ label: "Out of the middle", ok: true, note: `Above PMH ${money(PMH)}` });
+    else if (p < PML) out.push({ label: "Out of the middle", ok: true, note: `Below PML ${money(PML)}` });
+    else out.push({ label: "Out of the middle", ok: false, note: `Between PML ${money(PML)} and PMH ${money(PMH)} — no trade` });
+  }
+  const side: Analysis["dir"] = a.dayType === "OUTSIDE_BULL" ? "LONG" : a.dayType === "OUTSIDE_BEAR" ? "SHORT" : a.dir;
+  if (a.dayType == null) out.push({ label: "Outside day", ok: null, note: "Decided after the 09:30 open" });
+  else if (a.dayType === "INSIDE") out.push({ label: "Outside day", ok: false, note: `Still inside PDL ${money(PDL)} – PDH ${money(PDH)} — chop` });
+  else if (a.dayType === "OUTSIDE_BOTH") out.push({ label: "Outside day", ok: true, note: "Broke both PDH and PDL today" });
+  else out.push({ label: "Outside day", ok: true, note: a.dayType === "OUTSIDE_BULL" ? `Broke PDH ${money(PDH)} — calls only` : `Broke PDL ${money(PDL)} — puts only` });
+  if (!side || p == null || a.ema8 == null) out.push({ label: "8 EMA agrees", ok: null, note: `8 EMA ${money(a.ema8)} — needs a direction first` });
+  else {
+    const above = p > a.ema8, ok = (side === "LONG") === above;
+    out.push({ label: "8 EMA agrees", ok, note: `Price is ${above ? "above" : "below"} the 8 EMA ${money(a.ema8)}${ok ? "" : ` — no ${side === "LONG" ? "calls" : "puts"}`}` });
+  }
+  return out;
+}
 
 function stateClass(a: { state: State; dir: Analysis["dir"] }): string {
   if (a.state === "TRIGGERED") return a.dir === "SHORT" ? "bg-short text-background" : "bg-long text-background";
@@ -99,6 +130,7 @@ function EllyPage() {
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [dayOpen, setDayOpen] = useState(false);
   const [everything, setEverything] = useState(false);
   const [tradeSym, setTradeSym] = useState("");
   const [tradePnl, setTradePnl] = useState("");
@@ -134,12 +166,12 @@ function EllyPage() {
   const saveSettings = (next: Settings) => { setSettings(next); store(SETTINGS_KEY, next); };
   const saveTrades = (list: Trade[]) => { setTrades(list); store(TRADES_KEY, { day: et(Date.now() / 1000).day, trades: list }); };
 
-  const refresh = useCallback(async (list: string[]) => {
+  const refresh = useCallback(async (list: string[], withThreeMinute: boolean) => {
     const id = ++runId.current;
     setBusy(true);
     const nowMin = et(Date.now() / 1000).min;
     // The 1-minute feed is only read for the opening 3-minute trigger.
-    const opening = nowMin >= ELLY_CONFIG.open && nowMin < ELLY_CONFIG.threeMinEntryEnd;
+    const opening = withThreeMinute && nowMin >= ELLY_CONFIG.open && nowMin < ELLY_CONFIG.threeMinEntryEnd;
     const got: Record<string, Feed> = {}, bad: string[] = [];
     let next = 0;
     const worker = async () => {
@@ -162,10 +194,10 @@ function EllyPage() {
 
   useEffect(() => {
     if (!ready) return;
-    void refresh(watchlist);
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void refresh(watchlist); }, REFRESH_MS);
+    void refresh(watchlist, settings.threeMinute);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void refresh(watchlist, settings.threeMinute); }, REFRESH_MS);
     return () => window.clearInterval(timer);
-  }, [ready, watchlist, refresh]);
+  }, [ready, watchlist, refresh, settings.threeMinute]);
 
   // Premarket gappers: every two minutes before the bell, every five after it (the gap itself is then fixed).
   useEffect(() => {
@@ -267,166 +299,94 @@ function EllyPage() {
         </p>
         <div className="ml-auto flex items-center gap-2">
           <ThemeBulb dark={dark} onToggle={toggleTheme} />
-          <button type="button" onClick={() => void refresh(watchlist)} disabled={busy} className="rounded-full border border-pill bg-card px-3 py-1.5 text-[13px] font-semibold shadow-box disabled:opacity-50 sm:px-4">Refresh</button>
+          <button type="button" onClick={() => void refresh(watchlist, settings.threeMinute)} disabled={busy} className="rounded-full border border-pill bg-card px-3 py-1.5 text-[13px] font-semibold shadow-box disabled:opacity-50 sm:px-4">Refresh</button>
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-[1200px] gap-5 px-3 py-4 sm:gap-7 sm:px-6 sm:py-6">
+      <main className="mx-auto grid max-w-[1360px] gap-4 px-3 py-4 sm:gap-5 sm:px-6 sm:py-5">
         {day.done && <p role="alert" className="rounded-lg border-[1.5px] border-short bg-card p-3 text-[15px] font-bold text-short shadow-box sm:p-4">Done for the day — {day.reason}. No more alerts today.</p>}
         {fresh?.plan && !day.done && (
           <button type="button" onClick={() => setPicked(fresh.symbol)} className={`rounded-lg p-3 text-left text-background shadow-box sm:p-4 ${fresh.dir === "SHORT" ? "bg-short" : "bg-long"}`}>
             <span className="block text-[17px] font-bold sm:text-xl">{fresh.plan.aPlus ? "A+ · " : ""}{fresh.text}</span>
-            <span className="block text-[13.5px] font-semibold">{clock(fresh.t)} ET · Stop {money(fresh.plan.stop)} · Target 1 {money(fresh.plan.t1)} · R:R {fresh.plan.rr.toFixed(1)} · {fresh.plan.size}</span>
+            <span className="block text-[13.5px] font-semibold">{clock(fresh.t)} ET · Stop {money(fresh.plan.stop)} · Target 1 {money(fresh.plan.t1)} · Runner target {money(fresh.plan.t2)}</span>
           </button>
         )}
 
-        <section aria-label="Premarket gappers" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="mr-1 text-lg font-bold">Premarket gappers</h2>
-            {GAP_SIDES.map(([v, name]) => <button key={v} type="button" aria-pressed={gapSide === v} onClick={() => { setGapSide(v); setGapPage(0); }} className={pill(gapSide === v)}>{name}</button>)}
-            <p className="basis-full text-[13px] text-muted-foreground sm:ml-auto sm:basis-auto">
-              {gaps.length ? `${strong.length} of ${gaps.length} stocks gapped ${ELLY_CONFIG.gapMinPct}% or more · biggest first · as of ${clock(gapAsOf)} ET` : gapsFailed ? "Premarket prices did not load — trying again shortly" : "Scanning the premarket…"}
-            </p>
-          </div>
-          {gaps.length > 0 && strong.length === 0 && <p className="text-[14px] text-muted-foreground">No gaps of {ELLY_CONFIG.gapMinPct}% or more right now.</p>}
-          {strong.length > 0 && (
-            <ol className="divide-y divide-divider">
-              {strong.slice(gapAt * ELLY_CONFIG.gapsPerPage, (gapAt + 1) * ELLY_CONFIG.gapsPerPage).map((g, i) => {
-                const up = g.gapPct > 0, tone = up ? "text-long" : "text-short", on = watchlist.includes(g.symbol);
-                return (
-                  <li key={g.symbol} className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2.5 sm:grid-cols-[2rem_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.9fr)_auto]">
-                    <span className="text-[12px] font-bold tabular-nums text-muted-foreground">#{gapAt * ELLY_CONFIG.gapsPerPage + i + 1}</span>
-                    <div className="min-w-0">
-                      <p className={`text-[16px] font-bold ${tone}`}><span aria-hidden="true" className="mr-1 text-[11px]">{up ? "▲" : "▼"}</span>{g.symbol}</p>
-                      <p className="truncate text-[12px] text-muted-foreground">{g.name}</p>
-                      <p className="text-[13px] tabular-nums"><span className="font-bold">${money(g.price)}</span> <span className="text-muted-foreground">· was ${money(g.prev)}{g.line.length > g.pmCount ? ` · ${pct(g.sincePct)} since the open` : ""}</span></p>
-                    </div>
-                    <GapLine g={g} />
-                    <div className="col-span-2 col-start-2 grid gap-1 sm:col-span-1 sm:col-start-auto">
-                      <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Gap <span className={`ml-1 text-[15px] tabular-nums ${tone}`}>{pct(g.gapPct)}</span></p>
-                      <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full ${up ? "bg-long" : "bg-short"}`} style={{ width: `${Math.min(100, (Math.abs(g.gapPct) / Math.max(1, Math.abs(strong[0]?.gapPct ?? 1))) * 100)}%` }} /></div>
-                    </div>
-                    <button type="button" onClick={() => watchGap(g.symbol)} aria-label={on ? `Show ${g.symbol} chart` : `Add ${g.symbol} to the board`} className={`col-start-3 row-start-1 rounded-full border px-3 py-1 text-[12.5px] font-semibold shadow-box sm:col-start-auto sm:row-start-auto ${on ? "border-pill bg-card text-muted-foreground" : "border-brand bg-brand text-background"}`}>{on ? "On board" : "+ Board"}</button>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-          {gapPages > 1 && (
-            <div className="flex items-center justify-center gap-3 text-[13px] font-semibold">
-              <button type="button" disabled={gapAt === 0} onClick={() => setGapPage(gapAt - 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Previous</button>
-              <span className="tabular-nums text-muted-foreground">{gapAt + 1} / {gapPages}</span>
-              <button type="button" disabled={gapAt >= gapPages - 1} onClick={() => setGapPage(gapAt + 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Next</button>
-            </div>
-          )}
-        </section>
-
-        <section aria-label="Watchlist" className="grid gap-2">
-          <h2 className="text-[13px] font-bold text-muted-foreground">Watchlist</h2>
-          <div className="flex flex-wrap items-center gap-2">
-            {PINNED.map((sym) => <span key={sym} className="rounded-full border border-brand bg-brand px-3 py-1 text-[13px] font-semibold text-background shadow-box">{sym}</span>)}
-            {extras.map((sym) => (
-              <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-pill bg-card py-1 pl-3 pr-1 text-[13px] font-semibold shadow-box">
-                {sym}
-                <button type="button" aria-label={`Remove ${sym}`} onClick={() => saveExtras(extras.filter((s) => s !== sym))} className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-muted">×</button>
-              </span>
+        <section aria-label="Board" className="grid gap-2">
+          <div className="flex flex-wrap items-stretch gap-2">
+            {rows.map((r) => (
+              <button key={r.symbol} type="button" data-state={r.state} aria-pressed={selected?.symbol === r.symbol} onClick={() => setPicked(r.symbol)} className={`grid min-w-[112px] gap-1 rounded-lg border-[1.5px] px-3 py-2 text-left shadow-box ${selected?.symbol === r.symbol ? "border-brand bg-muted" : "border-edge bg-card"}`}>
+                <span className="flex items-baseline justify-between gap-3"><span className="text-[15px] font-bold">{r.symbol}</span><span className="text-[12.5px] font-semibold tabular-nums text-muted-foreground">{money(r.price)}</span></span>
+                <span className={`justify-self-start rounded-full px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide ${stateClass(r)}`}>{chipWord(r)}</span>
+              </button>
             ))}
-            <form onSubmit={(e) => { e.preventDefault(); add(); }} className="flex gap-2">
-              <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add tickers" aria-label="Add tickers" className="w-32 rounded-full border border-pill bg-card px-3 py-1 text-[13px] shadow-box" />
+            {rows.length === 0 && <p className="self-center text-[14px] text-muted-foreground">{busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</p>}
+            <form onSubmit={(e) => { e.preventDefault(); add(); }} className="flex items-center gap-2 self-center">
+              <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add tickers" aria-label="Add tickers" className="w-28 rounded-full border border-pill bg-card px-3 py-1 text-[13px] shadow-box" />
               <button type="submit" className="rounded-full bg-foreground px-3 py-1 text-[13px] font-semibold text-background shadow-box">Add</button>
             </form>
           </div>
         </section>
 
-        <section aria-label="Settings" className="grid gap-2">
-          <button type="button" aria-expanded={settingsOpen} aria-controls="elly-settings" onClick={() => setSettingsOpen(!settingsOpen)} className="inline-flex items-center gap-2 justify-self-start rounded-full border border-pill bg-card px-3 py-1 text-[13px] font-semibold shadow-box">
-            Settings · {LEVEL_SETS.find((l) => l[0] === settings.levelSet)?.[1]} · {MODES.find((m) => m[0] === settings.mode)?.[1]}
-            <span aria-hidden="true" className={`text-[10px] text-muted-foreground transition-transform ${settingsOpen ? "rotate-180" : ""}`}>▼</span>
-          </button>
-          {settingsOpen && (
-            <div id="elly-settings" className={`grid gap-4 p-3 text-[13.5px] sm:p-4 ${box}`}>
-              <div role="group" aria-label="Levels" className="grid gap-1.5">
-                <div className="flex flex-wrap items-center gap-2"><span className="w-24 font-bold text-muted-foreground">Levels</span>{LEVEL_SETS.map(([v, name]) => <button key={v} type="button" aria-pressed={settings.levelSet === v} onClick={() => saveSettings({ ...settings, levelSet: v })} className={pill(settings.levelSet === v)}>{name}</button>)}</div>
-                <p className="text-muted-foreground">{LEVEL_SETS.find((l) => l[0] === settings.levelSet)?.[2]}</p>
-              </div>
-              <div role="group" aria-label="Mode" className="grid gap-1.5">
-                <div className="flex flex-wrap items-center gap-2"><span className="w-24 font-bold text-muted-foreground">Mode</span>{MODES.map(([v, name]) => <button key={v} type="button" aria-pressed={settings.mode === v} onClick={() => saveSettings({ ...settings, mode: v })} className={pill(settings.mode === v)}>{name}</button>)}</div>
-                <p className="text-muted-foreground">{MODES.find((m) => m[0] === settings.mode)?.[2]}</p>
-              </div>
-              <div role="group" aria-label="Scale out" className="flex flex-wrap items-center gap-2">
-                <span className="w-24 font-bold text-muted-foreground">Scale out</span>
-                {SCALE_OUTS.map(([v, name]) => <button key={v} type="button" aria-pressed={settings.scaleOut === v} onClick={() => saveSettings({ ...settings, scaleOut: v })} className={pill(settings.scaleOut === v)}>{name}</button>)}
-              </div>
-              <div role="group" aria-label="Extras" className="flex flex-wrap items-center gap-2">
-                <span className="w-24 font-bold text-muted-foreground">Extras</span>
-                <button type="button" aria-pressed={settings.tango} onClick={() => saveSettings({ ...settings, tango: !settings.tango })} className={pill(settings.tango)}>Tango (30m must agree)</button>
-                <button type="button" aria-pressed={settings.earlyStack} onClick={() => saveSettings({ ...settings, earlyStack: !settings.earlyStack })} className={pill(settings.earlyStack)}>Early stack (20 EMA + VWAP)</button>
-                <button type="button" aria-pressed={settings.noTradeDay} onClick={() => saveSettings({ ...settings, noTradeDay: !settings.noTradeDay })} className={pill(settings.noTradeDay)}>No-trade day (FOMC / CPI / holiday week)</button>
-                <button type="button" aria-pressed={settings.sound} onClick={() => saveSettings({ ...settings, sound: !settings.sound })} className={pill(settings.sound)}>Alert sound</button>
-                <button type="button" aria-pressed={canNotify} onClick={() => void askNotify()} className={pill(canNotify)}>{canNotify ? "Notifications on" : "Turn on notifications"}</button>
-              </div>
-              <div role="group" aria-label="Risk gates" className="flex flex-wrap items-center gap-2">
-                <span className="w-24 font-bold text-muted-foreground">Risk gates</span>
-                {GATE_NAMES.map(([key, name]) => <button key={key} type="button" aria-pressed={settings.gates[key]} onClick={() => saveSettings({ ...settings, gates: { ...settings.gates, [key]: !settings.gates[key] } })} className={pill(settings.gates[key])}>{name}</button>)}
-              </div>
-              <div className="flex flex-wrap items-end gap-4">
-                <label className="grid gap-1 font-bold text-muted-foreground">Account size ($)
-                  <input type="number" min={0} inputMode="decimal" value={settings.accountSize} onChange={(e) => saveSettings({ ...settings, accountSize: Math.max(0, Number(e.target.value) || 0) })} className="w-36 rounded-lg border border-pill bg-background px-3 py-1.5 font-semibold text-foreground" />
-                </label>
-                <label className="grid gap-1 font-bold text-muted-foreground">Most the 8 EMA may sit from a retested level (% of price)
-                  <input type="number" min={0} step={0.005} inputMode="decimal" value={settings.emaMaxDistPct} onChange={(e) => saveSettings({ ...settings, emaMaxDistPct: Math.max(0, Number(e.target.value) || 0) })} className="w-36 rounded-lg border border-pill bg-background px-3 py-1.5 font-semibold text-foreground" />
-                </label>
-                <p className="max-w-[46ch] text-muted-foreground">His gauge: the EMA is "snug" at about $0.20 on a $600 stock (0.035%). Raise it to allow more level-retest entries.</p>
-              </div>
+        <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_350px]">
+          {selected ? <Detail a={selected} box={box} levelSet={settings.levelSet} slowEma={settings.earlyStack} {...(PINNED.includes(selected.symbol) ? {} : { onRemove: () => saveExtras(extras.filter((x) => x !== selected.symbol)) })} /> : <div className={`p-5 text-[15px] text-muted-foreground ${box}`}>{busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</div>}
+          <section aria-label="Premarket gappers" className={`grid content-start gap-3 p-3 sm:p-4 ${box}`}>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="mr-1 text-lg font-bold">Premarket gappers</h2>
+              {GAP_SIDES.map(([v, name]) => <button key={v} type="button" aria-pressed={gapSide === v} onClick={() => { setGapSide(v); setGapPage(0); }} className={pill(gapSide === v)}>{name}</button>)}
+              <p className="basis-full text-[12.5px] text-muted-foreground">
+                {gaps.length ? `${strong.length} stocks gapped ${ELLY_CONFIG.gapMinPct}%+ · biggest first · as of ${clock(gapAsOf)} ET` : gapsFailed ? "Premarket prices did not load — trying again shortly" : "Scanning the premarket…"}
+              </p>
             </div>
+            {gaps.length > 0 && strong.length === 0 && <p className="text-[14px] text-muted-foreground">No gaps of {ELLY_CONFIG.gapMinPct}% or more right now.</p>}
+            {strong.length > 0 && (
+              <ol className="divide-y divide-divider">
+                {strong.slice(gapAt * ELLY_CONFIG.gapsPerPage, (gapAt + 1) * ELLY_CONFIG.gapsPerPage).map((g, i) => {
+                  const up = g.gapPct > 0, tone = up ? "text-long" : "text-short", on = watchlist.includes(g.symbol);
+                  return (
+                    <li key={g.symbol} className="grid grid-cols-[1.6rem_minmax(0,1fr)_4.5rem_auto] items-center gap-x-2.5 py-2.5">
+                      <span className="text-[12px] font-bold tabular-nums text-muted-foreground">#{gapAt * ELLY_CONFIG.gapsPerPage + i + 1}</span>
+                      <div className="min-w-0">
+                        <p className="flex items-baseline gap-2"><span className={`text-[16px] font-bold ${tone}`}><span aria-hidden="true" className="mr-1 text-[11px]">{up ? "▲" : "▼"}</span>{g.symbol}</span><span className={`text-[15px] font-bold tabular-nums ${tone}`}>{pct(g.gapPct)}</span></p>
+                        <p className="truncate text-[12px] text-muted-foreground">{g.name}</p>
+                        <p className="truncate text-[12.5px] tabular-nums"><span className="font-bold">${money(g.price)}</span> <span className="text-muted-foreground">· was ${money(g.prev)}{g.line.length > g.pmCount ? ` · ${pct(g.sincePct)} since open` : ""}</span></p>
+                      </div>
+                      <GapLine g={g} />
+                      <button type="button" onClick={() => watchGap(g.symbol)} aria-label={on ? `Show ${g.symbol} chart` : `Add ${g.symbol} to the board`} className={`rounded-full border px-2.5 py-1 text-[12px] font-semibold shadow-box ${on ? "border-pill bg-card text-muted-foreground" : "border-brand bg-brand text-background"}`}>{on ? "On board" : "+ Board"}</button>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+            {gapPages > 1 && (
+              <div className="flex items-center justify-center gap-3 text-[13px] font-semibold">
+                <button type="button" disabled={gapAt === 0} onClick={() => setGapPage(gapAt - 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Previous</button>
+                <span className="tabular-nums text-muted-foreground">{gapAt + 1} / {gapPages}</span>
+                <button type="button" disabled={gapAt >= gapPages - 1} onClick={() => setGapPage(gapAt + 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Next</button>
+              </div>
+            )}
+          </section>
+        </div>
+
+        <section aria-label="Alert log" className="grid gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="mr-2 text-lg font-bold">Alert log</h2>
+            <button type="button" aria-pressed={!everything} onClick={() => setEverything(false)} className={pill(!everything)}>Trades ({alerts.filter((a) => a.kind !== "STATE").length})</button>
+            <button type="button" aria-pressed={everything} onClick={() => setEverything(true)} className={pill(everything)}>Everything ({alerts.length})</button>
+          </div>
+          {shownAlerts.length === 0 ? <p className={`p-5 text-[15px] ${box}`}>No alerts yet today.</p> : (
+            <ol className={`divide-y divide-divider ${box}`}>
+              {shownAlerts.slice(0, 80).map((a) => <AlertRow key={a.id} a={a} showSymbol onPick={() => setPicked(a.symbol)} />)}
+            </ol>
           )}
         </section>
-
-        <section aria-label="Board" className="grid gap-3">
-          <h2 className="text-lg font-bold">Board <span className="text-[13px] font-medium text-muted-foreground">· triggered first, then ready, watch, no trade · tap a row for its chart</span></h2>
-          {rows.length === 0 && <p className={`p-5 text-[15px] ${box}`}>{busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</p>}
-          {rows.length > 0 && (
-            <div className={`overflow-x-auto ${box}`}>
-              <table className="w-full min-w-[860px] text-left text-[13px]">
-                <thead className="text-muted-foreground">
-                  <tr className="border-b border-divider">
-                    {["Ticker", "Price", "State", "Broken level", "To 8 EMA", "Nearest level", "Day", "R:R", "Stop", "Target 1", "Target 2"].map((h) => <th key={h} scope="col" className="px-2.5 py-2 font-semibold">{h}</th>)}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r) => {
-                    const tone = r.dir === "LONG" ? "text-long" : r.dir === "SHORT" ? "text-short" : "";
-                    const quiet = r.state === "CHOP" || r.state === "DONE";
-                    return (
-                      <tr key={r.symbol} data-state={r.state} onClick={() => setPicked(r.symbol)} className={`cursor-pointer border-b border-divider last:border-0 ${selected?.symbol === r.symbol ? "bg-muted" : ""} ${quiet ? "text-muted-foreground" : ""}`}>
-                        <th scope="row" className="px-2.5 py-2 text-[14px] font-bold text-foreground"><button type="button" onClick={() => setPicked(r.symbol)}>{r.symbol}</button>{r.aPlus && !quiet && <span className="ml-1.5 rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-bold text-background">A+</span>}</th>
-                        <td className="px-2.5 py-2 font-semibold tabular-nums text-foreground">{money(r.price)}</td>
-                        <td className="px-2.5 py-2">
-                          <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${stateClass(r)}`}>{STATE_WORD[r.state]}{r.dir && !quiet ? ` · ${r.dir === "LONG" ? "Calls" : "Puts"}` : ""}</span>
-                          <span className="block max-w-[26ch] text-[12px]">{r.reason}</span>
-                        </td>
-                        <td className={`px-2.5 py-2 tabular-nums ${tone}`}>{r.broken ? `${r.broken.name} ${money(r.broken.price)}` : "—"}</td>
-                        <td className="px-2.5 py-2 tabular-nums">{r.price != null && r.ema8 != null ? signed(r.price - r.ema8) : "—"}</td>
-                        <td className="px-2.5 py-2 tabular-nums">{r.nearest && r.price != null ? `${r.nearest.name} ${money(r.nearest.price)} (${signed(r.nearest.price - r.price)})` : "—"}</td>
-                        <td className="px-2.5 py-2">{r.dayType ? DAY_WORD[r.dayType] : "Premarket"}</td>
-                        <td className="px-2.5 py-2 tabular-nums">{r.rr != null && !quiet ? r.rr.toFixed(1) : "—"}</td>
-                        <td className="px-2.5 py-2 tabular-nums">{money(r.plan?.stop)}</td>
-                        <td className="px-2.5 py-2 tabular-nums">{money(r.plan?.t1)}</td>
-                        <td className="px-2.5 py-2 tabular-nums">{money(r.plan?.t2)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-
-        {selected && <Detail a={selected} box={box} />}
 
         <section aria-label="My day" className="grid gap-3">
-          <h2 className="text-lg font-bold">My day <span className="text-[13px] font-medium text-muted-foreground">· log each trade you close; the rules below lock the board when you are done</span></h2>
-          <div className={`grid gap-4 p-3 sm:p-4 ${box}`}>
+          <button type="button" aria-expanded={dayOpen} onClick={() => setDayOpen(!dayOpen)} className="inline-flex items-center gap-2 justify-self-start rounded-full border border-pill bg-card px-3 py-1 text-[13px] font-semibold shadow-box">
+            My day · {trades.length} {trades.length === 1 ? "trade" : "trades"} · {dollars(day.pnl)}
+            <span aria-hidden="true" className={`text-[10px] text-muted-foreground transition-transform ${dayOpen ? "rotate-180" : ""}`}>▼</span>
+          </button>
+          {dayOpen && <div className={`grid gap-4 p-3 sm:p-4 ${box}`}>
             <form onSubmit={(e) => { e.preventDefault(); logTrade(); }} className="flex flex-wrap items-end gap-2">
               <label className="grid gap-1 text-[12px] font-bold text-muted-foreground">Ticker
                 <input value={tradeSym} onChange={(e) => setTradeSym(e.target.value)} placeholder="NVDA" className="w-24 rounded-lg border border-pill bg-background px-3 py-1.5 text-[14px] font-semibold text-foreground" />
@@ -473,19 +433,51 @@ function EllyPage() {
                 <input value={mySize} onChange={(e) => { setMySize(e.target.value); store(SIZE_KEY, e.target.value); }} placeholder="e.g. $500" className="w-56 rounded-lg border border-pill bg-background px-3 py-1.5 font-semibold text-foreground" />
               </label>
             </div>
-          </div>
+          </div>}
         </section>
 
-        <section aria-label="Alert log" className="grid gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="mr-2 text-lg font-bold">Alert log</h2>
-            <button type="button" aria-pressed={!everything} onClick={() => setEverything(false)} className={pill(!everything)}>Trades ({alerts.filter((a) => a.kind !== "STATE").length})</button>
-            <button type="button" aria-pressed={everything} onClick={() => setEverything(true)} className={pill(everything)}>Everything ({alerts.length})</button>
-          </div>
-          {shownAlerts.length === 0 ? <p className={`p-5 text-[15px] ${box}`}>No alerts yet today.</p> : (
-            <ol className={`divide-y divide-divider ${box}`}>
-              {shownAlerts.slice(0, 80).map((a) => <AlertRow key={a.id} a={a} showSymbol onPick={() => setPicked(a.symbol)} />)}
-            </ol>
+        <section aria-label="Settings" className="grid gap-2">
+          <button type="button" aria-expanded={settingsOpen} aria-controls="elly-settings" onClick={() => setSettingsOpen(!settingsOpen)} className="inline-flex items-center gap-2 justify-self-start rounded-full border border-pill bg-card px-3 py-1 text-[13px] font-semibold shadow-box">
+            Settings · {LEVEL_SETS.find((l) => l[0] === settings.levelSet)?.[1]} · {MODES.find((m) => m[0] === settings.mode)?.[1]}
+            <span aria-hidden="true" className={`text-[10px] text-muted-foreground transition-transform ${settingsOpen ? "rotate-180" : ""}`}>▼</span>
+          </button>
+          {settingsOpen && (
+            <div id="elly-settings" className={`grid gap-4 p-3 text-[13.5px] sm:p-4 ${box}`}>
+              <div role="group" aria-label="Levels" className="grid gap-1.5">
+                <div className="flex flex-wrap items-center gap-2"><span className="w-24 font-bold text-muted-foreground">Levels</span>{LEVEL_SETS.map(([v, name]) => <button key={v} type="button" aria-pressed={settings.levelSet === v} onClick={() => saveSettings({ ...settings, levelSet: v })} className={pill(settings.levelSet === v)}>{name}</button>)}</div>
+                <p className="text-muted-foreground">{LEVEL_SETS.find((l) => l[0] === settings.levelSet)?.[2]}</p>
+              </div>
+              <div role="group" aria-label="Mode" className="grid gap-1.5">
+                <div className="flex flex-wrap items-center gap-2"><span className="w-24 font-bold text-muted-foreground">Mode</span>{MODES.map(([v, name]) => <button key={v} type="button" aria-pressed={settings.mode === v} onClick={() => saveSettings({ ...settings, mode: v })} className={pill(settings.mode === v)}>{name}</button>)}</div>
+                <p className="text-muted-foreground">{MODES.find((m) => m[0] === settings.mode)?.[2]}</p>
+              </div>
+              <div role="group" aria-label="Scale out" className="flex flex-wrap items-center gap-2">
+                <span className="w-24 font-bold text-muted-foreground">Scale out</span>
+                {SCALE_OUTS.map(([v, name]) => <button key={v} type="button" aria-pressed={settings.scaleOut === v} onClick={() => saveSettings({ ...settings, scaleOut: v })} className={pill(settings.scaleOut === v)}>{name}</button>)}
+              </div>
+              <div role="group" aria-label="Extras" className="flex flex-wrap items-center gap-2">
+                <span className="w-24 font-bold text-muted-foreground">Extras</span>
+                <button type="button" aria-pressed={settings.tango} onClick={() => saveSettings({ ...settings, tango: !settings.tango })} className={pill(settings.tango)}>Tango (30m must agree)</button>
+                <button type="button" aria-pressed={settings.earlyStack} onClick={() => saveSettings({ ...settings, earlyStack: !settings.earlyStack })} className={pill(settings.earlyStack)}>Early stack (20 EMA + VWAP)</button>
+                <button type="button" aria-pressed={settings.threeMinute} onClick={() => saveSettings({ ...settings, threeMinute: !settings.threeMinute })} className={pill(settings.threeMinute)}>3-minute open entry</button>
+                <button type="button" aria-pressed={settings.noTradeDay} onClick={() => saveSettings({ ...settings, noTradeDay: !settings.noTradeDay })} className={pill(settings.noTradeDay)}>No-trade day (FOMC / CPI / holiday week)</button>
+                <button type="button" aria-pressed={settings.sound} onClick={() => saveSettings({ ...settings, sound: !settings.sound })} className={pill(settings.sound)}>Alert sound</button>
+                <button type="button" aria-pressed={canNotify} onClick={() => void askNotify()} className={pill(canNotify)}>{canNotify ? "Notifications on" : "Turn on notifications"}</button>
+              </div>
+              <div role="group" aria-label="Risk gates" className="flex flex-wrap items-center gap-2">
+                <span className="w-24 font-bold text-muted-foreground">Risk gates</span>
+                {GATE_NAMES.map(([key, name]) => <button key={key} type="button" aria-pressed={settings.gates[key]} onClick={() => saveSettings({ ...settings, gates: { ...settings.gates, [key]: !settings.gates[key] } })} className={pill(settings.gates[key])}>{name}</button>)}
+              </div>
+              <div className="flex flex-wrap items-end gap-4">
+                <label className="grid gap-1 font-bold text-muted-foreground">Account size ($)
+                  <input type="number" min={0} inputMode="decimal" value={settings.accountSize} onChange={(e) => saveSettings({ ...settings, accountSize: Math.max(0, Number(e.target.value) || 0) })} className="w-36 rounded-lg border border-pill bg-background px-3 py-1.5 font-semibold text-foreground" />
+                </label>
+                <label className="grid gap-1 font-bold text-muted-foreground">Most the 8 EMA may sit from a retested level (% of price)
+                  <input type="number" min={0} step={0.005} inputMode="decimal" value={settings.emaMaxDistPct} onChange={(e) => saveSettings({ ...settings, emaMaxDistPct: Math.max(0, Number(e.target.value) || 0) })} className="w-36 rounded-lg border border-pill bg-background px-3 py-1.5 font-semibold text-foreground" />
+                </label>
+                <p className="max-w-[46ch] text-muted-foreground">His gauge: the EMA is "snug" at about $0.20 on a $600 stock (0.035%). Raise it to allow more level-retest entries.</p>
+              </div>
+            </div>
           )}
         </section>
 
@@ -517,45 +509,86 @@ function AlertRow({ a, showSymbol, onPick }: { a: Alert; showSymbol?: boolean; o
 function PlanLine({ plan }: { plan: Plan }) {
   return (
     <p className="text-[13px] text-muted-foreground">
-      {plan.dir === "LONG" ? "Calls" : "Puts"} · Stop {money(plan.stop)} (risk {money(plan.risk)}/share) · Target 1 {money(plan.t1)}: {plan.scaleOut}, then runner stop to breakeven · Target 2 {money(plan.t2)} · R:R {plan.rr.toFixed(1)} · {plan.size}
+      {plan.dir === "LONG" ? "Calls" : "Puts"} · Stop {money(plan.stop)} · Target 1 {money(plan.t1)}: {plan.scaleOut}, then the stop goes to breakeven · Runner target {money(plan.t2)} · {plan.size}
     </p>
   );
 }
 
-function Detail({ a, box }: { a: Analysis; box: string }) {
-  const history = a.alerts.slice().reverse();
+function Detail({ a, box, levelSet, slowEma, onRemove }: { a: Analysis; box: string; levelSet: LevelSet; slowEma: boolean; onRemove?: () => void }) {
+  const history = a.alerts.filter((al) => al.kind !== "STATE").reverse();
+  const calls = a.dir === "LONG", side = calls ? "calls" : "puts";
   const tone = a.dir === "SHORT" ? "text-short" : "text-long";
+  const live = a.state === "TRIGGERED" && a.plan;
+  const head = a.state === "DONE" ? "Done for the day"
+    : live ? `Buy ${side} — in at ${money(a.plan?.entry)}`
+    : a.state === "READY" ? `Get ready — ${side}`
+    : a.state === "WATCH" ? `${calls ? "Calls" : "Puts"} only — wait for the pullback`
+    : "No trade";
+  const banner = live ? (calls ? "bg-long text-background" : "bg-short text-background")
+    : a.state === "READY" ? "bg-ready text-background"
+    : a.state === "WATCH" ? `border-2 bg-background ${calls ? "border-long text-long" : "border-short text-short"}`
+    : "bg-muted text-foreground";
+  const tile = "rounded-lg border border-divider bg-background px-3 py-2";
   return (
-    <section aria-label={`${a.symbol} detail`} className={`grid gap-3 p-3 sm:p-4 ${box}`}>
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-xl font-bold">{a.symbol}</h2>
-        <span className="text-xl font-bold tabular-nums">{money(a.price)}</span>
-        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${stateClass(a)}`}>{STATE_WORD[a.state]}</span>
-        <span className="text-[14px] text-muted-foreground">{a.reason}</span>
+    <section aria-label={`${a.symbol} detail`} className={`grid min-w-0 gap-4 p-3 sm:p-5 ${box}`}>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 className="text-2xl font-bold">{a.symbol}</h2>
+        <span className="text-2xl font-bold tabular-nums">{money(a.price)}</span>
+        {a.aPlus && a.dir && <span className="rounded-full bg-brand px-2 py-0.5 text-[11px] font-bold text-background">A+</span>}
+        {onRemove && <button type="button" onClick={onRemove} className="ml-auto rounded-full border border-pill bg-card px-3 py-1 text-[12.5px] font-semibold text-muted-foreground shadow-box">Remove from board</button>}
       </div>
-      {a.plan && (
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-6">
-          {([
-            [a.plan.dir === "LONG" ? "Buy calls at" : "Buy puts at", money(a.plan.entry)],
-            ["Stop", money(a.plan.stop)],
-            ["Target 1", money(a.plan.t1)],
-            ["Target 2", money(a.plan.t2)],
-            ["R:R", a.plan.rr.toFixed(1)],
-            ["Size", `${a.plan.aPlus ? "A+ · " : ""}${a.plan.size}`],
-          ] as const).map(([label, value]) => (
-            <div key={label}><dt className="text-[11.5px] font-semibold text-muted-foreground">{label}</dt><dd className={`text-[16px] font-bold tabular-nums ${tone}`}>{value}</dd></div>
-          ))}
-        </dl>
+
+      <div role="status" className={`rounded-lg px-4 py-3 shadow-box ${banner}`}>
+        <p className="text-[22px] font-bold leading-tight sm:text-[26px]">{head}</p>
+        <p className="text-[14px] font-semibold opacity-90">{live && a.plan ? `${TRIGGER_WORD[a.plan.trigger]} · ${a.reason}` : a.reason}</p>
+      </div>
+
+      {live && a.plan && (
+        <div className="grid gap-2">
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {([
+              ["In at", money(a.plan.entry), a.plan.size],
+              ["Stop", money(a.plan.stop), `previous 10m candle ${calls ? "low" : "high"}, trailed`],
+              ["Target 1", money(a.plan.t1), `${calls ? "new high" : "new low"} of day · ${a.plan.scaleOut}`],
+              ["Runner target", money(a.plan.t2), "the next level"],
+            ] as const).map(([label, value, hint]) => (
+              <div key={label} className={tile}><dt className="text-[11.5px] font-bold uppercase tracking-wide text-muted-foreground">{label}</dt><dd className={`text-[20px] font-bold tabular-nums ${tone}`}>{value}</dd><dd className="text-[11.5px] text-muted-foreground">{hint}</dd></div>
+            ))}
+          </dl>
+          <p className="text-[13px] text-muted-foreground">After Target 1 the stop on the rest goes to breakeven. Exit the runner only when price spends 5 minutes on the wrong side of the 8 EMA — wicks and taps don't count.</p>
+        </div>
       )}
-      {a.plan && <PlanLine plan={a.plan} />}
-      <LevelsChart a={a} />
-      <dl className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-muted-foreground">
-        {(["PMH", "PML", "PDH", "PDL"] as const).map((n) => <div key={n}><dt className="inline font-bold">{n} </dt><dd className="inline tabular-nums text-foreground">{money(a.levels[n])}</dd></div>)}
-        <div><dt className="inline font-bold">High / low of day </dt><dd className="inline tabular-nums text-foreground">{money(a.hod)} / {money(a.lod)}</dd></div>
-        <div><dt className="inline font-bold">8 EMA </dt><dd className="inline tabular-nums text-foreground">{money(a.ema8)}</dd></div>
+      {!live && a.dir && (a.state === "WATCH" || a.state === "READY") && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div className={tile}><p className="text-[11.5px] font-bold uppercase tracking-wide text-muted-foreground">L entry</p><p className="text-[14px] font-semibold">{a.broken ? `Price comes back to ${a.broken.name} ${money(a.broken.price)} and the retest ${calls ? "holds" : "rejects"}` : "A retest of the broken level that holds"}</p></div>
+          <div className={tile}><p className="text-[11.5px] font-bold uppercase tracking-wide text-muted-foreground">E entry</p><p className="text-[14px] font-semibold">Price taps the 8 EMA {money(a.ema8)} — in on the {calls ? "first higher low" : "rejection wick"}</p></div>
+          <p className="text-[13px] text-muted-foreground sm:col-span-2">Never the break itself, never at the {calls ? "high" : "low"} of day, never floating away from the 8 EMA.</p>
+        </div>
+      )}
+
+      <ul aria-label="The gate" className="grid gap-2 sm:grid-cols-3">
+        {gateChecks(a, levelSet).map((c) => (
+          <li key={c.label} className={`flex gap-2.5 ${tile}`}>
+            <span aria-hidden="true" className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full text-[12px] font-bold text-background ${c.ok == null ? "bg-muted-foreground" : c.ok ? "bg-long" : "bg-short"}`}>{c.ok == null ? "–" : c.ok ? "✓" : "✕"}</span>
+            <span className="min-w-0"><span className="block text-[13.5px] font-bold">{c.label}<span className="sr-only">: {c.ok == null ? "not yet known" : c.ok ? "passed" : "failed"}</span></span><span className="block text-[12.5px] text-muted-foreground">{c.note}</span></span>
+          </li>
+        ))}
+      </ul>
+
+      <dl className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+        {([["PDH", a.levels.PDH], ["PDL", a.levels.PDL], ["PMH", a.levels.PMH], ["PML", a.levels.PML], ["8 EMA", a.ema8]] as const).map(([n, v]) => (
+          <div key={n} className={tile}><dt className="text-[11.5px] font-bold uppercase tracking-wide text-muted-foreground">{n}</dt><dd className="text-[16px] font-bold tabular-nums">{money(v)}</dd></div>
+        ))}
       </dl>
-      <h3 className="text-[13px] font-bold text-muted-foreground">Today's alerts for {a.symbol}</h3>
-      {history.length === 0 ? <p className="text-[13.5px] text-muted-foreground">Nothing yet.</p> : <ol className="divide-y divide-divider">{history.slice(0, 30).map((al) => <AlertRow key={al.id} a={al} />)}</ol>}
+
+      <LevelsChart a={a} slowEma={slowEma} />
+
+      {history.length > 0 && (
+        <div className="grid gap-1">
+          <h3 className="text-[13px] font-bold text-muted-foreground">Today's trade alerts for {a.symbol}</h3>
+          <ol className="divide-y divide-divider">{history.slice(0, 12).map((al) => <AlertRow key={al.id} a={al} />)}</ol>
+        </div>
+      )}
     </section>
   );
 }
@@ -576,7 +609,7 @@ function GapLine({ g }: { g: Gap }) {
 }
 
 /** Today's regular-session 10-minute candles, drawn at the box's real size so they stay tall and sharp. */
-function LevelsChart({ a }: { a: Analysis }) {
+function LevelsChart({ a, slowEma }: { a: Analysis; slowEma: boolean }) {
   const holder = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(900);
   useEffect(() => {
@@ -615,9 +648,9 @@ function LevelsChart({ a }: { a: Analysis }) {
   const hi_i = bars.findIndex((b) => b.h === hod), lo_i = bars.findIndex((b) => b.l === lod);
   const clip = `elly-clip-${a.symbol.replace(/[^A-Z0-9]/g, "")}`;
   return (
-    <div ref={holder} className="grid gap-1">
+    <div ref={holder} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 overflow-hidden">
       {bars.length < 2 || !last ? <p className="rounded-md bg-background p-6 text-center text-[13.5px] text-muted-foreground">The chart starts once the 09:30 ET session has two 10-minute candles.</p> : (
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block rounded-md bg-background" role="img" aria-label={`${a.symbol} 10-minute candles for today's regular session with PDH, PDL, PMH, PML, the 8 and 20 EMA and the high and low of day`}>
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block rounded-md bg-background" role="img" aria-label={`${a.symbol} 10-minute candles for today's regular session with PDH, PDL, PMH, PML, the 8 EMA and the high and low of day`}>
         <defs><clipPath id={clip}><rect x={0} y={0} width={W - padR} height={H} /></clipPath></defs>
         {near.map((l) => <line key={l.label} x1={0} x2={W - padR} y1={y(l.p)} y2={y(l.p)} strokeWidth={l.dash ? 1.5 : 1.2} strokeDasharray={l.dash} className={l.cls} />)}
         {bars.map((b, i) => (
@@ -627,7 +660,7 @@ function LevelsChart({ a }: { a: Analysis }) {
           </g>
         ))}
         <g clipPath={`url(#${clip})`}>
-          <path d={path("e20")} fill="none" strokeWidth={2} className="stroke-brand" />
+          {slowEma && <path d={path("e20")} fill="none" strokeWidth={2} className="stroke-brand" />}
           <path d={path("e8")} fill="none" strokeWidth={2} className="stroke-ema-48" />
         </g>
         <text x={x(hi_i)} y={Math.max(10, y(hod) - 5)} textAnchor="middle" className="fill-muted-foreground text-[10px] font-bold">HOD</text>
@@ -639,7 +672,7 @@ function LevelsChart({ a }: { a: Analysis }) {
       </svg>
       )}
       <p className="flex flex-wrap gap-x-4 text-[12px] font-semibold text-muted-foreground">
-        <span><span className="text-ema-48">▬</span> 8 EMA</span><span><span className="text-brand">▬</span> 20 EMA</span><span>━ PDH / PDL</span><span><span className="text-long">┄</span> PMH / PML</span><span>10-minute candles · 09:30–16:00 ET</span>
+        <span><span className="text-ema-48">▬</span> 8 EMA</span>{slowEma && <span><span className="text-brand">▬</span> 20 EMA</span>}<span>━ PDH / PDL</span><span><span className="text-long">┄</span> PMH / PML</span><span>10-minute candles · 09:30–16:00 ET</span>
       </p>
     </div>
   );

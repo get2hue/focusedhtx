@@ -58,6 +58,8 @@ export type Settings = {
   gates: Gates;
   /** FOMC / CPI day or holiday week: no signals at all. */
   noTradeDay: boolean;
+  /** The open-only 3-minute entry, an extra beyond the two core entries (L and E). */
+  threeMinute: boolean;
   sound: boolean;
 };
 
@@ -69,7 +71,9 @@ export const DEFAULT_SETTINGS: Settings = {
   earlyStack: false,
   emaMaxDistPct: 0.035,
   accountSize: 5000,
-  gates: { threeTrade: true, dailyLoss: true, giveBack: true, ruleOfThrees: true, indexSanity: true, riskReward: true },
+  // Core rules only by default: the extra filters are switched on in Settings.
+  gates: { threeTrade: true, dailyLoss: true, giveBack: true, ruleOfThrees: false, indexSanity: false, riskReward: false },
   noTradeDay: false,
+  threeMinute: false,
   sound: true,
 };

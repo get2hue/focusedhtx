@@ -152,7 +152,7 @@ export function analyze({ symbol, fiveMin, daily, oneMin, index, settings: S, do
   const green3 = last3.length === 3 && last3.every((d) => d.c > d.o), red3 = last3.length === 3 && last3.every((d) => d.c < d.o);
   const tightening = last3.length === 3 && last3[0]!.h - last3[0]!.l > last3[1]!.h - last3[1]!.l && last3[1]!.h - last3[1]!.l > last3[2]!.h - last3[2]!.l;
 
-  const taps3 = oneMin?.length ? threeMinTaps(oneMin, level, today) : [];
+  const taps3 = S.threeMinute && oneMin?.length ? threeMinTaps(oneMin, level, today) : [];
   const e8 = liveEma(C.emaFast), e20 = liveEma(C.emaSlow), e30 = liveEma(C.emaFast);
   const tens: EBar[] = [], candles: ChartBar[] = [], alerts: Alert[] = [], sides: Side[] = [];
   const breaks: Partial<Record<LevelName, number>> = {};
