@@ -1229,7 +1229,7 @@
   }
   /*ENTRY_ENGINE_END*/
 
-  function analyzeTicker(symbol, bars1m, fanPct, daily) {
+  function analyzeTicker(symbol, bars1m, fanPct, daily, sessionDate) {
     const nowEt = getEtParts(Math.floor(Date.now() / 1000));
     const latest1m = bars1m[bars1m.length - 1];
     const isWeekend = nowEt.weekday === "Sat" || nowEt.weekday === "Sun";
@@ -1261,6 +1261,9 @@
         if (!dateSet.includes(b.dateKey)) dateSet.push(b.dateKey);
       }
     }
+    // A ticker with no trade yet today still belongs to today's session: its chart waits for the
+    // open instead of replaying the previous day.
+    if (sessionDate && dateSet.length && sessionDate > dateSet[dateSet.length - 1]) dateSet.push(sessionDate);
     const todayDate = dateSet[dateSet.length - 1];
     // Prior day must have regular-session bars
     let priorDate = null;
@@ -2359,6 +2362,8 @@
           regularMarketPrice: meta.regularMarketPrice, regularMarketTime: meta.regularMarketTime,
           regularMarketDayHigh: meta.regularMarketDayHigh, regularMarketDayLow: meta.regularMarketDayLow, previousClose: meta.previousClose,
           tradingPeriods: regularPeriodsOf(meta),
+          // Start of the session the exchange is in or about to open (a 5-day reply lists only days that traded).
+          sessionStart: meta.currentTradingPeriod && meta.currentTradingPeriod.regular ? meta.currentTradingPeriod.regular.start : null,
         },
         timestamp: res.timestamp.slice(),
         indicators: { quote: [{ open: col(q.open), high: col(q.high), low: col(q.low), close: col(q.close), volume: col(q.volume) }] },
@@ -3206,6 +3211,19 @@
     };
   }
 
+  // Today's date (ET) once the exchange lists a regular session for it and premarket has begun,
+  // so every ticker's chart is for today even before its first trade of the day.
+  function sessionDateOf(t) {
+    const meta = t.slim && t.slim.chart.result[0].meta;
+    if (!meta) return null;
+    const nowSec = Math.floor(Date.now() / 1000);
+    const now = getEtParts(nowSec);
+    if (now.minOfDay < 4 * 60) return null;
+    const starts = regularPeriodsOf(meta).map((p) => p.start);
+    if (Number.isFinite(meta.sessionStart)) starts.push(meta.sessionStart);
+    return starts.some((s) => getEtParts(s).dateKey === now.dateKey) ? now.dateKey : null;
+  }
+
   // Heartbeat: which day the data is for, how recent the last price is, and the accuracy check.
   function updateHeartbeat() {
     const syms = viewSymbols().filter((sym) => state.tickers[sym].analysis);
@@ -3235,7 +3253,7 @@
     const clean = despikeBars(bars1m);
     clampToExchange(clean, figures);
     extendToExchange(clean, figures);
-    const analysis = analyzeTicker(symbol, clean, settings.fanPct, t.daily);
+    const analysis = analyzeTicker(symbol, clean, settings.fanPct, t.daily, sessionDateOf(t));
     const firstLoad = !t.analysis;
     t.issues = verifyAgainstExchange(analysis, figures, nowEtInfo());
     // Today's high and low shown on the card are the exchange's own once they are in.
@@ -3264,7 +3282,7 @@
       const clean = despikeBars(bars);
       clampToExchange(clean, exchangeFigures(t));
       extendToExchange(clean, exchangeFigures(t));
-      t.analysis = analyzeTicker(sym, clean, settings.fanPct, t.daily);
+      t.analysis = analyzeTicker(sym, clean, settings.fanPct, t.daily, sessionDateOf(t));
       redrawPanel(sym);
       processEvents(t.analysis.events);
     }
