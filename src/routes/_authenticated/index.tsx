@@ -23,7 +23,15 @@ export const Route = createFileRoute("/_authenticated/")({
 
 function Index() {
   const fetchHtml = useServerFn(getDashboardHtml);
-  const { data, isError, refetch } = useQuery({ queryKey: ["dashboard-html"], queryFn: () => fetchHtml(), staleTime: Infinity, retry: 1 });
+  const { data, isError, refetch } = useQuery({
+    queryKey: ["dashboard-html"],
+    queryFn: () => fetchHtml(),
+    // Re-check for a newer copy of the page; an unchanged copy keeps the same data, so the open dashboard is not reloaded.
+    staleTime: 30_000,
+    refetchInterval: 120_000,
+    refetchOnWindowFocus: true,
+    retry: 1,
+  });
   // The page arrives only after the sign-in check, so it is shown from memory instead of a public address.
   const [src, setSrc] = useState<string>();
   useEffect(() => {
