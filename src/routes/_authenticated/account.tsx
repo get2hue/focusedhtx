@@ -62,12 +62,12 @@ function AccountPage() {
   const signOut = useSignOut();
   return (
     <div className="min-h-dvh bg-background text-foreground">
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border px-3 py-2.5 sm:px-6 sm:py-3">
+      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border px-3 py-2.5 shadow-box sm:px-6 sm:py-3 relative z-10">
         <PageSelect page="account" />
         <div className="ml-auto"><ThemeBulb dark={dark} onToggle={toggleTheme} /></div>
       </header>
       <main className="mx-auto grid max-w-2xl gap-5 px-3 py-5 sm:px-6">
-        <section className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-foreground/40 bg-card p-4">
+        <section className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-foreground/40 bg-card shadow-box p-4">
           <div className="min-w-0">
             <h1 className="text-[13px] font-semibold text-muted-foreground">Signed in as</h1>
             <p className="truncate text-[17px] font-bold">{user.email}</p>
@@ -97,7 +97,7 @@ function People({ ownId }: { ownId: string }) {
   const waiting = people.filter((p) => p.status === "waiting").length;
 
   return (
-    <section className="rounded-2xl border border-foreground/40 bg-card">
+    <section className="rounded-2xl border border-foreground/40 bg-card shadow-box">
       <div className="border-b border-border px-4 py-3">
         <h2 className="text-[17px] font-bold">People</h2>
         <p className="text-[13px] text-muted-foreground" role="status">

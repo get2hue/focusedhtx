@@ -28,7 +28,7 @@ function Waiting({ email }: { email: string }) {
   const signOut = useSignOut();
   return (
     <main className="grid min-h-dvh place-items-center bg-background px-4 text-foreground">
-      <div className="w-full max-w-sm rounded-2xl border border-foreground/40 bg-card p-6 text-center">
+      <div className="w-full max-w-sm rounded-2xl border border-foreground/40 bg-card shadow-box p-6 text-center">
         <span className="mx-auto grid size-10 place-items-center rounded-xl bg-foreground text-[17px] font-extrabold text-background">F</span>
         <h1 className="mt-4 text-xl font-bold">Waiting for approval</h1>
         <p className="mt-2 text-[14px] text-muted-foreground">

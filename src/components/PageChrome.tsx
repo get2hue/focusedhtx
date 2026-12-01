@@ -50,7 +50,7 @@ export function PageSelect({ page }: { page: PageName }) {
         aria-label="Page"
         value={page}
         onChange={(e) => { const next = PAGES.find((p) => p.value === e.target.value); if (next && next.value !== page) void navigate({ to: next.to }); }}
-        className="cursor-pointer appearance-none rounded-full border border-foreground/40 bg-card py-1.5 pl-3.5 pr-9 text-[15px] font-bold leading-tight hover:bg-muted"
+        className="cursor-pointer appearance-none rounded-full border border-foreground/40 bg-card shadow-box py-1.5 pl-3.5 pr-9 text-[15px] font-bold leading-tight hover:bg-muted"
       >
         {PAGES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
       </select>
@@ -63,7 +63,7 @@ export function PageSelect({ page }: { page: PageName }) {
 export function ThemeBulb({ dark, onToggle }: { dark: boolean; onToggle: () => void }) {
   const label = dark ? "Switch to light mode" : "Switch to dark mode";
   return (
-    <button type="button" onClick={onToggle} aria-label={label} title={label} className="grid size-8 place-items-center rounded-full border border-border bg-card">
+    <button type="button" onClick={onToggle} aria-label={label} title={label} className="grid size-8 place-items-center rounded-full border border-foreground/40 bg-card shadow-box">
       {dark ? <LightbulbOff className="size-4" aria-hidden /> : <Lightbulb className="size-4 fill-ready/40" aria-hidden />}
     </button>
   );

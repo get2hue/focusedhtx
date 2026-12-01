@@ -152,7 +152,7 @@ function MattyPage() {
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border px-3 py-2.5 sm:px-6 sm:py-3">
+      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border px-3 py-2.5 shadow-box sm:px-6 sm:py-3 relative z-10">
         <PageSelect page="matty" />
         <p className="order-last min-w-0 basis-full text-[12.5px] text-muted-foreground sm:order-none sm:basis-auto sm:text-[13px]" role="status">
           {progress ? `Scanning ${progress.done} of ${progress.total}…` : scannedAt ? `Scanned ${scannedAt} ET · closed candles only · regular session` : "Starting…"}
@@ -190,7 +190,7 @@ function MattyPage() {
               <span aria-hidden="true" className={`text-[10px] text-muted-foreground transition-transform ${helpOpen ? "rotate-180" : ""}`}>▼</span>
             </button>
             {helpOpen && (
-              <div id="matty-filter-help" className="grid gap-4 rounded-lg border-[1.5px] border-foreground/80 bg-card p-3 text-[13.5px] sm:grid-cols-2 sm:p-4">
+              <div id="matty-filter-help" className="grid gap-4 rounded-lg border-[1.5px] border-foreground/80 bg-card shadow-box p-3 text-[13.5px] sm:grid-cols-2 sm:p-4">
                 {([["Setup", SETUP_HELP], ["Signals", SIGNAL_HELP]] as const).map(([title, rows]) => (
                   <div key={title} className="grid content-start gap-1.5">
                     <h3 className="text-[13px] font-bold text-muted-foreground">{title}</h3>
@@ -220,7 +220,7 @@ function MattyPage() {
           </div>
           <p className="text-[13px] text-muted-foreground">{STATUS_HELP[status]}</p>
           {!progress && shown.length === 0 && (
-            <p className="rounded-lg border border-border bg-card p-5 text-[15px]">
+            <p className="rounded-lg border border-border bg-card shadow-box p-5 text-[15px]">
               {bySetup.length ? "Nothing here right now. Pick another filter to see the rest." : "No setups on this watchlist right now. The two-way plan below shows where each ticker sits."}
             </p>
           )}
@@ -236,7 +236,7 @@ function MattyPage() {
 
         <section aria-label="Two-way plan" className="grid gap-3">
           <h2 className="text-lg font-bold">Two-way plan <span className="text-[13px] font-medium text-muted-foreground">· the market picks the side by breaking a level</span></h2>
-          <div className="overflow-x-auto rounded-lg border border-border bg-card">
+          <div className="overflow-x-auto rounded-lg border border-border bg-card shadow-box">
             <table className="w-full text-left text-[13px] sm:min-w-[720px] sm:text-[13.5px]">
               <thead className="text-muted-foreground">
                 <tr>{["Ticker", "Price", "Calls above", "Puts below", ...SETUPS].map((h, i) => <th key={h} className={`px-2 py-2 font-semibold sm:px-3 ${i > 3 ? "hidden sm:table-cell" : ""}`}>{h}</th>)}</tr>
@@ -297,7 +297,7 @@ function SignalCard({ s }: { s: Signal }) {
     ["Premium stop", s.premiumStop],
   ];
   return (
-    <article data-status={STATUS_WORD[s.status]} data-setup={s.setup} className="grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-foreground/80 bg-card p-3 sm:p-4">
+    <article data-status={STATUS_WORD[s.status]} data-setup={s.setup} className="grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-foreground/80 bg-card shadow-box p-3 sm:p-4">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-xl font-bold">{s.ticker}</h3>
         <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${statusClass}`}>{STATUS_WORD[s.status]}</span>

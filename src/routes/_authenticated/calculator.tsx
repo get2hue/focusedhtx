@@ -45,7 +45,7 @@ function Field({ label, prefix, suffix, children }: { label: string; prefix?: st
 
 function Stat({ label, value, tone = "text-foreground" }: { label: string; value: string; tone?: string }) {
   return (
-    <div className="min-w-0 rounded-lg border border-border bg-background p-3 sm:p-4">
+    <div className="min-w-0 rounded-lg border border-border bg-background shadow-box p-3 sm:p-4">
       <dt className="text-[13px] font-semibold text-muted-foreground">{label}</dt>
       <dd className={`mt-1 truncate text-xl font-bold tabular-nums sm:text-2xl ${tone}`}>{value}</dd>
     </div>
@@ -131,14 +131,14 @@ function CalculatorPage() {
     URL.revokeObjectURL(url);
   };
 
-  const card = "grid gap-4 rounded-xl border border-border bg-card p-4 sm:p-6";
+  const card = "grid gap-4 rounded-xl border border-border bg-card shadow-box p-4 sm:p-6";
   const th = "px-2 py-2 text-right font-semibold first:text-left sm:px-3";
   const td = "px-2 py-2.5 text-right tabular-nums first:text-left sm:px-3";
   // Columns left out on a phone so each table fits the screen without sideways scrolling.
   const hideSm = "hidden sm:table-cell";
   return (
     <div className="min-h-dvh bg-background text-foreground">
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border px-3 py-2.5 sm:px-6 sm:py-3">
+      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border px-3 py-2.5 shadow-box sm:px-6 sm:py-3 relative z-10">
         <PageSelect page="calculator" />
         <div className="ml-auto"><ThemeBulb dark={dark} onToggle={toggleTheme} /></div>
       </header>
@@ -180,7 +180,7 @@ function CalculatorPage() {
               <button type="button" onClick={() => { setProjDays(null); setProjTarget(null); }} className="justify-self-start rounded-full border border-border bg-background px-4 py-2 text-[13px] font-semibold sm:justify-self-end">Use today's inputs</button>
             )}
           </div>
-          <div className="overflow-x-auto rounded-lg border border-border bg-background">
+          <div className="overflow-x-auto rounded-lg border border-border bg-background shadow-box">
             <table className="w-full text-[13px] sm:text-[14px]">
               <thead className="text-muted-foreground">
                 <tr>{["Day", "Start", "Contracts", "Deployed", "Gain", "End"].map((h) => <th key={h} className={`${th} ${h === "Start" || h === "Deployed" ? hideSm : ""}`}>{h}</th>)}</tr>
@@ -221,7 +221,7 @@ function CalculatorPage() {
           {log.length === 0 ? (
             <p className="text-[14.5px] text-muted-foreground">No entries yet. Type today's end balance and press Add entry.</p>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-border bg-background">
+            <div className="overflow-x-auto rounded-lg border border-border bg-background shadow-box">
               <table className="w-full text-[13px] sm:text-[14px]">
                 <thead className="text-muted-foreground">
                   <tr>{["Date", "Day", "Contracts", "Start", "End", "P&L", "Percentage", ""].map((h) => <th key={h} className={`${th} ${h === "Contracts" || h === "Start" ? hideSm : ""}`}>{h}</th>)}</tr>

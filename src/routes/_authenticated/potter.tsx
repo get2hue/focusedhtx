@@ -156,7 +156,7 @@ function PotterPage() {
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border px-3 py-2.5 sm:px-6 sm:py-3">
+      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border px-3 py-2.5 shadow-box sm:px-6 sm:py-3 relative z-10">
         <PageSelect page="potter" />
         <p className="order-last min-w-0 basis-full text-[12.5px] text-muted-foreground sm:order-none sm:basis-auto sm:text-[13px]" role="status">
           {progress ? `Scanning ${progress.done} of ${progress.total}…` : scannedAt ? `Scanned ${scannedAt} ET · closed candles only · premarket and after-hours included` : "Starting…"}
@@ -207,7 +207,7 @@ function PotterPage() {
             ))}
           </div>
           <p className="text-[13px] text-muted-foreground" data-testid="filter-help">{filterHelp(filter, TF_NAME[tf])}</p>
-          {isFired && !progress && firedGroups.length === 0 && <p className="rounded-lg border border-border bg-card p-5 text-[15px]">Nothing has fired on this watchlist right now.</p>}
+          {isFired && !progress && firedGroups.length === 0 && <p className="rounded-lg border border-border bg-card shadow-box p-5 text-[15px]">Nothing has fired on this watchlist right now.</p>}
           {isFired && firedGroups.slice(0, cardLimit).map((g) => (
             <section key={g.ticker} aria-label={`${g.ticker} fired signals`} className="grid gap-3 border-t border-border pt-4">
               <h3 className="text-[15px] font-bold">
@@ -227,7 +227,7 @@ function PotterPage() {
             </button>
           )}
           {!isFired && !progress && shown.length === 0 && (
-            <p className="rounded-lg border border-border bg-card p-5 text-[15px]">
+            <p className="rounded-lg border border-border bg-card shadow-box p-5 text-[15px]">
               {signals.length ? "Nothing here right now. Pick another filter to see the rest." : `No ${TF_NAME[tf]} setups on this watchlist right now. The summary below shows where each ticker sits.`}
             </p>
           )}
@@ -243,7 +243,7 @@ function PotterPage() {
 
         <section aria-label="Watchlist summary" className="grid gap-3">
           <h2 className="text-lg font-bold">Watchlist summary <span className="text-[13px] font-medium text-muted-foreground">· where each ticker sits on the {TF_NAME[tf]}</span></h2>
-          <div className="overflow-x-auto rounded-lg border border-border bg-card">
+          <div className="overflow-x-auto rounded-lg border border-border bg-card shadow-box">
             <table className="w-full text-left text-[13px] sm:min-w-[640px] sm:text-[13.5px]">
               <thead className="text-muted-foreground">
                 <tr>{["Ticker", "Price", `${TF_NAME[tf]} structure`, "Where price is", "Nearest line", "Top", "Cost basis", "Floor"].map((h, i) => <th key={h} className={`px-2 py-2 font-semibold sm:px-3 ${i === 4 ? "hidden md:table-cell" : i > 4 ? "hidden sm:table-cell" : ""}`}>{h}</th>)}</tr>
@@ -290,7 +290,7 @@ function SignalCard({ s }: { s: Signal }) {
     ["R/R to T1", s.rr1 == null ? "—" : String(s.rr1)],
   ];
   return (
-    <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className="grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-foreground/80 bg-card p-3 sm:p-4">
+    <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className="grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-foreground/80 bg-card shadow-box p-3 sm:p-4">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-xl font-bold">{s.ticker}</h3>
         <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${statusClass}`}>{STATUS_WORD[s.status]}</span>
