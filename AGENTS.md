@@ -49,10 +49,10 @@ use the editor.
 - `MIN_REFRESH_SEC` floors `settings.refreshSec` and backoff; tab switches call `refreshAll(true)` (only missing/old tickers). Why: avoid a Yahoo ban.
 - `quiet` in `renderChart` strips the 2m chart (no flags, only broken levels). Why: the user found it busy.
 - Theme and chart type live in `settings.theme` / `settings.chartType`; CSS uses the `:root[data-theme="dark"]` variables and the canvas uses `CHART_COLORS` (swapped in `applyAppearance`). Why: no hard-coded colours in either theme.
-- Data issues are fixed without the user: `clampToExchange` / `extendToExchange` fit today's bars to the exchange's day range, a ticker still failing `verifyAgainstExchange` is re-downloaded, one with no bars is set aside (`noSource`); notices are one line for 5s (`showNotice`, `BriefNotice`). Why: the user wants no piling data warnings.
+- Data issues fix themselves: `clampToExchange` / `extendToExchange` fit today's bars to the exchange's range, a failing ticker is re-downloaded, one with no bars is set aside (`noSource`); notices are one line for 5s (`showNotice`, `BriefNotice`). Why: no piling warnings.
 - The self-healing check (`settingsProblems`, `diagnoseSite`, `healSummary`) sits (tested by `src/test/self-heal.test.ts`); `runSelfHeal` runs it from the 1s timer in the open page, repairs via `applyHealFixes`, and reports in `#healText` / `#healBar`. Why: the dashboard is a static file with no server job, so it must check and repair itself in the browser.
 - The line chart's colour comes from `lineTone`: the first 15m break, else the day's direction. Why: the line must agree with the card's break tag.
-- Potter: `src/routes/potter.tsx`, rules in `src/lib/potter/` (own `AGENTS.md`). Calculator: `src/routes/calculator.tsx`, maths in `src/lib/calculator.ts`; its log stays in browser storage. Why: no accounts.
-- Page `<select>` order: Focused, Calculator, Potter (`#pageSelect` navigates the top window; React pages use `src/components/PageChrome.tsx` for dropdown, shared-theme bulb, back-to-top). Why: the dashboard is in an iframe; one look and theme.
+- Potter: `src/routes/potter.tsx` + `src/lib/potter/` (own `AGENTS.md`). Calculator: `src/routes/calculator.tsx` + `src/lib/calculator.ts`; log in browser storage. Why: no accounts.
+- Page `<select>` order Focused, Calculator, Potter (`#pageSelect` navigates the top window); React pages share `src/components/PageChrome.tsx`. Why: iframe; one look and theme.
 - A 2m card gets `tf-2m` (full row, taller chart). Why: 195 candles are unreadable at card width.
 - Borders/dividers use `--box-border` / `--divider`; selected switches use `--accent`. Why: visible in both themes.
