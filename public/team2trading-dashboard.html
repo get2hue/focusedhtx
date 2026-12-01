@@ -1576,13 +1576,10 @@
       const keptEma13 = [];
       const keptEma48 = [];
       const keptEma200 = [];
-      const hasRegularToday = allBars.some((b) => b.dateKey === todayDate && b.session === "regular");
+      // Before the open there is nothing to plot: premarket and after-hours bars never reach the chart.
       for (let i = 0; i < allBars.length; i++) {
         const b = allBars[i];
-        const keep = hasRegularToday
-          ? (b.dateKey === todayDate && b.session === "regular")
-          : (b.dateKey === todayDate);
-        if (!keep) continue;
+        if (b.dateKey !== todayDate || b.session !== "regular") continue;
         idxMap.set(i, keptBars.length);
         keptBars.push(b);
         keptEma13.push(allEmas.ema13[i]);
@@ -2741,6 +2738,14 @@
     if (!t || !t.dom) return;
     if (!t.analysis) {
       t.dom.empty.classList.remove("hidden");
+      return;
+    }
+    if (!t.analysis.series[t.tf].candles.length) {
+      // No regular-session candle yet today (premarket): the chart stays empty until the open.
+      const msg = `<strong>${sym}: Market opens 09:30 ET</strong><span>The chart starts at the open. Premarket and after-hours are not shown.</span>`;
+      if (t.dom.empty.innerHTML !== msg) t.dom.empty.innerHTML = msg;
+      t.dom.empty.classList.remove("hidden");
+      t.metrics = null;
       return;
     }
     t.dom.empty.classList.add("hidden");
