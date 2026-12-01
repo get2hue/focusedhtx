@@ -3817,12 +3817,12 @@
     const pageSelect = document.getElementById("pageSelect");
     pageSelect.addEventListener("change", () => {
       if (!["potter", "calculator", "matty", "account"].includes(pageSelect.value)) return;
-      const path = `/${pageSelect.value}`;
-      try {
-        if (window.top !== window.self && window.top.location.origin === window.location.origin) { window.top.location.assign(path); return; }
-      } catch { /* opened inside another site: fall through */ }
       const web = /^https?:/.test(window.location.origin);
-      window.location.assign(`${web ? window.location.origin : APP_ORIGIN}${path}`);
+      const target = `${web ? window.location.origin : APP_ORIGIN}/${pageSelect.value}`;
+      try {
+        if (window.top !== window.self && window.top.location.origin === window.location.origin) { window.top.location.assign(target); return; }
+      } catch { /* opened inside another site: fall through */ }
+      window.location.assign(target);
     });
     window.addEventListener("pageshow", () => { pageSelect.value = "focused"; });
     document.getElementById("watchAddForm").addEventListener("submit", (event) => {

@@ -8,6 +8,13 @@
       "when": 1796143981858,
       "tag": "0000_accounts_and_access",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796144472682,
+      "tag": "0001_owner_is_fixed",
+      "breakpoints": true
     }
   ]
 }

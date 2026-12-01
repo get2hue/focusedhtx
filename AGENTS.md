@@ -31,7 +31,7 @@ use the editor.
 
 ## Project rules
 
-- The dashboard is one self-contained file, `dashboard/team2trading-dashboard.html` (inline CSS + vanilla JS), served only by `getDashboardHtml` into a blob-URL iframe (`_authenticated/index.tsx`). Build its same-site URLs from `location.origin`. Why: `public/` skips sign-in; blob pages lack relative URLs.
+- The dashboard is one self-contained file, `dashboard/team2trading-dashboard.html` (inline CSS + vanilla JS), served only by `getDashboardHtml` into a blob-URL iframe (`_authenticated/index.tsx`). Build its same-site URLs from `location.origin`. Why: `public/` skips sign-in; blob pages lack them.
 - Access rules: `src/routes/AGENTS.md`.
 - UI wording is derived from the strategy engine's output in `deriveDecision` / `describeAlert`; `analyzeTicker` holds the trading rules. Why: presentation changes must not alter signals.
 - `deriveDecision` presents only an existing entry and its outcome; multi-card panels span five shared subgrid rows. Why: keep entry directions unambiguous and align headers, decisions, charts and controls without fixed-height clipping.
