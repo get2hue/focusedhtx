@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const html = readFileSync(resolve(process.cwd(), "public/team2trading-dashboard.html"), "utf8");
+const html = readFileSync(resolve(process.cwd(), "dashboard/team2trading-dashboard.html"), "utf8");
 const source = html.split("/*ENTRY_BANNER_START*/")[1]?.split("/*ENTRY_BANNER_END*/")[0] ?? "";
 const { isBannerEntry, isFreshEntry } = new Function(`${source}; return { isBannerEntry, isFreshEntry };`)() as {
   isBannerEntry: (event: { eventType: string; side: string }) => boolean;

@@ -450,6 +450,7 @@
         <option value="calculator">Calculator</option>
         <option value="potter">Potter</option>
         <option value="matty">Matty</option>
+        <option value="account">Account</option>
       </select></span>
     </div>
       <div class="topbar-tools">
@@ -2395,11 +2396,12 @@
     const q1 = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?${yq}`;
     const q2 = `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?${yq}`;
     const routes = [];
-    const isWeb = window.location && (window.location.protocol === "http:" || window.location.protocol === "https:");
+    // The app shows this page from a signed-in copy (a blob: address), so read the site from the origin.
+    const isWeb = Boolean(window.location) && /^https?:/.test(window.location.origin);
     const custom = LIST_SYMBOLS.includes(symbol) ? "" : "&custom=1";
     const onAppHost = isWeb && window.location.origin === APP_ORIGIN;
     if (isWeb) {
-      routes.push({ name: "Live Server (Yahoo v8)", url: `/api/public/yahoo?symbol=${encodeURIComponent(symbol)}&range=${range}${custom}` });
+      routes.push({ name: "Live Server (Yahoo v8)", url: `${window.location.origin}/api/public/yahoo?symbol=${encodeURIComponent(symbol)}&range=${range}${custom}` });
     }
     // Opened as a downloaded file or from another site: use the published app's price feed.
     if (!onAppHost) {
@@ -3814,13 +3816,13 @@
     // Page switcher: Calculator and Potter are separate pages of the app.
     const pageSelect = document.getElementById("pageSelect");
     pageSelect.addEventListener("change", () => {
-      if (!["potter", "calculator", "matty"].includes(pageSelect.value)) return;
+      if (!["potter", "calculator", "matty", "account"].includes(pageSelect.value)) return;
       const path = `/${pageSelect.value}`;
       try {
         if (window.top !== window.self && window.top.location.origin === window.location.origin) { window.top.location.assign(path); return; }
       } catch { /* opened inside another site: fall through */ }
-      const web = window.location.protocol === "http:" || window.location.protocol === "https:";
-      window.location.assign(`${web ? "" : APP_ORIGIN}${path}`);
+      const web = /^https?:/.test(window.location.origin);
+      window.location.assign(`${web ? window.location.origin : APP_ORIGIN}${path}`);
     });
     window.addEventListener("pageshow", () => { pageSelect.value = "focused"; });
     document.getElementById("watchAddForm").addEventListener("submit", (event) => {

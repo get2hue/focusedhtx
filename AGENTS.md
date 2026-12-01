@@ -31,8 +31,8 @@ use the editor.
 
 ## Project rules
 
-- The dashboard is one self-contained file, `public/team2trading-dashboard.html` (inline CSS + vanilla JS), shown by `src/routes/index.tsx` in an iframe. Why: the user also downloads it as a standalone file.
-- After editing that file, bump the `?v=` number on the iframe URL in `src/routes/index.tsx`. Why: the browser caches the static file.
+- The dashboard is one self-contained file, `dashboard/team2trading-dashboard.html` (inline CSS + vanilla JS), served only by `getDashboardHtml` into a blob-URL iframe (`_authenticated/index.tsx`). Build its same-site URLs from `location.origin`. Why: `public/` skips sign-in; blob pages lack relative URLs.
+- Access rules: `src/routes/AGENTS.md`.
 - UI wording is derived from the strategy engine's output in `deriveDecision` / `describeAlert`; `analyzeTicker` holds the trading rules. Why: presentation changes must not alter signals.
 - `deriveDecision` presents only an existing entry and its outcome; multi-card panels span five shared subgrid rows. Why: keep entry directions unambiguous and align headers, decisions, charts and controls without fixed-height clipping.
 - The standalone file falls back to the published app's `/api/public/yahoo` (the `APP_ORIGIN` constant in the HTML), and that route sends open CORS headers. Why: outside the app's own address the file has no other working price source; update `APP_ORIGIN` if the published address changes.
@@ -52,7 +52,7 @@ use the editor.
 - Data issues fix themselves: `clampToExchange` / `extendToExchange` fit today's bars to the exchange's range, a failing ticker is re-downloaded, one with no bars is set aside (`noSource`); notices are one line for 5s (`showNotice`, `BriefNotice`). Why: no piling warnings.
 - The self-healing check (`settingsProblems`, `diagnoseSite`, `healSummary`) sits (tested by `src/test/self-heal.test.ts`); `runSelfHeal` runs it from the 1s timer in the open page, repairs via `applyHealFixes`, and reports in `#healText` / `#healBar`. Why: the dashboard is a static file with no server job, so it must check and repair itself in the browser.
 - The line chart's colour comes from `lineTone`: the first 15m break, else the day's direction. Why: the line must agree with the card's break tag.
-- Scanners: `src/routes/{potter,matty}.tsx` + `src/lib/{potter,matty}/` (own `AGENTS.md`). Calculator: `src/lib/calculator.ts`, log in browser storage.
-- Page `<select>` order Focused, Calculator, Potter, Matty (`#pageSelect`); React pages share `PageChrome.tsx`. Why: iframe; one look.
+- Scanners: `src/routes/_authenticated/{potter,matty}.tsx` + `src/lib/{potter,matty}/` (own `AGENTS.md`). Calculator: `src/lib/calculator.ts`, log in browser storage.
+- Page `<select>` order Focused, Calculator, Potter, Matty, Account (`#pageSelect`); React pages share `PageChrome.tsx`. Why: iframe; one look.
 - A 2m card gets `tf-2m` (full row, taller chart). Why: readability.
 - Borders use `--box-border` / `--divider`; selected switches `--accent`. Why: both themes.

@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // The dashboard is one standalone HTML file, so the health-check rules are read straight out of it.
-const html = readFileSync(resolve(process.cwd(), "public/team2trading-dashboard.html"), "utf8");
+const html = readFileSync(resolve(process.cwd(), "dashboard/team2trading-dashboard.html"), "utf8");
 const source = html.split("/*SELFHEAL_START*/")[1]?.split("/*SELFHEAL_END*/")[0] ?? "";
 
 type Issue = { code: string; text: string; symbols: string[] };

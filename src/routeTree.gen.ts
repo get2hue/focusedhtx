@@ -9,31 +9,48 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as CalculatorRouteImport } from './routes/calculator'
-import { Route as MattyRouteImport } from './routes/matty'
-import { Route as PotterRouteImport } from './routes/potter'
+import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
+import { Route as AuthRouteImport } from './routes/auth'
+import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
+import { Route as AuthenticatedAccountRouteImport } from './routes/_authenticated/account'
+import { Route as AuthenticatedCalculatorRouteImport } from './routes/_authenticated/calculator'
+import { Route as AuthenticatedMattyRouteImport } from './routes/_authenticated/matty'
+import { Route as AuthenticatedPotterRouteImport } from './routes/_authenticated/potter'
 import { Route as ApiPublicYahooRouteImport } from './routes/api/public/yahoo'
 
-const IndexRoute = IndexRouteImport.update({
+const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
+  id: '/_authenticated',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthRoute = AuthRouteImport.update({
+  id: '/auth',
+  path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const CalculatorRoute = CalculatorRouteImport.update({
+const AuthenticatedAccountRoute = AuthenticatedAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedCalculatorRoute = AuthenticatedCalculatorRouteImport.update({
   id: '/calculator',
   path: '/calculator',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const MattyRoute = MattyRouteImport.update({
+const AuthenticatedMattyRoute = AuthenticatedMattyRouteImport.update({
   id: '/matty',
   path: '/matty',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const PotterRoute = PotterRouteImport.update({
+const AuthenticatedPotterRoute = AuthenticatedPotterRouteImport.update({
   id: '/potter',
   path: '/potter',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const ApiPublicYahooRoute = ApiPublicYahooRouteImport.update({
   id: '/api/public/yahoo',
@@ -42,78 +59,121 @@ const ApiPublicYahooRoute = ApiPublicYahooRouteImport.update({
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/calculator': typeof CalculatorRoute
-  '/matty': typeof MattyRoute
-  '/potter': typeof PotterRoute
+  '/': typeof AuthenticatedIndexRoute
+  '/auth': typeof AuthRoute
+  '/account': typeof AuthenticatedAccountRoute
+  '/calculator': typeof AuthenticatedCalculatorRoute
+  '/matty': typeof AuthenticatedMattyRoute
+  '/potter': typeof AuthenticatedPotterRoute
   '/api/public/yahoo': typeof ApiPublicYahooRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/calculator': typeof CalculatorRoute
-  '/matty': typeof MattyRoute
-  '/potter': typeof PotterRoute
+  '/auth': typeof AuthRoute
+  '/account': typeof AuthenticatedAccountRoute
+  '/calculator': typeof AuthenticatedCalculatorRoute
+  '/matty': typeof AuthenticatedMattyRoute
+  '/potter': typeof AuthenticatedPotterRoute
+  '/': typeof AuthenticatedIndexRoute
   '/api/public/yahoo': typeof ApiPublicYahooRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/calculator': typeof CalculatorRoute
-  '/matty': typeof MattyRoute
-  '/potter': typeof PotterRoute
+  '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
+  '/auth': typeof AuthRoute
+  '/_authenticated/account': typeof AuthenticatedAccountRoute
+  '/_authenticated/calculator': typeof AuthenticatedCalculatorRoute
+  '/_authenticated/matty': typeof AuthenticatedMattyRoute
+  '/_authenticated/potter': typeof AuthenticatedPotterRoute
+  '/_authenticated/': typeof AuthenticatedIndexRoute
   '/api/public/yahoo': typeof ApiPublicYahooRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/calculator' | '/matty' | '/potter' | '/api/public/yahoo'
-  fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/calculator' | '/matty' | '/potter' | '/api/public/yahoo'
-  id:
-    | '__root__'
+  fullPaths:
     | '/'
+    | '/auth'
+    | '/account'
     | '/calculator'
     | '/matty'
     | '/potter'
     | '/api/public/yahoo'
+  fileRoutesByTo: FileRoutesByTo
+  to:
+    | '/auth'
+    | '/account'
+    | '/calculator'
+    | '/matty'
+    | '/potter'
+    | '/'
+    | '/api/public/yahoo'
+  id:
+    | '__root__'
+    | '/_authenticated'
+    | '/auth'
+    | '/_authenticated/account'
+    | '/_authenticated/calculator'
+    | '/_authenticated/matty'
+    | '/_authenticated/potter'
+    | '/_authenticated/'
+    | '/api/public/yahoo'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  CalculatorRoute: typeof CalculatorRoute
-  MattyRoute: typeof MattyRoute
-  PotterRoute: typeof PotterRoute
+  AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
+  AuthRoute: typeof AuthRoute
   ApiPublicYahooRoute: typeof ApiPublicYahooRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
+    '/_authenticated': {
+      id: '/_authenticated'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AuthenticatedRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth': {
+      id: '/auth'
+      path: '/auth'
+      fullPath: '/auth'
+      preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/': {
+      id: '/_authenticated/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/calculator': {
-      id: '/calculator'
+    '/_authenticated/account': {
+      id: '/_authenticated/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AuthenticatedAccountRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/calculator': {
+      id: '/_authenticated/calculator'
       path: '/calculator'
       fullPath: '/calculator'
-      preLoaderRoute: typeof CalculatorRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedCalculatorRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/matty': {
-      id: '/matty'
+    '/_authenticated/matty': {
+      id: '/_authenticated/matty'
       path: '/matty'
       fullPath: '/matty'
-      preLoaderRoute: typeof MattyRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedMattyRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/potter': {
-      id: '/potter'
+    '/_authenticated/potter': {
+      id: '/_authenticated/potter'
       path: '/potter'
       fullPath: '/potter'
-      preLoaderRoute: typeof PotterRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedPotterRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
     '/api/public/yahoo': {
       id: '/api/public/yahoo'
@@ -125,11 +185,28 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AuthenticatedRouteRouteChildren {
+  AuthenticatedAccountRoute: typeof AuthenticatedAccountRoute
+  AuthenticatedCalculatorRoute: typeof AuthenticatedCalculatorRoute
+  AuthenticatedMattyRoute: typeof AuthenticatedMattyRoute
+  AuthenticatedPotterRoute: typeof AuthenticatedPotterRoute
+  AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
+}
+
+const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedAccountRoute: AuthenticatedAccountRoute,
+  AuthenticatedCalculatorRoute: AuthenticatedCalculatorRoute,
+  AuthenticatedMattyRoute: AuthenticatedMattyRoute,
+  AuthenticatedPotterRoute: AuthenticatedPotterRoute,
+  AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+}
+
+const AuthenticatedRouteRouteWithChildren =
+  AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  CalculatorRoute: CalculatorRoute,
-  MattyRoute: MattyRoute,
-  PotterRoute: PotterRoute,
+  AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
+  AuthRoute: AuthRoute,
   ApiPublicYahooRoute: ApiPublicYahooRoute,
 }
 export const routeTree = rootRouteImport

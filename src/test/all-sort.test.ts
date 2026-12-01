@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // The dashboard is one standalone HTML file, so the rule is read straight out of it.
-const html = readFileSync(resolve(process.cwd(), "public/team2trading-dashboard.html"), "utf8");
+const html = readFileSync(resolve(process.cwd(), "dashboard/team2trading-dashboard.html"), "utf8");
 const source = html.split("/*ALL_SORT_START*/")[1]?.split("/*ALL_SORT_END*/")[0] ?? "";
 type Key = {
   sym: string;

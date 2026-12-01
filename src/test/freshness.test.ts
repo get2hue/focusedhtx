@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // The dashboard is one standalone HTML file, so the rule is read straight out of it.
-const html = readFileSync(resolve(process.cwd(), "public/team2trading-dashboard.html"), "utf8");
+const html = readFileSync(resolve(process.cwd(), "dashboard/team2trading-dashboard.html"), "utf8");
 const source = html.split("/*FRESHNESS_START*/")[1]?.split("/*FRESHNESS_END*/")[0] ?? "";
 const { freshnessOf, formatAge } = new Function(`${source}; return { freshnessOf, formatAge };`)() as {
   freshnessOf: (

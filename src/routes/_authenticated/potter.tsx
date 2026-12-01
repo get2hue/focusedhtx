@@ -8,7 +8,7 @@ import { POTTER_ALL } from "@/lib/potter/watchlist";
 const TITLE = "Potter — PotterBox scanner";
 const DESCRIPTION = "Scans your watchlist for PotterBox setups: boxes, cost basis, empty space, entry triggers, stops, targets and an options plan. Scanner only — it never places trades.";
 
-export const Route = createFileRoute("/potter")({
+export const Route = createFileRoute("/_authenticated/potter")({
   head: () => ({
     meta: [
       { title: TITLE },

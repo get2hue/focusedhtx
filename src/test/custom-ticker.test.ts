@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { customMarketSymbol } from "@/lib/market-symbol";
 
-const html = readFileSync(resolve(process.cwd(), "public/team2trading-dashboard.html"), "utf8");
+const html = readFileSync(resolve(process.cwd(), "dashboard/team2trading-dashboard.html"), "utf8");
 const source = html.split("/*CUSTOM_TICKER_START*/")[1]?.split("/*CUSTOM_TICKER_END*/")[0] ?? "";
 const { normalizeTicker, normalizeWatchlist } = new Function(`const CORE_SYMBOLS = ['SPY','QQQ','IWM']; ${source}; return { normalizeTicker, normalizeWatchlist };`)() as {
   normalizeTicker: (raw: string) => string | null;

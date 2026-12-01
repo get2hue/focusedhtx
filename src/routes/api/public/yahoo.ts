@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { customMarketSymbol } from "@/lib/market-symbol";
 
-// Mirrors the symbol lists in public/team2trading-dashboard.html.
+// Mirrors the symbol lists in dashboard/team2trading-dashboard.html.
 const ALLOWED_SYMBOLS = new Set([
   "SPY", "QQQ", "IWM", "DIA", "TQQQ", "SQQQ", "SOXL", "SOXS", "UVXY", "VXX", "SPXL", "SPXU",
   "TNA", "TZA", "FAS", "FAZ", "TECL", "TECS", "FNGU", "FNGD", "LABU", "LABD", "BOIL", "KOLD",

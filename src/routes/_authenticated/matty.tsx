@@ -9,7 +9,7 @@ import { POTTER_ALL } from "@/lib/potter/watchlist";
 const TITLE = "Matty — levels scanner";
 const DESCRIPTION = "Scans your watchlist the MattyDayTrades way: levels first, a two-way plan for every ticker, then Box, Gap Fill, Get Money and Blind Man setups. Scanner only — it never places trades.";
 
-export const Route = createFileRoute("/matty")({
+export const Route = createFileRoute("/_authenticated/matty")({
   head: () => ({
     meta: [
       { title: TITLE },

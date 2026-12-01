@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // The dashboard is one standalone HTML file, so the rule is read straight out of it.
-const html = readFileSync(resolve(process.cwd(), "public/team2trading-dashboard.html"), "utf8");
+const html = readFileSync(resolve(process.cwd(), "dashboard/team2trading-dashboard.html"), "utf8");
 const source = html.split("/*15M_TIMER_START*/")[1]?.split("/*15M_TIMER_END*/")[0] ?? "";
 const { secondsTo15mClose, secondsToNextRefresh, lastRefreshSlot } = new Function(
   `${source}; return { secondsTo15mClose, secondsToNextRefresh, lastRefreshSlot };`,

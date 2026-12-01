@@ -19,13 +19,25 @@ describe("App routing", () => {
 describe("Calculator page", () => {
   it("has its own page at /calculator", () => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
-    expect(router.matchRoutes("/calculator").at(-1)?.routeId).toBe("/calculator");
+    expect(router.matchRoutes("/calculator").at(-1)?.routeId).toBe("/_authenticated/calculator");
   });
 });
 
 describe("Potter page", () => {
   it("has its own page at /potter", () => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
-    expect(router.matchRoutes("/potter").at(-1)?.routeId).toBe("/potter");
+    expect(router.matchRoutes("/potter").at(-1)?.routeId).toBe("/_authenticated/potter");
+  });
+});
+
+describe("Sign-in wall", () => {
+  const router = () => createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+  it("keeps every page of the site behind the sign-in check", () => {
+    for (const path of ["/", "/calculator", "/potter", "/matty", "/account"]) {
+      expect(router().matchRoutes(path).map((m) => m.routeId)).toContain("/_authenticated");
+    }
+  });
+  it("leaves only the sign-in page open", () => {
+    expect(router().matchRoutes("/auth").map((m) => m.routeId)).not.toContain("/_authenticated");
   });
 });

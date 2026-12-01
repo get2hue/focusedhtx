@@ -7,7 +7,7 @@ import { entryPct, entryPnl, logToCsv, MAX_PROJECTION_DAYS, money, parseAmount, 
 const TITLE = "Calculator — contract sizing and session log";
 const DESCRIPTION = "Work out how many option contracts your balance buys, see the compounding projection day by day, and keep a session log of each trading day.";
 
-export const Route = createFileRoute("/calculator")({
+export const Route = createFileRoute("/_authenticated/calculator")({
   head: () => ({
     meta: [
       { title: TITLE },

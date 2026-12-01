@@ -142,7 +142,7 @@ describe("PotterBox scanner", () => {
   });
 
   it("uses the Focused dashboard's All list as the watchlist", () => {
-    const html = readFileSync("public/team2trading-dashboard.html", "utf8");
+    const html = readFileSync("dashboard/team2trading-dashboard.html", "utf8");
     const list = JSON.parse(/const LIST_SYMBOLS = (\[[^\]]*\]);/.exec(html)![1]!) as string[];
     expect([...POTTER_ALL]).toEqual(list.slice(list.indexOf("AAPL")));
   });

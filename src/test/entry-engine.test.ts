@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // The 2-minute entry rules are read straight out of the standalone dashboard file.
-const html = readFileSync(resolve(process.cwd(), "public/team2trading-dashboard.html"), "utf8");
+const html = readFileSync(resolve(process.cwd(), "dashboard/team2trading-dashboard.html"), "utf8");
 const source = html.split("/*ENTRY_ENGINE_START*/")[1]?.split("/*ENTRY_ENGINE_END*/")[0] ?? "";
 
 type Bar = { ts: number; endTs: number; label: string; dateKey: string; session: string; closed: boolean; open: number; high: number; low: number; close: number };

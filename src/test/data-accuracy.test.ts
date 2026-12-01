@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // The dashboard is one standalone HTML file, so the rules are read straight out of it.
-const html = readFileSync(resolve(process.cwd(), "public/team2trading-dashboard.html"), "utf8");
+const html = readFileSync(resolve(process.cwd(), "dashboard/team2trading-dashboard.html"), "utf8");
 const source = html.split("/*DESPIKE_START*/")[1]?.split("/*DESPIKE_END*/")[0] ?? "";
 type Bar = { dateKey: string; open: number; high: number; low: number; close: number; session?: string };
 type Analysis = { todayDate: string; lastTs: number; lastPrice: number; dayHigh: number; dayLow: number; priorClose: number };
