@@ -12,7 +12,7 @@
     --border: #e1d9c5;
     --divider: #a89d82;
     --box-border: #2c3138;
-    --accent: #2962ff;
+    --accent: #e8590c; --on-accent: #ffffff;
     --text: #0c0d0f;
     --text-muted: #6a717c;
     --up: #089981;
@@ -42,7 +42,7 @@
 
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #0b0c0e; --surface: #0b0c0e; --surface-2: #191b1f; --border: #2a2d33; --divider: #5d636e; --box-border: #dfe3e8; --accent: #4c7dff;
+    --bg: #0b0c0e; --surface: #0b0c0e; --surface-2: #191b1f; --border: #2a2d33; --divider: #5d636e; --box-border: #dfe3e8; --accent: #ff8a3d; --on-accent: #0b0c0e;
     --text: #f2f3f5; --text-muted: #9199a5;
     --up: #1fc7a8; --up-strong: #3ddbbd; --up-bg: rgba(31, 199, 168, 0.13);
     --down: #ff5967; --down-strong: #ff7d88; --down-bg: rgba(255, 89, 103, 0.13);
@@ -91,7 +91,7 @@
   }
   .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 15px; letter-spacing: -0.01em; }
   .brand-mark { width: 26px; height: 26px; border-radius: 8px; background: var(--text); color: var(--on-text); display: grid; place-items: center; font-size: 11px; font-weight: 800; }
-  .status { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text-muted); flex-wrap: wrap; }
+  .status { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text-muted); flex-wrap: wrap; flex: 1 1 100%; }
   .conn-dot { width: 8px; height: 8px; border-radius: 50%; background: #a3aab5; flex-shrink: 0; }
   .conn-dot.ok { background: var(--up); }
   .conn-dot.warn { background: #f59e0b; }
@@ -132,8 +132,11 @@
   .seg { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 3px; }
   .seg-btn { border-radius: 999px; padding: 5px 14px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
   /* Every selected switch is a solid colour so the choice is obvious. */
-  .seg-btn[aria-pressed="true"], .tf-tab.active { background: var(--accent); color: #ffffff; box-shadow: 0 2px 8px rgba(41,98,255,0.35); }
-  .to-top { position: fixed; right: 16px; bottom: 16px; z-index: 70; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: #ffffff; font-size: 18px; font-weight: 700; display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0,0,0,0.25); }
+  .seg-btn[aria-pressed="true"], .tf-tab.active { background: var(--accent); color: var(--on-accent); box-shadow: 0 2px 8px rgba(232,89,12,0.32); }
+  /* The group tabs are the main switch of the page: larger and wider than the other switches. */
+  .seg-main { padding: 4px; }
+  .seg-main .seg-btn { padding: 9px 26px; font-size: 15px; }
+  .to-top { position: fixed; right: 16px; bottom: 16px; z-index: 70; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 18px; font-weight: 700; display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0,0,0,0.25); }
   .to-top[hidden] { display: none; }
   /* Phones: a tighter header so the first card is on screen sooner. */
   @media (max-width: 600px) {
@@ -143,12 +146,16 @@
     .topbar-tools { gap: 6px; margin-left: 0; }
     .btn, .ctrl-btn { padding: 6px 10px; font-size: 12.5px; }
     .seg-btn { padding: 5px 11px; font-size: 12.5px; }
+    .seg-main { display: flex; width: 100%; }
+    .seg-main .seg-btn { flex: 1 1 auto; padding: 9px 8px; font-size: 14px; }
     .view-grid .chart-box { height: 300px; }
   }
   /* The page dropdown is drawn as one complete pill button with its own arrow. */
   .page-select-wrap { position: relative; display: inline-flex; }
   .page-select { font: inherit; font-weight: 700; color: var(--text); background: var(--surface); border: 1px solid var(--box-border); border-radius: 999px; padding: 6px 34px 6px 14px; cursor: pointer; appearance: none; line-height: 1.3; }
   .page-select:hover { background: var(--surface-2); }
+  .rate-select { font-size: 13px; font-weight: 600; padding: 7px 30px 7px 13px; }
+  .rate-wrap::after { right: 12px; width: 6px; height: 6px; }
   .page-select-wrap::after { content: ""; position: absolute; right: 14px; top: 50%; width: 7px; height: 7px; border-right: 2px solid var(--text); border-bottom: 2px solid var(--text); transform: translateY(-70%) rotate(45deg); pointer-events: none; }
 
   /* Settings */
@@ -425,6 +432,22 @@
         <option value="matty">Matty</option>
       </select></span>
     </div>
+      <div class="topbar-tools">
+      <div class="seg" role="group" aria-label="Chart type">
+        <button type="button" class="seg-btn" id="chartCandleBtn" aria-pressed="true">Candles</button>
+        <button type="button" class="seg-btn" id="chartLineBtn" aria-pressed="false">Line</button>
+      </div>
+      <button type="button" id="refreshNowBtn" class="btn">Refresh<span id="countdownText" class="countdown">1:00</span></button>
+      <span class="page-select-wrap rate-wrap"><select id="liveSelect" class="page-select rate-select" aria-label="How often the charts refresh" title="How often the charts on screen refresh">
+        <option value="30">Live</option>
+        <option value="60" selected>Auto · 1 min</option>
+        <option value="300">5 min</option>
+        <option value="600">10 min</option>
+        <option value="900">15 min</option>
+      </select></span>
+      <button type="button" id="settingsBtn" class="btn" aria-expanded="false" aria-controls="settingsPanel">Settings</button>
+      <button type="button" id="themeBtn" class="btn icon-btn" aria-label="Switch to dark mode" title="Switch to dark mode"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="bulb-glass" d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></button>
+      </div>
     <div class="status" id="connStatus" role="status">
       <svg id="heartbeat" class="heartbeat flat" viewBox="0 0 64 20" width="64" height="20" aria-hidden="true">
         <polyline class="hb-flat" points="0,10 64,10" />
@@ -438,21 +461,12 @@
       <span aria-hidden="true">·</span><span id="healText" class="verify" title="The dashboard checks itself every 30 minutes and repairs anything it finds.">Health check soon</span>
     </div>
     <div class="topbar-actions">
-      <div class="seg" role="group" aria-label="Layout">
+      <div class="seg seg-main" role="group" aria-label="Layout">
         <button type="button" class="seg-btn" id="viewFocusBtn" aria-pressed="false">Focus</button>
         <button type="button" class="seg-btn" id="viewGridBtn" aria-pressed="true">3</button>
         <button type="button" class="seg-btn" id="viewMag7Btn" aria-pressed="false">Mag 7</button>
         <button type="button" class="seg-btn" id="viewAllBtn" aria-pressed="false">All</button>
         <button type="button" class="seg-btn" id="viewEtfBtn" aria-pressed="false">ETFs</button>
-      </div>
-      <div class="topbar-tools">
-      <div class="seg" role="group" aria-label="Chart type">
-        <button type="button" class="seg-btn" id="chartCandleBtn" aria-pressed="true">Candles</button>
-        <button type="button" class="seg-btn" id="chartLineBtn" aria-pressed="false">Line</button>
-      </div>
-      <button type="button" id="themeBtn" class="btn icon-btn" aria-label="Switch to dark mode" title="Switch to dark mode"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="bulb-glass" d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></button>
-      <button type="button" id="refreshNowBtn" class="btn">Refresh<span id="countdownText" class="countdown">1:00</span></button>
-      <button type="button" id="settingsBtn" class="btn" aria-expanded="false" aria-controls="settingsPanel">Settings</button>
       </div>
     </div>
   </header>
@@ -461,10 +475,6 @@
     <div class="settings-grid">
       <div>
         <div class="set-title">Prices</div>
-        <div class="set-row">
-          <span>Charts on screen update</span>
-          <span>every minute</span>
-        </div>
         <div class="set-row">
           <label for="refreshSelect">Whole list updates at every</label>
           <select id="refreshSelect" class="ctrl-select">
@@ -2097,14 +2107,16 @@
 
   // Prices are never pulled more often than this (one 15-minute candle), so the price source does not block us.
   const MIN_REFRESH_SEC = 900;
-  // The charts on screen are pulled again every minute, so they stay close to live.
-  const LIVE_SEC = 60;
+  // How often the charts on screen are pulled again: the choices of the dropdown beside Refresh
+  // ("Live" is every 30 seconds, the user's choice; "Auto" one minute).
+  const LIVE_CHOICES = [30, 60, 300, 600, 900];
   function fmtCountdown(sec) {
     const s = Math.max(0, Math.round(sec));
     return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : `${s}s`;
   }
   const DEFAULT_SETTINGS = {
     refreshSec: MIN_REFRESH_SEC,
+    liveSec: 60,
     fanPct: 0.05,
     sound: true,
     notif: true,
@@ -2123,6 +2135,7 @@
   const settings = Object.assign({}, DEFAULT_SETTINGS, loadJsonStorage(STORAGE_KEYS.settings, {}));
   // Only whole multiples of a 15-minute candle are allowed, so every pull lands on a candle close.
   if (![900, 1800, 3600].includes(settings.refreshSec)) settings.refreshSec = MIN_REFRESH_SEC;
+  if (!LIVE_CHOICES.includes(settings.liveSec)) settings.liveSec = 60;
 
   /*CUSTOM_TICKER_START*/
   function normalizeTicker(raw) {
@@ -2146,7 +2159,7 @@
     paused: false,
     countdown: secondsToNextRefresh(Date.now(), settings.refreshSec),
     nextAt: Date.now() + secondsToNextRefresh(Date.now(), settings.refreshSec) * 1000,
-    liveAt: Date.now() + secondsToNextRefresh(Date.now(), LIVE_SEC) * 1000,
+    liveAt: Date.now() + secondsToNextRefresh(Date.now(), settings.liveSec) * 1000,
     backoffSec: 0,
     lastGoodPullAt: null,
     lastRoute: "Connecting…",
@@ -2988,7 +3001,7 @@
     const t = state.tickers[sym];
     if (!t || !t.dom) return;
     // Short tabs are pulled every minute; in the long lists a card may wait for the next whole-list pull.
-    const f = freshnessOf(t.fetchedAt, Date.now(), isBigView() ? settings.refreshSec : LIVE_SEC, t.fetchFailed);
+    const f = freshnessOf(t.fetchedAt, Date.now(), isBigView() ? settings.refreshSec : settings.liveSec, t.fetchFailed);
     const when = t.fetchedAt ? `${getEtParts(Math.floor(t.fetchedAt / 1000)).timeStr} ET` : "";
     let text;
     if (f.state === "fresh") text = `Updated ${when} · ${formatAge(f.ageSec)}`;
@@ -3369,6 +3382,7 @@
   async function refreshAll(onlyDue) {
     if (refreshInFlight) return;
     const live = onlyDue === "live";
+    const cycle = onlyDue === "cycle";
     // A ticker is due once a candle has closed since its prices were last pulled.
     const slot = lastRefreshSlot(Date.now(), settings.refreshSec);
     const isDue = (sym) => { const t = state.tickers[sym]; return !t.analysis || t.fetchFailed || !t.fetchedAt || t.fetchedAt < slot; };
@@ -3381,7 +3395,12 @@
     let lastOkRoute = "None";
     let anyCached = false;
 
-    const syms = (live ? liveSymbols() : activeSymbols()).filter((sym) => !(state.tickers[sym].skipUntil > Date.now()) && (onlyDue !== true || isDue(sym)));
+    // The scheduled whole-list pull ("cycle") leaves out charts on screen that are still fresh for
+    // the dropdown's cycle, so they refresh exactly as often as the dropdown says.
+    const liveSlot = lastRefreshSlot(Date.now(), settings.liveSec);
+    const onScreen = cycle ? new Set(liveSymbols()) : null;
+    const freshLive = (sym) => { const t = state.tickers[sym]; return onScreen.has(sym) && t.analysis && !t.fetchFailed && t.fetchedAt >= liveSlot; };
+    const syms = (live ? liveSymbols() : activeSymbols()).filter((sym) => !(state.tickers[sym].skipUntil > Date.now()) && (onlyDue !== true || isDue(sym)) && !(cycle && freshLive(sym)));
     if (live && !syms.length) { refreshInFlight = false; return; }
     const isAll = isBigView() && !live;
     let done = 0;
@@ -3451,7 +3470,9 @@
     // The every-minute pull leaves the whole-list schedule alone unless the price source is failing.
     if (!live || state.backoffSec > 0) scheduleNext(state.backoffSec);
     refreshInFlight = false;
-    if (!live) lastRefreshDoneAt = Date.now();
+    lastRefreshDoneAt = Date.now();
+    // A full pull just refreshed the charts on screen too.
+    if (!live && !cycle) state.liveAt = Date.now() + secondsToNextRefresh(Date.now(), settings.liveSec) * 1000;
     updateRefreshInfo();
     if (refreshQueued) { refreshQueued = false; refreshAll(true); }
   }
@@ -3672,7 +3693,7 @@
     const last = state.lastGoodPullAt ? `Last refresh ${hm(state.lastGoodPullAt)}` : "No successful refresh yet";
     const next = refreshInFlight ? "refreshing now" : state.paused ? "next: paused" : `next ${hm(nextPullAt())}`;
     // Amber once the last good pull is older than two update intervals, or the latest pull failed.
-    const late = state.stale || !state.lastGoodPullAt || Date.now() - state.lastGoodPullAt > LIVE_SEC * 2000 + 20000;
+    const late = state.stale || !state.lastGoodPullAt || Date.now() - state.lastGoodPullAt > settings.liveSec * 2000 + 20000;
     const text = `${last} · ${next}`;
     if (el.textContent !== text) el.textContent = text;
     el.className = late ? "verify warn" : "verify";
@@ -3691,11 +3712,14 @@
       if (state.paused) return;
       state.countdown = Math.max(0, Math.ceil((state.nextAt - Date.now()) / 1000));
       document.getElementById("countdownText").textContent = fmtCountdown(Math.max(0, Math.ceil((nextPullAt() - Date.now()) / 1000)));
-      if (state.countdown <= 0) {
-        refreshAll();
-      } else if (Date.now() >= state.liveAt && !refreshInFlight) {
-        state.liveAt = Date.now() + secondsToNextRefresh(Date.now(), LIVE_SEC) * 1000;
-        if (state.backoffSec === 0) refreshAll("live");
+      if (Date.now() >= state.liveAt && !refreshInFlight && state.backoffSec === 0) {
+        state.liveAt = Date.now() + secondsToNextRefresh(Date.now(), settings.liveSec) * 1000;
+        refreshAll("live");
+      } else if (state.countdown <= 0 && !refreshInFlight) {
+        // Short tabs are fully covered by the dropdown's cycle; only the long lists need the whole-list pull.
+        if (state.backoffSec > 0) refreshAll();
+        else if (isBigView()) refreshAll("cycle");
+        else scheduleNext(0);
       }
     }, 1000);
   }
@@ -3787,6 +3811,16 @@
       else lbl.textContent = Notification.permission === "granted" ? "(allowed)" : "(not allowed yet)";
     }
     updateNotifLabel();
+
+    const liveSelect = document.getElementById("liveSelect");
+    liveSelect.value = String(settings.liveSec);
+    liveSelect.addEventListener("change", () => {
+      const v = Number(liveSelect.value);
+      settings.liveSec = LIVE_CHOICES.includes(v) ? v : 60;
+      state.liveAt = Date.now() + secondsToNextRefresh(Date.now(), settings.liveSec) * 1000;
+      saveJsonStorage(STORAGE_KEYS.settings, settings);
+      updateRefreshInfo();
+    });
 
     refreshSelect.addEventListener("change", () => {
       settings.refreshSec = Math.max(MIN_REFRESH_SEC, Number(refreshSelect.value) || MIN_REFRESH_SEC);
@@ -3942,6 +3976,7 @@
     runSelfHeal,
     layoutAll,
     getAllOrder: () => allOrder,
+    setNextHealAt: (ms) => { nextHealAt = ms; },
     secondsTo15mClose,
     secondsToNextRefresh,
     freshnessOf,
