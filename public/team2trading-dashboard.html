@@ -138,6 +138,26 @@
   .seg-main .seg-btn { padding: 9px 26px; font-size: 15px; }
   .to-top { position: fixed; right: 16px; bottom: 16px; z-index: 70; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 18px; font-weight: 700; display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0,0,0,0.25); }
   .to-top[hidden] { display: none; }
+  /* Wide screens: the status sits in the top line, between the page picker and the controls. */
+  @media (min-width: 900px) {
+    .topbar { flex-wrap: wrap; }
+    .status { order: 1; flex: 1 1 0; min-width: 0; font-size: 11.5px; line-height: 1.3; gap: 1px 5px; }
+    .status .heartbeat { width: 34px; }
+    .topbar-tools { order: 2; flex-wrap: nowrap; margin-left: 0; }
+    .topbar-actions { order: 3; }
+  }
+  /* Mid-width screens: tighter controls leave room for the status in the same line; the fixed
+     "delayed" note is dropped there (it stays on wide screens and phones). */
+  @media (min-width: 900px) and (max-width: 1279px) {
+    .topbar { padding-left: 16px; padding-right: 16px; column-gap: 12px; }
+    .topbar-tools { gap: 5px; }
+    .topbar-tools .btn { padding: 6px 10px; font-size: 12.5px; }
+    .topbar-tools .seg-btn { padding: 5px 10px; font-size: 12.5px; }
+    .topbar-tools .rate-select { font-size: 12.5px; }
+    .status { font-size: 11px; }
+    .status .heartbeat { width: 22px; }
+    #delayBadge, #delayBadge + span { display: none; }
+  }
   /* Phones: a tighter header so the first card is on screen sooner. */
   @media (max-width: 600px) {
     .topbar { padding-top: 10px; padding-bottom: 10px; gap: 6px 12px; }
