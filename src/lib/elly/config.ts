@@ -37,14 +37,13 @@ export const ELLY_CONFIG = {
   freshSec: 600,
   /** ZERO_DTE mode trades these only. */
   indices: ["SPY", "QQQ", "IWM", "DIA"],
-  /** High-beta movers get the wider out-of-the-money distance (his example: TSLA). */
-  highBeta: ["TSLA"],
-  otmDollars: { normal: [1, 3], highBeta: [5, 10] },
-  backstopPct: 20,
+  /** Premarket gappers: a gap counts as strong from this percent, and this many show per page. */
+  gapMinPct: 1,
+  gapsPerPage: 5,
 } as const;
 
 export type LevelSet = "ALL4" | "EITHER" | "PD_ONLY";
-export type ScaleOut = "HALF" | "TWO_THIRDS" | "THIRDS" | "HALF_AT_100PCT";
+export type ScaleOut = "HALF" | "TWO_THIRDS" | "THIRDS";
 export type Mode = "STANDARD" | "SCALP" | "ZERO_DTE";
 export type Gates = { threeTrade: boolean; dailyLoss: boolean; giveBack: boolean; ruleOfThrees: boolean; indexSanity: boolean; riskReward: boolean };
 export type Settings = {

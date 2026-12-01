@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, type Settings } from "@/lib/elly/config";
-import { analyze, dayStatus, suggestContract, threeMinTaps, type Alert, type EBar } from "@/lib/elly/engine";
+import { analyze, dayStatus, threeMinTaps, type Alert, type EBar } from "@/lib/elly/engine";
 
 // Replay fixtures: synthetic 5-minute bars for Wed 14 Jan 2026 (New York is UTC-5), walked one step at a time.
 const at = (day: number, hh: number, mm: number) => Date.UTC(2026, 0, day, hh + 5, mm) / 1000;
@@ -139,16 +139,6 @@ describe("EllyD replay rules", () => {
 });
 
 describe("EllyD plan details", () => {
-  it("follows the expiry ladder and the Friday rule", () => {
-    expect(suggestContract("SPY", "LONG", 600.4, at(12, 10, 0), "STANDARD")).toMatchObject({ side: "Calls", expiry: "Fri, Jan 16" });
-    expect(suggestContract("SPY", "LONG", 600.4, at(14, 10, 0), "STANDARD")).toMatchObject({ expiry: "Fri, Jan 23", strikes: expect.stringContaining("$602–$603 C") });
-    expect(suggestContract("TSLA", "SHORT", 400.4, at(14, 10, 0), "STANDARD").strikes).toContain("$391–$395 P");
-    const friday = suggestContract("SPY", "LONG", 600.4, at(16, 10, 0), "STANDARD");
-    expect(friday.expiry).toBe("Fri, Jan 23");
-    expect(friday.strikes).toContain("ITM");
-    expect(suggestContract("SPY", "SHORT", 600.4, at(14, 10, 0), "ZERO_DTE").expiry).toContain("Wed, Jan 14");
-  });
-
   it("blocks calls after three green days", () => {
     const green: EBar[] = [9, 12, 13].map((d, i) => ({ t: at(d, 9, 30), o: 99 + i * 0.2, c: 99.6 + i * 0.2, h: 100.4, l: 98.9 - i * 0.3 }));
     const r = run(BASE, S, { daily: green });

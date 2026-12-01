@@ -17,6 +17,7 @@ import { Route as AuthenticatedCalculatorRouteImport } from './routes/_authentic
 import { Route as AuthenticatedEllydRouteImport } from './routes/_authenticated/ellyd'
 import { Route as AuthenticatedMattyRouteImport } from './routes/_authenticated/matty'
 import { Route as AuthenticatedPotterRouteImport } from './routes/_authenticated/potter'
+import { Route as ApiPublicGappersRouteImport } from './routes/api/public/gappers'
 import { Route as ApiPublicYahooRouteImport } from './routes/api/public/yahoo'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
@@ -58,6 +59,11 @@ const AuthenticatedPotterRoute = AuthenticatedPotterRouteImport.update({
   path: '/potter',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiPublicGappersRoute = ApiPublicGappersRouteImport.update({
+  id: '/api/public/gappers',
+  path: '/api/public/gappers',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicYahooRoute = ApiPublicYahooRouteImport.update({
   id: '/api/public/yahoo',
   path: '/api/public/yahoo',
@@ -72,6 +78,7 @@ export interface FileRoutesByFullPath {
   '/ellyd': typeof AuthenticatedEllydRoute
   '/matty': typeof AuthenticatedMattyRoute
   '/potter': typeof AuthenticatedPotterRoute
+  '/api/public/gappers': typeof ApiPublicGappersRoute
   '/api/public/yahoo': typeof ApiPublicYahooRoute
 }
 export interface FileRoutesByTo {
@@ -82,6 +89,7 @@ export interface FileRoutesByTo {
   '/matty': typeof AuthenticatedMattyRoute
   '/potter': typeof AuthenticatedPotterRoute
   '/': typeof AuthenticatedIndexRoute
+  '/api/public/gappers': typeof ApiPublicGappersRoute
   '/api/public/yahoo': typeof ApiPublicYahooRoute
 }
 export interface FileRoutesById {
@@ -94,6 +102,7 @@ export interface FileRoutesById {
   '/_authenticated/matty': typeof AuthenticatedMattyRoute
   '/_authenticated/potter': typeof AuthenticatedPotterRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
+  '/api/public/gappers': typeof ApiPublicGappersRoute
   '/api/public/yahoo': typeof ApiPublicYahooRoute
 }
 export interface FileRouteTypes {
@@ -106,6 +115,7 @@ export interface FileRouteTypes {
     | '/ellyd'
     | '/matty'
     | '/potter'
+    | '/api/public/gappers'
     | '/api/public/yahoo'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -116,6 +126,7 @@ export interface FileRouteTypes {
     | '/matty'
     | '/potter'
     | '/'
+    | '/api/public/gappers'
     | '/api/public/yahoo'
   id:
     | '__root__'
@@ -127,12 +138,14 @@ export interface FileRouteTypes {
     | '/_authenticated/matty'
     | '/_authenticated/potter'
     | '/_authenticated/'
+    | '/api/public/gappers'
     | '/api/public/yahoo'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  ApiPublicGappersRoute: typeof ApiPublicGappersRoute
   ApiPublicYahooRoute: typeof ApiPublicYahooRoute
 }
 
@@ -194,6 +207,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPotterRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/public/gappers': {
+      id: '/api/public/gappers'
+      path: '/api/public/gappers'
+      fullPath: '/api/public/gappers'
+      preLoaderRoute: typeof ApiPublicGappersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/yahoo': {
       id: '/api/public/yahoo'
       path: '/api/public/yahoo'
@@ -228,6 +248,7 @@ const AuthenticatedRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  ApiPublicGappersRoute: ApiPublicGappersRoute,
   ApiPublicYahooRoute: ApiPublicYahooRoute,
 }
 export const routeTree = rootRouteImport

@@ -2,11 +2,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { DEFAULT_SETTINGS, ELLY_CONFIG, type Gates, type LevelSet, type Mode, type ScaleOut, type Settings } from "@/lib/elly/config";
-import { loadDaily, loadFiveMinute, loadOneMinute } from "@/lib/elly/data";
+import { loadDaily, loadFiveMinute, loadGapFeeds, loadOneMinute } from "@/lib/elly/data";
+import { gapOf, rankGaps, type Gap, type GapSide } from "@/lib/elly/gaps";
+import { POTTER_ALL } from "@/lib/potter/watchlist";
 import { analyze, clock, dayStatus, et, rankBoard, type Alert, type Analysis, type EBar, type Plan, type State, type Trade } from "@/lib/elly/engine";
 
 const TITLE = "EllyD — LE Model live board";
-const DESCRIPTION = "Live 10-minute LE Model board: four levels, the break, the pullback entry, and the trade plan for each alert.";
+const DESCRIPTION = "Live 10-minute LE Model board: the strongest premarket gappers, four levels, the break, the pullback entry, and the trade plan for each alert.";
 
 export const Route = createFileRoute("/_authenticated/ellyd")({
   head: () => ({
@@ -32,6 +34,11 @@ const TICKER = /^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/;
 type Feed = { five: EBar[]; daily: EBar[]; one: EBar[] };
 /** Feeds kept while the tab is open, so coming back to this page shows the board at once. */
 let lastFeeds: Record<string, Feed> = {};
+let lastGaps: Gap[] = [];
+/** The gappers list is scanned across the All stock list plus the two index funds. */
+const GAP_UNIVERSE: readonly string[] = [...PINNED, ...POTTER_ALL];
+const GAP_SIDES: [GapSide, string][] = [["ALL", "All"], ["UP", "Gap up"], ["DOWN", "Gap down"]];
+const pct = (n: number) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(2)}%`;
 
 const money = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? "—" : n.toFixed(2));
 const signed = (n: number) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(2)}`;
@@ -44,7 +51,7 @@ const LEVEL_SETS: [LevelSet, string, string][] = [
   ["EITHER", "Either", "A break of the premarket level or the previous-day level arms the setup."],
   ["PD_ONLY", "PD only", "Indices mode: premarket levels are ignored, only PDH/PDL breaks count."],
 ];
-const SCALE_OUTS: [ScaleOut, string][] = [["HALF", "Sell half"], ["TWO_THIRDS", "Sell 2 of 3"], ["THIRDS", "Thirds"], ["HALF_AT_100PCT", "Half at +100%"]];
+const SCALE_OUTS: [ScaleOut, string][] = [["HALF", "Sell half"], ["TWO_THIRDS", "Sell 2 of 3"], ["THIRDS", "Thirds"]];
 const MODES: [Mode, string, string][] = [
   ["STANDARD", "Standard", "The normal model."],
   ["SCALP", "Scalp", "Purple Profits: needs risk:reward of 2.0 or better; trades expected under 30 minutes."],
@@ -96,6 +103,10 @@ function EllyPage() {
   const [tradeSym, setTradeSym] = useState("");
   const [tradePnl, setTradePnl] = useState("");
   const [canNotify, setCanNotify] = useState(false);
+  const [gaps, setGaps] = useState<Gap[]>(() => lastGaps);
+  const [gapSide, setGapSide] = useState<GapSide>("ALL");
+  const [gapPage, setGapPage] = useState(0);
+  const [gapsFailed, setGapsFailed] = useState(false);
   const runId = useRef(0);
   const seen = useRef<Set<string> | null>(null);
   const watchlist = useMemo(() => [...PINNED, ...extras], [extras]);
@@ -107,7 +118,7 @@ function EllyPage() {
       const s: unknown = JSON.parse(window.localStorage.getItem(SETTINGS_KEY) ?? "null");
       if (s && typeof s === "object") {
         const saved = s as Partial<Settings>;
-        setSettings({ ...DEFAULT_SETTINGS, ...saved, gates: { ...DEFAULT_SETTINGS.gates, ...(saved.gates ?? {}) } });
+        setSettings({ ...DEFAULT_SETTINGS, ...saved, scaleOut: SCALE_OUTS.some((o) => o[0] === saved.scaleOut) ? saved.scaleOut! : DEFAULT_SETTINGS.scaleOut, gates: { ...DEFAULT_SETTINGS.gates, ...(saved.gates ?? {}) } });
       }
       // Trades belong to one trading day: a log from another day starts empty.
       const t: unknown = JSON.parse(window.localStorage.getItem(TRADES_KEY) ?? "null");
@@ -155,6 +166,40 @@ function EllyPage() {
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") void refresh(watchlist); }, REFRESH_MS);
     return () => window.clearInterval(timer);
   }, [ready, watchlist, refresh]);
+
+  // Premarket gappers: every two minutes before the bell, every five after it (the gap itself is then fixed).
+  useEffect(() => {
+    if (!ready) return;
+    let alive = true;
+    const scan = async () => {
+      try {
+        const found = (await loadGapFeeds(GAP_UNIVERSE)).flatMap((f) => { const g = gapOf(f); return g ? [g] : []; });
+        if (!alive) return;
+        lastGaps = found;
+        setGaps(found);
+        setGapsFailed(false);
+      } catch { if (alive) setGapsFailed(true); }
+    };
+    void scan();
+    let ticks = 0;
+    const timer = window.setInterval(() => {
+      ticks++;
+      if (document.visibilityState !== "visible") return;
+      if (ticks % (et(Date.now() / 1000).min < ELLY_CONFIG.open ? 2 : 5) === 0) void scan();
+    }, REFRESH_MS);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [ready]);
+  const strong = useMemo(() => rankGaps(gaps, ELLY_CONFIG.gapMinPct, gapSide), [gaps, gapSide]);
+  const gapPages = Math.max(1, Math.ceil(strong.length / ELLY_CONFIG.gapsPerPage));
+  const gapAt = Math.min(gapPage, gapPages - 1);
+  const gapAsOf = gaps.reduce((m, g) => Math.max(m, g.at), 0);
+  const watchGap = (sym: string) => {
+    if (!watchlist.includes(sym)) {
+      if (extras.length >= MAX_EXTRA) { setNote(`The board holds ${MAX_EXTRA} tickers — remove one first`); return; }
+      saveExtras([...extras, sym]);
+    }
+    setPicked(sym);
+  };
 
   const day = useMemo(() => dayStatus(trades, settings.accountSize, settings.gates), [trades, settings.accountSize, settings.gates]);
   const rows = useMemo(() => {
@@ -235,6 +280,47 @@ function EllyPage() {
           </button>
         )}
 
+        <section aria-label="Premarket gappers" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="mr-1 text-lg font-bold">Premarket gappers</h2>
+            {GAP_SIDES.map(([v, name]) => <button key={v} type="button" aria-pressed={gapSide === v} onClick={() => { setGapSide(v); setGapPage(0); }} className={pill(gapSide === v)}>{name}</button>)}
+            <p className="basis-full text-[13px] text-muted-foreground sm:ml-auto sm:basis-auto">
+              {gaps.length ? `${strong.length} of ${gaps.length} stocks gapped ${ELLY_CONFIG.gapMinPct}% or more · biggest first · as of ${clock(gapAsOf)} ET` : gapsFailed ? "Premarket prices did not load — trying again shortly" : "Scanning the premarket…"}
+            </p>
+          </div>
+          {gaps.length > 0 && strong.length === 0 && <p className="text-[14px] text-muted-foreground">No gaps of {ELLY_CONFIG.gapMinPct}% or more right now.</p>}
+          {strong.length > 0 && (
+            <ol className="divide-y divide-divider">
+              {strong.slice(gapAt * ELLY_CONFIG.gapsPerPage, (gapAt + 1) * ELLY_CONFIG.gapsPerPage).map((g, i) => {
+                const up = g.gapPct > 0, tone = up ? "text-long" : "text-short", on = watchlist.includes(g.symbol);
+                return (
+                  <li key={g.symbol} className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2.5 sm:grid-cols-[2rem_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.9fr)_auto]">
+                    <span className="text-[12px] font-bold tabular-nums text-muted-foreground">#{gapAt * ELLY_CONFIG.gapsPerPage + i + 1}</span>
+                    <div className="min-w-0">
+                      <p className={`text-[16px] font-bold ${tone}`}><span aria-hidden="true" className="mr-1 text-[11px]">{up ? "▲" : "▼"}</span>{g.symbol}</p>
+                      <p className="truncate text-[12px] text-muted-foreground">{g.name}</p>
+                      <p className="text-[13px] tabular-nums"><span className="font-bold">${money(g.price)}</span> <span className="text-muted-foreground">· was ${money(g.prev)}{g.line.length > g.pmCount ? ` · ${pct(g.sincePct)} since the open` : ""}</span></p>
+                    </div>
+                    <GapLine g={g} />
+                    <div className="col-span-2 col-start-2 grid gap-1 sm:col-span-1 sm:col-start-auto">
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Gap <span className={`ml-1 text-[15px] tabular-nums ${tone}`}>{pct(g.gapPct)}</span></p>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full ${up ? "bg-long" : "bg-short"}`} style={{ width: `${Math.min(100, (Math.abs(g.gapPct) / Math.max(1, Math.abs(strong[0]?.gapPct ?? 1))) * 100)}%` }} /></div>
+                    </div>
+                    <button type="button" onClick={() => watchGap(g.symbol)} aria-label={on ? `Show ${g.symbol} chart` : `Add ${g.symbol} to the board`} className={`col-start-3 row-start-1 rounded-full border px-3 py-1 text-[12.5px] font-semibold shadow-box sm:col-start-auto sm:row-start-auto ${on ? "border-pill bg-card text-muted-foreground" : "border-brand bg-brand text-background"}`}>{on ? "On board" : "+ Board"}</button>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          {gapPages > 1 && (
+            <div className="flex items-center justify-center gap-3 text-[13px] font-semibold">
+              <button type="button" disabled={gapAt === 0} onClick={() => setGapPage(gapAt - 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Previous</button>
+              <span className="tabular-nums text-muted-foreground">{gapAt + 1} / {gapPages}</span>
+              <button type="button" disabled={gapAt >= gapPages - 1} onClick={() => setGapPage(gapAt + 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Next</button>
+            </div>
+          )}
+        </section>
+
         <section aria-label="Watchlist" className="grid gap-2">
           <h2 className="text-[13px] font-bold text-muted-foreground">Watchlist</h2>
           <div className="flex flex-wrap items-center gap-2">
@@ -301,10 +387,10 @@ function EllyPage() {
           {rows.length === 0 && <p className={`p-5 text-[15px] ${box}`}>{busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</p>}
           {rows.length > 0 && (
             <div className={`overflow-x-auto ${box}`}>
-              <table className="w-full min-w-[980px] text-left text-[13px]">
+              <table className="w-full min-w-[860px] text-left text-[13px]">
                 <thead className="text-muted-foreground">
                   <tr className="border-b border-divider">
-                    {["Ticker", "Price", "State", "Broken level", "To 8 EMA", "Nearest level", "Day", "R:R", "Contract", "Stop", "Target 1", "Target 2"].map((h) => <th key={h} scope="col" className="px-2.5 py-2 font-semibold">{h}</th>)}
+                    {["Ticker", "Price", "State", "Broken level", "To 8 EMA", "Nearest level", "Day", "R:R", "Stop", "Target 1", "Target 2"].map((h) => <th key={h} scope="col" className="px-2.5 py-2 font-semibold">{h}</th>)}
                   </tr>
                 </thead>
                 <tbody>
@@ -324,7 +410,6 @@ function EllyPage() {
                         <td className="px-2.5 py-2 tabular-nums">{r.nearest && r.price != null ? `${r.nearest.name} ${money(r.nearest.price)} (${signed(r.nearest.price - r.price)})` : "—"}</td>
                         <td className="px-2.5 py-2">{r.dayType ? DAY_WORD[r.dayType] : "Premarket"}</td>
                         <td className="px-2.5 py-2 tabular-nums">{r.rr != null && !quiet ? r.rr.toFixed(1) : "—"}</td>
-                        <td className="px-2.5 py-2">{r.plan ? <>{r.plan.contract.strikes}<span className="block text-[12px]">exp {r.plan.contract.expiry}</span></> : "—"}</td>
                         <td className="px-2.5 py-2 tabular-nums">{money(r.plan?.stop)}</td>
                         <td className="px-2.5 py-2 tabular-nums">{money(r.plan?.t1)}</td>
                         <td className="px-2.5 py-2 tabular-nums">{money(r.plan?.t2)}</td>
@@ -385,7 +470,7 @@ function EllyPage() {
             <div className="grid gap-2 border-t border-divider pt-3 text-[13px]">
               <p className="text-muted-foreground"><strong className="text-foreground">Size (his examples, same size every trade):</strong> $1k account → position 20–30% of the account, about $50 risk, $100 target. $5k account → max position $1,000, max daily loss $300. 0DTE → half normal size. Full size on A+, half size on anything less.</p>
               <label className="flex flex-wrap items-center gap-2 font-bold text-muted-foreground">My size per trade
-                <input value={mySize} onChange={(e) => { setMySize(e.target.value); store(SIZE_KEY, e.target.value); }} placeholder="e.g. $500 or 2 contracts" className="w-56 rounded-lg border border-pill bg-background px-3 py-1.5 font-semibold text-foreground" />
+                <input value={mySize} onChange={(e) => { setMySize(e.target.value); store(SIZE_KEY, e.target.value); }} placeholder="e.g. $500" className="w-56 rounded-lg border border-pill bg-background px-3 py-1.5 font-semibold text-foreground" />
               </label>
             </div>
           </div>
@@ -405,7 +490,7 @@ function EllyPage() {
         </section>
 
         <p className="max-w-[80ch] text-[13px] text-muted-foreground">
-          Alerts only: this page never places a trade. Not connected here, so nothing is made up: option premiums and volume by strike (the contract shows strike distance and expiry only), VIX, and an economic calendar (switch on "No-trade day" yourself). Prices come about 15 minutes delayed and refresh every minute; 10-, 30- and 3-minute candles are built from 5- and 1-minute bars.
+          Alerts only: this page never places a trade. There is no economic calendar here, so switch on "No-trade day" yourself. Prices come about 15 minutes delayed and refresh every minute; 10-, 30- and 3-minute candles are built from 5- and 1-minute bars.
         </p>
       </main>
       <BriefNotice text={note || (failed.length ? `No prices for ${failed.slice(0, 3).join(", ")}${failed.length > 3 ? ` +${failed.length - 3}` : ""}` : "")} />
@@ -432,7 +517,7 @@ function AlertRow({ a, showSymbol, onPick }: { a: Alert; showSymbol?: boolean; o
 function PlanLine({ plan }: { plan: Plan }) {
   return (
     <p className="text-[13px] text-muted-foreground">
-      {plan.contract.side} {plan.contract.strikes}, exp {plan.contract.expiry} · Stop {money(plan.stop)} (risk {money(plan.risk)}/share, contract backstop −{ELLY_CONFIG.backstopPct}%) · Target 1 {money(plan.t1)}: {plan.scaleOut}, then runner stop to breakeven · Target 2 {money(plan.t2)} · R:R {plan.rr.toFixed(1)} · {plan.size}
+      {plan.dir === "LONG" ? "Calls" : "Puts"} · Stop {money(plan.stop)} (risk {money(plan.risk)}/share) · Target 1 {money(plan.t1)}: {plan.scaleOut}, then runner stop to breakeven · Target 2 {money(plan.t2)} · R:R {plan.rr.toFixed(1)} · {plan.size}
     </p>
   );
 }
@@ -475,11 +560,36 @@ function Detail({ a, box }: { a: Analysis; box: string }) {
   );
 }
 
-/** Today's regular-session 10-minute candles with the four levels, both EMAs and the day's high and low. */
+/** The premarket and today's session as one small line, with yesterday's close dashed and the open marked. */
+function GapLine({ g }: { g: Gap }) {
+  const W = 200, H = 44, pts = g.line;
+  if (pts.length < 2) return <span className="hidden sm:block" />;
+  const lo = Math.min(g.prev, ...pts), hi = Math.max(g.prev, ...pts);
+  const x = (i: number) => (i / (pts.length - 1)) * W, y = (p: number) => 3 + ((hi - p) / (hi - lo || 1)) * (H - 6);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="hidden h-11 w-full sm:block" role="img" aria-label={`${g.symbol} price since the start of premarket`}>
+      <line x1={0} x2={W} y1={y(g.prev)} y2={y(g.prev)} strokeDasharray="3 4" strokeWidth={1} vectorEffect="non-scaling-stroke" className="stroke-muted-foreground" />
+      {g.pmCount > 0 && g.pmCount < pts.length && <line x1={x(g.pmCount)} x2={x(g.pmCount)} y1={0} y2={H} strokeWidth={1} vectorEffect="non-scaling-stroke" className="stroke-divider" />}
+      <path d={pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(" ")} fill="none" strokeWidth={1.6} vectorEffect="non-scaling-stroke" className={g.gapPct > 0 ? "stroke-long" : "stroke-short"} />
+    </svg>
+  );
+}
+
+/** Today's regular-session 10-minute candles, drawn at the box's real size so they stay tall and sharp. */
 function LevelsChart({ a }: { a: Analysis }) {
-  const W = 900, H = 320, padR = 96, padY = 14;
+  const holder = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(900);
+  useEffect(() => {
+    const el = holder.current;
+    if (!el) return;
+    const fit = () => setW(Math.max(300, Math.round(el.clientWidth)));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const H = W < 640 ? 380 : 500, padR = 78, padY = 22;
   const bars = a.candles;
-  if (bars.length < 2) return <p className="rounded-md bg-background p-6 text-center text-[13.5px] text-muted-foreground">The chart starts once the 09:30 ET session has two 10-minute candles.</p>;
   const lines = [
     { p: a.levels.PDH, label: "PDH", cls: "stroke-foreground fill-foreground", dash: "" },
     { p: a.levels.PDL, label: "PDL", cls: "stroke-foreground fill-foreground", dash: "" },
@@ -487,36 +597,47 @@ function LevelsChart({ a }: { a: Analysis }) {
     { p: a.levels.PML, label: "PML", cls: "stroke-long fill-long", dash: "2 4" },
     ...(a.plan ? [{ p: a.plan.stop, label: "Stop", cls: "stroke-short fill-short", dash: "6 4" }] : []),
   ].filter((l): l is { p: number; label: string; cls: string; dash: string } => l.p != null);
-  const hod = Math.max(...bars.map((b) => b.h)), lod = Math.min(...bars.map((b) => b.l));
-  // Levels far from today's range stay off the chart so the candles are readable; they are listed below it.
-  const reach = (hod - lod) * 1.5 || 1;
+  const hod = bars.length ? Math.max(...bars.map((b) => b.h)) : 0, lod = bars.length ? Math.min(...bars.map((b) => b.l)) : 0;
+  // The price scale hugs the candles so they fill the height; only a level right beside today's range
+  // widens it. Levels further away are listed under the chart, and the EMAs are clipped at the edge.
+  const reach = (hod - lod) * 0.2 || hod * 0.001 || 1;
   const near = lines.filter((l) => l.p <= hod + reach && l.p >= lod - reach);
-  const all = [hod, lod, ...near.map((l) => l.p), ...bars.flatMap((b) => [b.e8, b.e20])];
+  const all = [hod, lod, ...near.map((l) => l.p)];
   const lo = Math.min(...all), hi = Math.max(...all);
   const y = (p: number) => padY + ((hi - p) / (hi - lo || 1)) * (H - 2 * padY);
-  // The session is 39 ten-minute candles wide, so the chart fills in left to right through the day.
-  const slots = Math.max(39, bars.length), step = (W - padR) / slots;
+  // Candles share the full width: wide early in the day, narrowing as the session fills in.
+  const slots = Math.max(14, bars.length + 1), step = (W - padR) / slots, body = Math.min(26, Math.max(3, step * 0.72));
   const x = (i: number) => (i + 0.5) * step;
   const path = (key: "e8" | "e20") => bars.map((b, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(b[key]).toFixed(1)}`).join(" ");
+  const last = bars[bars.length - 1];
   const labels = near.map((l) => ({ text: `${l.label} ${money(l.p)}`, at: y(l.p), cls: l.cls })).sort((p, q) => p.at - q.at);
-  for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 12) labels[i]!.at = labels[i - 1]!.at + 12;
+  for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 13) labels[i]!.at = labels[i - 1]!.at + 13;
   const hi_i = bars.findIndex((b) => b.h === hod), lo_i = bars.findIndex((b) => b.l === lod);
+  const clip = `elly-clip-${a.symbol.replace(/[^A-Z0-9]/g, "")}`;
   return (
-    <div className="grid gap-1">
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-md bg-background" role="img" aria-label={`${a.symbol} 10-minute candles for today's regular session with PDH, PDL, PMH, PML, the 8 and 20 EMA and the high and low of day`}>
+    <div ref={holder} className="grid gap-1">
+      {bars.length < 2 || !last ? <p className="rounded-md bg-background p-6 text-center text-[13.5px] text-muted-foreground">The chart starts once the 09:30 ET session has two 10-minute candles.</p> : (
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block rounded-md bg-background" role="img" aria-label={`${a.symbol} 10-minute candles for today's regular session with PDH, PDL, PMH, PML, the 8 and 20 EMA and the high and low of day`}>
+        <defs><clipPath id={clip}><rect x={0} y={0} width={W - padR} height={H} /></clipPath></defs>
         {near.map((l) => <line key={l.label} x1={0} x2={W - padR} y1={y(l.p)} y2={y(l.p)} strokeWidth={l.dash ? 1.5 : 1.2} strokeDasharray={l.dash} className={l.cls} />)}
         {bars.map((b, i) => (
           <g key={b.t} className={b.c >= b.o ? "stroke-long fill-long" : "stroke-short fill-short"}>
-            <line x1={x(i)} x2={x(i)} y1={y(b.h)} y2={y(b.l)} strokeWidth={1.2} />
-            <rect x={x(i) - step * 0.33} y={y(Math.max(b.o, b.c))} width={step * 0.66} height={Math.max(1, Math.abs(y(b.o) - y(b.c)))} stroke="none" />
+            <line x1={x(i)} x2={x(i)} y1={y(b.h)} y2={y(b.l)} strokeWidth={1.6} />
+            <rect x={x(i) - body / 2} y={y(Math.max(b.o, b.c))} width={body} height={Math.max(1.5, Math.abs(y(b.o) - y(b.c)))} stroke="none" />
           </g>
         ))}
-        <path d={path("e20")} fill="none" strokeWidth={2} className="stroke-brand" />
-        <path d={path("e8")} fill="none" strokeWidth={2} className="stroke-ema-48" />
-        <text x={x(hi_i)} y={Math.max(10, y(hod) - 4)} textAnchor="middle" className="fill-muted-foreground text-[10px] font-bold">HOD</text>
-        <text x={x(lo_i)} y={Math.min(H - 2, y(lod) + 11)} textAnchor="middle" className="fill-muted-foreground text-[10px] font-bold">LOD</text>
-        {labels.map((l) => <text key={l.text} x={W - padR + 4} y={l.at + 3} className={`text-[10px] font-semibold ${l.cls.replace(/stroke-\S+\s*/, "")}`}>{l.text}</text>)}
+        <g clipPath={`url(#${clip})`}>
+          <path d={path("e20")} fill="none" strokeWidth={2} className="stroke-brand" />
+          <path d={path("e8")} fill="none" strokeWidth={2} className="stroke-ema-48" />
+        </g>
+        <text x={x(hi_i)} y={Math.max(10, y(hod) - 5)} textAnchor="middle" className="fill-muted-foreground text-[10px] font-bold">HOD</text>
+        <text x={x(lo_i)} y={Math.min(H - 2, y(lod) + 13)} textAnchor="middle" className="fill-muted-foreground text-[10px] font-bold">LOD</text>
+        {labels.map((l) => <text key={l.text} x={W - padR + 5} y={l.at + 3} className={`text-[10.5px] font-semibold ${l.cls.replace(/stroke-\S+\s*/, "")}`}>{l.text}</text>)}
+        <line x1={x(bars.length - 1)} x2={W - padR} y1={y(last.c)} y2={y(last.c)} strokeWidth={1} strokeDasharray="1 3" className="stroke-foreground" />
+        <rect x={W - padR + 2} y={y(last.c) - 9} width={padR - 6} height={18} rx={9} className="fill-foreground" />
+        <text x={W - padR / 2 - 1} y={y(last.c) + 4} textAnchor="middle" className="fill-background text-[11px] font-bold tabular-nums">{money(last.c)}</text>
       </svg>
+      )}
       <p className="flex flex-wrap gap-x-4 text-[12px] font-semibold text-muted-foreground">
         <span><span className="text-ema-48">▬</span> 8 EMA</span><span><span className="text-brand">▬</span> 20 EMA</span><span>━ PDH / PDL</span><span><span className="text-long">┄</span> PMH / PML</span><span>10-minute candles · 09:30–16:00 ET</span>
       </p>

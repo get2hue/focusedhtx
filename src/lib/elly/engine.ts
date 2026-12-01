@@ -8,11 +8,10 @@ export type Dir = "LONG" | "SHORT";
 export type State = "CHOP" | "WATCH" | "READY" | "TRIGGERED" | "DONE";
 export type LevelName = "PMH" | "PML" | "PDH" | "PDL";
 export type TriggerType = "L" | "E" | "3M";
-export type Contract = { side: "Calls" | "Puts"; strikes: string; expiry: string };
 export type Plan = {
   dir: Dir; trigger: TriggerType; entry: number; level: LevelName; levelPrice: number;
   stop: number; risk: number; t1: number; t2: number | null; rr: number; aPlus: boolean;
-  size: "Full size" | "Half size"; contract: Contract; scaleOut: string;
+  size: "Full size" | "Half size"; scaleOut: string;
 };
 export type AlertKind = "TRIGGER" | "STOP_MOVED" | "TARGET1" | "SCALE" | "TARGET2" | "RUNNER_EXIT" | "STOPPED" | "STATE";
 export type Alert = { id: string; symbol: string; t: number; kind: AlertKind; dir: Dir | null; text: string; plan?: Plan };
@@ -77,30 +76,7 @@ const SCALE_TEXT: Record<Settings["scaleOut"], string> = {
   HALF: "sell 1/2",
   TWO_THIRDS: "sell 2 of 3",
   THIRDS: "sell 1/3, another 1/3 at the next candle extreme, trail the last 1/3",
-  HALF_AT_100PCT: "sell 1/2 once the contract is +100% (option prices are not tracked here)",
 };
-
-/** Strike distance and expiry ladder only — no delta or IV criteria. */
-export function suggestContract(symbol: string, dir: Dir, price: number, t: number, mode: Settings["mode"]): Contract {
-  const { day, dow } = et(t);
-  const calls = dir === "LONG";
-  let strikes: string;
-  if (dow === 5) {
-    // "ITM only on Fridays".
-    const k = calls ? Math.floor(price - 0.01) : Math.ceil(price + 0.01);
-    strikes = `$${k} ${calls ? "C" : "P"} (ITM — Friday)`;
-  } else {
-    const [a, b] = (C.highBeta as readonly string[]).includes(symbol) ? C.otmDollars.highBeta : C.otmDollars.normal;
-    const lo = calls ? Math.ceil(price + a) : Math.ceil(price - b), hi = calls ? Math.floor(price + b) : Math.floor(price - a);
-    strikes = `$${Math.min(lo, hi)}–$${Math.max(lo, hi)} ${calls ? "C" : "P"} (1–2 strikes OTM, highest volume)`;
-  }
-  // Mon/Tue → this Friday; Wed–Fri → next week's Friday (never a Friday expiry on Friday); ZERO_DTE → today.
-  const add = mode === "ZERO_DTE" ? 0 : dow <= 2 ? 5 - dow : 12 - dow;
-  const [y, m, d] = day.split("-").map(Number);
-  const exp = new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, (d ?? 1) + add));
-  const expiry = exp.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-  return { side: calls ? "Calls" : "Puts", strikes, expiry: mode === "ZERO_DTE" ? `${expiry} (today)` : expiry };
-}
 
 type ThreeMin = { t: number; s: 1 | -1; level: LevelName; price: number };
 /** The open-only 3-minute trigger: a 3m body close through the level, then a tap of the 3m 8 EMA. */
@@ -387,7 +363,7 @@ export function analyze({ symbol, fiveMin, daily, oneMin, index, settings: S, do
           const d: Dir = s > 0 ? "LONG" : "SHORT";
           const plan: Plan = {
             dir: d, trigger: cand.type, entry: cand.entry, level: cand.level, levelPrice: lv[cand.level]!, stop, risk, t1, t2: nextLevel(s, t1), rr, aPlus: ap,
-            size: ap && S.mode !== "ZERO_DTE" ? "Full size" : "Half size", contract: suggestContract(symbol, d, cand.entry, b.t, S.mode), scaleOut: SCALE_TEXT[S.scaleOut],
+            size: ap && S.mode !== "ZERO_DTE" ? "Full size" : "Half size", scaleOut: SCALE_TEXT[S.scaleOut],
           };
           const how = cand.type === "L" ? `retest of ${cand.level} ${px(plan.levelPrice)} held` : cand.type === "E" ? `8 EMA tap after the ${cand.level} break — starters now, add full size on the flag break` : `3m close through ${cand.level} and a tap of the 3m 8 EMA`;
           push(b.t, "TRIGGER", d, `${d === "LONG" ? "BUY CALLS" : "BUY PUTS"} ${symbol} at ${px(cand.entry)} — ${how}`, plan);

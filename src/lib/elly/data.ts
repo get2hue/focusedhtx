@@ -35,3 +35,27 @@ export async function loadDaily(symbol: string): Promise<EBar[]> {
 }
 export const loadFiveMinute = (symbol: string) => load(symbol, "elly-m");
 export const loadOneMinute = (symbol: string) => load(symbol, "elly-1");
+
+// Premarket gappers: today's 5-minute prices for up to GAP_BATCH stocks per request.
+import type { GapFeed } from "./gaps";
+const GAP_BATCH = 20, GAP_WORKERS = 4;
+export async function loadGapFeeds(symbols: readonly string[]): Promise<GapFeed[]> {
+  const batches: string[][] = [];
+  for (let i = 0; i < symbols.length; i += GAP_BATCH) batches.push(symbols.slice(i, i + GAP_BATCH));
+  const out: GapFeed[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < batches.length) {
+      const batch = batches[next++]!;
+      try {
+        const resp = await fetch(`/api/public/gappers?symbols=${encodeURIComponent(batch.join(","))}`);
+        if (!resp.ok) continue;
+        const json = (await resp.json()) as { feeds?: GapFeed[] };
+        if (Array.isArray(json.feeds)) out.push(...json.feeds);
+      } catch { /* a batch that fails is skipped; the next refresh asks again */ }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(GAP_WORKERS, batches.length) }, worker));
+  if (!out.length) throw new Error("No premarket prices came back");
+  return out;
+}
