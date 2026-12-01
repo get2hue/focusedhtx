@@ -5,3 +5,11 @@
 - [x] Outline on the navigation pill (Focus / 3 / Mag 7 / All / ETFs).
 - [x] Same outline on the circled top-line buttons so they match.
 - [x] Outline on the Sort by row buttons (Long breaks, Short breaks, PM gappers).
+
+- [x] Open dashboard kept showing an old copy: the page is now fetched fresh (never cached) and re-checked every 2 minutes and on focus.
+- [ ] Merge Refresh and the Auto dropdown into one control.
+- [ ] Outline colour on all pills: gray.
+- [ ] "7 of 7 verified" in the top line: remove or rephrase.
+- [ ] Charts look blurry: make them sharp.
+- [ ] Matty: only Fired and Ready show charts; fix the other filters and check every strategy is in the logic.
+- [ ] Potter: only the Fired filters show charts; fix the other filters.
