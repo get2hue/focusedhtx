@@ -1,6 +1,6 @@
 // Price feeds for the EllyD page. The 5-minute and 1-minute feeds are live (never kept); the daily
 // bars change once a day, so they are kept ten minutes.
-import type { EBar } from "./engine";
+import { et, type EBar } from "./engine";
 
 type Chart = { chart?: { result?: { timestamp?: number[]; indicators?: { quote?: { open?: (number | null)[]; high?: (number | null)[]; low?: (number | null)[]; close?: (number | null)[]; volume?: (number | null)[] }[] } }[] } };
 
@@ -32,6 +32,17 @@ export async function loadDaily(symbol: string): Promise<EBar[]> {
   const bars = await load(symbol, "elly-d");
   dailyCache.set(symbol, { at: Date.now(), bars });
   return bars;
+}
+/** Yesterday's exact high and low from the exchange's daily bar; it cannot change during the day, so it is asked for once. */
+const rangeCache = new Map<string, { day: string; pdh: number; pdl: number }>();
+export async function loadDayRange(symbol: string, today: string): Promise<{ pdh: number; pdl: number } | null> {
+  const hit = rangeCache.get(symbol);
+  if (hit?.day === today) return hit;
+  const past = (await loadDaily(symbol)).filter((d) => et(d.t).day < today), y = past[past.length - 1];
+  if (!y) return null;
+  const range = { day: today, pdh: y.h, pdl: y.l };
+  rangeCache.set(symbol, range);
+  return range;
 }
 export const loadFiveMinute = (symbol: string) => load(symbol, "elly-m");
 export const loadOneMinute = (symbol: string) => load(symbol, "elly-1");

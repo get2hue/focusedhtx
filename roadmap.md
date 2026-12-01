@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] EllyD: better morning selection (trade and watch lists, scored) and bullish / bearish line charts at the bottom
+
 - [x] EllyD: remove the seven level/indicator value boxes; 8 EMA #2962ff; solid green PMH, red PML and purple PDH/PDL
 
 - [x] EllyD page
