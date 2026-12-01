@@ -60,6 +60,8 @@ describe("Matty setups", () => {
     const hourly = (closes: number[]) => series(closes.map((c, i) => [closes[i - 1] ?? 119, Math.max(closes[i - 1] ?? 119, c) + 0.2, Math.min(closes[i - 1] ?? 119, c) - 0.2, c] as OHLC), 3600, impulseEnd);
     const stretched = getMoneySignal("T", "D", daily, daily, hourly([118, 117]), "1H", 117, []);
     expect(stretched).toMatchObject({ status: "WATCH", side: "Puts", stop: 120 });
+    // A setup that has not fired still carries the candles for its chart.
+    expect(stretched!.bars.length).toBeGreaterThan(1);
     const fired = getMoneySignal("T", "D", daily, daily, hourly([110, 105, 103]), "1H", 103, []);
     expect(fired).toMatchObject({ status: "TRIGGERED", side: "Puts", stop: 120 });
     expect(fired!.trigger).toBeLessThan(105);

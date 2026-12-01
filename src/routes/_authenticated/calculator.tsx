@@ -55,7 +55,7 @@ function Stat({ label, value, tone = "text-foreground" }: { label: string; value
 function Stepper({ label, value, onStep }: { label: string; value: string; onStep: (by: number) => void }) {
   const btn = "grid size-9 shrink-0 place-items-center rounded-full bg-muted";
   return (
-    <div className="flex items-center justify-between gap-2 rounded-full border border-edge bg-background shadow-box p-1 text-[15px] font-semibold">
+    <div className="flex items-center justify-between gap-2 rounded-full border border-pill bg-background shadow-box p-1 text-[15px] font-semibold">
       <button type="button" className={btn} aria-label={`Lower ${label.toLowerCase()}`} onClick={() => onStep(-1)}><Minus className="size-4" aria-hidden /></button>
       <span className="min-w-[7.5rem] text-center tabular-nums">{label}: {value}</span>
       <button type="button" className={btn} aria-label={`Raise ${label.toLowerCase()}`} onClick={() => onStep(1)}><Plus className="size-4" aria-hidden /></button>
@@ -177,7 +177,7 @@ function CalculatorPage() {
             <Stepper label="Days" value={String(days)} onStep={(by) => setProjDays(Math.min(MAX_PROJECTION_DAYS, Math.max(1, days + by)))} />
             <Stepper label="Target" value={`${target.toFixed(1)}%`} onStep={(by) => setProjTarget(Math.max(0, Math.round((target + by) * 10) / 10))} />
             {(projDays !== null || projTarget !== null) && (
-              <button type="button" onClick={() => { setProjDays(null); setProjTarget(null); }} className="justify-self-start rounded-full border border-edge bg-background shadow-box px-4 py-2 text-[13px] font-semibold sm:justify-self-end">Use today's inputs</button>
+              <button type="button" onClick={() => { setProjDays(null); setProjTarget(null); }} className="justify-self-start rounded-full border border-pill bg-background shadow-box px-4 py-2 text-[13px] font-semibold sm:justify-self-end">Use today's inputs</button>
             )}
           </div>
           <div className="overflow-x-auto rounded-lg border border-edge bg-background shadow-box">
@@ -215,7 +215,7 @@ function CalculatorPage() {
             <div className="grid grid-cols-2 items-center gap-3 sm:flex sm:gap-4">
               <button type="submit" disabled={!canAdd} className="col-span-2 h-11 rounded-md bg-long shadow-box px-5 text-[15px] font-bold text-background disabled:opacity-50">Add entry</button>
               <p className={`text-[16px] sm:ml-auto font-bold tabular-nums ${pnlTone(total)}`}>Total P&L: {money(total)}{log.length > 0 && <span data-testid="total-pct"> ({pct(totalPct(log))})</span>}</p>
-              <button type="button" onClick={exportCsv} disabled={!log.length} className="justify-self-end rounded-full border border-edge bg-background shadow-box px-4 py-2 text-[13px] font-semibold disabled:opacity-50">Export CSV</button>
+              <button type="button" onClick={exportCsv} disabled={!log.length} className="justify-self-end rounded-full border border-pill bg-background shadow-box px-4 py-2 text-[13px] font-semibold disabled:opacity-50">Export CSV</button>
             </div>
           </form>
           {log.length === 0 ? (

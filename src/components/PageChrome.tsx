@@ -45,16 +45,16 @@ export function PageSelect({ page }: { page: PageName }) {
   return (
     <div className="flex items-center gap-2">
       <span className="grid size-[26px] place-items-center rounded-lg bg-foreground text-[11px] font-extrabold text-background">{page.charAt(0).toUpperCase()}</span>
-      <span className="relative inline-flex">
+      <span className="relative inline-flex rounded-full border border-pill bg-muted p-[3px] shadow-box">
       <select
         aria-label="Page"
         value={page}
         onChange={(e) => { const next = PAGES.find((p) => p.value === e.target.value); if (next && next.value !== page) void navigate({ to: next.to }); }}
-        className="cursor-pointer appearance-none rounded-full border border-edge bg-card shadow-box py-1.5 pl-3.5 pr-9 text-[15px] font-bold leading-tight hover:bg-muted"
+        className="cursor-pointer appearance-none rounded-full bg-brand py-[5px] pl-3.5 pr-8 text-[13px] font-semibold text-background [&>option]:bg-card [&>option]:text-foreground"
       >
         {PAGES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
       </select>
-      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2" aria-hidden />
+      <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 size-3.5 -translate-y-1/2 text-background" aria-hidden />
       </span>
     </div>
   );
@@ -63,7 +63,7 @@ export function PageSelect({ page }: { page: PageName }) {
 export function ThemeBulb({ dark, onToggle }: { dark: boolean; onToggle: () => void }) {
   const label = dark ? "Switch to light mode" : "Switch to dark mode";
   return (
-    <button type="button" onClick={onToggle} aria-label={label} title={label} className="grid size-8 place-items-center rounded-full border border-edge bg-card shadow-box">
+    <button type="button" onClick={onToggle} aria-label={label} title={label} className="grid size-8 place-items-center rounded-full border border-pill bg-card shadow-box">
       {dark ? <LightbulbOff className="size-4" aria-hidden /> : <Lightbulb className="size-4 fill-ready/40" aria-hidden />}
     </button>
   );

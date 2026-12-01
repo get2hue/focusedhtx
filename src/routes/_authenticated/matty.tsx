@@ -148,7 +148,7 @@ function MattyPage() {
     a.href = url; a.download = "matty-signals.csv"; a.click();
     URL.revokeObjectURL(url);
   };
-  const pill = (on: boolean) => `rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${on ? "border-brand bg-brand text-background" : "border-edge bg-card text-muted-foreground"}`;
+  const pill = (on: boolean) => `rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${on ? "border-brand bg-brand text-background" : "border-pill bg-card text-muted-foreground"}`;
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
@@ -159,8 +159,8 @@ function MattyPage() {
         </p>
         <div className="ml-auto flex items-center gap-2">
           <ThemeBulb dark={dark} onToggle={toggleTheme} />
-          <button type="button" onClick={() => void scan(watchlist)} disabled={Boolean(progress)} className="rounded-full border border-edge bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Scan again</button>
-          <button type="button" onClick={downloadCsv} disabled={!signals.length} className="rounded-full border border-edge bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Download CSV</button>
+          <button type="button" onClick={() => void scan(watchlist)} disabled={Boolean(progress)} className="rounded-full border border-pill bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Scan again</button>
+          <button type="button" onClick={downloadCsv} disabled={!signals.length} className="rounded-full border border-pill bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Download CSV</button>
         </div>
       </header>
 
@@ -170,13 +170,13 @@ function MattyPage() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full border border-brand bg-brand shadow-box px-3 py-1 text-[13px] font-semibold text-background">All · {POTTER_ALL.length} stocks</span>
             {extras.map((sym) => (
-              <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-edge bg-card shadow-box py-1 pl-3 pr-1 text-[13px] font-semibold">
+              <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-pill bg-card shadow-box py-1 pl-3 pr-1 text-[13px] font-semibold">
                 {sym}
                 <button type="button" aria-label={`Remove ${sym}`} onClick={() => save(extras.filter((s) => s !== sym))} className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-muted">×</button>
               </span>
             ))}
             <form onSubmit={(e) => { e.preventDefault(); add(); }} className="flex gap-2">
-              <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add ticker" aria-label="Add ticker" className="w-28 rounded-full border border-edge bg-card shadow-box px-3 py-1 text-[13px]" />
+              <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add ticker" aria-label="Add ticker" className="w-28 rounded-full border border-pill bg-card shadow-box px-3 py-1 text-[13px]" />
               <button type="submit" className="rounded-full bg-foreground shadow-box px-3 py-1 text-[13px] font-semibold text-background">Add</button>
             </form>
           </div>
@@ -184,7 +184,7 @@ function MattyPage() {
 
         <section aria-label="Signals" className="grid gap-4">
           <div className="grid gap-2">
-            <button type="button" aria-expanded={helpOpen} aria-controls="matty-filter-help" onClick={() => setHelpOpen(!helpOpen)} className="inline-flex items-center gap-2 justify-self-start rounded-full border border-edge bg-card shadow-box px-3 py-1 text-[13px] font-semibold">
+            <button type="button" aria-expanded={helpOpen} aria-controls="matty-filter-help" onClick={() => setHelpOpen(!helpOpen)} className="inline-flex items-center gap-2 justify-self-start rounded-full border border-pill bg-card shadow-box px-3 py-1 text-[13px] font-semibold">
               <span aria-hidden="true" className="grid size-4 place-items-center rounded-full bg-brand text-[11px] font-bold text-background">?</span>
               What the filters mean
               <span aria-hidden="true" className={`text-[10px] text-muted-foreground transition-transform ${helpOpen ? "rotate-180" : ""}`}>▼</span>
@@ -228,7 +228,7 @@ function MattyPage() {
             {shown.slice(0, cardLimit).map((s) => <SignalCard key={`${s.ticker}-${s.setup}-${s.tf}`} s={s} />)}
           </div>
           {shown.length > cardLimit && (
-            <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-edge bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
+            <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-pill bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
               Show more ({shown.length - cardLimit} left)
             </button>
           )}
@@ -258,7 +258,7 @@ function MattyPage() {
             </table>
           </div>
           {results.length > ROWS_STEP && (
-            <button type="button" onClick={() => setAllRows(!allRows)} className="justify-self-center rounded-full border border-edge bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
+            <button type="button" onClick={() => setAllRows(!allRows)} className="justify-self-center rounded-full border border-pill bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
               {allRows ? "Show fewer" : `Show all ${results.length}`}
             </button>
           )}
@@ -318,7 +318,7 @@ function SignalCard({ s }: { s: Signal }) {
         {s.touches > 0 && <> · {s.touches} {s.touches === 1 ? "touch" : "touches"}</>} · {s.thin ? "thin price action on the way to target" : "no thin zone in the path"} · options flow: unavailable
       </p>
       <p className="text-[13px] text-muted-foreground">{s.detail}</p>
-      {fired && <LevelChart s={s} />}
+      {s.bars.length > 1 && <LevelChart s={s} />}
       {fired && <p className="text-[13px] font-semibold">Do not chase a missed entry. Do not exit a valid trade early — trim at target 1, let runners work.</p>}
     </article>
   );
@@ -354,7 +354,7 @@ function LevelChart({ s }: { s: Signal }) {
         </g>
       ))}
       {lines.map((l) => <line key={l.label} x1={0} x2={W - padR} y1={y(l.p)} y2={y(l.p)} strokeWidth={1} strokeDasharray="2 3" className={l.cls} />)}
-      {labels.map((l) => <text key={l.text} x={W - padR + 4} y={l.at + 3} stroke="none" className={`text-[10px] font-semibold ${l.cls}`}>{l.text}</text>)}
+      {labels.map((l) => <text key={l.text} x={W - padR + 4} y={l.at + 3} stroke="none" className={`text-[10px] font-semibold ${l.cls.replace(/stroke-\S+\s*/, "")}`}>{l.text}</text>)}
       <text x={4} y={H - 4} className="fill-muted-foreground text-[10px] font-semibold">{TF_NAME[s.chartTf]} candles</text>
     </svg>
   );

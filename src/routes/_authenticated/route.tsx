@@ -36,7 +36,7 @@ function Waiting({ email }: { email: string }) {
         </p>
         <div className="mt-5 grid gap-2">
           <button type="button" onClick={() => void router.invalidate()} className="h-11 rounded-full bg-foreground text-[15px] font-bold text-background">Check again</button>
-          <button type="button" onClick={() => void signOut()} className="h-11 rounded-full border border-edge bg-card shadow-box text-[15px] font-semibold">Sign out</button>
+          <button type="button" onClick={() => void signOut()} className="h-11 rounded-full border border-pill bg-card shadow-box text-[15px] font-semibold">Sign out</button>
         </div>
       </div>
     </main>

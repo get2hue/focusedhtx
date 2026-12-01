@@ -164,8 +164,8 @@ function PotterPage() {
         </p>
         <div className="ml-auto flex items-center gap-2">
           <ThemeBulb dark={dark} onToggle={toggleTheme} />
-          <button type="button" onClick={() => void scan(watchlist)} disabled={Boolean(progress)} className="rounded-full border border-edge bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Scan again</button>
-          <button type="button" onClick={downloadCsv} disabled={!signals.length} className="rounded-full border border-edge bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Download CSV</button>
+          <button type="button" onClick={() => void scan(watchlist)} disabled={Boolean(progress)} className="rounded-full border border-pill bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Scan again</button>
+          <button type="button" onClick={downloadCsv} disabled={!signals.length} className="rounded-full border border-pill bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Download CSV</button>
         </div>
       </header>
 
@@ -175,13 +175,13 @@ function PotterPage() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full border border-brand bg-brand shadow-box px-3 py-1 text-[13px] font-semibold text-background">All · {POTTER_ALL.length} stocks</span>
             {extras.map((sym) => (
-              <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-edge bg-card shadow-box py-1 pl-3 pr-1 text-[13px] font-semibold">
+              <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-pill bg-card shadow-box py-1 pl-3 pr-1 text-[13px] font-semibold">
                 {sym}
                 <button type="button" aria-label={`Remove ${sym}`} onClick={() => save(extras.filter((s) => s !== sym))} className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-muted">×</button>
               </span>
             ))}
             <form onSubmit={(e) => { e.preventDefault(); add(); }} className="flex gap-2">
-              <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add ticker" aria-label="Add ticker" className="w-28 rounded-full border border-edge bg-card shadow-box px-3 py-1 text-[13px]" />
+              <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add ticker" aria-label="Add ticker" className="w-28 rounded-full border border-pill bg-card shadow-box px-3 py-1 text-[13px]" />
               <button type="submit" className="rounded-full bg-foreground shadow-box px-3 py-1 text-[13px] font-semibold text-background">Add</button>
             </form>
           </div>
@@ -192,7 +192,7 @@ function PotterPage() {
             <span className="mr-2 text-[13px] font-bold text-muted-foreground">Timeframe</span>
             {TF_CHOICES.map((t) => (
               <button key={t} type="button" aria-pressed={tf === t} onClick={() => pickTf(t)}
-                className={`rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${tf === t ? "border-brand bg-brand text-background" : "border-edge bg-card text-muted-foreground"}`}>
+                className={`rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${tf === t ? "border-brand bg-brand text-background" : "border-pill bg-card text-muted-foreground"}`}>
                 {TF_NAME[t]}
               </button>
             ))}
@@ -201,7 +201,7 @@ function PotterPage() {
             <h2 className="mr-2 text-lg font-bold">Signals</h2>
             {FILTERS.map((f) => (
               <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); setCardLimit(CARDS_STEP); }}
-                className={`rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${filter === f ? "border-brand bg-brand text-background" : "border-edge bg-card text-muted-foreground"}`}>
+                className={`rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${filter === f ? "border-brand bg-brand text-background" : "border-pill bg-card text-muted-foreground"}`}>
                 {filterName(f, TF_NAME[tf])} ({count(f)})
               </button>
             ))}
@@ -222,7 +222,7 @@ function PotterPage() {
             </section>
           ))}
           {isFired && firedGroups.length > cardLimit && (
-            <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-edge bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
+            <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-pill bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
               Show more ({firedGroups.length - cardLimit} tickers left)
             </button>
           )}
@@ -235,7 +235,7 @@ function PotterPage() {
             {shown.slice(0, cardLimit).map((s) => <SignalCard key={`${s.ticker}-${s.tf}`} s={s} />)}
           </div>
           {shown.length > cardLimit && (
-            <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-edge bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
+            <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-pill bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
               Show more ({shown.length - cardLimit} left)
             </button>
           )}
@@ -263,7 +263,7 @@ function PotterPage() {
             </table>
           </div>
           {summaries.length > ROWS_STEP && (
-            <button type="button" onClick={() => setAllRows(!allRows)} className="justify-self-center rounded-full border border-edge bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
+            <button type="button" onClick={() => setAllRows(!allRows)} className="justify-self-center rounded-full border border-pill bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
               {allRows ? "Show fewer" : `Show all ${summaries.length}`}
             </button>
           )}
@@ -314,7 +314,7 @@ function SignalCard({ s }: { s: Signal }) {
           {s.flags.map((f) => <span key={f} className="rounded-full bg-muted px-2 py-0.5 text-[12px] font-semibold">{f}</span>)}
         </div>
       )}
-      {s.status === "TRIGGERED" && <BoxChart s={s} />}
+      {s.bars.length > 1 && <BoxChart s={s} />}
       <details className="text-[13.5px]">
         <summary className="cursor-pointer font-semibold text-muted-foreground">Stop, targets and options plan</summary>
         <ul className="mt-2 grid gap-1.5">
@@ -377,7 +377,7 @@ function BoxChart({ s }: { s: Signal }) {
           <line x1={0} x2={W - padR} y1={y(l.p)} y2={y(l.p)} strokeWidth={1} strokeDasharray="2 3" />
         </g>
       ))}
-      {labels.map((l) => <text key={l.text} x={W - padR + 4} y={l.at + 3} stroke="none" className={`text-[10px] font-semibold ${l.cls}`}>{l.text}</text>)}
+      {labels.map((l) => <text key={l.text} x={W - padR + 4} y={l.at + 3} stroke="none" className={`text-[10px] font-semibold ${l.cls.replace(/stroke-\S+\s*/, "")}`}>{l.text}</text>)}
     </svg>
   );
 }

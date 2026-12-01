@@ -13,6 +13,7 @@
     --divider: #a89d82;
     --box-border: #2c3138;
     --divider-shadow: rgba(44,49,56,0.34);
+    --pill-border: #9aa1ab;
     --shadow-pill: 0 2px 3px rgba(44,49,56,0.22), 0 8px 16px rgba(44,49,56,0.30);
     --shadow: 0 1px 2px rgba(44,49,56,0.10), 0 6px 16px rgba(44,49,56,0.13);
     --accent: #e8590c; --on-accent: #ffffff;
@@ -45,7 +46,7 @@
 
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #0b0c0e; --surface: #0b0c0e; --surface-2: #191b1f; --border: #2a2d33; --divider: #5d636e; --box-border: #dfe3e8; --divider-shadow: rgba(223,227,232,0.30); --shadow-pill: 0 0 0 1px rgba(0,0,0,0.6), 0 6px 18px rgba(223,227,232,0.26); --shadow: 0 1px 2px rgba(0,0,0,0.5), 0 8px 20px rgba(0,0,0,0.6); --accent: #ff8a3d; --on-accent: #0b0c0e;
+    --bg: #0b0c0e; --surface: #0b0c0e; --surface-2: #191b1f; --border: #2a2d33; --divider: #5d636e; --box-border: #dfe3e8; --divider-shadow: rgba(223,227,232,0.30); --pill-border: #717985; --shadow-pill: 0 0 0 1px rgba(0,0,0,0.6), 0 6px 18px rgba(223,227,232,0.26); --shadow: 0 1px 2px rgba(0,0,0,0.5), 0 8px 20px rgba(0,0,0,0.6); --accent: #ff8a3d; --on-accent: #0b0c0e;
     --text: #f2f3f5; --text-muted: #9199a5;
     --up: #1fc7a8; --up-strong: #3ddbbd; --up-bg: rgba(31, 199, 168, 0.13);
     --down: #ff5967; --down-strong: #ff7d88; --down-bg: rgba(255, 89, 103, 0.13);
@@ -140,7 +141,7 @@
   /* The group tabs are the main switch of the page: larger and wider than the other switches. */
   .seg-main { padding: 4px; box-shadow: var(--shadow-pill); }
   /* Every control in the top area carries the same outline as the page picker. */
-  .seg-main, .topbar-tools .seg, .topbar-tools .btn { border: 1px solid var(--box-border); }
+  .seg-main, .topbar-tools .seg, .topbar-tools .btn { border: 1px solid var(--pill-border); }
   .seg-main { border-width: 1.5px; }
   .seg-main .seg-btn { padding: 9px 26px; font-size: 15px; }
   .to-top { position: fixed; right: 16px; bottom: 16px; z-index: 70; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 18px; font-weight: 700; display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0,0,0,0.25); }
@@ -179,10 +180,19 @@
   }
   /* The page dropdown is drawn as one complete pill button with its own arrow. */
   .page-select-wrap { position: relative; display: inline-flex; }
-  .page-select { font: inherit; font-weight: 700; color: var(--text); background: var(--surface); border: 1px solid var(--box-border); border-radius: 999px; padding: 6px 34px 6px 14px; cursor: pointer; box-shadow: var(--shadow); appearance: none; line-height: 1.3; }
+  .page-select { font: inherit; font-weight: 700; color: var(--text); background: var(--surface); border: 1px solid var(--pill-border); border-radius: 999px; padding: 6px 34px 6px 14px; cursor: pointer; box-shadow: var(--shadow); appearance: none; line-height: 1.3; }
   .page-select:hover { background: var(--surface-2); }
+  /* The page picker looks like the Candles / Line switch: a soft pill holding one solid selected pill. */
+  .brand .page-select-wrap { background: var(--surface-2); border: 1px solid var(--pill-border); border-radius: 999px; padding: 3px; box-shadow: var(--shadow); }
+  .brand .page-select, .brand .page-select:hover { border: 0; background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 600; line-height: normal; padding: 6px 30px 7px 14px; box-shadow: 0 2px 8px rgba(232,89,12,0.32); }
+  .brand .page-select option { background: var(--surface); color: var(--text); }
+  .brand .page-select-wrap::after { right: 16px; width: 6px; height: 6px; border-color: var(--on-accent); }
   .rate-select { font-size: 13px; font-weight: 600; padding: 7px 30px 7px 13px; }
   .rate-wrap::after { right: 12px; width: 6px; height: 6px; }
+  /* Refresh now and how often: one pill, the button on the left and the choice on the right. */
+  .refresh-combo { display: inline-flex; align-items: stretch; border: 1px solid var(--pill-border); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow); overflow: hidden; }
+  .topbar-tools .refresh-combo .btn { border: 0; border-right: 1px solid var(--pill-border); border-radius: 0; box-shadow: none; padding-right: 11px; }
+  .refresh-combo .rate-select { border: 0; border-radius: 0; box-shadow: none; padding-left: 11px; height: 100%; }
   .page-select-wrap::after { content: ""; position: absolute; right: 14px; top: 50%; width: 7px; height: 7px; border-right: 2px solid var(--text); border-bottom: 2px solid var(--text); transform: translateY(-70%) rotate(45deg); pointer-events: none; }
 
   /* Settings */
@@ -232,7 +242,7 @@
   .view-grid .p-badges { justify-content: flex-start; min-height: 26px; }
   .all-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .sort-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
-  .chip-btn { border: 1px solid var(--box-border); border-radius: 999px; padding: 6px 13px; font-size: 13px; font-weight: 600; color: var(--text-muted); background: var(--surface); box-shadow: var(--shadow); }
+  .chip-btn { border: 1px solid var(--pill-border); border-radius: 999px; padding: 6px 13px; font-size: 13px; font-weight: 600; color: var(--text-muted); background: var(--surface); box-shadow: var(--shadow); }
   .chip-btn:hover { background: var(--surface-2); }
   .chip-btn[aria-pressed="true"], .chip-btn[aria-pressed="true"]:hover { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
   #sortSelect { border-color: var(--accent); color: var(--accent); font-weight: 700; }
@@ -375,7 +385,7 @@
   .ohlc-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; background: var(--overlay); padding: 3px 8px; border-radius: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
   .chart-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 18px; text-align: center; background: var(--surface-2); color: var(--text-muted); font-size: 13.5px; }
   .chart-empty.hidden { display: none; }
-  .candle-timer { position: absolute; top: 8px; left: 10px; display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 11px; border-radius: 999px; background: var(--overlay); border: 1px solid var(--box-border); box-shadow: var(--shadow); font-size: 12px; font-weight: 600; color: var(--text-muted); pointer-events: none; }
+  .candle-timer { position: absolute; top: 8px; left: 10px; display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 11px; border-radius: 999px; background: var(--overlay); border: 1px solid var(--pill-border); box-shadow: var(--shadow); font-size: 12px; font-weight: 600; color: var(--text-muted); pointer-events: none; }
   .candle-timer strong { font-size: 13.5px; color: var(--text); font-variant-numeric: tabular-nums; }
   .candle-timer.soon { background: var(--ready-bg); color: var(--ready); }
   .candle-timer.soon strong { color: var(--ready); }
@@ -465,7 +475,8 @@
         <button type="button" class="seg-btn" id="chartCandleBtn" aria-pressed="true">Candles</button>
         <button type="button" class="seg-btn" id="chartLineBtn" aria-pressed="false">Line</button>
       </div>
-      <button type="button" id="refreshNowBtn" class="btn">Refresh<span id="countdownText" class="countdown">1:00</span></button>
+      <div class="refresh-combo" role="group" aria-label="Refresh">
+      <button type="button" id="refreshNowBtn" class="btn" title="Refresh now">Refresh<span id="countdownText" class="countdown">1:00</span></button>
       <span class="page-select-wrap rate-wrap"><select id="liveSelect" class="page-select rate-select" aria-label="How often the charts refresh" title="How often the charts on screen refresh">
         <option value="30">Live</option>
         <option value="60" selected>Auto · 1 min</option>
@@ -473,6 +484,7 @@
         <option value="600">10 min</option>
         <option value="900">15 min</option>
       </select></span>
+      </div>
       <button type="button" id="settingsBtn" class="btn" aria-expanded="false" aria-controls="settingsPanel">Settings</button>
       <button type="button" id="themeBtn" class="btn icon-btn" aria-label="Switch to dark mode" title="Switch to dark mode"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="bulb-glass" d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></button>
       </div>
@@ -484,7 +496,7 @@
       <span class="conn-dot" id="connDot" hidden></span><span id="connText">Connecting…</span>
       <span aria-hidden="true">·</span><span id="refreshInfo" class="verify" title="When prices were last pulled successfully, and when the next pull is due.">No successful refresh yet</span>
       <span aria-hidden="true">·</span><span id="dataDate">No data yet</span>
-      <span aria-hidden="true">·</span><span id="verifyText" class="verify"></span>
+      <span aria-hidden="true">·</span><span id="verifyText" class="verify" title="Every price on screen is compared with the exchange's own figures and fixed automatically if it is off."></span>
       <span aria-hidden="true">·</span><span id="delayBadge">Prices delayed ~15 min</span>
       <span aria-hidden="true">·</span><span id="healText" class="verify" title="The dashboard checks itself every 30 minutes and repairs anything it finds.">Health check soon</span>
     </div>
@@ -649,6 +661,7 @@
     crosshair: "rgba(30, 41, 59, 0.55)",
     crosshairPill: "#1e293b",
     tagText: "#ffffff",
+    pillBorder: "#9aa1ab",
   };
   const LIGHT_CHART_COLORS = { ...CHART_COLORS };
   const DARK_CHART_COLORS = {
@@ -672,6 +685,7 @@
     crosshair: "rgba(226, 232, 240, 0.5)",
     crosshairPill: "#e5e7eb",
     tagText: "#0b0c0e",
+    pillBorder: "#717985",
   };
 
   /*ALL_SORT_START*/
@@ -1943,6 +1957,8 @@
     // Candles never overlap: when they are packed tightly the body narrows and the wick fades.
     const tight = slotWidth < 5;
     const bodyWidth = Math.max(1, Math.min(26, Math.floor(slotWidth * 0.74)));
+    // Screen pixels per drawing unit, used to snap candles to the pixel grid.
+    const snapPx = (ctx.getTransform && ctx.getTransform().a) || 1;
     const lineMode = settings.chartType === "line";
     if (lineMode && candles.length) {
       const first = candles[0], last = candles[candles.length - 1];
@@ -1964,7 +1980,6 @@
     for (let i = startIdx; i <= endIdx && !lineMode; i++) {
       const c = candles[i];
       if (!c) continue;
-      const xC = Math.round(indexToX(i, vp, m)) + 0.5;
       const isUp = c.close >= c.open;
       const col = isUp ? CHART_COLORS.candleUp : CHART_COLORS.candleDown;
       const yH = priceToY(c.high, range, plotTop, plotHeight);
@@ -1972,19 +1987,20 @@
       const yO = priceToY(c.open, range, plotTop, plotHeight);
       const yCl = priceToY(c.close, range, plotTop, plotHeight);
 
-      ctx.strokeStyle = col;
-      ctx.lineWidth = tight ? 1 : Math.max(1.2, Math.min(2, slotWidth * 0.11));
+      // Wick and body are placed on whole screen pixels, so their edges stay sharp.
+      const wickPx = Math.max(1, Math.round((tight ? 1 : Math.max(1.2, Math.min(2, slotWidth * 0.11))) * snapPx));
+      let bodyPx = Math.max(wickPx, Math.round(bodyWidth * snapPx));
+      if ((bodyPx - wickPx) % 2) bodyPx += 1; // keeps the wick exactly in the middle
+      const bodyLeft = Math.round(indexToX(i, vp, m) * snapPx - bodyPx / 2);
+      const wickTop = Math.round(yH * snapPx), wickBot = Math.max(wickTop + 1, Math.round(yL * snapPx));
+      ctx.fillStyle = col;
       ctx.globalAlpha = tight ? 0.45 : 1;
-      ctx.beginPath();
-      ctx.moveTo(xC, yH);
-      ctx.lineTo(xC, yL);
-      ctx.stroke();
+      ctx.fillRect((bodyLeft + (bodyPx - wickPx) / 2) / snapPx, wickTop / snapPx, wickPx / snapPx, (wickBot - wickTop) / snapPx);
       ctx.globalAlpha = 1;
 
-      const top = Math.min(yO, yCl);
-      const h = Math.max(1.5, Math.abs(yCl - yO));
-      ctx.fillStyle = col;
-      ctx.fillRect(Math.round(xC - bodyWidth / 2), top, bodyWidth, h);
+      const topPx = Math.round(Math.min(yO, yCl) * snapPx);
+      const hPx = Math.max(Math.round(1.5 * snapPx), Math.round(Math.abs(yCl - yO) * snapPx));
+      ctx.fillRect(bodyLeft / snapPx, topPx / snapPx, bodyPx / snapPx, hPx / snapPx);
     }
 
     // 1i. Entries are not drawn on the chart at all; the card and the alert banner spell them out.
@@ -2112,7 +2128,7 @@
         if (ctx.roundRect) ctx.roundRect(plotRight + 0.5, yT - 1.5, axisWidth - 3, 20, 10);
         else ctx.rect(plotRight + 0.5, yT - 1.5, axisWidth - 3, 20);
         ctx.lineWidth = 1;
-        ctx.strokeStyle = tag.color;
+        ctx.strokeStyle = CHART_COLORS.pillBorder;
         ctx.stroke();
         ctx.fillStyle = CHART_COLORS.tagText;
         ctx.fillText(tag.price.toFixed(2), plotRight + 9, tag.y + 0.5);
@@ -2838,8 +2854,14 @@
       });
 
       // Resize observer
-      const ro = new ResizeObserver(() => redrawChartCanvas(sym));
-      ro.observe(tState.dom.chartBox);
+      // The exact size of the canvas in screen pixels keeps the drawing 1:1 with the screen (no stretch blur).
+      const ro = new ResizeObserver((entries) => {
+        const px = entries[0] && entries[0].devicePixelContentBoxSize && entries[0].devicePixelContentBoxSize[0];
+        tState.devPx = px ? { w: px.inlineSize, h: px.blockSize } : null;
+        redrawChartCanvas(sym);
+      });
+      try { ro.observe(tState.dom.chartBox, { box: "device-pixel-content-box" }); }
+      catch (e) { ro.observe(tState.dom.chartBox); }
       visObserver.observe(tState.dom.chartBox);
       tState.dom.name.textContent = tState.name;
       if (tState.analysis) tState.dirty = true;
@@ -2864,14 +2886,20 @@
     t.dom.empty.classList.add("hidden");
     if (!t.visible) return;
     const box = t.dom.chartBox;
-    const w = Math.max(240, Math.floor(box.clientWidth));
-    const h = Math.max(260, Math.floor(box.clientHeight));
-    // Phones report 3x screens; 2x is as sharp to the eye and draws much faster.
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // Draw at the screen's own pixel density (up to 3x) and at its exact pixel size, so nothing is stretched.
+    const screenDpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(screenDpr, 3);
+    const boxRect = box.getBoundingClientRect();
+    // The browser's own pixel count is used only when it agrees with the measured size.
+    const exact = t.devPx && dpr === screenDpr && Math.abs(t.devPx.w - boxRect.width * dpr) <= 2 && Math.abs(t.devPx.h - boxRect.height * dpr) <= 2;
+    const pw = exact ? t.devPx.w : Math.round(boxRect.width * dpr);
+    const ph = exact ? t.devPx.h : Math.round(boxRect.height * dpr);
+    const w = Math.max(240, pw / dpr);
+    const h = Math.max(260, ph / dpr);
     const canvas = t.dom.canvas;
-    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
+    if (canvas.width !== Math.max(1, pw) || canvas.height !== Math.max(1, ph)) {
+      canvas.width = Math.max(1, pw);
+      canvas.height = Math.max(1, ph);
     }
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -3348,8 +3376,8 @@
     const bad = syms.filter((sym) => (state.tickers[sym].issues || []).length);
     const now = nowEtInfo();
     verifyEl.textContent = bad.length
-      ? `${syms.length - bad.length} of ${syms.length} verified · fixing ${bad.length}`
-      : `${syms.length} of ${syms.length} verified ${now.timeStr} ET`;
+      ? `Fixing ${bad.length} of ${syms.length} prices`
+      : `Prices checked ${now.timeStr.slice(0, 5)} ET`;
     verifyEl.className = bad.length ? "verify warn" : "verify ok";
     beat.classList.toggle("flat", state.stale || state.paused);
     if (bad.length) showNotice(`Fixing prices for ${bad.slice(0, 3).join(", ")}${bad.length > 3 ? ` +${bad.length - 3}` : ""} automatically`);

@@ -149,7 +149,7 @@ function finish(d: Draft, thin: Zone[], cfg: MattyConfig): Signal {
     thin: d.t1 != null && thinInPath(thin, d.trigger, d.t2 ?? d.t1),
     flow: "Unavailable",
     risk: Math.abs(d.trigger - d.stop),
-    bars: d.status === "TRIGGERED" ? d.bars.slice(-cfg.chartBars) : [],
+    bars: d.bars.slice(-cfg.chartBars), // every signal keeps its chart, fired or not
   };
 }
 const px = (n: number) => n.toFixed(2);

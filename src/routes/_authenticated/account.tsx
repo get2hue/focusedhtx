@@ -73,7 +73,7 @@ function AccountPage() {
             <p className="truncate text-[17px] font-bold">{user.email}</p>
             <p className="text-[13px] text-muted-foreground">{isAdmin ? "Owner — you decide who gets in." : "You have access."}</p>
           </div>
-          <button type="button" onClick={() => void signOut()} className="h-10 shrink-0 rounded-full border border-edge bg-card shadow-box px-4 text-[14px] font-bold">Sign out</button>
+          <button type="button" onClick={() => void signOut()} className="h-10 shrink-0 rounded-full border border-pill bg-card shadow-box px-4 text-[14px] font-bold">Sign out</button>
         </section>
         {isAdmin && <People ownId={user.id} />}
       </main>
@@ -118,7 +118,7 @@ function People({ ownId }: { ownId: string }) {
               <button type="button" disabled={change.isPending} onClick={() => change.mutate({ person: p, allow: true })} className="h-9 shrink-0 rounded-full bg-foreground shadow-box px-4 text-[13px] font-bold text-background disabled:opacity-50">Approve</button>
             )}
             {p.status === "approved" && (
-              <button type="button" disabled={change.isPending} onClick={() => change.mutate({ person: p, allow: false })} className="h-9 shrink-0 rounded-full border border-edge bg-card shadow-box px-4 text-[13px] font-semibold disabled:opacity-50">Remove access</button>
+              <button type="button" disabled={change.isPending} onClick={() => change.mutate({ person: p, allow: false })} className="h-9 shrink-0 rounded-full border border-pill bg-card shadow-box px-4 text-[13px] font-semibold disabled:opacity-50">Remove access</button>
             )}
           </li>
         ))}

@@ -8,3 +8,4 @@
 - Options flow, gamma and the SPX module have no data provider: show them as unavailable, never invent values. Why: the sheet's rule.
 - Watchlist: `POTTER_ALL` plus the user's manual tickers (`matty.extra`). Why: the user asked for the All list.
 - Data: the Yahoo route's `matty-d` (2y daily) plus Potter's `potter-h`; the 5-minute `potter-m` feed is downloaded only when `needsFiveMinute` (open gap or price near a major level). Why: keep a scan of the whole list light on Yahoo.
+- Every signal keeps `chartBars` candles and every card draws its chart, whatever the status (Potter too). Why: the user wants a chart under every filter, not only Fired.

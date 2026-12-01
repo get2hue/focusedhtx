@@ -7,9 +7,10 @@
 - [x] Outline on the Sort by row buttons (Long breaks, Short breaks, PM gappers).
 
 - [x] Open dashboard kept showing an old copy: the page is now fetched fresh (never cached) and re-checked every 2 minutes and on focus.
-- [ ] Merge Refresh and the Auto dropdown into one control.
-- [ ] Outline colour on all pills: gray.
-- [ ] "7 of 7 verified" in the top line: remove or rephrase.
-- [ ] Charts look blurry: make them sharp.
-- [ ] Matty: only Fired and Ready show charts; fix the other filters and check every strategy is in the logic.
-- [ ] Potter: only the Fired filters show charts; fix the other filters.
+- [x] Merge Refresh and the Auto dropdown into one control.
+- [x] Outline colour on all pills: gray.
+- [x] "7 of 7 verified" in the top line: remove or rephrase.
+- [x] Charts look blurry: make them sharp.
+- [x] Matty: only Fired and Ready show charts; fix the other filters and check every strategy is in the logic.
+- [x] Potter: only the Fired filters show charts; fix the other filters.
+- [x] Focused page pill: same style and size as the Candles / Line pill.
