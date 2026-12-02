@@ -42,6 +42,29 @@ describe("EllyD live setups", () => {
   });
 });
 
+describe("EllyD live setups: the newest price", () => {
+  const pre = [...flat(10, 99), ...flat(10, 101)];
+  it("names the level retest as the L entry when the price comes back to the broken level", () => {
+    // PMH 101 is the last level broken; the newest price 101.05 is back at it.
+    const l = live(feed("L", pre, [102, 103, 101.05]), 3)!;
+    expect(l).toMatchObject({ tier: "GO", status: "FRESH", setup: "L", triggerName: "PMH", trigger: 101, miss: "" });
+  });
+  it("is no longer GO once the newest price is back in the middle or has lost the 8 EMA", () => {
+    expect(live(feed("MID", pre, [102, 103, 100.4]), 3)).toMatchObject({ tier: "WATCH", status: "BACK", miss: "Back in the middle", gates: 2 });
+    // A long run keeps the 8 EMA far above the levels; a drop under it is still above both levels.
+    const run = [102, 104, 106, 108, 110, 112, 114, 116];
+    const far = live(feed("EMA", pre, run), 8)!;
+    const lost = live(feed("EMA", pre, [...run, far.ema8 * 0.99]), 9)!;
+    expect(lost.price).toBeGreaterThan(101.5);
+    expect(lost).toMatchObject({ tier: "WATCH", miss: "Lost the 8 EMA — no calls" });
+  });
+  it("says wait while the price floats away from the 8 EMA, with a rough stop and target", () => {
+    const l = live(feed("EXT", pre, [102, 103]), 2)!;
+    expect(l).toMatchObject({ tier: "GO", status: "WAIT", stop: 101, target: 103 });
+    expect(l.fromPct).toBeGreaterThan(0.15);
+  });
+});
+
 describe("EllyD market read", () => {
   const row = (symbol: string, price: number) => ({ symbol, price, pmh: 101, pml: 99, pdh: 102, pdl: 98 });
   it("calls chop when SPY and QQQ are both inside the premarket range", () => {

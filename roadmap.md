@@ -22,3 +22,7 @@
 - [x] EllyD: "What to trade today" lists every stock that meets the criteria (not a top 10), checked against today's prices
 - [x] Focused: study which long and short entries hit target and which failed, and refine the callouts from that data
 - [x] EllyD: go through the user's screenshot (image-18) and add what matches the EllyD criteria
+
+## Open
+- [x] EllyD: live list rows from the reference screenshot (setup, stop/target, fresh/wait tags, ticker filter), no GO once the newest price gives a gate back, card checklist agreeing with the banner, live price in the trade list.
+- [x] Potter: scan too slow / page not loading — find the cause and fix; then time every other page (Focused, Calculator, EllyD, Matty, Account) and fix what is slow or broken.

@@ -10,4 +10,4 @@
 - A box needs `minContactsPerSide` bounces on each line; `Structure.contacts` carries them and `BoxChart` numbers each one. Why: the user must see the bounces that made the box.
 - Monthly (`M`) is scanned from the route's `potter-mo` feed (20 years of exchange monthly bars) passed to `scanTicker` as `monthly`; the hourly feed only reaches a year. Why: the user asked for a Monthly timeframe.
 - Fired cards and pills take a fixed colour per timeframe (`TF_TONE` / `--tf-*`: Monthly gold, Weekly purple, 24H black, 12H blue, 4H green, 2H red); direction is spelled out with ▲/▼. Why: the user picked these colours.
-
+- Scans download history in batches: `preload` asks `/api/public/yahoo?symbols=…&ranges=…` for `BATCH` stocks at once (Matty: `preloadScan`), `load` reads what came back and falls back to one request per stock; every download has a timeout. Why: hundreds of single requests made the scan crawl, and one stuck request froze it at "0 of 242".

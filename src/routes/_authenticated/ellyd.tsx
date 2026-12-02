@@ -88,7 +88,9 @@ function gateChecks(a: Analysis, levelSet: LevelSet): Check[] {
   if (!side || p == null || a.ema8 == null) out.push({ label: "8 EMA agrees", ok: null, note: `8 EMA ${money(a.ema8)} — needs a direction first` });
   else {
     const above = p > a.ema8, ok = (side === "LONG") === above;
-    out.push({ label: "8 EMA agrees", ok, note: `Price is ${above ? "above" : "below"} the 8 EMA ${money(a.ema8)}${ok ? "" : ` — no ${side === "LONG" ? "calls" : "puts"}`}` });
+    // Price sitting on the 8 EMA is the pullback the sheet waits for, not a failed gate.
+    if (Math.abs(p - a.ema8) <= p * ELLY_CONFIG.readyPct) out.push({ label: "8 EMA agrees", ok: true, note: `Price is at the 8 EMA ${money(a.ema8)} — this is the pullback` });
+    else out.push({ label: "8 EMA agrees", ok, note: `Price is ${above ? "above" : "below"} the 8 EMA ${money(a.ema8)}${ok ? "" : ` — no ${side === "LONG" ? "calls" : "puts"}`}` });
   }
   return out;
 }
@@ -140,6 +142,7 @@ function EllyPage() {
   const [live, setLive] = useState<Live[]>(() => lastLive);
   const [liveSide, setLiveSide] = useState<"ALL" | "LONG" | "SHORT">("ALL");
   const [livePage, setLivePage] = useState(0);
+  const [liveFind, setLiveFind] = useState("");
   const [nextScanAt, setNextScanAt] = useState(0);
   const [peek, setPeek] = useState<string[]>([]);
   const [view, setView] = useState<ListView>("TRADE");
@@ -294,9 +297,13 @@ function EllyPage() {
     const idx = PINNED.flatMap((sym) => { const a = bySymbol.get(sym); return a && !a.premarket ? [a] : []; });
     return idx.length === PINNED.length ? marketRead(idx.map((a) => ({ symbol: a.symbol, price: a.price, pmh: a.levels.PMH, pml: a.levels.PML, pdh: a.levels.PDH, pdl: a.levels.PDL }))) : null;
   }, [bySymbol]);
-  const liveShown = liveSide === "ALL" ? live : live.filter((l) => l.dir === liveSide);
+  const liveQuery = liveFind.trim().toUpperCase();
+  const liveShown = live.filter((l) => (liveSide === "ALL" || l.dir === liveSide) && (!liveQuery || l.symbol.includes(liveQuery)));
   const livePages = Math.max(1, Math.ceil(liveShown.length / ELLY_CONFIG.live.perPage)), liveAt = Math.min(livePage, livePages - 1);
   const goCount = live.filter((l) => l.tier === "GO").length;
+  const freshCount = live.filter((l) => l.status === "FRESH").length;
+  const liveRows = liveShown.slice(liveAt * ELLY_CONFIG.live.perPage, (liveAt + 1) * ELLY_CONFIG.live.perPage);
+  const liveCols = "sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1.1fr)_minmax(0,1fr)]";
   // The newest entry is announced while it is fresh (its 5-minute bar plus the freshness window).
   const nowSec = Date.now() / 1000;
   const fresh = triggers.find((a) => nowSec - a.t <= ELLY_CONFIG.freshSec + 300);
@@ -410,7 +417,7 @@ function EllyPage() {
                         <span className="text-[12px] font-bold tabular-nums text-muted-foreground">#{from + i + 1}</span>
                         <span className="min-w-0">
                           <span className="flex flex-wrap items-baseline gap-x-2"><span className={`text-[16px] font-bold ${tone}`}>{p.symbol}</span><span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide ${p.tier === "TRADE" ? `text-background ${up ? "bg-long" : "bg-short"}` : `border ${up ? "border-long text-long" : "border-short text-short"}`}`}>{up ? "Calls" : "Puts"}</span><span className={`text-[14px] font-bold tabular-nums ${tone}`}>{pct(p.gapPct)}</span><span className="text-[12px] font-bold tabular-nums text-muted-foreground">Score {p.score}</span></span>
-                          <span className="block text-[12.5px] tabular-nums"><span className="font-bold">${money(p.price)}</span> <span className="text-muted-foreground">· {where} · {why}</span></span>
+                          <span className="block text-[12.5px] tabular-nums"><span className="font-bold">${money(p.gap.price)}</span> <span className="text-muted-foreground">{p.gap.line.length > p.gap.pmCount ? `now · premarket $${money(p.price)}, ` : "· "}{where} · {why}</span></span>
                           <span className="block truncate text-[12px] font-semibold text-muted-foreground">{live ? `Now: ${chipWord(live)}${live.premarket ? " — wait for the open" : ""}` : watchlist.includes(p.symbol) ? "Loading its chart…" : "Tap to open its chart"}</span>
                         </span>
                         <GapLine g={p.gap} />
@@ -453,8 +460,9 @@ function EllyPage() {
         <section aria-label="Live setups" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-bold">Live setups</h2>
-            <span className="rounded-full border border-pill px-2.5 py-0.5 text-[12px] font-bold tabular-nums">{goCount} GO · {live.length - goCount} WATCH</span>
-            <div className="ml-auto flex flex-wrap gap-2">
+            <span className="rounded-full border border-pill px-2.5 py-0.5 text-[12px] font-bold tabular-nums">{goCount} GO · {freshCount} at the pullback now · {live.length - goCount} WATCH</span>
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <input value={liveFind} onChange={(e) => { setLiveFind(e.target.value); setLivePage(0); }} placeholder="Filter ticker" aria-label="Filter live setups by ticker" className="w-28 rounded-full border border-pill bg-card px-3 py-1 text-[13px] shadow-box" />
               {(["ALL", "LONG", "SHORT"] as const).map((side) => (
                 <button key={side} type="button" aria-pressed={liveSide === side} onClick={() => { setLiveSide(side); setLivePage(0); }} className={pill(liveSide === side)}>{side === "ALL" ? "All" : side === "LONG" ? "Calls" : "Puts"}</button>
               ))}
@@ -462,32 +470,48 @@ function EllyPage() {
             <p className="basis-full text-[12.5px] text-muted-foreground">
               {gaps.length === 0 ? `Scanning all ${SCAN_UNIVERSE.length}…`
                 : et(scanAsOf).min < ELLY_CONFIG.open + 10 ? "Starts after the first 10-minute candle closes at 09:40 ET."
-                : <>GO = out of the middle, outside day and the 8 EMA agrees — wait for the pullback, never the break · WATCH = one gate short · as of {clock(scanAsOf)} ET · <ScanClock nextScanAt={nextScanAt} /></>}
+                : <>GO = all three gates pass on the last 10-minute close and the price still holds them · Fresh = at the level or the 8 EMA now (the pullback) · Wait = floating away, let it come back · WATCH = one gate short · as of {clock(scanAsOf)} ET · <ScanClock nextScanAt={nextScanAt} /></>}
             </p>
           </div>
-          {gaps.length > 0 && liveShown.length === 0 && et(scanAsOf).min >= ELLY_CONFIG.open + 10 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : "Nothing passes the gate right now."}</p>}
+          {gaps.length > 0 && liveShown.length === 0 && et(scanAsOf).min >= ELLY_CONFIG.open + 10 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : liveQuery ? `${liveQuery} is not on the list — it passes fewer than two gates.` : "Nothing passes the gate right now."}</p>}
           {liveShown.length > 0 && (
-            <ol className="grid">
-              {liveShown.slice(liveAt * ELLY_CONFIG.live.perPage, (liveAt + 1) * ELLY_CONFIG.live.perPage).map((l) => {
-                const long = l.dir === "LONG", tone = long ? "text-long" : "text-short", side = long ? "Calls" : "Puts";
-                const miss = !l.outsideDay ? "Inside day · chop" : !l.outOfMiddle ? "In the middle" : !l.emaAgrees ? "8 EMA against" : "";
-                return (
-                  <li key={l.symbol} className="border-t border-divider first:border-t-0">
-                    <button type="button" onClick={() => openChart(l.symbol)} aria-label={`Open the ${l.symbol} chart`} className={`grid w-full grid-cols-2 items-center gap-x-3 gap-y-1 px-1 py-2 text-left sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1.5fr)] ${selected?.symbol === l.symbol ? "bg-muted" : ""}`}>
-                      <span className="min-w-0"><span className={`block text-[15px] font-bold ${tone}`}>{l.symbol}</span><span className="block truncate text-[12px] text-muted-foreground">{l.name}</span></span>
-                      <span className="min-w-0 tabular-nums"><span className="block text-[14px] font-bold">${money(l.price)} <span className={`text-[12.5px] ${l.changePct >= 0 ? "text-long" : "text-short"}`}>{pct(l.changePct)}</span></span><span className="block text-[12px] text-muted-foreground">gap {pct(l.gapPct)}</span></span>
-                      <span className="min-w-0 text-[12.5px] tabular-nums"><span className="block font-semibold">{side} · {long ? "PDH" : "PDL"} {money(l.pd)} · {long ? "PMH" : "PML"} {money(l.pm)}</span><span className="block text-muted-foreground">8 EMA {money(l.ema8)}</span></span>
-                      <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11.5px] font-bold">
-                        <span className={`rounded-full px-2 py-0.5 uppercase ${l.tier === "GO" ? (long ? "bg-long text-background" : "bg-short text-background") : `border ${long ? "border-long text-long" : "border-short text-short"}`}`}>{side} {l.tier === "GO" ? "go" : "watch"}</span>
-                        {l.tier === "GO"
-                          ? <span className={`rounded-full px-2 py-0.5 ${l.atEma ? "bg-ready text-background" : "border border-pill text-muted-foreground"}`}>{l.atEma ? "At the 8 EMA — pullback" : `${pct(l.fromEmaPct)} from the 8 EMA — wait`}</span>
-                          : <span className="rounded-full border border-ready px-2 py-0.5 text-ready">{miss}</span>}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
+            <div className="grid">
+              <div aria-hidden="true" className={`hidden gap-x-3 border-b border-divider px-1 pb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground sm:grid ${liveCols}`}>
+                <span>Ticker</span><span>Price / gap</span><span>10m setup &amp; levels</span><span>10m state</span><span className="text-right">From setup</span>
+              </div>
+              <ol className="grid">
+                {liveRows.map((l, i) => {
+                  const long = l.dir === "LONG", tone = long ? "text-long" : "text-short", side = long ? "Calls" : "Puts";
+                  const go = l.tier === "GO", prev = liveRows[i - 1];
+                  const setup = l.setup === "L" ? `L entry · ${l.triggerName} retest` : "E entry · 8 EMA tap";
+                  const pmPct = ((l.price - l.pm) / l.pm) * 100;
+                  return (
+                    <li key={l.symbol} className="border-t border-divider first:border-t-0">
+                      {(!prev || prev.tier !== l.tier) && <p className={`px-1 pt-2 text-[11.5px] font-bold uppercase tracking-wide ${go ? "text-long" : "text-ready"}`}>{go ? `Active GO signals (${liveShown.filter((x) => x.tier === "GO").length})` : `Watch · one gate short (${liveShown.filter((x) => x.tier !== "GO").length})`}</p>}
+                      <button type="button" data-tier={l.tier} data-status={l.status} onClick={() => openChart(l.symbol)} aria-label={`Open the ${l.symbol} chart`} className={`grid w-full grid-cols-2 items-center gap-x-3 gap-y-1 border-l-4 px-1 py-2 pl-2 text-left ${liveCols} ${long ? "border-l-long" : "border-l-short"} ${selected?.symbol === l.symbol ? "bg-muted" : ""}`}>
+                        <span className="min-w-0"><span className={`block text-[15px] font-bold ${tone}`}>{l.symbol}</span><span className="block truncate text-[12px] text-muted-foreground">{l.name}</span></span>
+                        <span className="min-w-0 tabular-nums"><span className="block text-[14px] font-bold">${money(l.price)} <span className={`text-[12.5px] ${l.changePct >= 0 ? "text-long" : "text-short"}`}>{pct(l.changePct)}</span></span><span className="block text-[12px] text-muted-foreground">{long ? "PMH" : "PML"} {pct(pmPct)} · gap {pct(l.gapPct)}</span></span>
+                        <span className="col-span-2 min-w-0 text-[12.5px] tabular-nums sm:col-span-1">
+                          <span className="block font-bold">{go ? setup : `${side} · ${l.miss}`}</span>
+                          <span className="block text-muted-foreground">{go && l.stop != null ? `Stop ≈ ${money(l.stop)} · ` : ""}{go && l.target != null ? `Target 1 ≈ ${money(l.target)} · ` : ""}{long ? "PDH" : "PDL"} {money(l.pd)} · {long ? "PMH" : "PML"} {money(l.pm)} · 8 EMA {money(l.ema8)}</span>
+                        </span>
+                        <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11.5px] font-bold">
+                          <span className={`rounded-full px-2 py-0.5 uppercase ${go ? (long ? "bg-long text-background" : "bg-short text-background") : `border ${long ? "border-long text-long" : "border-short text-short"}`}`}>{side} {go ? "go" : "watch"}</span>
+                          <span className={`rounded-full border px-2 py-0.5 tabular-nums ${go ? "border-pill text-muted-foreground" : "border-ready text-ready"}`}>{l.gates}/3 gates</span>
+                        </span>
+                        <span className="min-w-0 text-[11.5px] tabular-nums sm:text-right">
+                          <span className="flex flex-wrap items-center gap-1.5 font-bold sm:justify-end">
+                            <span className={`rounded-full px-2 py-0.5 uppercase ${l.status === "FRESH" ? "bg-ready text-background" : l.status === "WAIT" ? "border border-pill text-muted-foreground" : "border border-ready text-ready"}`}>{l.status === "FRESH" ? "Fresh" : l.status === "WAIT" ? "Wait" : "Not yet"}</span>
+                            <span className={l.fromPct >= 0 ? "text-long" : "text-short"}>{pct(l.fromPct)}</span>
+                          </span>
+                          <span className="block text-muted-foreground">{l.triggerName} {money(l.trigger)}</span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
           )}
           {livePages > 1 && (
             <div className="flex items-center justify-center gap-3 text-[13px] font-semibold">
@@ -496,7 +520,7 @@ function EllyPage() {
               <button type="button" disabled={liveAt >= livePages - 1} onClick={() => setLivePage(liveAt + 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Next</button>
             </div>
           )}
-          <p className="border-t border-divider pt-2 text-[12px] text-muted-foreground">Read from 5-minute closes for the whole list. Open a chart for the exact entry, stop and targets.</p>
+          <p className="border-t border-divider pt-2 text-[12px] text-muted-foreground">Read from 5-minute closes for the whole list, so the stop (the last 10-minute candle's far side) and Target 1 (the day's high or low) are close guides. Open a chart for the exact entry, stop and targets.</p>
         </section>
 
         <section aria-label="Bullish and bearish today" className={`grid gap-3 p-3 sm:p-4 ${box}`}>

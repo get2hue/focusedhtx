@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { MATTY_CONFIG } from "@/lib/matty/config";
-import { loadDaily, loadFiveMinute, loadHourly } from "@/lib/matty/data";
+import { BATCH, loadDaily, loadFiveMinute, loadHourly, preloadScan } from "@/lib/matty/data";
 import { atr, rankSignals, scanTicker, SETUPS, signalsToCsv, TF_NAME, toDaily, type Level, type ScanResult, type Setup, type Signal, type Status } from "@/lib/matty/engine";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
@@ -103,7 +103,10 @@ function MattyPage() {
     let next = 0, done = 0;
     const worker = async () => {
       while (next < list.length) {
-        const sym = list[next++]!;
+        // Several stocks' history arrives in one request; each is then read from what came back.
+        const chunk = list.slice(next, (next += BATCH));
+        await preloadScan(chunk);
+        for (const sym of chunk) {
         try {
           const [daily, hourly] = await Promise.all([loadDaily(sym), loadHourly(sym)]);
           let r = scanTicker(sym, daily, hourly, [], now);
@@ -116,9 +119,10 @@ function MattyPage() {
         if (id === runId.current) {
           setProgress({ done, total: list.length });
           // A finished scan stays up until the new one is complete.
-          if (done % 24 === 0 && !lastScan) publish();
+          if ((done === BATCH || done % 24 === 0) && !lastScan) publish();
         }
         if (done % 8 === 0) await breathe();
+        }
       }
     };
     await Promise.all(Array.from({ length: Math.min(SCAN_WORKERS, list.length) }, worker));

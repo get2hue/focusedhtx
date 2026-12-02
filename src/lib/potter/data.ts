@@ -22,13 +22,44 @@ export function parseChart(json: unknown): Bar[] {
   return out;
 }
 
+/** A download that does not answer is given up on, so one stuck request cannot hold a whole scan. */
+const TIMEOUT_MS = 15_000;
+export type Range = "potter-h" | "potter-m" | "potter-mo" | "matty-d";
+/** Feeds that arrived in a batch and are waiting for the scan to read them. */
+const waiting = new Map<string, unknown>();
+/** Takes a feed that came in a batch (once); undefined when it has to be downloaded by itself. */
+export function takePreloaded(symbol: string, range: Range): unknown {
+  const key = `${symbol}:${range}`, hit = waiting.get(key);
+  waiting.delete(key);
+  return hit;
+}
+/** Stocks per batch request; the price route allows no more. */
+export const BATCH = 6;
+/** Downloads these feeds for several stocks in one request. Whatever is missing afterwards is
+ *  downloaded stock by stock, so a failed batch only costs time. */
+export async function preload(symbols: readonly string[], ranges: readonly Range[], have: (symbol: string, range: Range) => boolean = () => false): Promise<void> {
+  const need = symbols.filter((sym) => ranges.some((r) => !have(sym, r) && !isFresh(`${sym}:${r}`)));
+  if (!need.length) return;
+  try {
+    const resp = await fetch(`/api/public/yahoo?symbols=${encodeURIComponent(need.join(","))}&ranges=${ranges.join(",")}`, { signal: AbortSignal.timeout(TIMEOUT_MS * 2) });
+    if (!resp.ok) return;
+    const json = (await resp.json()) as { feeds?: Record<string, Record<string, unknown>> };
+    for (const [sym, feeds] of Object.entries(json.feeds ?? {})) for (const [r, chart] of Object.entries(feeds)) if (chart) waiting.set(`${sym}:${r}`, chart);
+  } catch { /* each stock is then downloaded by itself */ }
+}
+const isFresh = (key: string) => { const hit = cache.get(key); return Boolean(hit && Date.now() - hit.at < KEEP_MS); };
+
 async function load(symbol: string, range: "potter-h" | "potter-m" | "potter-mo"): Promise<Bar[]> {
   const key = `${symbol}:${range}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < KEEP_MS) return hit.bars;
-  const resp = await fetch(`/api/public/yahoo?symbol=${encodeURIComponent(symbol)}&range=${range}&custom=1`);
-  if (!resp.ok) throw new Error(`Prices for ${symbol} could not be loaded`);
-  const bars = cleanBars(parseChart(await resp.json()));
+  let json = takePreloaded(symbol, range);
+  if (json === undefined) {
+    const resp = await fetch(`/api/public/yahoo?symbol=${encodeURIComponent(symbol)}&range=${range}&custom=1`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (!resp.ok) throw new Error(`Prices for ${symbol} could not be loaded`);
+    json = await resp.json();
+  }
+  const bars = cleanBars(parseChart(json));
   cache.set(key, { at: Date.now(), bars });
   return bars;
 }

@@ -78,6 +78,26 @@ function slimChart(body: string, withVolume = false): string {
   }
 }
 
+/** A price source that does not answer is given up on, so one stuck download cannot hold a whole scan. */
+const UPSTREAM_MS = 8000;
+/** A scan asks for several stocks' history feeds in one request: this many stocks and feeds at most. */
+const BATCH_SYMBOLS = 6, BATCH_RANGES = 2;
+
+/** Slow-moving feeds (hourly, daily, monthly history) are kept at the edge for ten minutes, so a
+ *  repeat scan or a reload is answered at once and Yahoo is asked far less often. */
+async function cachedChart(symbol: string, range: string): Promise<Response> {
+  const edge = SLOW_RANGES.has(range) ? (globalThis as { caches?: { default?: Cache } }).caches?.default : undefined;
+  const key = new Request(`https://edge-cache.local/yahoo/${encodeURIComponent(symbol)}/${range}`);
+  if (edge) {
+    try { const hit = await edge.match(key); if (hit) return hit; } catch { /* fall through to a fresh download */ }
+  }
+  const fresh = await fetchYahooChart(symbol, range);
+  if (edge && fresh.ok) {
+    try { await edge.put(key, fresh.clone()); } catch { /* caching is optional */ }
+  }
+  return fresh;
+}
+
 async function fetchYahooChart(symbol: string, range: string): Promise<Response> {
   const hosts = ["query1.finance.yahoo.com", "query2.finance.yahoo.com"];
   let lastStatus = 502;
@@ -87,7 +107,7 @@ async function fetchYahooChart(symbol: string, range: string): Promise<Response>
     const query = RANGE_QUERY[range] ?? `range=${range}&interval=1m&includePrePost=true`;
     const url = `https://${host}/v8/finance/chart/${encodeURIComponent(symbol)}?${query}`;
     try {
-      const upstream = await fetch(url, { headers: YAHOO_HEADERS });
+      const upstream = await fetch(url, { headers: YAHOO_HEADERS, signal: AbortSignal.timeout(UPSTREAM_MS) });
       if (upstream.ok) {
         const elly = range.startsWith("elly");
         const potter = range.startsWith("potter") || range.startsWith("matty") || elly;
@@ -122,6 +142,24 @@ export const Route = createFileRoute("/api/public/yahoo")({
       OPTIONS: async () => new Response(null, { status: 204, headers: CORS_HEADERS }),
       GET: async ({ request }) => {
         const url = new URL(request.url);
+        // Batch form for the scanners: ?symbols=A,B&ranges=potter-h,potter-mo answers every feed in one
+        // response ({ feeds: { A: { "potter-h": chart | null } } }). History feeds only.
+        const many = url.searchParams.get("symbols");
+        if (many != null) {
+          const symbols = [...new Set(many.toUpperCase().split(",").map((x) => x.trim()).filter(Boolean))];
+          const ranges = [...new Set((url.searchParams.get("ranges") ?? "").split(",").filter(Boolean))];
+          if (!symbols.length || symbols.length > BATCH_SYMBOLS || !ranges.length || ranges.length > BATCH_RANGES
+            || !symbols.every((x) => ALLOWED_SYMBOLS.has(x) || customMarketSymbol.safeParse(x).success) || !ranges.every((r) => SLOW_RANGES.has(r))) {
+            return Response.json({ error: "Invalid request." }, { status: 400, headers: CORS_HEADERS });
+          }
+          const parts = await Promise.all(symbols.map(async (sym) => {
+            const charts = await Promise.all(ranges.map(async (r) => {
+              try { const resp = await cachedChart(sym, r); return `${JSON.stringify(r)}:${resp.ok ? await resp.text() : "null"}`; } catch { return `${JSON.stringify(r)}:null`; }
+            }));
+            return `${JSON.stringify(sym)}:{${charts.join(",")}}`;
+          }));
+          return new Response(`{"feeds":{${parts.join(",")}}}`, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=60", ...CORS_HEADERS } });
+        }
         const raw = (url.searchParams.get("symbol") ?? "").trim().toUpperCase();
         const isCustom = url.searchParams.get("custom") === "1" && customMarketSymbol.safeParse(raw).success;
         if (!ALLOWED_SYMBOLS.has(raw) && !isCustom) {
@@ -132,18 +170,7 @@ export const Route = createFileRoute("/api/public/yahoo")({
         }
         const rangeParam = url.searchParams.get("range") ?? "5d";
         const range = ALLOWED_RANGES.has(rangeParam) ? rangeParam : "5d";
-        // Slow-moving feeds (hourly, daily, monthly history) are kept at the edge for ten minutes, so a
-        // repeat scan or a reload is answered at once and Yahoo is asked far less often.
-        const edge = SLOW_RANGES.has(range) ? (globalThis as { caches?: { default?: Cache } }).caches?.default : undefined;
-        const key = new Request(`https://edge-cache.local/yahoo/${encodeURIComponent(raw)}/${range}`);
-        if (edge) {
-          try { const hit = await edge.match(key); if (hit) return hit; } catch { /* fall through to a fresh download */ }
-        }
-        const fresh = await fetchYahooChart(raw, range);
-        if (edge && fresh.ok) {
-          try { await edge.put(key, fresh.clone()); } catch { /* caching is optional */ }
-        }
-        return fresh;
+        return cachedChart(raw, range);
       },
     },
   },

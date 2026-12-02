@@ -18,6 +18,18 @@ export type Live = {
   fromEmaPct: number;
   /** GO only: the price is back at the 8 EMA (the pullback), not floating away from it. */
   atEma: boolean;
+  /** The pullback this stock offers now: L = retest of the broken level, E = tap of the 8 EMA; with the price to watch. */
+  setup: "L" | "E"; trigger: number; triggerName: "PDH" | "PDL" | "PMH" | "PML" | "8 EMA";
+  /** Percent the newest price sits past that trigger on the trade's side. */
+  fromPct: number;
+  /** FRESH = at the trigger now (the pullback); WAIT = extended, let it come back; BACK = the newest price gave a gate back. */
+  status: "FRESH" | "WAIT" | "BACK";
+  /** Why a stock is not GO, in a few words; empty for GO. */
+  miss: string;
+  /** How many of the three gates pass on the newest price. */
+  gates: number;
+  /** Rough guides from 5-minute closes (the chart has the exact ones): the last finished 10-minute candle's far side, and the day's high or low. */
+  stop: number | null; target: number | null;
 };
 
 export function liveOf(g: Gap, now: number, exact?: DayRange | null): Live | null {
@@ -26,16 +38,21 @@ export function liveOf(g: Gap, now: number, exact?: DayRange | null): Live | nul
   // Finished 10-minute closes since the start of premarket; the 8 EMA runs over all of them.
   const k = 2 / (ELLY_CONFIG.emaFast + 1);
   let ema: number | null = null, count = 0, last: number | null = null, slot: number | null = null, close = 0;
+  let cLo = Infinity, cHi = -Infinity, lastLo: number | null = null, lastHi: number | null = null, dayHi = -Infinity, dayLo = Infinity;
   const commit = () => {
     if (slot == null || g.open + (slot + 1) * 600 > now) return;
     ema = ema == null ? close : ema + k * (close - ema);
     count++;
     last = slot >= 0 ? close : null;
+    lastLo = slot >= 0 ? cLo : null; lastHi = slot >= 0 ? cHi : null;
   };
   for (let i = 0; i < g.line.length; i++) {
-    const s = Math.floor((g.lt[i]! - g.open) / 600);
-    if (s !== slot) { commit(); slot = s; }
-    close = g.line[i]!;
+    const s = Math.floor((g.lt[i]! - g.open) / 600), v = g.line[i]!;
+    // A candle opens where the one before it closed, so that price is part of its range.
+    if (s !== slot) { commit(); slot = s; cLo = cHi = i > 0 ? g.line[i - 1]! : v; }
+    close = v;
+    cLo = Math.min(cLo, v); cHi = Math.max(cHi, v);
+    if (g.lt[i]! >= g.open) { dayHi = Math.max(dayHi, v); dayLo = Math.min(dayLo, v); }
   }
   commit();
   const c: number | null = last, e: number | null = ema;
@@ -47,21 +64,46 @@ export function liveOf(g: Gap, now: number, exact?: DayRange | null): Live | nul
   const outsideDay = long ? up : down, outOfMiddle = long ? above : below, emaAgrees = long ? c > e : c < e;
   const passed = Number(outsideDay) + Number(outOfMiddle) + Number(emaAgrees);
   if (passed < 2) return null;
-  const fromEmaPct = ((long ? g.price - e : e - g.price) / e) * 100;
-  const tier = passed === 3 ? "GO" : "WATCH";
+  const p = g.price, tol = ELLY_CONFIG.readyPct * 100, sign = long ? 1 : -1;
+  const pd = long ? hi : lo, pm = long ? g.pmHi : g.pmLo;
+  const fromEmaPct = ((long ? p - e : e - p) / e) * 100;
+  // The level a retest comes back to is the last one broken: the one nearest the price.
+  const level = long ? Math.max(pd, pm) : Math.min(pd, pm);
+  const levelName = level === pd ? (long ? "PDH" : "PDL") : long ? "PMH" : "PML";
+  const fromLevelPct = (sign * (p - level) / level) * 100;
+  const atLevel = Math.abs(fromLevelPct) <= tol, atEma = Math.abs(fromEmaPct) <= tol;
+  // The newest price can give a gate back before the 10-minute candle closes: that is no longer a GO.
+  const inMiddle = sign * (p - pm) < 0 && Math.abs((p - pm) / pm) * 100 > tol;
+  const backInside = sign * (p - pd) < 0 && Math.abs((p - pd) / pd) * 100 > tol;
+  const lostEma = fromEmaPct < 0 && !atEma && !atLevel;
+  const passed3 = passed === 3;
+  // A stop the price is already through is no stop: the chart gives the real one.
+  const rawStop: number | null = long ? lastLo : lastHi;
+  const back = passed3 && (inMiddle || backInside || lostEma);
+  const miss = !outsideDay ? "Inside day · chop" : !outOfMiddle ? "In the middle" : !emaAgrees ? "8 EMA against"
+    : inMiddle ? "Back in the middle" : backInside ? `Back ${long ? "under" : "over"} ${long ? "PDH" : "PDL"}` : lostEma ? `Lost the 8 EMA — no ${long ? "calls" : "puts"}` : "";
+  const tier = passed3 && !back ? "GO" : "WATCH";
+  // The pullback on offer: the level retest when the price is at the level, otherwise the 8 EMA tap
+  // (whichever of the two the price would reach first when it is extended).
+  const useLevel = atLevel || (!atEma && sign * (level - e) > 0 && fromLevelPct > 0);
   return {
-    symbol: g.symbol, name: g.name, dir, tier, price: g.price, changePct: ((g.price - g.prev) / g.prev) * 100, gapPct: g.gapPct,
-    pd: long ? hi : lo, pm: long ? g.pmHi : g.pmLo, ema8: e, outOfMiddle, outsideDay, emaAgrees, fromEmaPct,
-    atEma: tier === "GO" && Math.abs(fromEmaPct) <= ELLY_CONFIG.readyPct * 100,
+    symbol: g.symbol, name: g.name, dir, tier, price: p, changePct: ((p - g.prev) / g.prev) * 100, gapPct: g.gapPct,
+    pd, pm, ema8: e, outOfMiddle, outsideDay, emaAgrees, fromEmaPct,
+    atEma: tier === "GO" && atEma,
+    setup: useLevel ? "L" : "E", trigger: useLevel ? level : e, triggerName: useLevel ? levelName : "8 EMA",
+    fromPct: useLevel ? fromLevelPct : fromEmaPct,
+    status: tier !== "GO" ? "BACK" : atLevel || atEma ? "FRESH" : "WAIT",
+    miss, gates: passed - (back ? 1 : 0),
+    stop: rawStop != null && sign * (p - rawStop) > 0 ? rawStop : null, target: Number.isFinite(dayHi) ? (long ? dayHi : dayLo) : null,
   };
 }
 
-/** GO first (at the 8 EMA, then the closest to it), then WATCH with the biggest movers first. */
+/** GO first (the pullbacks on offer now, then the closest to one), then WATCH with the biggest movers first. */
 export function rankLive(gaps: Gap[], now: number, exact: Record<string, DayRange | undefined> = {}): Live[] {
   return gaps
     .flatMap((g) => { const l = liveOf(g, now, exact[g.symbol]); return l ? [l] : []; })
     .sort((a, b) => (a.tier !== b.tier ? (a.tier === "GO" ? -1 : 1)
-      : a.tier === "GO" ? Number(b.atEma) - Number(a.atEma) || Math.abs(a.fromEmaPct) - Math.abs(b.fromEmaPct) || a.symbol.localeCompare(b.symbol)
+      : a.tier === "GO" ? Number(b.status === "FRESH") - Number(a.status === "FRESH") || Math.abs(a.fromPct) - Math.abs(b.fromPct) || a.symbol.localeCompare(b.symbol)
       : Math.abs(b.changePct) - Math.abs(a.changePct) || a.symbol.localeCompare(b.symbol)));
 }
 

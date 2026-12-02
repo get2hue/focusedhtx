@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
-import { loadHourly, loadMonthly } from "@/lib/potter/data";
+import { BATCH, loadHourly, loadMonthly, preload } from "@/lib/potter/data";
 import { aggregate, firedByTicker, HOURLY_TFS, regimeOf, scanTicker, signalsOn, signalsToCsv, summarize, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
@@ -38,7 +38,7 @@ const TF_TONE: Partial<Record<Tf, string>> = { M: "bg-tf-m", W: "bg-tf-w", "24H"
 const TF_EDGE: Partial<Record<Tf, string>> = { M: "border-t-tf-m", W: "border-t-tf-w", "24H": "border-t-tf-24", "12H": "border-t-tf-12", "4H": "border-t-tf-4", "2H": "border-t-tf-2" };
 const ALL_SET = new Set(POTTER_ALL);
 /** Price downloads running at once. */
-const SCAN_WORKERS = 16;
+const SCAN_WORKERS = 6;
 const TICKER = /^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/;
 const price = (n: number) => n.toFixed(2);
 // FIRED covers every timeframe at once; the others cover only the timeframe picked in the switch.
@@ -109,7 +109,10 @@ function PotterPage() {
     let next = 0, done = 0;
     const worker = async () => {
       while (next < list.length) {
-        const sym = list[next++]!;
+        // Several stocks' history arrives in one request; each is then read from what came back.
+        const chunk = list.slice(next, (next += BATCH));
+        await preload(chunk, ["potter-h", "potter-mo"]);
+        for (const sym of chunk) {
         try {
           // Every offered timeframe is built from the hourly feed, so one download per ticker is enough.
           // Monthly candles are optional: a ticker without them is still scanned on the other timeframes.
@@ -120,9 +123,10 @@ function PotterPage() {
         if (id === runId.current) {
           setProgress({ done, total: list.length });
           // Results appear while the long list is still loading; a finished scan stays up until the new one is complete.
-          if (done % 24 === 0 && !lastScan) publish();
+          if ((done === BATCH || done % 24 === 0) && !lastScan) publish();
         }
         if (done % 8 === 0) await breathe();
+        }
       }
     };
     await Promise.all(Array.from({ length: Math.min(SCAN_WORKERS, list.length) }, worker));
