@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { DEFAULT_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/lib/elly/config";
-import { loadDaily, loadDayRange, loadFiveMinute, loadGapFeeds, saveDayRanges } from "@/lib/elly/data";
+import { knownDayRanges, loadDaily, loadDayRanges, loadFiveMinute, loadGapFeeds } from "@/lib/elly/data";
 import { gapOf, rankGaps, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type Pick } from "@/lib/elly/gaps";
 import { SCAN_UNIVERSE } from "@/lib/elly/universe";
 import { analyze, clock, et, rankBoard, type Analysis, type Dir, type EBar, type State } from "@/lib/elly/engine";
@@ -34,7 +34,9 @@ const WORKERS = 6;
 const TICKER = /^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/;
 /** The sheet's core rules only; nothing on this page changes them. */
 const CORE: Settings = DEFAULT_SETTINGS;
-type Feed = { five: EBar[]; daily: EBar[] };
+type Feed = { five: EBar[]; daily: EBar[]; at: number };
+/** A feed is read once: the board is worked out again only for the tickers whose prices changed. */
+const analysed = new WeakMap<Feed, Analysis>();
 type ListView = "TRADE" | "WATCH" | "GAPS";
 type Movers = { bull: Mover[]; bear: Mover[] };
 /** Feeds and the morning scan are kept while the tab is open, so coming back to this page shows the board at once. */
@@ -137,7 +139,9 @@ function EllyPage() {
   const [view, setView] = useState<ListView>("TRADE");
   const [page, setPage] = useState(0);
   const [scanFailed, setScanFailed] = useState(false);
-  const runId = useRef(0);
+  const inFlight = useRef(new Set<string>());
+  const pending = useRef(0);
+  const [checking, setChecking] = useState(false);
   const seen = useRef<Set<string> | null>(null);
   // The board: the two index funds, this morning's picks, then anything added by hand.
   const trade = useMemo(() => picks.filter((p) => p.tier === "TRADE"), [picks]);
@@ -157,28 +161,34 @@ function EllyPage() {
   const store = (key: string, value: string) => { try { window.localStorage.setItem(key, value); } catch { /* storage is optional */ } };
   const saveExtras = (list: string[]) => { setExtras(list); store(WATCH_KEY, JSON.stringify(list)); };
 
-  const refresh = useCallback(async (list: string[]) => {
-    const id = ++runId.current;
+  // Each ticker shows the moment its prices arrive; a ticker already being loaded is not asked for twice.
+  const refresh = useCallback(async (list: string[], asTheyCome: boolean) => {
+    const todo = list.filter((s) => !inFlight.current.has(s));
+    if (!todo.length) return;
+    for (const s of todo) inFlight.current.add(s);
+    pending.current++;
     setBusy(true);
+    const stamp = () => setUpdatedAt(new Date().toLocaleTimeString("en-US", { hour12: false, timeZone: "America/New_York" }));
+    const put = (add: Record<string, Feed>) => { lastFeeds = { ...lastFeeds, ...add }; setFeeds(lastFeeds); stamp(); };
     const got: Record<string, Feed> = {}, bad: string[] = [];
-    await pooled(list, async (sym) => {
+    await pooled(todo, async (sym) => {
       try {
         const [five, daily] = await Promise.all([loadFiveMinute(sym), loadDaily(sym)]);
-        got[sym] = { five, daily };
+        const feed = { five, daily, at: Date.now() };
+        if (asTheyCome) put({ [sym]: feed }); else got[sym] = feed;
       } catch { bad.push(sym); }
+      inFlight.current.delete(sym);
     });
-    if (id !== runId.current) return;
-    lastFeeds = got;
-    setFeeds(got);
-    setFailed(bad);
-    setUpdatedAt(new Date().toLocaleTimeString("en-US", { hour12: false, timeZone: "America/New_York" }));
-    setBusy(false);
+    if (!asTheyCome && Object.keys(got).length) put(got);
+    setFailed((old) => [...old.filter((s) => !todo.includes(s)), ...bad]);
+    if (--pending.current === 0) setBusy(false);
   }, []);
 
+  // Opening the page or adding a ticker loads only what is missing or old; the timer refreshes the whole board.
   useEffect(() => {
     if (!ready) return;
-    void refresh(watchlist);
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void refresh(watchlist); }, REFRESH_MS);
+    void refresh(watchlist.filter((s) => { const f = lastFeeds[s]; return !f || Date.now() - f.at > REFRESH_MS / 2; }), true);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void refresh(watchlist, false); }, REFRESH_MS);
     return () => window.clearInterval(timer);
   }, [ready, watchlist, refresh]);
 
@@ -200,22 +210,31 @@ function EllyPage() {
           ...roughMovers.bull.slice(0, ELLY_CONFIG.moverVerify),
           ...roughMovers.bear.slice(0, ELLY_CONFIG.moverVerify),
         ].map((p) => p.symbol))];
-        const exact: Record<string, DayRange | undefined> = {};
-        await pooled(check, async (sym) => {
-          try { const r = await loadDayRange(sym, today); if (r) exact[sym] = r; } catch { /* the feed's own range stands in */ }
-        });
-        saveDayRanges(today);
-        if (!alive) return;
-        const checked = check.flatMap((sym) => { const g = byGap.get(sym); return g ? [g] : []; });
-        const ranked = rankPicks(checked, exact), day = rankMovers(checked, now, exact);
-        lastGaps = found;
-        lastPicks = ranked;
-        lastMovers = { bull: day.bull.slice(0, ELLY_CONFIG.moverVerify), bear: day.bear.slice(0, ELLY_CONFIG.moverVerify) };
-        setGaps(found);
-        setPicks(lastPicks);
-        setMovers(lastMovers);
+        const byCheck = check.flatMap((sym) => { const g = byGap.get(sym); return g ? [g] : []; });
+        // Only stocks checked against the exchange's daily bar are listed; `all` lets the feed's own range stand in for any the exchange did not answer.
+        const publish = (all: boolean) => {
+          const exact: Record<string, DayRange | undefined> = knownDayRanges(check, today);
+          const checked = all ? byCheck : byCheck.filter((g) => exact[g.symbol]);
+          const ranked = rankPicks(checked, exact), day = rankMovers(checked, now, exact);
+          lastGaps = found;
+          lastPicks = ranked;
+          lastMovers = { bull: day.bull.slice(0, ELLY_CONFIG.moverVerify), bear: day.bear.slice(0, ELLY_CONFIG.moverVerify) };
+          setGaps(found);
+          setPicks(lastPicks);
+          setMovers(lastMovers);
+        };
+        // The gappers and every stock already checked today show at once; the rest follow in one step.
+        const waiting = check.length - Object.keys(knownDayRanges(check, today)).length;
+        if (waiting > 0) {
+          setChecking(true);
+          publish(false);
+          await loadDayRanges(check, today);
+          if (!alive) return;
+        }
+        publish(true);
+        setChecking(false);
         setScanFailed(false);
-      } catch { if (alive) setScanFailed(true); }
+      } catch { if (alive) { setScanFailed(true); setChecking(false); } }
     };
     void scan();
     let ticks = 0;
@@ -249,7 +268,10 @@ function EllyPage() {
 
   const rows = useMemo(() => rankBoard(watchlist.flatMap((sym) => {
     const f = feeds[sym];
-    return f ? [analyze({ symbol: sym, fiveMin: f.five, daily: f.daily, settings: CORE })] : [];
+    if (!f) return [];
+    const a = analysed.get(f) ?? analyze({ symbol: sym, fiveMin: f.five, daily: f.daily, settings: CORE });
+    analysed.set(f, a);
+    return [a];
   })), [feeds, watchlist]);
   const bySymbol = useMemo(() => new Map(rows.map((r) => [r.symbol, r])), [rows]);
   const triggers = useMemo(() => rows.flatMap((r) => r.alerts.filter((a) => a.kind === "TRIGGER")).sort((a, b) => b.t - a.t), [rows]);
@@ -300,7 +322,7 @@ function EllyPage() {
           <button type="button" aria-pressed={sound} onClick={() => { setSound(!sound); store(SOUND_KEY, sound ? "off" : "on"); }} className={top}>Sound {sound ? "on" : "off"}</button>
           {!canNotify && <button type="button" onClick={() => void askNotify()} className={`hidden sm:block ${top}`}>Notify me</button>}
           <ThemeBulb dark={dark} onToggle={toggleTheme} />
-          <button type="button" onClick={() => void refresh(watchlist)} disabled={busy} className={`disabled:opacity-50 sm:px-4 ${top}`}>Refresh</button>
+          <button type="button" onClick={() => void refresh(watchlist, false)} disabled={busy} className={`disabled:opacity-50 sm:px-4 ${top}`}>Refresh</button>
         </div>
       </header>
 
@@ -346,7 +368,8 @@ function EllyPage() {
                   : scanFailed ? "The morning scan did not load — trying again shortly" : `Scanning all ${SCAN_UNIVERSE.length}…`}
               </p>
             </div>
-            {gaps.length > 0 && listed === 0 && <p className="text-[14px] text-muted-foreground">{view === "TRADE" ? "Nothing is beyond yesterday's range — inside days are chop, so there is no trade pick yet." : view === "WATCH" ? "Nothing is close to breaking yesterday's range right now." : `No gaps of ${ELLY_CONFIG.gapMinPct}% or more right now.`}</p>}
+            {checking && view !== "GAPS" && listed === 0 && <p className="text-[14px] text-muted-foreground">Checking yesterday's highs and lows…</p>}
+            {gaps.length > 0 && listed === 0 && !(checking && view !== "GAPS") && <p className="text-[14px] text-muted-foreground">{view === "TRADE" ? "Nothing is beyond yesterday's range — inside days are chop, so there is no trade pick yet." : view === "WATCH" ? "Nothing is close to breaking yesterday's range right now." : `No gaps of ${ELLY_CONFIG.gapMinPct}% or more right now.`}</p>}
             {view !== "GAPS" && shown.length > 0 && (
               <ol className="divide-y divide-divider">
                 {shown.slice(from, to).map((p, i) => {

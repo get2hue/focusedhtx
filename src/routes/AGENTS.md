@@ -2,7 +2,7 @@
 
 - Every page lives under `_authenticated/` (gate in `route.tsx`, `ssr: false`); only `/auth` is public. Why: the whole site sits behind sign-in.
 - A row in `user_roles` grants access (`admin` = owner, `member` = approved; none = waiting), enforced by RLS and checked again inside server functions; shared rules in `src/lib/access.ts`. Why: a route guard protects only the page.
-- `/api/public/yahoo` stays open. Why: it returns only public prices and the standalone dashboard file needs it.
+- `/api/public/yahoo`, `/api/public/gappers` and `/api/public/dayranges` stay open. Why: they return only public prices and the standalone dashboard file needs the first.
 
 - `_authenticated/index.tsx` re-fetches the dashboard HTML every 2 min and on window focus; only a changed copy reloads the iframe. Why: an open tab otherwise keeps an old dashboard.
 - The gate reads the saved session locally (`getSession`) and remembers an approved person's roles for `ACCESS_FRESH_MS`; it also starts `dashboardHtmlQuery` for `/` alongside the access check. Why: a network check on every page switch made every page slow; the database and server functions still verify each call.

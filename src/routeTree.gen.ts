@@ -17,6 +17,7 @@ import { Route as AuthenticatedCalculatorRouteImport } from './routes/_authentic
 import { Route as AuthenticatedEllydRouteImport } from './routes/_authenticated/ellyd'
 import { Route as AuthenticatedMattyRouteImport } from './routes/_authenticated/matty'
 import { Route as AuthenticatedPotterRouteImport } from './routes/_authenticated/potter'
+import { Route as ApiPublicDayrangesRouteImport } from './routes/api/public/dayranges'
 import { Route as ApiPublicGappersRouteImport } from './routes/api/public/gappers'
 import { Route as ApiPublicYahooRouteImport } from './routes/api/public/yahoo'
 
@@ -59,6 +60,11 @@ const AuthenticatedPotterRoute = AuthenticatedPotterRouteImport.update({
   path: '/potter',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiPublicDayrangesRoute = ApiPublicDayrangesRouteImport.update({
+  id: '/api/public/dayranges',
+  path: '/api/public/dayranges',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicGappersRoute = ApiPublicGappersRouteImport.update({
   id: '/api/public/gappers',
   path: '/api/public/gappers',
@@ -78,6 +84,7 @@ export interface FileRoutesByFullPath {
   '/ellyd': typeof AuthenticatedEllydRoute
   '/matty': typeof AuthenticatedMattyRoute
   '/potter': typeof AuthenticatedPotterRoute
+  '/api/public/dayranges': typeof ApiPublicDayrangesRoute
   '/api/public/gappers': typeof ApiPublicGappersRoute
   '/api/public/yahoo': typeof ApiPublicYahooRoute
 }
@@ -89,6 +96,7 @@ export interface FileRoutesByTo {
   '/matty': typeof AuthenticatedMattyRoute
   '/potter': typeof AuthenticatedPotterRoute
   '/': typeof AuthenticatedIndexRoute
+  '/api/public/dayranges': typeof ApiPublicDayrangesRoute
   '/api/public/gappers': typeof ApiPublicGappersRoute
   '/api/public/yahoo': typeof ApiPublicYahooRoute
 }
@@ -102,6 +110,7 @@ export interface FileRoutesById {
   '/_authenticated/matty': typeof AuthenticatedMattyRoute
   '/_authenticated/potter': typeof AuthenticatedPotterRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
+  '/api/public/dayranges': typeof ApiPublicDayrangesRoute
   '/api/public/gappers': typeof ApiPublicGappersRoute
   '/api/public/yahoo': typeof ApiPublicYahooRoute
 }
@@ -115,6 +124,7 @@ export interface FileRouteTypes {
     | '/ellyd'
     | '/matty'
     | '/potter'
+    | '/api/public/dayranges'
     | '/api/public/gappers'
     | '/api/public/yahoo'
   fileRoutesByTo: FileRoutesByTo
@@ -126,6 +136,7 @@ export interface FileRouteTypes {
     | '/matty'
     | '/potter'
     | '/'
+    | '/api/public/dayranges'
     | '/api/public/gappers'
     | '/api/public/yahoo'
   id:
@@ -138,6 +149,7 @@ export interface FileRouteTypes {
     | '/_authenticated/matty'
     | '/_authenticated/potter'
     | '/_authenticated/'
+    | '/api/public/dayranges'
     | '/api/public/gappers'
     | '/api/public/yahoo'
   fileRoutesById: FileRoutesById
@@ -145,6 +157,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  ApiPublicDayrangesRoute: typeof ApiPublicDayrangesRoute
   ApiPublicGappersRoute: typeof ApiPublicGappersRoute
   ApiPublicYahooRoute: typeof ApiPublicYahooRoute
 }
@@ -207,6 +220,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPotterRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/public/dayranges': {
+      id: '/api/public/dayranges'
+      path: '/api/public/dayranges'
+      fullPath: '/api/public/dayranges'
+      preLoaderRoute: typeof ApiPublicDayrangesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/gappers': {
       id: '/api/public/gappers'
       path: '/api/public/gappers'
@@ -248,6 +268,7 @@ const AuthenticatedRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  ApiPublicDayrangesRoute: ApiPublicDayrangesRoute,
   ApiPublicGappersRoute: ApiPublicGappersRoute,
   ApiPublicYahooRoute: ApiPublicYahooRoute,
 }

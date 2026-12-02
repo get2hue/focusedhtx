@@ -54,22 +54,40 @@ export function saveDayRanges(today: string) {
     window.localStorage.setItem(RANGE_KEY, JSON.stringify({ day: today, ranges }));
   } catch { /* storage is optional */ }
 }
-export async function loadDayRange(symbol: string, today: string): Promise<{ pdh: number; pdl: number } | null> {
+/** The checked ranges already in hand for these stocks (from this visit or kept in the browser today). */
+export function knownDayRanges(symbols: readonly string[], today: string): Record<string, { pdh: number; pdl: number }> {
   readRanges(today);
-  const hit = rangeCache.get(symbol);
-  if (hit?.day === today) return hit;
-  const past = (await loadDaily(symbol)).filter((d) => et(d.t).day < today), y = past[past.length - 1];
-  if (!y) return null;
-  const range = { day: today, pdh: y.h, pdl: y.l };
-  rangeCache.set(symbol, range);
-  return range;
+  const out: Record<string, { pdh: number; pdl: number }> = {};
+  for (const sym of symbols) { const hit = rangeCache.get(sym); if (hit?.day === today) out[sym] = hit; }
+  return out;
+}
+/** Asks for the ranges still missing, 20 stocks per request; a batch that fails is left for the next scan. */
+const RANGE_BATCH = 20, RANGE_WORKERS = 4;
+export async function loadDayRanges(symbols: readonly string[], today: string): Promise<void> {
+  const known = knownDayRanges(symbols, today), missing = symbols.filter((s) => !known[s]);
+  const batches: string[][] = [];
+  for (let i = 0; i < missing.length; i += RANGE_BATCH) batches.push(missing.slice(i, i + RANGE_BATCH));
+  let next = 0;
+  const worker = async () => {
+    while (next < batches.length) {
+      const batch = batches[next++]!;
+      try {
+        const resp = await fetch(`/api/public/dayranges?day=${today}&symbols=${encodeURIComponent(batch.join(","))}`);
+        if (!resp.ok) continue;
+        const json = (await resp.json()) as { ranges?: Record<string, [number, number]> };
+        for (const [sym, r] of Object.entries(json.ranges ?? {})) if (Number.isFinite(r?.[0]) && Number.isFinite(r?.[1])) rangeCache.set(sym, { day: today, pdh: r[0], pdl: r[1] });
+        saveDayRanges(today);
+      } catch { /* the feed's own range stands in until the next scan */ }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(RANGE_WORKERS, batches.length) }, worker));
 }
 export const loadFiveMinute = (symbol: string) => load(symbol, "elly-m");
 export const loadOneMinute = (symbol: string) => load(symbol, "elly-1");
 
 // Premarket gappers: today's 5-minute prices for up to GAP_BATCH stocks per request.
 import type { GapFeed } from "./gaps";
-const GAP_BATCH = 20, GAP_WORKERS = 4;
+const GAP_BATCH = 20, GAP_WORKERS = 8;
 export async function loadGapFeeds(symbols: readonly string[]): Promise<GapFeed[]> {
   const batches: string[][] = [];
   for (let i = 0; i < symbols.length; i += GAP_BATCH) batches.push(symbols.slice(i, i + GAP_BATCH));
