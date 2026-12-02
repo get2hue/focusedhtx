@@ -1339,6 +1339,7 @@
     const sessionClosed = isWeekend || dataIsOldDay || (isAfterClose && dataPastRegular);
 
     const bars15m = resampleBars(bars1m, 15, sessionClosed);
+    const bars5m = resampleBars(bars1m, 5, sessionClosed);
     const bars2m = resampleBars(bars1m, 2, sessionClosed);
 
     const closes15 = bars15m.map((b) => b.close);
@@ -1346,6 +1347,12 @@
       ema13: calculateEma(closes15, 13),
       ema48: calculateEma(closes15, 48),
       ema200: calculateEma(closes15, 200),
+    };
+    const closes5 = bars5m.map((b) => b.close);
+    const emas5 = {
+      ema13: calculateEma(closes5, 13),
+      ema48: calculateEma(closes5, 48),
+      ema200: calculateEma(closes5, 200),
     };
     const closes2 = bars2m.map((b) => b.close);
     const emas2 = {
@@ -1709,6 +1716,8 @@
     const emas15Today = reg15.emas;
     const flags15Today = reg15.flags;
 
+    const reg5 = filterCurrentDayRegular(bars5m, emas5, detectFlags(bars5m, pdh, pdl));
+
     const reg2 = filterCurrentDayRegular(bars2m, emas2, flags2m);
     const candles2Today = reg2.candles;
     const emas2Today = reg2.emas;
@@ -1769,6 +1778,7 @@
       events: uniqueEvents,
       series: {
         "15m": { candles: candles15Today, emas: emas15Today, flags: flags15Today, defaultStart: defaultStart15, defaultEnd: defaultEnd15 },
+        "5m": { ...reg5, defaultStart: 0, defaultEnd: Math.max(0, reg5.candles.length - 1) },
         "2m": { candles: candles2Today, emas: emas2Today, flags: flags2Today, defaultStart: defaultStart2, defaultEnd: defaultEnd2 },
       },
     };
@@ -2737,7 +2747,7 @@
     }
   }, { rootMargin: "400px" });
 
-  // Switches one card between its 15-minute and 2-minute chart.
+  // 15m and 5m use the standard card; only 2m expands to a full row.
   function setPanelTf(sym, tf) {
     const t = state.tickers[sym];
     t.tf = tf;
@@ -2797,6 +2807,7 @@
         <div class="chart-foot">
           <div class="tf-tabs" role="tablist" aria-label="${sym} timeframe">
             <button type="button" class="tf-tab active" data-tf="15m" role="tab" aria-selected="true">15m · Breaks</button>
+            <button type="button" class="tf-tab" data-tf="5m" role="tab" aria-selected="false">5m · Entries</button>
             <button type="button" class="tf-tab" data-tf="2m" role="tab" aria-selected="false">2m · Entries</button>
           </div>
           <div class="legend">

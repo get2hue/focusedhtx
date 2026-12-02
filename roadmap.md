@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Focused: 5-minute chart option between 15m and 2m, using the 15m card layout
+
 - [x] Focused: solid 2px PMH/PML/PDH/PDL on every chart and taller charts for clearer candles
 
 - [x] EllyD: better morning selection (trade and watch lists, scored) and bullish / bearish line charts at the bottom
