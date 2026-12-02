@@ -88,6 +88,16 @@ describe("sort and filter choices", () => {
     expect([...keys].sort((a, b) => compareCards("gapDown", a, b)).map((k) => k.sym)).toEqual(["DOWN5", "DOWN1", "UP2", "UP4"]);
   });
 
+  it("counts a gapper with no break yet as long when gapping up and short when gapping down", () => {
+    const up = { ...base, sym: "UP", idx: 0, pmGap: 3, firstBreakDir: null }, down = { ...base, sym: "DN", idx: 1, pmGap: -3, firstBreakDir: null };
+    expect(passesFilters(up, { ...none, gap: true, long: true })).toBe(true);
+    expect(passesFilters(down, { ...none, gap: true, long: true })).toBe(false);
+    expect(passesFilters(down, { ...none, gap: true, short: true })).toBe(true);
+    // Once it breaks, the break decides; without PM gappers a stock with no break stays out.
+    expect(passesFilters({ ...up, firstBreakDir: "SHORT" }, { ...none, gap: true, long: true })).toBe(false);
+    expect(passesFilters(up, { ...none, long: true })).toBe(false);
+  });
+
   it("keeps only gaps of 1% or more for PM gappers", () => {
     expect(passesFilters({ ...base, sym: "A", idx: 0, pmGap: 0.99 }, { ...none, gap: true })).toBe(false);
     expect(passesFilters({ ...base, sym: "B", idx: 1, pmGap: -1.4 }, { ...none, gap: true })).toBe(true);

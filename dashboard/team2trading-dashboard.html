@@ -729,7 +729,9 @@
     if (f.noEtf && k.isEtf) return false;
     if (f.gap && !(Math.abs(k.pmGap) >= (f.gapMin > 0 ? f.gapMin : 1))) return false;
     if (f.long || f.short) {
-      if (!((f.long && k.firstBreakDir === "LONG") || (f.short && k.firstBreakDir === "SHORT"))) return false;
+      // With PM gappers on, a gapper that has not broken a level yet counts by its gap: up is long, down is short.
+      const dir = k.firstBreakDir || (f.gap ? (k.pmGap > 0 ? "LONG" : "SHORT") : null);
+      if (!((f.long && dir === "LONG") || (f.short && dir === "SHORT"))) return false;
     }
     return true;
   }
