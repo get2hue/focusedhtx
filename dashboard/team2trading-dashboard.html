@@ -2744,7 +2744,14 @@
       btn.setAttribute("aria-pressed", String(Boolean(settings.filters[key])));
       btn.addEventListener("click", () => {
         settings.filters[key] = !settings.filters[key];
-        btn.setAttribute("aria-pressed", String(settings.filters[key]));
+        // With PM gappers on, Long breaks and Short breaks are one choice: picking one switches the other off.
+        const fl = settings.filters;
+        if (fl.gap && fl.long && fl.short) {
+          if (key === "long") fl.short = false;
+          else if (key === "short") fl.long = false;
+          else { fl.long = false; fl.short = false; }
+        }
+        grid.querySelectorAll(".chip-btn").forEach((b) => b.setAttribute("aria-pressed", String(Boolean(fl[b.dataset.filter]))));
         saveJsonStorage(STORAGE_KEYS.settings, settings);
         if (key === "gap") {
           resetChartWindows();
