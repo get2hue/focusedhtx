@@ -56,4 +56,4 @@ use the editor.
 - Page `<select>` order Focused, Calculator, EllyD, Potter, Matty, Account; React pages share `PageChrome.tsx`. Why: iframe; one look.
 - A 2m card gets `tf-2m` (full row, tall chart, whole day); one open outside Focus, on top. Why: readability.
 - Borders use `--box-border` / `--divider`; selected switches `--accent`. Why: both themes.
-- Charts read their candles through `chartSeries`: the `+pm` series (today's premarket + session) only while `settings.filters.gap` is on; PM gappers uses `GAP_MIN_BIG` / `GAP_MIN_SMALL` and sorts by gap. Why: user wants premarket only for gappers, and a fixed 1% emptied the short lists.
+- `chartSeries` picks a chart's candles: `+pm` series only while `settings.filters.gap` is on; gap floor `GAP_MIN_BIG` / `GAP_MIN_SMALL`. Why: premarket for gappers only.
