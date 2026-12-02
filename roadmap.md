@@ -19,3 +19,5 @@
 - [x] Focused: 2-minute chart opens at the top (every tab except Focus) and is stretched so candles read properly
 - [x] Focused › ETFs: 5 cards per page
 - [x] EllyD: recheck the rules against the user's short logic sheet and redo the page with the essentials front and centre
+- [x] EllyD: "What to trade today" lists every stock that meets the criteria (not a top 10), checked against today's prices
+- [ ] Focused: study which long and short entries hit target and which failed, and refine the callouts from that data

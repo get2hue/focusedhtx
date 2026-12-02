@@ -70,9 +70,10 @@ export function rankGaps(gaps: Gap[], minPct: number, side: GapSide = "ALL"): Ga
 // ---- the morning list: what to trade and what to watch ----
 // The sheet's gate, read before the bell. TRADE: the premarket price is already beyond yesterday's high
 // (an outside day up, calls only) or low (outside day down, puts only), and the premarket really traded.
-// WATCH: still inside yesterday's range, but gapping to within reach of the level and holding its own
-// half of the premarket range, one push from an outside day. Anything else is an inside day and is left
-// off. The score puts the deepest, best-held setups first.
+// WATCH: still inside yesterday's range but within reach of the high or low, one push from an outside
+// day: either gapping toward it and holding its own half of the premarket range, or premarket already
+// traded through it. Anything else is an inside day and is left off. Every stock that qualifies is
+// listed; the score puts the deepest, best-held setups first.
 export type Tier = "TRADE" | "WATCH";
 export type Pick = {
   symbol: string; name: string; dir: "LONG" | "SHORT"; tier: Tier;
@@ -83,6 +84,8 @@ export type Pick = {
   thruPct: number;
   /** Where the price sits in the premarket range, 1 = at the extreme on its own side. */
   hold: number;
+  /** Watch only: premarket already traded beyond the level and came back inside. */
+  tested: boolean;
   gap: Gap;
 };
 export type DayRange = { pdh: number; pdl: number };
@@ -95,17 +98,21 @@ export function pickOf(g: Gap, exact?: DayRange | null): Pick | null {
   if (hi == null || lo == null || g.pmHi == null || g.pmLo == null || g.pmCount < r.minPmBars) return null;
   const near = r.nearPct / 100;
   const outside = g.pm > hi || g.pm < lo;
-  const dir = g.pm > hi ? "LONG" : g.pm < lo ? "SHORT"
-    : g.gapPct >= r.watchGapMin && g.pm >= hi * (1 - near) ? "LONG"
-    : g.gapPct <= -r.watchGapMin && g.pm <= lo * (1 + near) ? "SHORT" : null;
-  if (!dir) return null;
   const span = g.pmHi - g.pmLo, pos = span > 0 ? (g.pm - g.pmLo) / span : 0.5;
+  const reachUp = g.pm >= hi * (1 - near), reachDown = g.pm <= lo * (1 + near);
+  const testedUp = reachUp && g.pmHi > hi, testedDown = reachDown && g.pmLo < lo;
+  const dir = g.pm > hi ? "LONG" : g.pm < lo ? "SHORT"
+    : testedUp && !(testedDown && g.pm - lo < hi - g.pm) ? "LONG"
+    : testedDown ? "SHORT"
+    : reachUp && g.gapPct >= r.watchGapMin && pos >= r.holdMin ? "LONG"
+    : reachDown && g.gapPct <= -r.watchGapMin && 1 - pos >= r.holdMin ? "SHORT" : null;
+  if (!dir) return null;
   const hold = dir === "LONG" ? pos : 1 - pos;
-  if (!outside && hold < r.holdMin) return null;
+  const tested = !outside && (dir === "LONG" ? testedUp : testedDown);
   const level = dir === "LONG" ? hi : lo;
   const thruPct = ((dir === "LONG" ? g.pm - hi : lo - g.pm) / level) * 100;
   const score = r.wThru * unit(thruPct / r.thruCap) + r.wGap * unit(Math.abs(g.gapPct) / r.gapCap) + r.wHold * unit(hold) + r.wActive * unit(g.pmCount / r.activeBars);
-  return { symbol: g.symbol, name: g.name, dir, tier: outside ? "TRADE" : "WATCH", score: Math.round(score), gapPct: g.gapPct, price: g.pm, level, thruPct, hold, gap: g };
+  return { symbol: g.symbol, name: g.name, dir, tier: outside ? "TRADE" : "WATCH", score: Math.round(score), gapPct: g.gapPct, price: g.pm, level, thruPct, hold, tested, gap: g };
 }
 
 /** Trade picks first, then watch picks; the highest score first inside each. */

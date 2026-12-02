@@ -47,8 +47,28 @@ describe("EllyD morning trade list", () => {
     expect(pickOf(withRange("DOWN", pm(99, 97)))).toMatchObject({ dir: "SHORT", tier: "TRADE", level: 98, price: 97 });
   });
 
-  it("drops a stock inside yesterday's range that is fading back through its premarket range", () => {
-    expect(pickOf(withRange("FADE", [...pm(101, 103), ...pm(103, 101.8)]))).toBeNull();
+  it("drops a stock that fell well back inside yesterday's range, and one near the level that is fading without having tested it", () => {
+    expect(pickOf(withRange("FADE", [...pm(101, 103), ...pm(103, 100.5)]))).toBeNull();
+    expect(pickOf(withRange("SLIDE", [...pm(101, 101.95), ...pm(101.95, 101.2)]))).toBeNull();
+  });
+
+  it("watches a stock that traded through the level in premarket and sits just back inside", () => {
+    expect(pickOf(withRange("TESTED", [...pm(101, 103), ...pm(103, 101.8)]))).toMatchObject({ dir: "LONG", tier: "WATCH", tested: true, level: 102 });
+  });
+
+  it("watches within 1% of yesterday's high or low, not further", () => {
+    expect(pickOf(withRange("REACH", pm(100.2, 101.1)))).toMatchObject({ dir: "LONG", tier: "WATCH", tested: false });
+    expect(pickOf(withRange("FAR", pm(100.2, 100.9)))).toBeNull();
+  });
+
+  it("trusts a gap with three premarket prints, not fewer", () => {
+    expect(pickOf(withRange("LIGHT", [103, 104, 105]))).toMatchObject({ tier: "TRADE" });
+    expect(pickOf(withRange("THIN", [104, 105]))).toBeNull();
+  });
+
+  it("lists every stock that qualifies", () => {
+    const many = Array.from({ length: 40 }, (_, i) => withRange(`T${i}`, pm(101, 103 + i * 0.01)));
+    expect(rankPicks(many)).toHaveLength(40);
   });
 
   it("watches a stock still inside yesterday's range that is gapping to within reach of the level", () => {
@@ -57,9 +77,8 @@ describe("EllyD morning trade list", () => {
   });
 
   it("leaves out the middle of yesterday's range, a stock with no range and a gap on thin premarket trading", () => {
-    expect(pickOf(withRange("IN", pm(100, 101)))).toBeNull();
+    expect(pickOf(withRange("IN", pm(100, 100.5)))).toBeNull();
     expect(pickOf(gapOf(feed("NORANGE", 100, pm(105, 110)))!)).toBeNull();
-    expect(pickOf(withRange("THIN", [103, 104, 105]))).toBeNull();
     expect(pickOf(withRange("NOPM", [], [105, 106]))).toBeNull();
   });
 
@@ -74,7 +93,7 @@ describe("EllyD morning trade list", () => {
   });
 
   it("ranks trade picks ahead of watch picks, the best score first", () => {
-    const list = rankPicks([withRange("NEAR", pm(101, 101.8)), withRange("SMALL", pm(101, 102.3)), withRange("BIG", pm(101, 105)), withRange("IN", pm(100, 101))]);
+    const list = rankPicks([withRange("NEAR", pm(101, 101.8)), withRange("SMALL", pm(101, 102.3)), withRange("BIG", pm(101, 105)), withRange("IN", pm(100, 100.5))]);
     expect(list.map((p) => `${p.symbol}:${p.tier}`)).toEqual(["BIG:TRADE", "SMALL:TRADE", "NEAR:WATCH"]);
     expect(list[0]!.score).toBeGreaterThan(list[1]!.score);
   });

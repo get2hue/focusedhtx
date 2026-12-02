@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { DEFAULT_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/lib/elly/config";
-import { loadDaily, loadDayRange, loadFiveMinute, loadGapFeeds } from "@/lib/elly/data";
+import { loadDaily, loadDayRange, loadFiveMinute, loadGapFeeds, saveDayRanges } from "@/lib/elly/data";
 import { gapOf, rankGaps, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type Pick } from "@/lib/elly/gaps";
 import { SCAN_UNIVERSE } from "@/lib/elly/universe";
 import { analyze, clock, et, rankBoard, type Analysis, type Dir, type EBar, type State } from "@/lib/elly/engine";
@@ -142,7 +142,7 @@ function EllyPage() {
   // The board: the two index funds, this morning's picks, then anything added by hand.
   const trade = useMemo(() => picks.filter((p) => p.tier === "TRADE"), [picks]);
   const watch = useMemo(() => picks.filter((p) => p.tier === "WATCH"), [picks]);
-  const pickKey = trade.map((p) => p.symbol).join(",");
+  const pickKey = trade.slice(0, ELLY_CONFIG.boardCount).map((p) => p.symbol).join(",");
   const watchlist = useMemo(() => [...new Set([...PINNED, ...(pickKey ? pickKey.split(",") : []), ...extras, ...peek])], [pickKey, extras, peek]);
 
   useEffect(() => {
@@ -196,8 +196,7 @@ function EllyPage() {
         const byGap = new Map(found.map((g) => [g.symbol, g]));
         const rough = rankPicks(found), roughMovers = rankMovers(found, now);
         const check = [...new Set([
-          ...rough.filter((p) => p.tier === "TRADE").slice(0, ELLY_CONFIG.pickVerify),
-          ...rough.filter((p) => p.tier === "WATCH").slice(0, ELLY_CONFIG.watchVerify),
+          ...rough,
           ...roughMovers.bull.slice(0, ELLY_CONFIG.moverVerify),
           ...roughMovers.bear.slice(0, ELLY_CONFIG.moverVerify),
         ].map((p) => p.symbol))];
@@ -205,11 +204,12 @@ function EllyPage() {
         await pooled(check, async (sym) => {
           try { const r = await loadDayRange(sym, today); if (r) exact[sym] = r; } catch { /* the feed's own range stands in */ }
         });
+        saveDayRanges(today);
         if (!alive) return;
         const checked = check.flatMap((sym) => { const g = byGap.get(sym); return g ? [g] : []; });
         const ranked = rankPicks(checked, exact), day = rankMovers(checked, now, exact);
         lastGaps = found;
-        lastPicks = [...ranked.filter((p) => p.tier === "TRADE").slice(0, ELLY_CONFIG.pickCount), ...ranked.filter((p) => p.tier === "WATCH").slice(0, ELLY_CONFIG.watchCount)];
+        lastPicks = ranked;
         lastMovers = { bull: day.bull.slice(0, ELLY_CONFIG.moverVerify), bear: day.bear.slice(0, ELLY_CONFIG.moverVerify) };
         setGaps(found);
         setPicks(lastPicks);
@@ -229,8 +229,9 @@ function EllyPage() {
   const strong = useMemo(() => rankGaps(gaps, ELLY_CONFIG.gapMinPct), [gaps]);
   const shown = view === "TRADE" ? trade : watch;
   const listed = view === "GAPS" ? strong.length : shown.length;
-  const pages = Math.max(1, Math.ceil(listed / ELLY_CONFIG.gapsPerPage));
-  const pageAt = Math.min(page, pages - 1), from = pageAt * ELLY_CONFIG.gapsPerPage, to = from + ELLY_CONFIG.gapsPerPage;
+  const perPage = view === "GAPS" ? ELLY_CONFIG.gapsPerPage : ELLY_CONFIG.picksPerPage;
+  const pages = Math.max(1, Math.ceil(listed / perPage));
+  const pageAt = Math.min(page, pages - 1), from = pageAt * perPage, to = from + perPage;
   const scanAsOf = gaps.reduce((m, g) => Math.max(m, g.at), 0);
   const watchGap = (sym: string) => {
     if (!watchlist.includes(sym)) {
@@ -338,9 +339,9 @@ function EllyPage() {
               <p className="basis-full text-[12.5px] text-muted-foreground">
                 {gaps.length
                   ? view === "TRADE"
-                    ? `Scanned ${gaps.length} of ${SCAN_UNIVERSE.length} · beyond yesterday's high or low before the bell · best score first · as of ${clock(scanAsOf)} ET`
+                    ? `Scanned ${gaps.length} of ${SCAN_UNIVERSE.length} · every stock beyond yesterday's high or low before the bell · best score first, the top ${ELLY_CONFIG.boardCount} are on the board · as of ${clock(scanAsOf)} ET`
                     : view === "WATCH"
-                      ? `Still inside yesterday's range, one push from breaking it · best score first · as of ${clock(scanAsOf)} ET`
+                      ? `Still inside yesterday's range, within ${ELLY_CONFIG.pick.nearPct}% of breaking it · best score first · as of ${clock(scanAsOf)} ET`
                       : `${strong.length} gapped ${ELLY_CONFIG.gapMinPct}%+ · biggest first · as of ${clock(scanAsOf)} ET`
                   : scanFailed ? "The morning scan did not load — trying again shortly" : `Scanning all ${SCAN_UNIVERSE.length}…`}
               </p>
@@ -351,15 +352,15 @@ function EllyPage() {
                 {shown.slice(from, to).map((p, i) => {
                   const up = p.dir === "LONG", tone = up ? "text-long" : "text-short", live = bySymbol.get(p.symbol);
                   const where = p.thruPct > 0 ? `${p.thruPct.toFixed(1)}% ${up ? "above" : "below"} yesterday's ${up ? "high" : "low"} ${money(p.level)}` : `${Math.abs(p.thruPct).toFixed(1)}% ${up ? "under" : "over"} yesterday's ${up ? "high" : "low"} ${money(p.level)}`;
-                  const why = p.tier === "WATCH" ? "needs the break" : p.hold >= ELLY_CONFIG.pick.holdMin ? `holding the ${up ? "top" : "bottom"} of premarket` : `off its premarket ${up ? "high" : "low"}`;
+                  const why = p.tier === "WATCH" ? (p.tested ? `already traded ${up ? "above" : "below"} it in premarket` : "needs the break") : p.hold >= ELLY_CONFIG.pick.holdMin ? `holding the ${up ? "top" : "bottom"} of premarket` : `off its premarket ${up ? "high" : "low"}`;
                   return (
                     <li key={p.symbol}>
-                      <button type="button" data-tier={p.tier} onClick={() => (p.tier === "TRADE" ? setPicked(p.symbol) : openChart(p.symbol))} aria-pressed={selected?.symbol === p.symbol} className={`grid w-full grid-cols-[1.6rem_minmax(0,1fr)_4.5rem] items-center gap-x-2.5 rounded-md px-1 py-2.5 text-left ${selected?.symbol === p.symbol ? "bg-muted" : ""}`}>
+                      <button type="button" data-tier={p.tier} onClick={() => openChart(p.symbol)} aria-pressed={selected?.symbol === p.symbol} className={`grid w-full grid-cols-[1.6rem_minmax(0,1fr)_4.5rem] items-center gap-x-2.5 rounded-md px-1 py-2.5 text-left ${selected?.symbol === p.symbol ? "bg-muted" : ""}`}>
                         <span className="text-[12px] font-bold tabular-nums text-muted-foreground">#{from + i + 1}</span>
                         <span className="min-w-0">
                           <span className="flex flex-wrap items-baseline gap-x-2"><span className={`text-[16px] font-bold ${tone}`}>{p.symbol}</span><span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide ${p.tier === "TRADE" ? `text-background ${up ? "bg-long" : "bg-short"}` : `border ${up ? "border-long text-long" : "border-short text-short"}`}`}>{up ? "Calls" : "Puts"}</span><span className={`text-[14px] font-bold tabular-nums ${tone}`}>{pct(p.gapPct)}</span><span className="text-[12px] font-bold tabular-nums text-muted-foreground">Score {p.score}</span></span>
                           <span className="block text-[12.5px] tabular-nums"><span className="font-bold">${money(p.price)}</span> <span className="text-muted-foreground">· {where} · {why}</span></span>
-                          <span className="block truncate text-[12px] font-semibold text-muted-foreground">{live ? `Now: ${chipWord(live)}${live.premarket ? " — wait for the open" : ""}` : p.tier === "TRADE" ? "Loading its chart…" : "Tap to open its chart"}</span>
+                          <span className="block truncate text-[12px] font-semibold text-muted-foreground">{live ? `Now: ${chipWord(live)}${live.premarket ? " — wait for the open" : ""}` : watchlist.includes(p.symbol) ? "Loading its chart…" : "Tap to open its chart"}</span>
                         </span>
                         <GapLine g={p.gap} />
                       </button>

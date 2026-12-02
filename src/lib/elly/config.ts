@@ -45,13 +45,13 @@ export const ELLY_CONFIG = {
   /** Morning list: what makes a stock one to trade or to watch before the bell, and how it is scored (0–100). */
   pick: {
     /** Premarket must have printed in at least this many 5-minute slots, or the gap is not trusted. */
-    minPmBars: 12,
+    minPmBars: 3,
     /** Share of the premarket range a watch pick must still hold on its own side (0.5 = the outer half). */
     holdMin: 0.5,
     /** Watch: still inside yesterday's range, but within this percent of the high or low it is gapping toward... */
-    nearPct: 0.5,
-    /** ...with a gap of at least this percent. */
-    watchGapMin: 0.5,
+    nearPct: 1,
+    /** ...with a gap of at least this percent, or with premarket already having traded through that high or low. */
+    watchGapMin: 0.25,
     /** Score: percent beyond yesterday's high or low, gap percent and premarket slots that earn full marks, and each part's weight. */
     thruCap: 3,
     gapCap: 6,
@@ -61,11 +61,9 @@ export const ELLY_CONFIG = {
     wHold: 20,
     wActive: 25,
   },
-  /** This many of the strongest trade and watch candidates get their exact levels checked; this many make the trade and watch lists. */
-  pickVerify: 25,
-  watchVerify: 15,
-  pickCount: 10,
-  watchCount: 10,
+  /** Every stock that qualifies is listed, this many per page; only this many of the best trade picks join the board by themselves. */
+  picksPerPage: 10,
+  boardCount: 10,
   /** Bullish / bearish through the day: this many per side get exact levels and are listed, this many per page. */
   moverVerify: 20,
   moversPerPage: 5,

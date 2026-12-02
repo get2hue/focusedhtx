@@ -35,7 +35,27 @@ export async function loadDaily(symbol: string): Promise<EBar[]> {
 }
 /** Yesterday's exact high and low from the exchange's daily bar; it cannot change during the day, so it is asked for once. */
 const rangeCache = new Map<string, { day: string; pdh: number; pdl: number }>();
+const RANGE_KEY = "elly.dayRanges";
+let rangesRead = "";
+/** The day's checked ranges are kept in the browser, so a reload does not ask the exchange for every stock again. */
+function readRanges(today: string) {
+  if (rangesRead === today) return;
+  rangesRead = today;
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(RANGE_KEY) ?? "null") as { day?: string; ranges?: Record<string, [number, number]> } | null;
+    if (saved?.day !== today || !saved.ranges) return;
+    for (const [sym, r] of Object.entries(saved.ranges)) if (Number.isFinite(r?.[0]) && Number.isFinite(r?.[1])) rangeCache.set(sym, { day: today, pdh: r[0], pdl: r[1] });
+  } catch { /* storage is optional */ }
+}
+export function saveDayRanges(today: string) {
+  try {
+    const ranges: Record<string, [number, number]> = {};
+    for (const [sym, r] of rangeCache) if (r.day === today) ranges[sym] = [r.pdh, r.pdl];
+    window.localStorage.setItem(RANGE_KEY, JSON.stringify({ day: today, ranges }));
+  } catch { /* storage is optional */ }
+}
 export async function loadDayRange(symbol: string, today: string): Promise<{ pdh: number; pdl: number } | null> {
+  readRanges(today);
   const hit = rangeCache.get(symbol);
   if (hit?.day === today) return hit;
   const past = (await loadDaily(symbol)).filter((d) => et(d.t).day < today), y = past[past.length - 1];
