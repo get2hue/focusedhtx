@@ -156,9 +156,9 @@
     .topbar-tools { order: 2; flex-wrap: nowrap; margin-left: 0; }
     .topbar-actions { order: 3; }
   }
-  /* Mid-width screens: tighter controls leave room for the status in the same line; the fixed
-     "delayed" note is dropped there (it stays on wide screens and phones). */
-  @media (min-width: 900px) and (max-width: 1279px) {
+  /* Desktop: tighter controls leave room for the status in the same line; the fixed
+     "delayed" note is dropped there (it stays on phones). */
+  @media (min-width: 900px) {
     .topbar { padding-left: 16px; padding-right: 16px; column-gap: 12px; }
     .topbar-tools { gap: 5px; }
     .topbar-tools .btn { padding: 6px 10px; font-size: 12.5px; }
@@ -285,7 +285,7 @@
   .view-compact .decision { padding: 14px; }
   .view-compact .d-title { font-size: 19px; }
   .view-compact .d-stat-value { font-size: 16px; }
-  @media (min-width: 900px) and (max-width: 1279px) {
+  @media (min-width: 900px) {
     .view-grid .layout { padding-left: 16px; padding-right: 16px; }
     .view-grid .charts-grid { --cg: 24px; }
     .view-grid .decision { padding: 14px; }
@@ -450,6 +450,27 @@
   .ev-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: #8b93a0; }
   .ev-dot.long { background: var(--up); } .ev-dot.short { background: var(--down); } .ev-dot.risk { background: #f59e0b; }
   .act-more { margin-top: 10px; }
+  /* Compact dashboard (the layout the user chose): a centred, narrower page with tighter cards,
+     three charts across on every tab but Focus. Phones keep their own single-column layout. */
+  @media (min-width: 900px) {
+    body { max-width: 960px; margin-left: auto; margin-right: auto; }
+    .topbar { padding: 10px 14px; gap: 8px 12px; border-radius: 0 0 8px 8px; }
+    .status { flex: 1 1 260px; font-size: 10.5px; }
+    .seg-main .seg-btn { padding: 6px 20px; font-size: 14px; }
+    .layout, .view-grid .layout, .view-focus .layout { padding: 18px 18px 40px; gap: 22px 28px; }
+    .view-grid .charts-grid { --cg: 22px; gap: 12px var(--cg); }
+    .view-compact:not(.view-focus) .charts-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .view-grid .ticker-panel { row-gap: 12px; }
+    .view-grid .p-price { font-size: 26px; }
+    .view-grid .decision { padding: 12px; }
+    .view-grid .d-title { font-size: 18px; }
+    .view-grid .d-stat-value { font-size: 16px; }
+    .view-grid .chart-box { height: 400px; }
+    .all-head { gap: 8px; }
+    .all-tools { gap: 6px; }
+    .all-tools .chip-btn { padding: 5px 10px; font-size: 12px; }
+    .sort-label { font-size: 12px; }
+  }
 </style>
 </head>
 <body>

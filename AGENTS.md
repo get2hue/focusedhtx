@@ -58,3 +58,4 @@ use the editor.
 - A 2m card gets `tf-2m` (full row, tall chart, whole day); one open outside Focus, on top. Why: readability.
 - Borders use `--box-border` / `--divider`; selected switches `--accent`. Why: both themes.
 - `chartSeries`: `+pm` candles only while the PM gappers filter is on.
+- Focused desktop layout is the compact one: the last `@media (min-width: 900px)` block in the HTML centres `body` at 960px and tightens cards; phones are untouched. Why: the user found the full-width page too wide.
