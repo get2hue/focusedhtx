@@ -20,4 +20,4 @@
 - [x] Focused › ETFs: 5 cards per page
 - [x] EllyD: recheck the rules against the user's short logic sheet and redo the page with the essentials front and centre
 - [x] EllyD: "What to trade today" lists every stock that meets the criteria (not a top 10), checked against today's prices
-- [ ] Focused: study which long and short entries hit target and which failed, and refine the callouts from that data
+- [x] Focused: study which long and short entries hit target and which failed, and refine the callouts from that data

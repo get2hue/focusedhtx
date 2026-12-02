@@ -8,7 +8,7 @@ const source = html.split("/*ENTRY_ENGINE_START*/")[1]?.split("/*ENTRY_ENGINE_EN
 
 type Bar = { ts: number; endTs: number; label: string; dateKey: string; session: string; closed: boolean; open: number; high: number; low: number; close: number };
 type Lifecycle = { levelName: string; levelPrice: number; dir: string; armedTs: number; armedLabel: string; disarmedTs: number | null; gen: number };
-type Entry = { dir: string; level: string; status: string; entryPrice: number; riskPrice?: number };
+type Entry = { dir: string; level: string; status: string; entryPrice: number; riskPrice?: number; targetPrice: number | null; targetLabel: string; stretched: boolean };
 type Result = { entries: Entry[]; events: { eventType: string }[] };
 const findEntries = new Function("fmtPrice", `${source}; return findEntries;`)((n: number) => n.toFixed(2)) as (o: Record<string, unknown>) => Result;
 
@@ -18,10 +18,11 @@ const AWAY: Row = [101.8, 101.5, 102];
 const TOUCH: Row = [101.2, 101.05, 101.4];
 const FAIL: Row = [101.2, 100.8, 100.9];
 
-function run(rows: Row[], lifecycles: Lifecycle[], extra: Record<string, unknown> = {}): Result {
+// The first candle sets the day's high (far above everything unless a test says otherwise).
+function run(rows: Row[], lifecycles: Lifecycle[], extra: Record<string, unknown> = {}, dayHigh = 120): Result {
   const bars2m: Bar[] = rows.map(([open, low, close, closed], i) => ({
     ts: i * 120, endTs: (i + 1) * 120, label: `b${i}`, dateKey: "D", session: "regular", closed: closed ?? true,
-    open, low, close, high: Math.max(open, close) + 0.05,
+    open, low, close, high: i === 0 ? dayHigh : Math.max(open, close) + 0.05,
   }));
   const fill = (v: number) => rows.map(() => v);
   return findEntries({
@@ -79,6 +80,24 @@ describe("2-minute entries after a 15min break", () => {
     const r = run([AWAY, TOUCH, AWAY, FAIL], [armed("PDH", { disarmedTs: 300 })]);
     expect(r.entries.map((e) => [e.status, e.riskPrice])).toEqual([["INVALIDATED", 100.9]]);
     expect(r.events.map((e) => e.eventType)).toEqual(["PULLBACK_ENTRY", "RISK_BREAK"]);
+  });
+
+  it("targets the nearer of the next zone and the day's high so far", () => {
+    expect(run([AWAY, TOUCH], [armed("PDH")]).entries.map((e) => e.targetPrice)).toEqual([110]);
+    expect(run([AWAY, TOUCH], [armed("PDH")], {}, 102.5).entries.map((e) => [e.targetPrice, e.targetLabel])).toEqual([[102.5, "High of day 102.50"]]);
+    expect(run([AWAY, TOUCH], [armed("PDH")], { targetAbove: () => null }, 102.5).entries.map((e) => e.targetPrice)).toEqual([102.5]);
+  });
+
+  it("asks for the target as of the entry's time, so a later swing cannot become it", () => {
+    const asked: number[] = [];
+    run([AWAY, TOUCH], [armed("PDH")], { targetAbove: (_p: number, ts: number) => { asked.push(ts); return null; } });
+    expect(asked).toEqual([120]);
+  });
+
+  it("marks an entry 0.6% or more beyond the 48 EMA as stretched", () => {
+    expect(run([AWAY, TOUCH], [armed("PDH")]).entries.map((e) => e.stretched)).toEqual([false]);
+    const wide = { ema13: [101, 101], ema48: [100.3, 100.3], ema200: [100, 100] };
+    expect(run([AWAY, TOUCH], [armed("PDH")], { emas2: wide }).entries.map((e) => e.stretched)).toEqual([true]);
   });
 
   it("takes no new entry while a trade is open, then allows the next break's entry", () => {

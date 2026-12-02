@@ -1223,12 +1223,18 @@
   // with a break and no entry). No candle close is waited for (the user's choice: earlier
   // entries, more false starts). One trade at a time per ticker and one entry per break (no adds);
   // the trade ends at its target or on one 2m close through the 13 EMA, the entry candle's included.
+  // An entry this far (percent of price) beyond the 48 EMA is "stretched". Replayed over four days of
+  // 160 tickers, stretched entries reached their target about one time in three and lost about one
+  // time in three; entries inside it reached it about half the time and lost one time in six.
+  const ENTRY_STRETCH_PCT = 0.6;
   function findEntries(o) {
     const { symbol, todayDate, bars2m, emas2, closes2, lifecycles, pmh, pml, fanPct, flags2m, targetAbove, targetBelow } = o;
     const entries = [], events = [], markers = [];
     const track = lifecycles.map((lc) => ({ lc, used: false, away: false }));
     const rank = (name) => (name === "PDH" || name === "PDL" ? 0 : 1);
     let open = null;
+    // Today's session high and low so far: the first target of a pullback entry.
+    let dayHigh = null, dayLow = null;
     // One closed 2m candle through the 13 EMA = out.
     const failOnClose = (b, e13) => {
       const long = open.dir === "LONG";
@@ -1250,6 +1256,9 @@
     for (let i = 0; i < bars2m.length; i++) {
       const b = bars2m[i];
       if (b.dateKey !== todayDate || b.session !== "regular") continue;
+      const priorHigh = dayHigh, priorLow = dayLow;
+      dayHigh = dayHigh === null ? b.high : Math.max(dayHigh, b.high);
+      dayLow = dayLow === null ? b.low : Math.min(dayLow, b.low);
       const e13 = emas2.ema13[i], e48 = emas2.ema48[i], e200 = emas2.ema200[i];
       if (!Number.isFinite(e13) || !Number.isFinite(e48) || !Number.isFinite(e200)) continue;
 
@@ -1290,7 +1299,15 @@
 
           const stackedFlag = (flags2m || []).some((f) =>
             ((lc.dir === "LONG" && f.dir === "bull") || (lc.dir === "SHORT" && f.dir === "bear")) && Math.abs(f.endIdx - i) <= 4);
-          const target = lc.dir === "LONG" ? targetAbove(price) : targetBelow(price);
+          // The target is the nearer of the next known zone and the day's high (long) or low (short) so
+          // far. Replayed over four days of 160 tickers, a target further than about 0.6% away was
+          // reached one time in six and an entry with no zone ahead had no target at all.
+          const zone = lc.dir === "LONG" ? targetAbove(price, b.ts) : targetBelow(price, b.ts);
+          const extreme = lc.dir === "LONG"
+            ? (priorHigh !== null && priorHigh > price * 1.0005 ? { price: priorHigh, label: `High of day ${fmtPrice(priorHigh)}` } : null)
+            : (priorLow !== null && priorLow < price * 0.9995 ? { price: priorLow, label: `Low of day ${fmtPrice(priorLow)}` } : null);
+          const target = !zone ? extreme : !extreme ? zone
+            : (lc.dir === "LONG" ? extreme.price < zone.price : extreme.price > zone.price) ? extreme : zone;
           const entry = {
             id: `${lc.levelName}_g${lc.gen}_p1`,
             kind: lc.dir,
@@ -1304,6 +1321,7 @@
             entryPrice: price,
             targetPrice: target ? target.price : null,
             targetLabel: target ? target.label : "Next Zone",
+            stretched: (Math.abs(price - e48) / price) * 100 >= ENTRY_STRETCH_PCT,
             riskEma13: e13,
             isAPlus: stackedFlag,
             status: "OPEN",
@@ -1458,6 +1476,7 @@
           top: curr.high,
           bottom: Math.min(bodyTop, curr.high - Math.max(0.04, (curr.high - curr.low) * 0.25)),
           startTs: curr.ts,
+          knownTs: next.endTs,
           price: curr.high,
         });
       }
@@ -1468,6 +1487,7 @@
           top: Math.max(bodyBot, curr.low + Math.max(0.04, (curr.high - curr.low) * 0.25)),
           bottom: curr.low,
           startTs: curr.ts,
+          knownTs: next.endTs,
           price: curr.low,
         });
       }
@@ -1478,19 +1498,23 @@
     const resistanceZone = resistanceCandidates[0] || null;
     const supportZone = supportCandidates[0] || null;
 
-    function getNextTargetAbove(refPrice) {
-      const aboveRes = resistanceCandidates.find((z) => z.bottom > refPrice * 1.0005);
+    // A swing high or low only exists once the 15min candle after it has closed. A target is chosen from
+    // the ones known at `atTs` (the entry's time), so a later swing can never become an older entry's
+    // target and mark it "hit" after the fact.
+    const knownAt = (z, atTs) => atTs == null || z.knownTs <= atTs;
+    function getNextTargetAbove(refPrice, atTs) {
+      const aboveRes = resistanceCandidates.find((z) => knownAt(z, atTs) && z.bottom > refPrice * 1.0005);
       if (aboveRes) return { price: aboveRes.bottom, label: `Res ${fmtPrice(aboveRes.bottom)}` };
       if (pdh !== null && pdh > refPrice * 1.0005) return { price: pdh, label: `PDH ${fmtPrice(pdh)}` };
-      if (resistanceZone && resistanceZone.top > refPrice) return { price: resistanceZone.top, label: `Res ${fmtPrice(resistanceZone.top)}` };
+      if (resistanceZone && knownAt(resistanceZone, atTs) && resistanceZone.top > refPrice) return { price: resistanceZone.top, label: `Res ${fmtPrice(resistanceZone.top)}` };
       return null;
     }
 
-    function getNextTargetBelow(refPrice) {
-      const belowSup = supportCandidates.find((z) => z.top < refPrice * 0.9995);
+    function getNextTargetBelow(refPrice, atTs) {
+      const belowSup = supportCandidates.find((z) => knownAt(z, atTs) && z.top < refPrice * 0.9995);
       if (belowSup) return { price: belowSup.top, label: `Sup ${fmtPrice(belowSup.top)}` };
       if (pdl !== null && pdl < refPrice * 0.9995) return { price: pdl, label: `PDL ${fmtPrice(pdl)}` };
-      if (supportZone && supportZone.bottom < refPrice) return { price: supportZone.bottom, label: `Sup ${fmtPrice(supportZone.bottom)}` };
+      if (supportZone && knownAt(supportZone, atTs) && supportZone.bottom < refPrice) return { price: supportZone.bottom, label: `Sup ${fmtPrice(supportZone.bottom)}` };
       return null;
     }
 
@@ -1624,7 +1648,7 @@
           level: chk.name,
           levelPrice: chk.price,
           triggerPrice: b.close,
-          targetPrice: chk.dir === "LONG" ? (getNextTargetAbove(b.close)?.price ?? null) : (getNextTargetBelow(b.close)?.price ?? null),
+          targetPrice: chk.dir === "LONG" ? (getNextTargetAbove(b.close, b.endTs)?.price ?? null) : (getNextTargetBelow(b.close, b.endTs)?.price ?? null),
           timeLabel: closeLabel(b),
           ts: b.endTs,
           summary: `${symbol} ${chk.dir === "LONG" ? "CALL" : "PUT"} ARMED — 15m closed beyond ${chk.name} (${fmtPrice(chk.price)}) at ${closeLabel(b)} ET`,
@@ -3032,6 +3056,15 @@
   }
 
   /*ENTRY_CARD_START*/
+  // An exit within this percent of the entry price is break-even, not a gain or a failure.
+  const EXIT_FLAT_PCT = 0.05;
+  // How an exit on the 13 EMA ended: it is only a failure when it lost money (replayed, one such
+  // exit in six was a gain and almost half were flat).
+  function exitOutcome(entry) {
+    if (!(Number.isFinite(entry.riskPrice) && entry.entryPrice > 0)) return "failed";
+    const movePct = ((entry.dir === "LONG" ? 1 : -1) * (entry.riskPrice - entry.entryPrice) / entry.entryPrice) * 100;
+    return movePct > EXIT_FLAT_PCT ? "gain" : movePct >= -EXIT_FLAT_PCT ? "flat" : "failed";
+  }
   function deriveDecision(a, refPrice) {
     // Presentation only: entries and their outcomes come from the unchanged engine.
     const entries = a.entries.slice().sort((x, y) => y.entryTs - x.entryTs);
@@ -3057,13 +3090,16 @@
     ];
     let title, text, kind, chip;
     if (failed) {
-      kind = "failed"; chip = `${side} failed`;
-      title = `${side} failed — out`;
+      kind = exitOutcome(entry);
+      if (kind === "gain") { chip = `${side} out, gain`; title = `${side} out with a gain`; }
+      else if (kind === "flat") { chip = `${side} out, even`; title = `${side} out at break-even`; }
+      else { chip = `${side} failed`; title = `${side} failed — out`; }
       text = `${inAt} Out at ${Number.isFinite(entry.riskPrice) ? fmtPrice(entry.riskPrice) : "the exit"} (${exitLabel} ET). ${closed ? "Market closed." : "No trade right now."}`;
       if (Number.isFinite(entry.riskPrice)) stats.push({ label: "Out at", value: fmtPrice(entry.riskPrice), sub: `${exitLabel} ET` });
     } else {
       const target = Number.isFinite(entry.targetPrice) ? fmtPrice(entry.targetPrice) : "";
-      stats.push({ label: "Target", value: target || "Next zone", sub: "" });
+      const awayPct = target && entry.entryPrice > 0 ? (Math.abs(entry.targetPrice - entry.entryPrice) / entry.entryPrice) * 100 : null;
+      stats.push({ label: "Target", value: target || "Next zone", sub: awayPct === null ? "" : `${awayPct.toFixed(2)}% from entry` });
       if (hit) {
         kind = "target"; chip = `${side} hit target`;
         title = `${side} hit its target`;
@@ -3076,7 +3112,7 @@
         kind = "live"; chip = `${side} is on`;
         title = `${side} is ON`;
         const exitAt = Number.isFinite(a.curEmas.ema13) ? fmtPrice(a.curEmas.ema13) : "";
-        text = `${inAt}${exitAt ? ` Get out if a 2min candle closes ${isLong ? "below" : "above"} ${exitAt}.` : ""}${reason}`;
+        text = `${inAt}${exitAt ? ` Get out if a 2min candle closes ${isLong ? "below" : "above"} ${exitAt}.` : ""}${entry.stretched ? " Stretched from the 48 EMA — these fail more often." : ""}${reason}`;
         if (exitAt) stats.push({ label: `Out if ${isLong ? "below" : "above"}`, value: exitAt, sub: "2min close" });
       }
     }
@@ -3173,7 +3209,7 @@
     } else {
       const statusText = { "OPEN": "Open", "AT TARGET": "Hit target", "INVALIDATED": "Failed" };
       d.entriesList.innerHTML = a.entries.map((e) => {
-        const stCls = e.status === "AT TARGET" ? "target" : e.status === "INVALIDATED" ? "invalidated" : "open";
+        const stCls = e.status === "AT TARGET" ? "target" : e.status === "INVALIDATED" ? (exitOutcome(e) === "failed" ? "invalidated" : "open") : "open";
         const kindText = e.kind === "ADD" ? `Add to ${e.dir === "LONG" ? "long" : "short"}` : (e.dir === "LONG" ? "Long" : "Short");
         return `
           <div class="entry-card">
@@ -3182,7 +3218,7 @@
               at ${fmtPrice(e.entryPrice)} · ${e.entryLabel} ET
               ${e.isAPlus ? '<span class="aplus-tag">A+ FLAG</span>' : ""}
             </div>
-            <span class="entry-status ${stCls}">${statusText[e.status] || e.status}</span>
+            <span class="entry-status ${stCls}">${e.status === "INVALIDATED" ? { gain: "Out, gain", flat: "Out, even", failed: "Failed" }[exitOutcome(e)] : (statusText[e.status] || e.status)}</span>
             <div class="entry-nums">${e.level} break at ${e.armedLabel} · ${e.triggerSource} · Target ${e.targetLabel}</div>
           </div>
         `;
