@@ -66,6 +66,8 @@ export const ELLY_CONFIG = {
   boardCount: 10,
   /** Bullish / bearish through the day: this many per side get exact levels and are listed, this many per page. */
   moverVerify: 20,
+  /** Live setups: the 8 EMA needs this many finished 10-minute closes (premarket included); rows per page. */
+  live: { minCandles: 8, perPage: 10 },
   moversPerPage: 5,
 } as const;
 

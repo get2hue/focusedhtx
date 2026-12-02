@@ -38,7 +38,7 @@ use the editor.
 - The standalone file falls back to the published app's `/api/public/yahoo` (the `APP_ORIGIN` constant in the HTML), and that route sends open CORS headers. Why: it has no other price source there; update `APP_ORIGIN` if the address changes.
 - Built-in ticker lists mirror `ALLOWED_SYMBOLS`; Focus custom tickers use `custom=1` with bounded symbol validation on the fixed Yahoo hosts. Why: support custom watchlists without accepting arbitrary URLs.
 - Focus uses `settings.watchlist` as a browser preference and the shared sorted chart grid; `ensureTicker` registers custom symbols lazily. Why: show the chosen group together without modifying built-in lists or persisting price feeds.
-- Mag 7 tickers are fetched only while their tab is open and are never cached in localStorage. Why: ten 5-day minute feeds exceed browser storage and waste data.
+- Mag 7 tickers load only while their tab is open, never cached in localStorage. Why: storage size.
 - Tested HTML functions sit (15M_TIMER, FRESHNESS, DESPIKE, ALL_SORT, ENTRY_ENGINE, ENTRY_CARD, SELFHEAL, LINE_TONE). Why: `src/test/*.test.ts` extract them from there.
 - Symbol lists `CORE_SYMBOLS`, `MAG7_SYMBOLS`, `LIST_SYMBOLS` (split at AAPL into `ETF_LIST` and stocks-only `ALL_SYMBOLS`) must all be in `ALLOWED_SYMBOLS`. Only `PINNED_SYMBOLS` and Focus `settings.watchlist` are built up front; other cards are built lazily by `buildPanel` and paged by `layoutAll`; All shows `ALL_PER_PAGE` per page, ETFs `ETF_PER_PAGE`. Why: memory.
 - Tickers outside the open tab are neither fetched nor shown in the banner/activity (`activeSymbols` / `viewSymbols`). Why: user's rule.
@@ -56,6 +56,6 @@ use the editor.
 - Scanners: `_authenticated/{potter,matty,ellyd}.tsx` + `src/lib/{potter,matty,elly}/` (own `AGENTS.md`). Calculator: `src/lib/calculator.ts`, log in browser storage.
 - Page `<select>` order Focused, Calculator, EllyD, Potter, Matty, Account; React pages share `PageChrome.tsx`. Why: iframe; one look.
 - A 2m card gets `tf-2m` (full row, tall chart, whole day); one open outside Focus, on top. Why: readability.
-- Borders use `--box-border` / `--divider`; selected switches `--accent`. Why: both themes.
+- Borders: `--box-border` / `--divider`; selected: `--accent`.
 - `chartSeries`: `+pm` candles only while the PM gappers filter is on.
-- Focused desktop layout is the compact one: the last `@media (min-width: 900px)` block in the HTML centres `body` at 960px and tightens cards; phones are untouched. Why: the user found the full-width page too wide.
+- Focused desktop is compact: the last `@media (min-width: 900px)` block centres `body` at 960px. Why: full width felt too wide.

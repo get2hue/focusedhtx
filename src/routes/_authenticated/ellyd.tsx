@@ -4,6 +4,7 @@ import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme } from "@/c
 import { DEFAULT_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/lib/elly/config";
 import { knownDayRanges, loadDaily, loadDayRanges, loadFiveMinute, loadGapFeeds } from "@/lib/elly/data";
 import { gapOf, rankGaps, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type Pick } from "@/lib/elly/gaps";
+import { marketRead, rankLive, type Live } from "@/lib/elly/live";
 import { SCAN_UNIVERSE } from "@/lib/elly/universe";
 import { analyze, clock, et, rankBoard, type Analysis, type Dir, type EBar, type State } from "@/lib/elly/engine";
 
@@ -44,6 +45,7 @@ let lastFeeds: Record<string, Feed> = {};
 let lastGaps: Gap[] = [];
 let lastPicks: Pick[] = [];
 let lastMovers: Movers = { bull: [], bear: [] };
+let lastLive: Live[] = [];
 const pct = (n: number) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(2)}%`;
 
 const money = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? "—" : n.toFixed(2));
@@ -135,6 +137,10 @@ function EllyPage() {
   const [gaps, setGaps] = useState<Gap[]>(() => lastGaps);
   const [picks, setPicks] = useState<Pick[]>(() => lastPicks);
   const [movers, setMovers] = useState<Movers>(() => lastMovers);
+  const [live, setLive] = useState<Live[]>(() => lastLive);
+  const [liveSide, setLiveSide] = useState<"ALL" | "LONG" | "SHORT">("ALL");
+  const [livePage, setLivePage] = useState(0);
+  const [nextScanAt, setNextScanAt] = useState(0);
   const [peek, setPeek] = useState<string[]>([]);
   const [view, setView] = useState<ListView>("TRADE");
   const [page, setPage] = useState(0);
@@ -204,11 +210,12 @@ function EllyPage() {
         const now = Date.now() / 1000;
         const today = et(found.reduce((m, g) => Math.max(m, g.at), 0)).day;
         const byGap = new Map(found.map((g) => [g.symbol, g]));
-        const rough = rankPicks(found), roughMovers = rankMovers(found, now);
+        const rough = rankPicks(found), roughMovers = rankMovers(found, now), roughLive = rankLive(found, now);
         const check = [...new Set([
           ...rough,
           ...roughMovers.bull.slice(0, ELLY_CONFIG.moverVerify),
           ...roughMovers.bear.slice(0, ELLY_CONFIG.moverVerify),
+          ...roughLive,
         ].map((p) => p.symbol))];
         const byCheck = check.flatMap((sym) => { const g = byGap.get(sym); return g ? [g] : []; });
         // Only stocks checked against the exchange's daily bar are listed; `all` lets the feed's own range stand in for any the exchange did not answer.
@@ -221,7 +228,9 @@ function EllyPage() {
           lastMovers = { bull: day.bull.slice(0, ELLY_CONFIG.moverVerify), bear: day.bear.slice(0, ELLY_CONFIG.moverVerify) };
           setGaps(found);
           setPicks(lastPicks);
+          lastLive = rankLive(checked, now, exact);
           setMovers(lastMovers);
+          setLive(lastLive);
         };
         // The gappers and every stock already checked today show at once; the rest follow in one step.
         const waiting = check.length - Object.keys(knownDayRanges(check, today)).length;
@@ -238,10 +247,14 @@ function EllyPage() {
     };
     void scan();
     let ticks = 0;
+    const every = () => (et(Date.now() / 1000).min < ELLY_CONFIG.open ? 2 : 5);
+    setNextScanAt(Date.now() + every() * REFRESH_MS);
     const timer = window.setInterval(() => {
       ticks++;
+      const k = every();
+      setNextScanAt(Date.now() + (k - (ticks % k)) * REFRESH_MS);
       if (document.visibilityState !== "visible") return;
-      if (ticks % (et(Date.now() / 1000).min < ELLY_CONFIG.open ? 2 : 5) === 0) void scan();
+      if (ticks % k === 0) void scan();
     }, REFRESH_MS);
     return () => { alive = false; window.clearInterval(timer); };
   }, [ready]);
@@ -276,6 +289,14 @@ function EllyPage() {
   const bySymbol = useMemo(() => new Map(rows.map((r) => [r.symbol, r])), [rows]);
   const triggers = useMemo(() => rows.flatMap((r) => r.alerts.filter((a) => a.kind === "TRIGGER")).sort((a, b) => b.t - a.t), [rows]);
   const selected = bySymbol.get(picked) ?? rows[0];
+  // The market read: SPY and QQQ against their own premarket range, once the session is open.
+  const market = useMemo(() => {
+    const idx = PINNED.flatMap((sym) => { const a = bySymbol.get(sym); return a && !a.premarket ? [a] : []; });
+    return idx.length === PINNED.length ? marketRead(idx.map((a) => ({ symbol: a.symbol, price: a.price, pmh: a.levels.PMH, pml: a.levels.PML, pdh: a.levels.PDH, pdl: a.levels.PDL }))) : null;
+  }, [bySymbol]);
+  const liveShown = liveSide === "ALL" ? live : live.filter((l) => l.dir === liveSide);
+  const livePages = Math.max(1, Math.ceil(liveShown.length / ELLY_CONFIG.live.perPage)), liveAt = Math.min(livePage, livePages - 1);
+  const goCount = live.filter((l) => l.tier === "GO").length;
   // The newest entry is announced while it is fresh (its 5-minute bar plus the freshness window).
   const nowSec = Date.now() / 1000;
   const fresh = triggers.find((a) => nowSec - a.t <= ELLY_CONFIG.freshSec + 300);
@@ -327,6 +348,13 @@ function EllyPage() {
       </header>
 
       <main className="mx-auto grid max-w-[1360px] gap-4 px-3 py-4 sm:gap-5 sm:px-6 sm:py-5">
+        {market && (
+          <section aria-label="Market read" className={`grid gap-0.5 border-l-[6px] p-3 sm:px-4 ${box} ${market.tone === "UP" ? "border-l-long" : market.tone === "DOWN" ? "border-l-short" : "border-l-ready"}`}>
+            <h2 className={`text-[17px] font-extrabold uppercase tracking-[0.18em] ${market.tone === "UP" ? "text-long" : market.tone === "DOWN" ? "text-short" : "text-ready"}`}>{market.title}</h2>
+            <p className="text-[13.5px]"><span className="font-bold">Why </span>{market.why}</p>
+            <p className="text-[13.5px]"><span className="font-bold">How to handle </span>{market.how}</p>
+          </section>
+        )}
         {fresh?.plan && (
           <button type="button" onClick={() => setPicked(fresh.symbol)} className={`rounded-lg p-3 text-left text-background shadow-box sm:p-4 ${fresh.dir === "SHORT" ? "bg-short" : "bg-long"}`}>
             <span className="block text-[17px] font-bold sm:text-xl">{fresh.text}</span>
@@ -422,6 +450,55 @@ function EllyPage() {
           </section>
         </div>
 
+        <section aria-label="Live setups" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-bold">Live setups</h2>
+            <span className="rounded-full border border-pill px-2.5 py-0.5 text-[12px] font-bold tabular-nums">{goCount} GO · {live.length - goCount} WATCH</span>
+            <div className="ml-auto flex flex-wrap gap-2">
+              {(["ALL", "LONG", "SHORT"] as const).map((side) => (
+                <button key={side} type="button" aria-pressed={liveSide === side} onClick={() => { setLiveSide(side); setLivePage(0); }} className={pill(liveSide === side)}>{side === "ALL" ? "All" : side === "LONG" ? "Calls" : "Puts"}</button>
+              ))}
+            </div>
+            <p className="basis-full text-[12.5px] text-muted-foreground">
+              {gaps.length === 0 ? `Scanning all ${SCAN_UNIVERSE.length}…`
+                : et(scanAsOf).min < ELLY_CONFIG.open + 10 ? "Starts after the first 10-minute candle closes at 09:40 ET."
+                : <>GO = out of the middle, outside day and the 8 EMA agrees — wait for the pullback, never the break · WATCH = one gate short · as of {clock(scanAsOf)} ET · <ScanClock nextScanAt={nextScanAt} /></>}
+            </p>
+          </div>
+          {gaps.length > 0 && liveShown.length === 0 && et(scanAsOf).min >= ELLY_CONFIG.open + 10 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : "Nothing passes the gate right now."}</p>}
+          {liveShown.length > 0 && (
+            <ol className="grid">
+              {liveShown.slice(liveAt * ELLY_CONFIG.live.perPage, (liveAt + 1) * ELLY_CONFIG.live.perPage).map((l) => {
+                const long = l.dir === "LONG", tone = long ? "text-long" : "text-short", side = long ? "Calls" : "Puts";
+                const miss = !l.outsideDay ? "Inside day · chop" : !l.outOfMiddle ? "In the middle" : !l.emaAgrees ? "8 EMA against" : "";
+                return (
+                  <li key={l.symbol} className="border-t border-divider first:border-t-0">
+                    <button type="button" onClick={() => openChart(l.symbol)} aria-label={`Open the ${l.symbol} chart`} className={`grid w-full grid-cols-2 items-center gap-x-3 gap-y-1 px-1 py-2 text-left sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1.5fr)] ${selected?.symbol === l.symbol ? "bg-muted" : ""}`}>
+                      <span className="min-w-0"><span className={`block text-[15px] font-bold ${tone}`}>{l.symbol}</span><span className="block truncate text-[12px] text-muted-foreground">{l.name}</span></span>
+                      <span className="min-w-0 tabular-nums"><span className="block text-[14px] font-bold">${money(l.price)} <span className={`text-[12.5px] ${l.changePct >= 0 ? "text-long" : "text-short"}`}>{pct(l.changePct)}</span></span><span className="block text-[12px] text-muted-foreground">gap {pct(l.gapPct)}</span></span>
+                      <span className="min-w-0 text-[12.5px] tabular-nums"><span className="block font-semibold">{side} · {long ? "PDH" : "PDL"} {money(l.pd)} · {long ? "PMH" : "PML"} {money(l.pm)}</span><span className="block text-muted-foreground">8 EMA {money(l.ema8)}</span></span>
+                      <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11.5px] font-bold">
+                        <span className={`rounded-full px-2 py-0.5 uppercase ${l.tier === "GO" ? (long ? "bg-long text-background" : "bg-short text-background") : `border ${long ? "border-long text-long" : "border-short text-short"}`}`}>{side} {l.tier === "GO" ? "go" : "watch"}</span>
+                        {l.tier === "GO"
+                          ? <span className={`rounded-full px-2 py-0.5 ${l.atEma ? "bg-ready text-background" : "border border-pill text-muted-foreground"}`}>{l.atEma ? "At the 8 EMA — pullback" : `${pct(l.fromEmaPct)} from the 8 EMA — wait`}</span>
+                          : <span className="rounded-full border border-ready px-2 py-0.5 text-ready">{miss}</span>}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          {livePages > 1 && (
+            <div className="flex items-center justify-center gap-3 text-[13px] font-semibold">
+              <button type="button" disabled={liveAt === 0} onClick={() => setLivePage(liveAt - 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Previous</button>
+              <span className="tabular-nums text-muted-foreground">{liveAt + 1} / {livePages}</span>
+              <button type="button" disabled={liveAt >= livePages - 1} onClick={() => setLivePage(liveAt + 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Next</button>
+            </div>
+          )}
+          <p className="border-t border-divider pt-2 text-[12px] text-muted-foreground">Read from 5-minute closes for the whole list. Open a chart for the exact entry, stop and targets.</p>
+        </section>
+
         <section aria-label="Bullish and bearish today" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
           <div>
             <h2 className="text-lg font-bold">Bullish and bearish today</h2>
@@ -444,6 +521,23 @@ function EllyPage() {
       <BriefNotice text={note || (failed.length ? `No prices for ${failed.slice(0, 3).join(", ")}${failed.length > 3 ? ` +${failed.length - 3}` : ""}` : "")} />
       <BackToTop />
     </div>
+  );
+}
+
+/** Counts down to the next scan of the whole list and, during the session, to the next 10-minute candle close. */
+function ScanClock({ nextScanAt }: { nextScanAt: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+  const into = (et(now / 1000).min - ELLY_CONFIG.open) * 60 + (Math.floor(now / 1000) % 60);
+  const open = into >= 0 && into < (ELLY_CONFIG.close - ELLY_CONFIG.open) * 60;
+  return (
+    <span className="tabular-nums">
+      next scan in {mmss(Math.max(0, Math.round((nextScanAt - now) / 1000)))}{open ? ` · next 10-minute candle closes in ${mmss(600 - (into % 600))}` : ""}
+    </span>
   );
 }
 

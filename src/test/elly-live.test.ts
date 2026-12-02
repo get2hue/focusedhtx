@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { gapOf, type GapFeed } from "@/lib/elly/gaps";
+import { liveOf, marketRead, rankLive } from "@/lib/elly/live";
+
+const OPEN = 1_000_000;
+// 5-minute closes: `pre` ends at the open, `session` starts at it. Yesterday's range is 95–100.
+const feed = (symbol: string, pre: number[], session: number[]): GapFeed => ({
+  symbol, name: symbol, prev: 98, open: OPEN, yHi: 100, yLo: 95,
+  t: [...pre.map((_, i) => OPEN - (pre.length - i) * 300), ...session.map((_, i) => OPEN + i * 300)],
+  c: [...pre, ...session],
+});
+const flat = (n: number, v: number) => Array.from({ length: n }, () => v);
+const live = (f: GapFeed, bars: number) => liveOf(gapOf(f)!, OPEN + bars * 300);
+
+describe("EllyD live setups", () => {
+  it("is GO when the 10-minute close is beyond the premarket range and yesterday's range with the 8 EMA agreeing", () => {
+    // Premarket 99–101; the session closes at 103: above PMH 101, above PDH 100, above the 8 EMA.
+    const l = live(feed("GO", [...flat(10, 99), ...flat(10, 101)], [102, 103]), 2);
+    expect(l).toMatchObject({ dir: "LONG", tier: "GO", outOfMiddle: true, outsideDay: true, emaAgrees: true, pd: 100, pm: 101 });
+  });
+  it("is only WATCH while the day is still inside yesterday's range", () => {
+    // Premarket 96–97, session closes at 98: out of the middle and above the 8 EMA, but below PDH 100.
+    const l = live(feed("IN", [...flat(10, 96), ...flat(10, 97)], [97.5, 98]), 2);
+    expect(l).toMatchObject({ dir: "LONG", tier: "WATCH", outsideDay: false, outOfMiddle: true, emaAgrees: true });
+  });
+  it("lists nothing in the middle of both ranges, and puts mirror calls", () => {
+    expect(live(feed("MID", [...flat(10, 96), ...flat(10, 99)], [97, 97]), 2)).toBeNull();
+    const l = live(feed("DN", [...flat(10, 97), ...flat(10, 96)], [94.5, 94]), 2);
+    expect(l).toMatchObject({ dir: "SHORT", tier: "GO", pd: 95, pm: 96 });
+  });
+  it("reads only finished 10-minute candles and marks a price back at the 8 EMA", () => {
+    const f = feed("TAP", [...flat(10, 99), ...flat(10, 101)], [102, 103]);
+    // One 5-minute bar in: no finished session candle yet.
+    expect(live(f, 1)).toBeNull();
+    const far = live(f, 2)!;
+    expect(far.atEma).toBe(false);
+    expect(far.fromEmaPct).toBeGreaterThan(0.15);
+    // The next bar comes back to the 8 EMA: still GO from the finished candle, now at the tap.
+    const back = live(feed("TAP", [...flat(10, 99), ...flat(10, 101)], [102, 103, far.ema8]), 3)!;
+    expect(back).toMatchObject({ tier: "GO", atEma: true });
+    expect(rankLive([gapOf(f)!, gapOf(feed("IN", [...flat(10, 96), ...flat(10, 97)], [97.5, 98]))!], OPEN + 600).map((x) => x.tier)).toEqual(["GO", "WATCH"]);
+  });
+});
+
+describe("EllyD market read", () => {
+  const row = (symbol: string, price: number) => ({ symbol, price, pmh: 101, pml: 99, pdh: 102, pdl: 98 });
+  it("calls chop when SPY and QQQ are both inside the premarket range", () => {
+    expect(marketRead([row("SPY", 100), row("QQQ", 100.5)])).toMatchObject({ tone: "CHOP", why: "SPY 100.00 and QQQ 100.50 are both inside the premarket high/low range." });
+  });
+  it("calls a trend only when both are on the same side, mixed otherwise", () => {
+    expect(marketRead([row("SPY", 103), row("QQQ", 101.5)])?.tone).toBe("UP");
+    expect(marketRead([row("SPY", 97), row("QQQ", 98.5)])?.tone).toBe("DOWN");
+    expect(marketRead([row("SPY", 103), row("QQQ", 100)])?.tone).toBe("MIXED");
+    expect(marketRead([{ ...row("SPY", 103), pmh: null }])).toBeNull();
+  });
+});
