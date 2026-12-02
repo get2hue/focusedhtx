@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const html = readFileSync(resolve(process.cwd(), "dashboard/team2trading-dashboard.html"), "utf8");
 const source = html.split("/*ENTRY_CARD_START*/")[1]?.split("/*ENTRY_CARD_END*/")[0] ?? "";
-type Entry = { dir: string; status: string; entryTs: number; entryPrice: number; entryLabel: string; targetPrice: number; riskPrice: number; riskLabel: string; stretched?: boolean };
+type Entry = { dir: string; status: string; entryTs: number; entryPrice: number; entryLabel: string; targetPrice: number; riskPrice: number; riskLabel: string };
 type Analysis = { entries: Entry[]; sessionClosed: boolean; curEmas: { ema13: number } };
 type Decision = { tone: string; kind: string; title: string; text: string; stats: { label: string; value: string; sub?: string }[] };
 const deriveDecision = new Function("fmtPrice", `${source}; return deriveDecision;`)((n: number) => n.toFixed(2)) as (a: Analysis) => Decision;
@@ -43,10 +43,8 @@ describe("single-direction entry card", () => {
     expect(out(733, "SHORT").title).toBe("Short out with a gain");
     expect(out(736.5, "SHORT").title).toBe("Short failed — out");
   });
-  it("says how far the target is and warns when the entry is stretched", () => {
+  it("says how far the target is", () => {
     expect(deriveDecision(analysis([entry])).stats[1]).toMatchObject({ label: "Target", value: "740.00", sub: "0.74% from entry" });
-    expect(deriveDecision(analysis([{ ...entry, stretched: true }])).text).toContain("Stretched from the 48 EMA — these fail more often.");
-    expect(deriveDecision(analysis([entry])).text).not.toContain("Stretched");
   });
   it("shows no directional prices when there is no entry", () => {
     expect(deriveDecision(analysis([])).stats).toEqual([]);

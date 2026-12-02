@@ -8,7 +8,7 @@ const source = html.split("/*ENTRY_ENGINE_START*/")[1]?.split("/*ENTRY_ENGINE_EN
 
 type Bar = { ts: number; endTs: number; label: string; dateKey: string; session: string; closed: boolean; open: number; high: number; low: number; close: number };
 type Lifecycle = { levelName: string; levelPrice: number; dir: string; armedTs: number; armedLabel: string; disarmedTs: number | null; gen: number };
-type Entry = { dir: string; level: string; status: string; entryPrice: number; riskPrice?: number; targetPrice: number | null; targetLabel: string; stretched: boolean };
+type Entry = { dir: string; level: string; status: string; entryPrice: number; riskPrice?: number; targetPrice: number | null; targetLabel: string };
 type Result = { entries: Entry[]; events: { eventType: string }[] };
 const findEntries = new Function("fmtPrice", `${source}; return findEntries;`)((n: number) => n.toFixed(2)) as (o: Record<string, unknown>) => Result;
 
@@ -94,10 +94,11 @@ describe("2-minute entries after a 15min break", () => {
     expect(asked).toEqual([120]);
   });
 
-  it("marks an entry 0.6% or more beyond the 48 EMA as stretched", () => {
-    expect(run([AWAY, TOUCH], [armed("PDH")]).entries.map((e) => e.stretched)).toEqual([false]);
+  it("gives no entry when the touch is 0.6% or more beyond the 48 EMA", () => {
+    expect(run([AWAY, TOUCH], [armed("PDH")]).entries).toHaveLength(1);
     const wide = { ema13: [101, 101], ema48: [100.3, 100.3], ema200: [100, 100] };
-    expect(run([AWAY, TOUCH], [armed("PDH")], { emas2: wide }).entries.map((e) => e.stretched)).toEqual([true]);
+    const hidden = run([AWAY, TOUCH], [armed("PDH")], { emas2: wide });
+    expect([hidden.entries, hidden.events]).toEqual([[], []]);
   });
 
   it("takes no new entry while a trade is open, then allows the next break's entry", () => {

@@ -1223,9 +1223,11 @@
   // with a break and no entry). No candle close is waited for (the user's choice: earlier
   // entries, more false starts). One trade at a time per ticker and one entry per break (no adds);
   // the trade ends at its target or on one 2m close through the 13 EMA, the entry candle's included.
-  // An entry this far (percent of price) beyond the 48 EMA is "stretched". Replayed over four days of
-  // 160 tickers, stretched entries reached their target about one time in three and lost about one
-  // time in three; entries inside it reached it about half the time and lost one time in six.
+  // A touch this far (percent of price) beyond the 48 EMA is "stretched" and is not an entry (the
+  // user's choice: no callout at all). Replayed over four days of 160 tickers, stretched entries
+  // reached their target about one time in three and lost about one time in three; entries inside
+  // it reached it about half the time and lost one time in six. The break stays armed, so a later
+  // touch can still enter once the 48 EMA has caught up.
   const ENTRY_STRETCH_PCT = 0.6;
   function findEntries(o) {
     const { symbol, todayDate, bars2m, emas2, closes2, lifecycles, pmh, pml, fanPct, flags2m, targetAbove, targetBelow } = o;
@@ -1288,7 +1290,8 @@
           const touched = long ? b.low <= line * 1.001 : b.high >= line * 0.999;
           const holding = long ? price > t.lc.levelPrice : price < t.lc.levelPrice;
           const trend = long ? ema.state === "BULLISH_FANNING" && price > e200 : ema.state === "BEARISH_FANNING" && price < e200;
-          return touched && holding && trend;
+          const stretched = (Math.abs(price - e48) / price) * 100 >= ENTRY_STRETCH_PCT;
+          return touched && holding && trend && !stretched;
         }).sort((x, y) => rank(x.lc.levelName) - rank(y.lc.levelName) || y.lc.armedTs - x.lc.armedTs);
         const pick = ready[0];
         if (pick) {
@@ -1321,7 +1324,6 @@
             entryPrice: price,
             targetPrice: target ? target.price : null,
             targetLabel: target ? target.label : "Next Zone",
-            stretched: (Math.abs(price - e48) / price) * 100 >= ENTRY_STRETCH_PCT,
             riskEma13: e13,
             isAPlus: stackedFlag,
             status: "OPEN",
@@ -3112,7 +3114,7 @@
         kind = "live"; chip = `${side} is on`;
         title = `${side} is ON`;
         const exitAt = Number.isFinite(a.curEmas.ema13) ? fmtPrice(a.curEmas.ema13) : "";
-        text = `${inAt}${exitAt ? ` Get out if a 2min candle closes ${isLong ? "below" : "above"} ${exitAt}.` : ""}${entry.stretched ? " Stretched from the 48 EMA — these fail more often." : ""}${reason}`;
+        text = `${inAt}${exitAt ? ` Get out if a 2min candle closes ${isLong ? "below" : "above"} ${exitAt}.` : ""}${reason}`;
         if (exitAt) stats.push({ label: `Out if ${isLong ? "below" : "above"}`, value: exitAt, sub: "2min close" });
       }
     }

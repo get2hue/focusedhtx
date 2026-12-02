@@ -44,9 +44,9 @@ use the editor.
 - Tickers outside the open tab are neither fetched nor shown in the banner/activity (`activeSymbols` / `viewSymbols`). Why: user's rule.
 - Price updates keep a compact copy (`t.slim`) and fetch `range=1d` after the first `5d` load; `range=daily` supplies the exchange's official prior-day high/low/close, which override the minute bars in `analyzeTicker`. Why: speed; minute bars have gaps and bad prints.
 - Bar sessions follow `meta.tradingPeriods`, and `despikeBars` / `verifyAgainstExchange` (tested by `src/test/data-accuracy.test.ts`). Why: half days and stray prints corrupted PDH/PDL.
-- The engine emits one entry per 15m break and no 48 EMA adds; the chart draws no entry, marker or failure marks at all; the card spells entries and failures out from `analysis.entries`, while `isBannerEntry` gates the banner to entry events only. Why: marks and non-entry notices confuse.
-- 2m entry rules: `findEntries` (tested by `src/test/entry-engine.test.ts`): fires on the 13 EMA touch, even mid-bar; one open trade; alerts only while `isFreshEntry`. Why: closed-bar entries came late.
-- Entry target: nearer of the next zone known at entry (`knownTs`) and the day's high/low; `exitOutcome` words a 13 EMA exit by its result; `stretched` only warns. Why: replay showed hindsight targets and mislabelled exits.
+- One entry per 15m break, no 48 EMA adds; the chart draws no entry or failure marks; the card words them from `analysis.entries`; `isBannerEntry` limits the banner to entries. Why: marks and non-entry notices confuse.
+- 2m entries: `findEntries` (`src/test/entry-engine.test.ts`) fires on the 13 EMA touch, even mid-bar; one open trade; alerts only while `isFreshEntry`. Why: closed-bar entries came late.
+- Entry target: nearer of the zone known at entry (`knownTs`) and the day's high/low; `exitOutcome` words exits by result; a touch `ENTRY_STRETCH_PCT` past the 48 EMA is no entry. Why: replay data.
 - `refreshAll("live")` pulls on-screen tickers (`liveSymbols`) every `settings.liveSec`; whole lists at 15m closes. Why: no Yahoo ban.
 - `quiet` in `renderChart` strips the 2m chart (no flags, only broken levels). Why: the user found it busy.
 - Theme and chart type live in `settings.theme` / `settings.chartType`; CSS uses the `:root[data-theme="dark"]` variables and the canvas uses `CHART_COLORS` (swapped in `applyAppearance`). Why: no hard-coded colours in either theme.
