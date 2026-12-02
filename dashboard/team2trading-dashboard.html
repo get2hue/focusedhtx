@@ -716,6 +716,9 @@
   function compareCards(mode, a, b) {
     if (a.hasData !== b.hasData) return a.hasData ? -1 : 1;
     if (mode === "gap" && Math.abs(a.pmGap) !== Math.abs(b.pmGap)) return Math.abs(b.pmGap) - Math.abs(a.pmGap);
+    // Leading longs: the biggest gap up first. Leading shorts: the biggest gap down first.
+    if (mode === "gapUp" && a.pmGap !== b.pmGap) return b.pmGap - a.pmGap;
+    if (mode === "gapDown" && a.pmGap !== b.pmGap) return a.pmGap - b.pmGap;
     if (mode === "change" && a.chg !== b.chg) return b.chg - a.chg;
     if (mode === "az") return a.sym < b.sym ? -1 : a.sym > b.sym ? 1 : 0;
     return compareByFirstBreak(a, b);
@@ -2697,6 +2700,8 @@
             <select id="sortSelect" class="ctrl-select">
               <option value="break">Leading 15min break</option>
               <option value="gap">Premarket gap</option>
+              <option value="gapUp">Leading longs · bullish gap</option>
+              <option value="gapDown">Leading shorts · bearish gap</option>
               <option value="change">Today's % change</option>
               <option value="az">A to Z</option>
             </select>
@@ -2724,7 +2729,7 @@
       layoutAll();
     });
     const sortSelect = document.getElementById("sortSelect");
-    if (!["break", "gap", "change", "az"].includes(settings.sort)) settings.sort = "break";
+    if (!["break", "gap", "gapUp", "gapDown", "change", "az"].includes(settings.sort)) settings.sort = "break";
     sortSelect.value = settings.sort;
     sortSelect.addEventListener("change", () => {
       settings.sort = sortSelect.value;
@@ -2739,7 +2744,14 @@
         settings.filters[key] = !settings.filters[key];
         btn.setAttribute("aria-pressed", String(settings.filters[key]));
         saveJsonStorage(STORAGE_KEYS.settings, settings);
-        if (key === "gap") resetChartWindows();
+        if (key === "gap") {
+          resetChartWindows();
+          // PM gappers opens with the biggest gap first; the Sort by choice then takes over.
+          if (settings.filters.gap && settings.sort === "break") settings.sort = "gap";
+          else if (!settings.filters.gap && settings.sort.startsWith("gap")) settings.sort = "break";
+          sortSelect.value = settings.sort;
+          saveJsonStorage(STORAGE_KEYS.settings, settings);
+        }
         allShown = ALL_PAGE; allPageIdx = 0;
         layoutAll();
       });
@@ -3315,7 +3327,7 @@
   }
 
   const GAP_MIN_BIG = 1, GAP_MIN_SMALL = 0.25;
-  const SORT_TEXT = { break: "leading 15min break first", gap: "biggest premarket gap first", change: "biggest gain today first", az: "A to Z" };
+  const SORT_TEXT = { break: "leading 15min break first", gap: "biggest premarket gap first", gapUp: "leading longs first (biggest gap up)", gapDown: "leading shorts first (biggest gap down)", change: "biggest gain today first", az: "A to Z" };
 
   // Filters and sorts the open tab's cards and shows the first of them; more are added while scrolling.
   function layoutAll() {
@@ -3323,7 +3335,7 @@
     const keys = new Map(base.map((sym, idx) => [sym, cardKey(sym, idx)]));
     // PM gappers: 1% or more on the long lists, less on the short ones, biggest gap first.
     const f = { ...settings.filters, gapMin: isBigView() ? GAP_MIN_BIG : GAP_MIN_SMALL };
-    const sortMode = f.gap ? "gap" : settings.sort;
+    const sortMode = settings.sort;
     const filtering = f.long || f.short || f.gap;
     const search = isBigView() ? allFilter : "";
     allOrder = base

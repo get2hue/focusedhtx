@@ -77,6 +77,17 @@ describe("sort and filter choices", () => {
     expect(passesFilters({ ...base, sym: "AAPL", idx: 1, isEtf: false }, { ...none, noEtf: true })).toBe(true);
   });
 
+  it("puts leading longs or leading shorts first by the signed premarket gap", () => {
+    const keys = [
+      { ...base, sym: "UP2", idx: 0, pmGap: 2 },
+      { ...base, sym: "DOWN5", idx: 1, pmGap: -5 },
+      { ...base, sym: "UP4", idx: 2, pmGap: 4 },
+      { ...base, sym: "DOWN1", idx: 3, pmGap: -1 },
+    ];
+    expect([...keys].sort((a, b) => compareCards("gapUp", a, b)).map((k) => k.sym)).toEqual(["UP4", "UP2", "DOWN1", "DOWN5"]);
+    expect([...keys].sort((a, b) => compareCards("gapDown", a, b)).map((k) => k.sym)).toEqual(["DOWN5", "DOWN1", "UP2", "UP4"]);
+  });
+
   it("keeps only gaps of 1% or more for PM gappers", () => {
     expect(passesFilters({ ...base, sym: "A", idx: 0, pmGap: 0.99 }, { ...none, gap: true })).toBe(false);
     expect(passesFilters({ ...base, sym: "B", idx: 1, pmGap: -1.4 }, { ...none, gap: true })).toBe(true);
