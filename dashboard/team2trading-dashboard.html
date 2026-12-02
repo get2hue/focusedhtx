@@ -678,6 +678,7 @@
   const DARK_CHART_COLORS = {
     bg: "#0b0c0e",
     sessionRegular: "#0b0c0e",
+    sessionPremarket: "#15171b",
     openDivider: "rgba(203, 213, 225, 0.4)",
     axisBg: "#0b0c0e",
     axisText: "#7d8591",
@@ -723,7 +724,7 @@
   // Which tickers stay in the list for the filters that are switched on.
   function passesFilters(k, f) {
     if (f.noEtf && k.isEtf) return false;
-    if (f.gap && !(Math.abs(k.pmGap) >= 1)) return false;
+    if (f.gap && !(Math.abs(k.pmGap) >= (f.gapMin > 0 ? f.gapMin : 1))) return false;
     if (f.long || f.short) {
       if (!((f.long && k.firstBreakDir === "LONG") || (f.short && k.firstBreakDir === "SHORT"))) return false;
     }
@@ -1680,7 +1681,7 @@
 
     // Restrict chart series to the current trading day regular session ONLY (09:30-16:00 ET),
     // while PDH/PDL, PMH/PML, zones, and 13/48/200 EMAs remain computed on full 5d + extended-hours history.
-    function filterCurrentDayRegular(allBars, allEmas, allFlags) {
+    function filterCurrentDayRegular(allBars, allEmas, allFlags, withPre) {
       const idxMap = new Map();
       const keptBars = [];
       const keptEma13 = [];
@@ -1689,7 +1690,7 @@
       // Before the open there is nothing to plot: premarket and after-hours bars never reach the chart.
       for (let i = 0; i < allBars.length; i++) {
         const b = allBars[i];
-        if (b.dateKey !== todayDate || b.session !== "regular") continue;
+        if (b.dateKey !== todayDate || (b.session !== "regular" && !(withPre && b.session === "premarket"))) continue;
         idxMap.set(i, keptBars.length);
         keptBars.push(b);
         keptEma13.push(allEmas.ema13[i]);
@@ -1722,6 +1723,13 @@
     const candles2Today = reg2.candles;
     const emas2Today = reg2.emas;
     const flags2Today = reg2.flags;
+
+    // PM gappers view only: the same day with its premarket in front of the session.
+    const flags5m = detectFlags(bars5m, pdh, pdl);
+    const pmSeries = (allBars, allEmas, allFlags) => {
+      const r = filterCurrentDayRegular(allBars, allEmas, allFlags, true);
+      return { ...r, defaultStart: 0, defaultEnd: Math.max(0, r.candles.length - 1) };
+    };
 
     const defaultStart15 = 0;
     const defaultEnd15 = Math.max(0, candles15Today.length - 1);
@@ -1780,6 +1788,9 @@
         "15m": { candles: candles15Today, emas: emas15Today, flags: flags15Today, defaultStart: defaultStart15, defaultEnd: defaultEnd15 },
         "5m": { ...reg5, defaultStart: 0, defaultEnd: Math.max(0, reg5.candles.length - 1) },
         "2m": { candles: candles2Today, emas: emas2Today, flags: flags2Today, defaultStart: defaultStart2, defaultEnd: defaultEnd2 },
+        "15m+pm": pmSeries(bars15m, emas15, flags15m),
+        "5m+pm": pmSeries(bars5m, emas5, flags5m),
+        "2m+pm": pmSeries(bars2m, emas2, flags2m),
       },
     };
   }
@@ -1860,8 +1871,13 @@
     ctx.restore();
   }
 
+  // The candles a chart plots: today's regular session, or with its premarket in front while PM gappers is on.
+  function chartSeries(analysis, tf) {
+    return analysis.series[settings.filters.gap ? `${tf}+pm` : tf] || analysis.series[tf];
+  }
+
   function renderChart(ctx, analysis, tf, vp, width, height, crosshair, livePinPrice) {
-    const series = analysis.series[tf];
+    const series = chartSeries(analysis, tf);
     const candles = series.candles;
     const m = computeMetrics(candles, vp, width, height);
     const { plotLeft, plotTop, plotWidth, plotHeight, axisWidth, timeAxisHeight, range, slotWidth } = m;
@@ -1883,6 +1899,15 @@
     // 1a. Current-day regular session background
     ctx.fillStyle = CHART_COLORS.sessionRegular;
     ctx.fillRect(plotLeft, plotTop, plotWidth, plotHeight);
+
+    // Premarket candles (PM gappers view only) sit on their own tint, up to the 09:30 divider.
+    if (candles[startIdx] && candles[startIdx].session === "premarket") {
+      let firstReg = startIdx;
+      while (firstReg <= endIdx && candles[firstReg].session === "premarket") firstReg++;
+      const edge = firstReg > endIdx ? plotRight : indexToX(firstReg, vp, m) - slotWidth * 0.5;
+      ctx.fillStyle = CHART_COLORS.sessionPremarket;
+      ctx.fillRect(plotLeft, plotTop, edge - plotLeft, plotHeight);
+    }
 
     // 1b. No gridlines: only a few price labels on the right axis.
     const priceTicks = computePriceTicks(range, Math.max(2, Math.floor(plotHeight / 120)));
@@ -2712,6 +2737,7 @@
         settings.filters[key] = !settings.filters[key];
         btn.setAttribute("aria-pressed", String(settings.filters[key]));
         saveJsonStorage(STORAGE_KEYS.settings, settings);
+        if (key === "gap") resetChartWindows();
         allShown = ALL_PAGE; allPageIdx = 0;
         layoutAll();
       });
@@ -2758,7 +2784,7 @@
       b.setAttribute("aria-selected", String(active));
     });
     if (t.analysis) {
-      const s = t.analysis.series[tf];
+      const s = chartSeries(t.analysis, tf);
       t.viewport = { startIndex: s.defaultStart, endIndex: s.defaultEnd };
       t.crosshair = null;
     }
@@ -2878,7 +2904,7 @@
         const rect = canvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
-        const series = tState.analysis.series[tState.tf];
+        const series = chartSeries(tState.analysis, tState.tf);
         const m = tState.metrics || computeMetrics(series.candles, tState.viewport, rect.width, rect.height);
         if (x >= m.plotLeft && x <= m.plotLeft + m.plotWidth && y <= m.plotHeight) {
           const idx = Math.max(0, Math.min(series.candles.length - 1, xToIndex(x, tState.viewport, m)));
@@ -2913,6 +2939,17 @@
     }
   }
 
+  // PM gappers swaps every chart between session-only and premarket + session candles.
+  function resetChartWindows() {
+    for (const t of Object.values(state.tickers)) {
+      if (!t || !t.analysis) continue;
+      const s = chartSeries(t.analysis, t.tf);
+      t.viewport = { startIndex: s.defaultStart, endIndex: s.defaultEnd };
+      t.crosshair = null;
+      t.dirty = true;
+    }
+  }
+
   function redrawChartCanvas(sym) {
     const t = state.tickers[sym];
     if (!t || !t.dom) return;
@@ -2920,9 +2957,9 @@
       t.dom.empty.classList.remove("hidden");
       return;
     }
-    if (!t.analysis.series[t.tf].candles.length) {
+    if (!chartSeries(t.analysis, t.tf).candles.length) {
       // No regular-session candle yet today (premarket): the chart stays empty until the open.
-      const msg = `<strong>${sym}: Market opens 09:30 ET</strong><span>The chart starts at the open. Premarket and after-hours are not shown.</span>`;
+      const msg = `<strong>${sym}: Market opens 09:30 ET</strong><span>The chart starts at the open. Turn on PM gappers to see premarket.</span>`;
       if (t.dom.empty.innerHTML !== msg) t.dom.empty.innerHTML = msg;
       t.dom.empty.classList.remove("hidden");
       t.metrics = null;
@@ -2949,7 +2986,7 @@
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const series = t.analysis.series[t.tf];
+    const series = chartSeries(t.analysis, t.tf);
     if (!t.viewport) {
       t.viewport = { startIndex: series.defaultStart, endIndex: series.defaultEnd };
     }
@@ -3273,20 +3310,23 @@
     };
   }
 
+  const GAP_MIN_BIG = 1, GAP_MIN_SMALL = 0.25;
   const SORT_TEXT = { break: "leading 15min break first", gap: "biggest premarket gap first", change: "biggest gain today first", az: "A to Z" };
 
   // Filters and sorts the open tab's cards and shows the first of them; more are added while scrolling.
   function layoutAll() {
     const base = viewSymbols();
     const keys = new Map(base.map((sym, idx) => [sym, cardKey(sym, idx)]));
-    const f = settings.filters;
+    // PM gappers: 1% or more on the long lists, less on the short ones, biggest gap first.
+    const f = { ...settings.filters, gapMin: isBigView() ? GAP_MIN_BIG : GAP_MIN_SMALL };
+    const sortMode = f.gap ? "gap" : settings.sort;
     const filtering = f.long || f.short || f.gap;
     const search = isBigView() ? allFilter : "";
     allOrder = base
       .filter((sym) => !state.tickers[sym].noSource)
       .filter((sym) => (!search || sym.includes(search) || state.tickers[sym].name.toUpperCase().includes(search))
         && (!filtering || (keys.get(sym).hasData && passesFilters(keys.get(sym), f))))
-      .sort((x, y) => compareCards(settings.sort, keys.get(x), keys.get(y)));
+      .sort((x, y) => compareCards(sortMode, keys.get(x), keys.get(y)));
     const paged = isBigView();
     const perPage = settings.view === "etf" ? ETF_PER_PAGE : ALL_PER_PAGE;
     const pages = Math.max(1, Math.ceil(allOrder.length / perPage));
@@ -3310,14 +3350,14 @@
       if (on && t.dirty && (t.visible || !isBigView())) redrawPanel(sym);
     }
     const empty = document.getElementById("allEmpty");
-    empty.textContent = base.length ? "No tickers match these filters right now." : "Your watchlist is empty.";
+    empty.textContent = !base.length ? "Your watchlist is empty." : f.gap && !f.long && !f.short ? `Nothing here is gapping ${f.gapMin}% or more from yesterday's close.` : "No tickers match these filters right now.";
     empty.classList.toggle("on", !base.length || (allOrder.length === 0 && base.some((sym) => state.tickers[sym].analysis)));
     const loaded = base.filter((sym) => state.tickers[sym].analysis).length;
     const title = document.getElementById("allTitle");
     const count = allOrder.length === base.length ? `${base.length} tickers` : `${allOrder.length} of ${base.length} tickers`;
     title.textContent = allProgress !== null && loaded < base.length
       ? `Loading prices… ${allProgress} of ${base.length}`
-      : `${count} · ${SORT_TEXT[settings.sort]}`;
+      : `${count} · ${SORT_TEXT[sortMode]}`;
   }
 
   function applyView() {
@@ -3461,7 +3501,7 @@
     t.sourceRoute = routeName;
     t.fetchedAt = fetchedAt || Date.now();
     t.analysis = analysis;
-    const s = t.analysis.series[t.tf];
+    const s = chartSeries(t.analysis, t.tf);
     t.viewport = { startIndex: s.defaultStart, endIndex: s.defaultEnd };
     redrawPanel(symbol);
     // A ticker of the big list joins quietly: only what happens after it loaded raises an alert.

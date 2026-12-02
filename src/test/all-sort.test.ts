@@ -16,7 +16,7 @@ type Key = {
   chg?: number;
   isEtf?: boolean;
 };
-type Filters = { long: boolean; short: boolean; gap: boolean; noEtf: boolean };
+type Filters = { long: boolean; short: boolean; gap: boolean; noEtf: boolean; gapMin?: number };
 const { compareByFirstBreak, compareCards, passesFilters } = new Function(
   `${source}; return { compareByFirstBreak, compareCards, passesFilters };`,
 )() as {
@@ -80,6 +80,11 @@ describe("sort and filter choices", () => {
   it("keeps only gaps of 1% or more for PM gappers", () => {
     expect(passesFilters({ ...base, sym: "A", idx: 0, pmGap: 0.99 }, { ...none, gap: true })).toBe(false);
     expect(passesFilters({ ...base, sym: "B", idx: 1, pmGap: -1.4 }, { ...none, gap: true })).toBe(true);
+  });
+
+  it("uses a smaller gap for the short lists when one is given", () => {
+    expect(passesFilters({ ...base, sym: "Q", idx: 0, pmGap: -0.52 }, { ...none, gap: true, gapMin: 0.25 })).toBe(true);
+    expect(passesFilters({ ...base, sym: "S", idx: 1, pmGap: 0.1 }, { ...none, gap: true, gapMin: 0.25 })).toBe(false);
   });
 
   it("keeps only the chosen break direction", () => {
