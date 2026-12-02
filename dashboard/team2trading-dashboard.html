@@ -2286,6 +2286,8 @@
   for (const sym of settings.watchlist) if (!SYMBOLS.includes(sym)) SYMBOLS.push(sym);
 
   settings.filters = Object.assign({ long: false, short: false, gap: false }, settings.filters, { noEtf: false });
+  // A saved choice from before the rule: with PM gappers on, Long and Short breaks cannot both be on.
+  if (settings.filters.gap && settings.filters.long && settings.filters.short) { settings.filters.long = false; settings.filters.short = false; }
   let alertLog = loadJsonStorage(STORAGE_KEYS.alertsLog, []);
   let alertDedup = loadJsonStorage(STORAGE_KEYS.alertsDedup, {});
   let finnhubKey = "";
@@ -3811,7 +3813,7 @@
       refreshStartedAt,
       lastRefreshDoneAt,
       offline: state.stale,
-      settingsBad: settingsProblems(settings, VIEWS, ["break", "gap", "change", "az"]),
+      settingsBad: settingsProblems(settings, VIEWS, ["break", "gap", "gapUp", "gapDown", "change", "az"]),
       storageOk: storageGivenUp || storageWorks(),
       scriptErrors,
       tickers: (VIEWS.includes(settings.view) ? viewSymbols() : CORE_SYMBOLS).filter((sym) => state.tickers[sym]).map((sym) => {
@@ -3837,7 +3839,7 @@
       else if (issue.code === "stalled") needRefresh = true;
       else if (issue.code === "offline") { state.backoffSec = 0; needRefresh = true; }
       else if (issue.code === "settings") {
-        for (const key of settingsProblems(settings, VIEWS, ["break", "gap", "change", "az"])) {
+        for (const key of settingsProblems(settings, VIEWS, ["break", "gap", "gapUp", "gapDown", "change", "az"])) {
           settings[key] = JSON.parse(JSON.stringify(DEFAULT_SETTINGS[key]));
         }
         saveJsonStorage(STORAGE_KEYS.settings, settings);
