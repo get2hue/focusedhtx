@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Focused: solid 2px PMH/PML/PDH/PDL on every chart and taller charts for clearer candles
+
 - [x] EllyD: better morning selection (trade and watch lists, scored) and bullish / bearish line charts at the bottom
 
 - [x] EllyD: remove the seven level/indicator value boxes; 8 EMA #2962ff; solid green PMH, red PML and purple PDH/PDL
