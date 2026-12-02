@@ -1433,9 +1433,10 @@
     }
 
     // PMH / PML: today's premarket (04:00 - 09:30 ET)
-    let pmh = null, pml = null;
+    let pmh = null, pml = null, pmLast = null;
     for (const b of bars1m) {
       if (b.dateKey !== todayDate || b.session !== "premarket") continue;
+      pmLast = b.close;
       if (pmh === null || b.high > pmh) pmh = b.high;
       if (pml === null || b.low < pml) pml = b.low;
     }
@@ -1772,6 +1773,7 @@
       curEmas: { ema13: curE13, ema48: curE48, ema200: curE200 },
       pmh,
       pml,
+      pmLast,
       pdh,
       pdl,
       pdhZone,
@@ -3288,6 +3290,8 @@
   // Opening gap in percent: today's open (or the latest premarket price before the open) against yesterday's close.
   function pmGapOf(a) {
     if (!(a.priorClose > 0)) return 0;
+    // The premarket price against yesterday's close; it stays fixed at the last premarket price after the open.
+    if (a.pmLast > 0) return ((a.pmLast - a.priorClose) / a.priorClose) * 100;
     const reg = a.series["15m"].candles;
     const ref = reg.length && reg[0].session === "regular" ? reg[0].open : a.lastPrice;
     return ((ref - a.priorClose) / a.priorClose) * 100;
