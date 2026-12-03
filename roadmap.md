@@ -26,3 +26,7 @@
 ## Open
 - [x] EllyD: live list rows from the reference screenshot (setup, stop/target, fresh/wait tags, ticker filter), no GO once the newest price gives a gate back, card checklist agreeing with the banner, live price in the trade list.
 - [x] Potter: scan too slow / page not loading — find the cause and fix; then time every other page (Focused, Calculator, EllyD, Matty, Account) and fix what is slow or broken.
+
+## Open
+- [ ] EllyD: good tickers (IBM went up all day) are buried or missing — deep dive the scan / live / entry logic and fix.
+- [ ] EllyD: show a lot more tickers in the list the user marked (screenshot 21) and add sorting.

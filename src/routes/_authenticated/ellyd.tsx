@@ -4,7 +4,7 @@ import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme } from "@/c
 import { DEFAULT_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/lib/elly/config";
 import { knownDayRanges, loadDaily, loadDayRanges, loadFiveMinute, loadGapFeeds } from "@/lib/elly/data";
 import { gapOf, rankGaps, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type Pick } from "@/lib/elly/gaps";
-import { marketRead, rankLive, type Live } from "@/lib/elly/live";
+import { boardOf, marketRead, rankLive, type Live } from "@/lib/elly/live";
 import { SCAN_UNIVERSE } from "@/lib/elly/universe";
 import { analyze, clock, et, rankBoard, type Analysis, type Dir, type EBar, type State } from "@/lib/elly/engine";
 
@@ -25,7 +25,11 @@ export const Route = createFileRoute("/_authenticated/ellyd")({
   component: EllyPage,
 });
 
-const WATCH_KEY = "ellyd.watch", SOUND_KEY = "ellyd.sound";
+const WATCH_KEY = "ellyd.watch", SOUND_KEY = "ellyd.sound", SORT_KEY = "ellyd.boardSort";
+const BOARD_SORTS = [["SIGNAL", "Signal"], ["MOVE", "Biggest move"], ["GAP", "Biggest gap"], ["AZ", "A–Z"]] as const;
+type BoardSort = (typeof BOARD_SORTS)[number][0];
+const SIGNAL_RANK: Record<State, number> = { TRIGGERED: 0, READY: 1, WATCH: 2, CHOP: 3, DONE: 4 };
+type BoardSide = "ALL" | "LONG" | "SHORT" | "ACTIVE";
 const PINNED = ["SPY", "QQQ"];
 const MAX_EXTRA = 30;
 /** Tickers opened from the watch list or the day's movers stay on the board for this visit only. */
@@ -155,7 +159,9 @@ function EllyPage() {
   // The board: the two index funds, this morning's picks, then anything added by hand.
   const trade = useMemo(() => picks.filter((p) => p.tier === "TRADE"), [picks]);
   const watch = useMemo(() => picks.filter((p) => p.tier === "WATCH"), [picks]);
-  const pickKey = trade.slice(0, ELLY_CONFIG.boardCount).map((p) => p.symbol).join(",");
+  const pickKey = useMemo(() => boardOf(trade, live, ELLY_CONFIG.boardCount).join(","), [trade, live]);
+  const [boardSort, setBoardSort] = useState<BoardSort>("SIGNAL");
+  const [boardSide, setBoardSide] = useState<BoardSide>("ALL");
   const watchlist = useMemo(() => [...new Set([...PINNED, ...(pickKey ? pickKey.split(",") : []), ...extras, ...peek])], [pickKey, extras, peek]);
 
   useEffect(() => {
@@ -163,6 +169,8 @@ function EllyPage() {
       const w: unknown = JSON.parse(window.localStorage.getItem(WATCH_KEY) ?? "null");
       if (Array.isArray(w)) setExtras([...new Set(w.filter((s): s is string => typeof s === "string" && TICKER.test(s) && !PINNED.includes(s)))].slice(0, MAX_EXTRA));
       setSound(window.localStorage.getItem(SOUND_KEY) !== "off");
+      const sort = window.localStorage.getItem(SORT_KEY);
+      if (BOARD_SORTS.some(([k]) => k === sort)) setBoardSort(sort as BoardSort);
       setCanNotify(typeof Notification !== "undefined" && Notification.permission === "granted");
     } catch { /* keep the defaults */ }
     setReady(true);
@@ -290,6 +298,31 @@ function EllyPage() {
     return [a];
   })), [feeds, watchlist]);
   const bySymbol = useMemo(() => new Map(rows.map((r) => [r.symbol, r])), [rows]);
+  // Each chip's move today (from yesterday's close in the daily bars) and its premarket gap from the scan.
+  const dayPct = useMemo(() => {
+    const out = new Map<string, number>();
+    for (const r of rows) {
+      const daily = feeds[r.symbol]?.daily ?? [], today = r.updated == null ? "" : et(r.updated).day;
+      const prev = daily.filter((d) => et(d.t).day < today).pop()?.c;
+      if (prev && r.price != null) out.set(r.symbol, ((r.price - prev) / prev) * 100);
+    }
+    return out;
+  }, [rows, feeds]);
+  const gapPct = useMemo(() => new Map(gaps.map((g) => [g.symbol, g.gapPct])), [gaps]);
+  // The board as shown: SPY and QQQ lead, the rest in the chosen order.
+  const chips = useMemo(() => {
+    const side = (r: Analysis) => r.dir ?? preSide(r);
+    const size = (m: Map<string, number>, r: Analysis) => Math.abs(m.get(r.symbol) ?? 0);
+    const list = rows.filter((r) => PINNED.includes(r.symbol) || boardSide === "ALL" || (boardSide === "ACTIVE" ? r.state === "TRIGGERED" || r.state === "READY" || r.state === "WATCH" : side(r) === boardSide));
+    const byMove = (a: Analysis, b: Analysis) => size(dayPct, b) - size(dayPct, a);
+    // Signal order: entry, ready, watch, no trade, done; the bigger move first inside each.
+    const order = boardSort === "MOVE" ? byMove
+      : boardSort === "GAP" ? (a: Analysis, b: Analysis) => size(gapPct, b) - size(gapPct, a)
+      : boardSort === "AZ" ? (a: Analysis, b: Analysis) => a.symbol.localeCompare(b.symbol)
+      : (a: Analysis, b: Analysis) => SIGNAL_RANK[a.state] - SIGNAL_RANK[b.state] || byMove(a, b);
+    const sorted = list.slice().sort(order);
+    return [...sorted.filter((r) => PINNED.includes(r.symbol)), ...sorted.filter((r) => !PINNED.includes(r.symbol))];
+  }, [rows, boardSort, boardSide, dayPct, gapPct]);
   const triggers = useMemo(() => rows.flatMap((r) => r.alerts.filter((a) => a.kind === "TRIGGER")).sort((a, b) => b.t - a.t), [rows]);
   const selected = bySymbol.get(picked) ?? rows[0];
   // The market read: SPY and QQQ against their own premarket range, once the session is open.
@@ -370,11 +403,22 @@ function EllyPage() {
         )}
 
         <section aria-label="Board" className="grid gap-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div role="group" aria-label="Sort the board" className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[12.5px] font-semibold text-muted-foreground">Sort</span>
+              {BOARD_SORTS.map(([key, label]) => <button key={key} type="button" aria-pressed={boardSort === key} onClick={() => { setBoardSort(key); store(SORT_KEY, key); }} className={pill(boardSort === key)}>{label}</button>)}
+            </div>
+            <div role="group" aria-label="Show on the board" className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[12.5px] font-semibold text-muted-foreground">Show</span>
+              {([["ALL", "All"], ["ACTIVE", "Setups only"], ["LONG", "Calls"], ["SHORT", "Puts"]] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={boardSide === key} onClick={() => setBoardSide(key)} className={pill(boardSide === key)}>{label}</button>)}
+            </div>
+            <p className="text-[12.5px] text-muted-foreground">{chips.length} of {rows.length} tickers · entries are called for every ticker on the board</p>
+          </div>
           <div className="flex flex-wrap items-stretch gap-2">
-            {rows.map((r) => (
+            {chips.map((r) => (
               <button key={r.symbol} type="button" data-state={r.state} aria-pressed={selected?.symbol === r.symbol} onClick={() => setPicked(r.symbol)} className={`grid min-w-[112px] gap-1 rounded-lg border-[1.5px] px-3 py-2 text-left shadow-box ${selected?.symbol === r.symbol ? "border-brand bg-muted" : "border-edge bg-card"}`}>
                 <span className="flex items-baseline justify-between gap-3"><span className="text-[15px] font-bold">{r.symbol}</span><span className="text-[12.5px] font-semibold tabular-nums text-muted-foreground">{money(r.price)}</span></span>
-                <span className={`justify-self-start rounded-full px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide ${chipClass(r)}`}>{chipWord(r)}</span>
+                <span className="flex items-center justify-between gap-2"><span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide ${chipClass(r)}`}>{chipWord(r)}</span>{dayPct.has(r.symbol) && <span className={`text-[11.5px] font-semibold tabular-nums ${(dayPct.get(r.symbol) ?? 0) >= 0 ? "text-long" : "text-short"}`}>{pct(dayPct.get(r.symbol) ?? 0)}</span>}</span>
               </button>
             ))}
             {rows.length === 0 && <p className="self-center text-[14px] text-muted-foreground">{busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</p>}
@@ -396,7 +440,7 @@ function EllyPage() {
               <p className="basis-full text-[12.5px] text-muted-foreground">
                 {gaps.length
                   ? view === "TRADE"
-                    ? `Scanned ${gaps.length} of ${SCAN_UNIVERSE.length} · every stock beyond yesterday's high or low before the bell · best score first, the top ${ELLY_CONFIG.boardCount} are on the board · as of ${clock(scanAsOf)} ET`
+                    ? `Scanned ${gaps.length} of ${SCAN_UNIVERSE.length} · every stock beyond yesterday's high or low before the bell · best score first · the board follows the ${ELLY_CONFIG.boardCount} strongest · as of ${clock(scanAsOf)} ET`
                     : view === "WATCH"
                       ? `Still inside yesterday's range, within ${ELLY_CONFIG.pick.nearPct}% of breaking it · best score first · as of ${clock(scanAsOf)} ET`
                       : `${strong.length} gapped ${ELLY_CONFIG.gapMinPct}%+ · biggest first · as of ${clock(scanAsOf)} ET`

@@ -1,5 +1,5 @@
 import { ELLY_CONFIG } from "./config";
-import type { DayRange, Gap } from "./gaps";
+import type { DayRange, Gap, Pick } from "./gaps";
 
 // ---- live setups across the whole list ----
 // The sheet's three gates, read from each stock's latest finished 10-minute close in the scan feed:
@@ -105,6 +105,18 @@ export function rankLive(gaps: Gap[], now: number, exact: Record<string, DayRang
     .sort((a, b) => (a.tier !== b.tier ? (a.tier === "GO" ? -1 : 1)
       : a.tier === "GO" ? Number(b.status === "FRESH") - Number(a.status === "FRESH") || Math.abs(a.fromPct) - Math.abs(b.fromPct) || a.symbol.localeCompare(b.symbol)
       : Math.abs(b.changePct) - Math.abs(a.changePct) || a.symbol.localeCompare(b.symbol)));
+}
+
+// ---- which stocks the board follows by itself ----
+// Entries are only called for stocks on the board, so it must hold the stocks that are really moving.
+// Before the bell that is the best morning picks. Once the session is open it is every stock beyond both
+// its premarket range and yesterday's range, the biggest move of the day first: those two gates hold
+// still while the 8 EMA gate flips minute to minute, so a trending stock stays put through its pullbacks.
+// Morning picks fill whatever room is left.
+export function boardOf(trade: readonly Pick[], live: readonly Live[], count: number): string[] {
+  const moving = live.filter((l) => l.outsideDay && l.outOfMiddle)
+    .sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct) || a.symbol.localeCompare(b.symbol));
+  return [...new Set([...moving.map((l) => l.symbol), ...trade.map((p) => p.symbol)])].slice(0, count);
 }
 
 // ---- the market read at the top of the page ----

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gapOf, type GapFeed } from "@/lib/elly/gaps";
-import { liveOf, marketRead, rankLive } from "@/lib/elly/live";
+import { boardOf, liveOf, marketRead, rankLive } from "@/lib/elly/live";
 
 const OPEN = 1_000_000;
 // 5-minute closes: `pre` ends at the open, `session` starts at it. Yesterday's range is 95–100.
@@ -75,5 +75,24 @@ describe("EllyD market read", () => {
     expect(marketRead([row("SPY", 97), row("QQQ", 98.5)])?.tone).toBe("DOWN");
     expect(marketRead([row("SPY", 103), row("QQQ", 100)])?.tone).toBe("MIXED");
     expect(marketRead([{ ...row("SPY", 103), pmh: null }])).toBeNull();
+  });
+});
+
+describe("EllyD board", () => {
+  const pre = [...flat(10, 99), ...flat(10, 101)];
+  const pick = (symbol: string) => ({ symbol }) as Parameters<typeof boardOf>[0][number];
+  it("follows the morning picks before the bell", () => {
+    expect(boardOf([pick("A"), pick("B"), pick("C")], [], 2)).toEqual(["A", "B"]);
+  });
+  it("follows the stocks beyond both ranges once the session is open, the biggest move first, and keeps one through an 8 EMA pullback", () => {
+    const run = [102, 104, 106, 108, 110, 112, 114, 116];
+    const far = live(feed("BIG", pre, run), 8)!;
+    const rows = [
+      live(feed("SMALL", pre, [102, 103]), 2)!,
+      live(feed("BIG", pre, [...run, far.ema8 * 0.99]), 9)!, // lost the 8 EMA for now: WATCH, still beyond both ranges
+      live(feed("IN", [...flat(10, 96), ...flat(10, 97)], [97.5, 98]), 2)!, // inside yesterday's range
+    ];
+    expect(rows[1]!.tier).toBe("WATCH");
+    expect(boardOf([pick("A"), pick("SMALL")], rows, 4)).toEqual(["BIG", "SMALL", "A"]);
   });
 });
