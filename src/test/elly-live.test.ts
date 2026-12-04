@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { gapOf, type GapFeed } from "@/lib/elly/gaps";
-import { boardOf, liveOf, marketRead, rankLive } from "@/lib/elly/live";
+import { gapOf, rankPicks, type GapFeed } from "@/lib/elly/gaps";
+import { boardOf, liveOf, marketRead, rankLive, rankRipe } from "@/lib/elly/live";
 
 const OPEN = 1_000_000;
 // 5-minute closes: `pre` ends at the open, `session` starts at it. Yesterday's range is 95–100.
@@ -94,5 +94,39 @@ describe("EllyD board", () => {
     ];
     expect(rows[1]!.tier).toBe("WATCH");
     expect(boardOf([pick("A"), pick("SMALL")], rows, 4)).toEqual(["BIG", "SMALL", "A"]);
+  });
+});
+
+describe("EllyD ripe now", () => {
+  const up = (sym: string, pre: number[], session: number[]) => gapOf(feed(sym, pre, session))!;
+  it("lists after the open only gappers that pass all three gates the way they gapped, the pullback first", () => {
+    // prev 98: premarket 101 is a +3.1% gap up.
+    const pre = [...flat(10, 99), ...flat(10, 101)];
+    const goFar = up("FAR", pre, [102, 103]);
+    const goAt = up("AT", pre, [102, 103, 101.05]);
+    // GO but no gap: premarket sits at yesterday's close.
+    const flatPre = gapOf({ ...feed("FLAT", [...flat(10, 97), ...flat(10, 98)], [100.5, 101]), prev: 98 })!;
+    const lives = rankLive([goFar, goAt, flatPre], OPEN + 900);
+    const ripe = rankRipe([], lives, 1, true);
+    expect(ripe.map((r) => [r.symbol, r.status])).toEqual([["AT", "FRESH"], ["FAR", "WAIT"]]);
+  });
+  it("lists before the open the gappers whose premarket is already beyond yesterday's range", () => {
+    const g = up("PRE", [...flat(10, 99), ...flat(10, 101)], []);
+    const picks = rankPicks([g]);
+    expect(picks[0]).toMatchObject({ tier: "TRADE", dir: "LONG" });
+    expect(rankRipe(picks, [], 1, false).map((r) => [r.symbol, r.status])).toEqual([["PRE", "PRE"]]);
+    expect(rankRipe(picks, [], 5, false)).toEqual([]);
+  });
+});
+
+describe("EllyD ripe now: the 8 EMA tap", () => {
+  it("keeps a trending gapper whose last close dipped just under the 8 EMA as TAP, and drops one that fell far under it", () => {
+    const pre = [...flat(10, 99), ...flat(10, 101)];
+    const run = [102, 104, 106, 108, 110, 112, 114, 116];
+    const far = live(feed("RUN", pre, run), 8)!;
+    const tap = gapOf(feed("RUN", pre, [...run, far.ema8 * 0.999, far.ema8 * 0.999]))!;
+    const deep = gapOf(feed("DEEP", pre, [...run, far.ema8 * 0.98, far.ema8 * 0.98]))!;
+    const lives = rankLive([tap, deep], OPEN + 10 * 300);
+    expect(rankRipe([], lives, 1, true).map((r) => [r.symbol, r.status])).toEqual([["RUN", "TAP"]]);
   });
 });

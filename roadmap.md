@@ -28,5 +28,5 @@
 - [x] Potter: scan too slow / page not loading — find the cause and fix; then time every other page (Focused, Calculator, EllyD, Matty, Account) and fix what is slow or broken.
 
 ## Open
-- [ ] EllyD: good tickers (IBM went up all day) are buried or missing — deep dive the scan / live / entry logic and fix.
-- [ ] EllyD: show a lot more tickers in the list the user marked (screenshot 21) and add sorting.
+- [x] EllyD: good tickers (IBM went up all day) are buried or missing — deep dive the scan / live / entry logic and fix; "Ripe now" PM gappers at the top.
+- [x] EllyD: show a lot more tickers in the list the user marked (screenshot 21) and add sorting.

@@ -30,12 +30,24 @@ function slim(json: Spark) {
   for (const row of json.spark?.result ?? []) {
     const r = row.response?.[0];
     const prev = r?.meta?.previousClose ?? r?.meta?.chartPreviousClose;
-    const open = r?.meta?.currentTradingPeriod?.regular?.start, end = r?.meta?.currentTradingPeriod?.regular?.end;
+    const period = r?.meta?.currentTradingPeriod;
+    let open = period?.regular?.start, end = period?.regular?.end;
     const ts = r?.timestamp, closes = r?.indicators?.quote?.[0]?.close;
     if (!row.symbol || typeof prev !== "number" || typeof open !== "number" || !Array.isArray(ts) || !Array.isArray(closes)) continue;
     const t: number[] = [], c: (number | null)[] = [];
     // Today starts with the premarket; older bars only give yesterday's session range.
-    const dayStart = r?.meta?.currentTradingPeriod?.pre?.start ?? open - PRE_SEC, session = typeof end === "number" ? end - open : SESSION_SEC;
+    let dayStart = period?.pre?.start ?? open - PRE_SEC;
+    // Overnight and over weekends Yahoo already points at the next session, which has no prices yet:
+    // until its premarket starts the scan reads the last session instead of coming back empty.
+    if (Date.now() / 1000 < dayStart) {
+      const last = ts.filter((n): n is number => typeof n === "number" && n < dayStart).pop();
+      if (last != null) {
+        const back = Math.max(1, Math.ceil((open - last) / DAY_SEC)) * DAY_SEC;
+        open -= back; dayStart -= back;
+        if (typeof end === "number") end -= back;
+      }
+    }
+    const session = typeof end === "number" ? end - open : SESSION_SEC;
     let yDay = Infinity, yHi: number | null = null, yLo: number | null = null;
     for (let i = 0; i < ts.length; i++) {
       const at = ts[i], v = closes[i];

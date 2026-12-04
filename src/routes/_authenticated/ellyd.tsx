@@ -4,7 +4,7 @@ import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme } from "@/c
 import { DEFAULT_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/lib/elly/config";
 import { knownDayRanges, loadDaily, loadDayRanges, loadFiveMinute, loadGapFeeds } from "@/lib/elly/data";
 import { gapOf, rankGaps, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type Pick } from "@/lib/elly/gaps";
-import { boardOf, marketRead, rankLive, type Live } from "@/lib/elly/live";
+import { boardOf, marketRead, rankLive, rankRipe, type Live, type Ripe } from "@/lib/elly/live";
 import { SCAN_UNIVERSE } from "@/lib/elly/universe";
 import { analyze, clock, et, rankBoard, type Analysis, type Dir, type EBar, type State } from "@/lib/elly/engine";
 
@@ -31,6 +31,9 @@ type BoardSort = (typeof BOARD_SORTS)[number][0];
 const SIGNAL_RANK: Record<State, number> = { TRIGGERED: 0, READY: 1, WATCH: 2, CHOP: 3, DONE: 4 };
 type BoardSide = "ALL" | "LONG" | "SHORT" | "ACTIVE";
 const PINNED = ["SPY", "QQQ"];
+const RIPE_SORTS = [["RIPE", "Ripe first"], ["GAP", "Biggest gap"], ["MOVE", "Biggest move"], ["AZ", "A–Z"]] as const;
+type RipeSort = (typeof RIPE_SORTS)[number][0];
+const RIPE_PER_PAGE = 12;
 const MAX_EXTRA = 30;
 /** Tickers opened from the watch list or the day's movers stay on the board for this visit only. */
 const MAX_PEEK = 8;
@@ -159,7 +162,14 @@ function EllyPage() {
   // The board: the two index funds, this morning's picks, then anything added by hand.
   const trade = useMemo(() => picks.filter((p) => p.tier === "TRADE"), [picks]);
   const watch = useMemo(() => picks.filter((p) => p.tier === "WATCH"), [picks]);
-  const pickKey = useMemo(() => boardOf(trade, live, ELLY_CONFIG.boardCount).join(","), [trade, live]);
+  // Ripe now: the premarket gappers that pass the sheet's gates; they lead the board so entries are called for them.
+  const scanAt = useMemo(() => gaps.reduce((m, g) => Math.max(m, g.at), 0), [gaps]);
+  const sessionOpen = scanAt > 0 && et(scanAt).min >= ELLY_CONFIG.open + 10;
+  const ripe = useMemo(() => rankRipe(picks, live, ELLY_CONFIG.gapMinPct, sessionOpen), [picks, live, sessionOpen]);
+  const [ripeSort, setRipeSort] = useState<RipeSort>("RIPE");
+  const [ripeSide, setRipeSide] = useState<"ALL" | "LONG" | "SHORT">("ALL");
+  const [ripePage, setRipePage] = useState(0);
+  const pickKey = useMemo(() => [...new Set([...ripe.map((r) => r.symbol), ...boardOf(trade, live, ELLY_CONFIG.boardCount)])].slice(0, ELLY_CONFIG.boardCount).join(","), [ripe, trade, live]);
   const [boardSort, setBoardSort] = useState<BoardSort>("SIGNAL");
   const [boardSide, setBoardSide] = useState<BoardSide>("ALL");
   const watchlist = useMemo(() => [...new Set([...PINNED, ...(pickKey ? pickKey.split(",") : []), ...extras, ...peek])], [pickKey, extras, peek]);
@@ -330,6 +340,12 @@ function EllyPage() {
     const idx = PINNED.flatMap((sym) => { const a = bySymbol.get(sym); return a && !a.premarket ? [a] : []; });
     return idx.length === PINNED.length ? marketRead(idx.map((a) => ({ symbol: a.symbol, price: a.price, pmh: a.levels.PMH, pml: a.levels.PML, pdh: a.levels.PDH, pdl: a.levels.PDL }))) : null;
   }, [bySymbol]);
+  const ripeShown = useMemo(() => {
+    const list = ripe.filter((r) => ripeSide === "ALL" || r.dir === ripeSide);
+    return ripeSort === "RIPE" ? list : list.slice().sort((a, b) => ripeSort === "GAP" ? Math.abs(b.gapPct) - Math.abs(a.gapPct) : ripeSort === "MOVE" ? Math.abs(b.changePct) - Math.abs(a.changePct) : a.symbol.localeCompare(b.symbol));
+  }, [ripe, ripeSort, ripeSide]);
+  const ripePages = Math.max(1, Math.ceil(ripeShown.length / RIPE_PER_PAGE)), ripeAt = Math.min(ripePage, ripePages - 1);
+  const lastSession = scanAt > 0 && et(scanAt).day !== et(Date.now() / 1000).day;
   const liveQuery = liveFind.trim().toUpperCase();
   const liveShown = live.filter((l) => (liveSide === "ALL" || l.dir === liveSide) && (!liveQuery || l.symbol.includes(liveQuery)));
   const livePages = Math.max(1, Math.ceil(liveShown.length / ELLY_CONFIG.live.perPage)), liveAt = Math.min(livePage, livePages - 1);
@@ -401,6 +417,36 @@ function EllyPage() {
             <span className="block text-[13.5px] font-semibold">{clock(fresh.t)} ET · Stop {money(fresh.plan.stop)} · Target 1 {money(fresh.plan.t1)} · Runner target {money(fresh.plan.t2)}</span>
           </button>
         )}
+
+        <section aria-label="Ripe now" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-bold">Ripe now</h2>
+            <span className="rounded-full border border-pill px-2.5 py-0.5 text-[12px] font-bold tabular-nums">{ripe.length} gappers meet the criteria{sessionOpen ? ` · ${ripe.filter((r) => r.status === "FRESH" || r.status === "TAP").length} at the pullback now` : ""}</span>
+            <div className="ml-auto flex flex-wrap items-center gap-1.5">
+              {RIPE_SORTS.map(([key, label]) => <button key={key} type="button" aria-pressed={ripeSort === key} onClick={() => { setRipeSort(key); setRipePage(0); }} className={pill(ripeSort === key)}>{label}</button>)}
+              {(["ALL", "LONG", "SHORT"] as const).map((side) => <button key={side} type="button" aria-pressed={ripeSide === side} onClick={() => { setRipeSide(side); setRipePage(0); }} className={pill(ripeSide === side)}>{side === "ALL" ? "All" : side === "LONG" ? "Calls" : "Puts"}</button>)}
+            </div>
+            <p className="basis-full text-[12.5px] text-muted-foreground">
+              {gaps.length === 0 ? (scanFailed ? "The scan did not load — trying again shortly" : `Scanning all ${SCAN_UNIVERSE.length}…`)
+                : `${lastSession ? `Last session (${et(scanAt).day}) — the next premarket starts 04:00 ET · ` : ""}${sessionOpen
+                  ? `Gapped ${ELLY_CONFIG.gapMinPct}%+ the way it trades and passes all three gates now (out of the middle, outside day, 8 EMA agrees), or is tapping the 8 EMA while still beyond both levels`
+                  : `Gapped ${ELLY_CONFIG.gapMinPct}%+ with premarket already beyond yesterday's high or low — wait for the open, the break and the pullback`} · as of ${clock(scanAt)} ET`}
+            </p>
+          </div>
+          {gaps.length > 0 && ripeShown.length === 0 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : sessionOpen ? "No gapper passes all three gates right now — see Live setups below for the ones one gate short." : "No gapper is beyond yesterday's range yet."}</p>}
+          {ripeShown.length > 0 && (
+            <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {ripeShown.slice(ripeAt * RIPE_PER_PAGE, (ripeAt + 1) * RIPE_PER_PAGE).map((r) => <RipeCard key={r.symbol} r={r} on={selected?.symbol === r.symbol} onOpen={() => openChart(r.symbol)} />)}
+            </ol>
+          )}
+          {ripePages > 1 && (
+            <div className="flex items-center justify-center gap-3 text-[13px] font-semibold">
+              <button type="button" disabled={ripeAt === 0} onClick={() => setRipePage(ripeAt - 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Previous</button>
+              <span className="tabular-nums text-muted-foreground">{ripeAt + 1} / {ripePages}</span>
+              <button type="button" disabled={ripeAt >= ripePages - 1} onClick={() => setRipePage(ripeAt + 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Next</button>
+            </div>
+          )}
+        </section>
 
         <section aria-label="Board" className="grid gap-2">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -732,6 +778,22 @@ function MoverLine({ m }: { m: Mover }) {
 }
 
 /** The premarket and today's session as one small line, with yesterday's close dashed and the open marked. */
+function RipeCard({ r, on, onOpen }: { r: Ripe; on: boolean; onOpen: () => void }) {
+  const long = r.dir === "LONG", tone = long ? "text-long" : "text-short", l = r.live;
+  const tag = r.status === "FRESH" ? "At the pullback now" : r.status === "TAP" ? `Tapping the 8 EMA — wait for the ${long ? "higher low" : "rejection wick"}` : r.status === "WAIT" ? "Extended — wait for the pullback" : "Wait for the open";
+  const setup = l ? `${l.setup === "L" ? `L entry · ${l.triggerName} retest` : "E entry · 8 EMA tap"} $${money(l.trigger)}` : r.pick ? `${pct(r.pick.thruPct)} beyond yesterday's ${long ? "high" : "low"} $${money(r.pick.level)}` : "";
+  return (
+    <li>
+      <button type="button" onClick={onOpen} aria-pressed={on} className={`grid h-full w-full gap-1 rounded-lg border-[1.5px] border-l-[5px] p-2.5 text-left shadow-box ${long ? "border-l-long" : "border-l-short"} ${on ? "border-brand bg-muted" : "border-edge bg-card"}`}>
+        <span className="flex flex-wrap items-baseline gap-x-2"><span className={`text-[16px] font-bold ${tone}`}>{r.symbol}</span><span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide text-background ${long ? "bg-long" : "bg-short"}`}>{long ? "Calls" : "Puts"}</span><span className={`text-[13px] font-bold tabular-nums ${tone}`}>Gap {pct(r.gapPct)}</span><span className="ml-auto text-[12.5px] font-semibold tabular-nums">${money(r.price)} <span className={r.changePct >= 0 ? "text-long" : "text-short"}>{pct(r.changePct)}</span></span></span>
+        <span className={`text-[12.5px] font-bold ${r.status === "FRESH" || r.status === "TAP" ? tone : "text-muted-foreground"}`}>{tag}</span>
+        <span className="truncate text-[12.5px] tabular-nums text-muted-foreground">{setup}</span>
+        {l && (l.stop != null || l.target != null) && <span className="truncate text-[12px] tabular-nums text-muted-foreground">{l.stop != null ? `Stop ≈ $${money(l.stop)}` : ""}{l.stop != null && l.target != null ? " · " : ""}{l.target != null ? `Target 1 ≈ $${money(l.target)}` : ""}</span>}
+      </button>
+    </li>
+  );
+}
+
 function GapLine({ g }: { g: Gap }) {
   const W = 200, H = 44, pts = g.line;
   if (pts.length < 2) return <span className="hidden sm:block" />;

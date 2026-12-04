@@ -68,6 +68,8 @@ export const ELLY_CONFIG = {
   moverVerify: 20,
   /** Live setups: the 8 EMA needs this many finished 10-minute closes (premarket included); rows per page. */
   live: { minCandles: 8, perPage: 10 },
+  /** Ripe now: a gapper beyond both levels whose 10-minute close sits at most this percent across the 8 EMA is a pullback in progress (TAP). */
+  ripe: { tapPct: 0.5 },
   moversPerPage: 5,
 } as const;
 
