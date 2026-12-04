@@ -7,3 +7,4 @@
 - The self-healing check (`settingsProblems`, `diagnoseSite`, `healSummary`) sits (tested by `src/test/self-heal.test.ts`); `runSelfHeal` runs it from the 1s timer in the open page, repairs via `applyHealFixes`, and reports in `#healText` / `#healBar`. Why: a static file has no server job.
 - The line chart's colour comes from `lineTone`: the first 15m break, else the day's direction. Why: the line must agree with the card's break tag.
 - Focused desktop: the last `@media (min-width: 900px)` block centres `body` at a capped `max-width`. Why: full width too wide.
+- All-list ties: tickers that broke on the same 15m candle are ordered by `lead` (the day's move the way they broke), never by list position. Why: list order put the Mag 7 on top every day.
