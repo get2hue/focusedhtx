@@ -99,7 +99,7 @@ describe("EllyD board", () => {
 
 describe("EllyD ripe now", () => {
   const up = (sym: string, pre: number[], session: number[]) => gapOf(feed(sym, pre, session))!;
-  it("lists after the open only gappers that pass all three gates the way they gapped, the pullback first", () => {
+  it("lists after the open every stock that passes all three gates, gappers first, then the pullback first", () => {
     // prev 98: premarket 101 is a +3.1% gap up.
     const pre = [...flat(10, 99), ...flat(10, 101)];
     const goFar = up("FAR", pre, [102, 103]);
@@ -108,14 +108,14 @@ describe("EllyD ripe now", () => {
     const flatPre = gapOf({ ...feed("FLAT", [...flat(10, 97), ...flat(10, 98)], [100.5, 101]), prev: 98 })!;
     const lives = rankLive([goFar, goAt, flatPre], OPEN + 900);
     const ripe = rankRipe([], lives, 1, true);
-    expect(ripe.map((r) => [r.symbol, r.status])).toEqual([["AT", "FRESH"], ["FAR", "WAIT"]]);
+    expect(ripe.map((r) => [r.symbol, r.status, r.gapper])).toEqual([["AT", "FRESH", true], ["FAR", "WAIT", true], ["FLAT", ripe[2]?.status, false]]);
   });
-  it("lists before the open the gappers whose premarket is already beyond yesterday's range", () => {
+  it("lists before the open every stock whose premarket is already beyond yesterday's range", () => {
     const g = up("PRE", [...flat(10, 99), ...flat(10, 101)], []);
     const picks = rankPicks([g]);
     expect(picks[0]).toMatchObject({ tier: "TRADE", dir: "LONG" });
     expect(rankRipe(picks, [], 1, false).map((r) => [r.symbol, r.status])).toEqual([["PRE", "PRE"]]);
-    expect(rankRipe(picks, [], 5, false)).toEqual([]);
+    expect(rankRipe(picks, [], 5, false).map((r) => [r.symbol, r.gapper])).toEqual([["PRE", false]]);
   });
 });
 

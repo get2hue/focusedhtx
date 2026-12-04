@@ -142,17 +142,19 @@ export function marketRead(rows: IndexRead[]): Market | null {
   return { tone: "MIXED", title: "Mixed", why: `${seen.map((s) => `${s.symbol} ${s.price.toFixed(2)} is ${word[s.side]}`).join(", ")}.`, how: "Be picky: only stocks out of their own middle with the 8 EMA agreeing." };
 }
 
-// ---- ripe now: the premarket gappers that meet the sheet ----
-// The top of the page. After the open: a stock that gapped at least `minGap` percent the way it trades
-// and passes all three gates on the newest price (a live GO). Before the open: a gapper whose premarket
-// price is already beyond yesterday's high or low (a TRADE pick). At the pullback now first, then the
-// biggest gap. A gapper still beyond both levels whose last 10-minute close dipped just across the 8 EMA
+// ---- ripe now: every stock that meets the sheet, premarket gappers first ----
+// The top of the page. After the open: every stock that passes all three gates on the newest price (a live GO).
+// Before the open: every stock whose premarket price is already beyond yesterday's high or low (a TRADE pick).
+// Stocks that gapped at least `minGap` percent the way they trade (`gapper`) lead; within each group the ones
+// at the pullback now come first, then the biggest gap. A gapper still beyond both levels whose last 10-minute close dipped just across the 8 EMA
 // (within `ripe.tapPct`) is listed as TAP: that is the E-entry pullback in progress, not a broken trend, so
 // it waits for the higher low (calls) or rejection wick (puts). A list to open charts from; the entry itself is still called by the engine on the chart.
 export type Ripe = {
   symbol: string; name: string; dir: "LONG" | "SHORT"; gapPct: number; price: number; changePct: number;
   /** FRESH = at the level or 8 EMA now; TAP = dipped just across the 8 EMA, still beyond both levels; WAIT = all gates pass but extended; PRE = before the open. */
   status: "FRESH" | "TAP" | "WAIT" | "PRE";
+  /** Gapped at least the minimum the way it trades: these lead the list. */
+  gapper: boolean;
   live: Live | null; pick: Pick | null;
 };
 const RIPE_ORDER = { FRESH: 0, TAP: 1, WAIT: 2, PRE: 3 } as const;
@@ -170,12 +172,12 @@ export function rankRipe(picks: readonly Pick[], live: readonly Live[], minGap: 
   const bySym = new Map(picks.map((p) => [p.symbol, p]));
   const out: Ripe[] = sessionOpen
     ? live.flatMap((l) => {
-        const status = gapped(l.dir, l.gapPct) ? ripeStatus(l) : null;
-        return status ? [{ symbol: l.symbol, name: l.name, dir: l.dir, gapPct: l.gapPct, price: l.price, changePct: l.changePct, status, live: l, pick: bySym.get(l.symbol) ?? null }] : [];
+        const status = ripeStatus(l);
+        return status ? [{ symbol: l.symbol, name: l.name, dir: l.dir, gapPct: l.gapPct, price: l.price, changePct: l.changePct, status, gapper: gapped(l.dir, l.gapPct), live: l, pick: bySym.get(l.symbol) ?? null }] : [];
       })
-    : picks.filter((p) => p.tier === "TRADE" && gapped(p.dir, p.gapPct)).map((p) => ({
+    : picks.filter((p) => p.tier === "TRADE").map((p) => ({
         symbol: p.symbol, name: p.name, dir: p.dir, gapPct: p.gapPct, price: p.gap.price, changePct: ((p.gap.price - p.gap.prev) / p.gap.prev) * 100,
-        status: "PRE", live: null, pick: p,
+        status: "PRE", gapper: gapped(p.dir, p.gapPct), live: null, pick: p,
       }));
-  return out.sort((a, b) => RIPE_ORDER[a.status] - RIPE_ORDER[b.status] || Math.abs(b.gapPct) - Math.abs(a.gapPct) || a.symbol.localeCompare(b.symbol));
+  return out.sort((a, b) => Number(b.gapper) - Number(a.gapper) || RIPE_ORDER[a.status] - RIPE_ORDER[b.status] || Math.abs(b.gapPct) - Math.abs(a.gapPct) || a.symbol.localeCompare(b.symbol));
 }

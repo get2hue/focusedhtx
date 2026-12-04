@@ -29,6 +29,7 @@ const ALLOWED_SYMBOLS = new Set([
   "RTX", "GD", "NOC", "HON", "GE", "MMM", "EMR", "ETN", "PH", "ROK", "CARR", "OTIS",
   "JCI", "UNP", "NSC", "CSX", "UPS", "FDX", "DAL", "UAL", "AAL", "LUV", "T", "VZ",
   "TMUS", "CHTR", "CMCSA", "WBD", "PSKY", "BABA", "JD", "PDD", "BIDU", "BILI", "FUTU",
+  "ABT", "ACN", "AIG", "AMT", "BMY", "CVS", "DHR", "LIN", "MET", "MO", "PM", "SO", "SPG", "USB", "ADI", "ADP", "ADSK", "AEP", "AXON", "AZN", "BKR", "CCEP", "CDW", "CPRT", "CSGP", "CTAS", "CTSH", "EXC", "FANG", "FAST", "GEHC", "GFS", "IDXX", "KDP", "MELI", "ODFL", "ORLY", "PAYX", "PCAR", "ROP", "ROST", "TRI", "TTD", "VRSK", "XEL", "ELV", "CI", "PGR", "CB", "TJX", "BDX", "ZTS", "ADM", "MCK", "HCA", "NEM", "FCX", "GEV",
 ]);
 
 // "daily" returns the exchange's official daily bars instead of minute bars.

@@ -30,3 +30,7 @@
 ## Open
 - [x] EllyD: good tickers (IBM went up all day) are buried or missing — deep dive the scan / live / entry logic and fix; "Ripe now" PM gappers at the top.
 - [x] EllyD: show a lot more tickers in the list the user marked (screenshot 21) and add sorting.
+
+## Open
+- [x] EllyD: Ripe now lists every stock passing all three gates, gappers first.
+- [x] Add the missing S&P 100 / Nasdaq 100 stocks to the shared stock list (Focused, EllyD, Potter, Matty).

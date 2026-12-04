@@ -162,7 +162,7 @@ function EllyPage() {
   // The board: the two index funds, this morning's picks, then anything added by hand.
   const trade = useMemo(() => picks.filter((p) => p.tier === "TRADE"), [picks]);
   const watch = useMemo(() => picks.filter((p) => p.tier === "WATCH"), [picks]);
-  // Ripe now: the premarket gappers that pass the sheet's gates; they lead the board so entries are called for them.
+  // Ripe now: every stock that passes the sheet's gates, premarket gappers first; they lead the board so entries are called for them.
   const scanAt = useMemo(() => gaps.reduce((m, g) => Math.max(m, g.at), 0), [gaps]);
   const sessionOpen = scanAt > 0 && et(scanAt).min >= ELLY_CONFIG.open + 10;
   const ripe = useMemo(() => rankRipe(picks, live, ELLY_CONFIG.gapMinPct, sessionOpen), [picks, live, sessionOpen]);
@@ -421,7 +421,7 @@ function EllyPage() {
         <section aria-label="Ripe now" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-bold">Ripe now</h2>
-            <span className="rounded-full border border-pill px-2.5 py-0.5 text-[12px] font-bold tabular-nums">{ripe.length} gappers meet the criteria{sessionOpen ? ` · ${ripe.filter((r) => r.status === "FRESH" || r.status === "TAP").length} at the pullback now` : ""}</span>
+            <span className="rounded-full border border-pill px-2.5 py-0.5 text-[12px] font-bold tabular-nums">{ripe.length} meet the criteria · {ripe.filter((r) => r.gapper).length} gapped {ELLY_CONFIG.gapMinPct}%+{sessionOpen ? ` · ${ripe.filter((r) => r.status === "FRESH" || r.status === "TAP").length} at the pullback now` : ""}</span>
             <div className="ml-auto flex flex-wrap items-center gap-1.5">
               {RIPE_SORTS.map(([key, label]) => <button key={key} type="button" aria-pressed={ripeSort === key} onClick={() => { setRipeSort(key); setRipePage(0); }} className={pill(ripeSort === key)}>{label}</button>)}
               {(["ALL", "LONG", "SHORT"] as const).map((side) => <button key={side} type="button" aria-pressed={ripeSide === side} onClick={() => { setRipeSide(side); setRipePage(0); }} className={pill(ripeSide === side)}>{side === "ALL" ? "All" : side === "LONG" ? "Calls" : "Puts"}</button>)}
@@ -429,11 +429,11 @@ function EllyPage() {
             <p className="basis-full text-[12.5px] text-muted-foreground">
               {gaps.length === 0 ? (scanFailed ? "The scan did not load — trying again shortly" : `Scanning all ${SCAN_UNIVERSE.length}…`)
                 : `${lastSession ? `Last session (${et(scanAt).day}) — the next premarket starts 04:00 ET · ` : ""}${sessionOpen
-                  ? `Gapped ${ELLY_CONFIG.gapMinPct}%+ the way it trades and passes all three gates now (out of the middle, outside day, 8 EMA agrees), or is tapping the 8 EMA while still beyond both levels`
-                  : `Gapped ${ELLY_CONFIG.gapMinPct}%+ with premarket already beyond yesterday's high or low — wait for the open, the break and the pullback`} · as of ${clock(scanAt)} ET`}
+                  ? `Every stock that passes all three gates now (out of the middle, outside day, 8 EMA agrees), or is tapping the 8 EMA while still beyond both levels · premarket gappers (${ELLY_CONFIG.gapMinPct}%+) first`
+                  : `Every stock with premarket already beyond yesterday's high or low, gappers (${ELLY_CONFIG.gapMinPct}%+) first — wait for the open, the break and the pullback`} · as of ${clock(scanAt)} ET`}
             </p>
           </div>
-          {gaps.length > 0 && ripeShown.length === 0 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : sessionOpen ? "No gapper passes all three gates right now — see Live setups below for the ones one gate short." : "No gapper is beyond yesterday's range yet."}</p>}
+          {gaps.length > 0 && ripeShown.length === 0 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : sessionOpen ? "No stock passes all three gates right now — see Live setups below for the ones one gate short." : "No stock is beyond yesterday's range yet."}</p>}
           {ripeShown.length > 0 && (
             <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {ripeShown.slice(ripeAt * RIPE_PER_PAGE, (ripeAt + 1) * RIPE_PER_PAGE).map((r) => <RipeCard key={r.symbol} r={r} on={selected?.symbol === r.symbol} onOpen={() => openChart(r.symbol)} />)}
