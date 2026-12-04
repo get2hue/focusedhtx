@@ -3,8 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { DEFAULT_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/lib/elly/config";
 import { knownDayRanges, loadDaily, loadDayRanges, loadFiveMinute, loadGapFeeds } from "@/lib/elly/data";
-import { gapOf, rankGaps, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type Pick } from "@/lib/elly/gaps";
-import { boardOf, marketRead, rankLive, rankRipe, type Live, type Ripe } from "@/lib/elly/live";
+import { gapOf, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type Pick } from "@/lib/elly/gaps";
+import { bestOf, boardOf, marketRead, rankLive, rankRipe, type Live, type Ripe } from "@/lib/elly/live";
 import { SCAN_UNIVERSE } from "@/lib/elly/universe";
 import { analyze, clock, et, rankBoard, type Analysis, type Dir, type EBar, type State } from "@/lib/elly/engine";
 
@@ -26,14 +26,15 @@ export const Route = createFileRoute("/_authenticated/ellyd")({
 });
 
 const WATCH_KEY = "ellyd.watch", SOUND_KEY = "ellyd.sound", SORT_KEY = "ellyd.boardSort";
-const BOARD_SORTS = [["SIGNAL", "Signal"], ["MOVE", "Biggest move"], ["GAP", "Biggest gap"], ["AZ", "A–Z"]] as const;
-type BoardSort = (typeof BOARD_SORTS)[number][0];
-const SIGNAL_RANK: Record<State, number> = { TRIGGERED: 0, READY: 1, WATCH: 2, CHOP: 3, DONE: 4 };
-type BoardSide = "ALL" | "LONG" | "SHORT" | "ACTIVE";
+const SORTS = [["SIGNAL", "Best first"], ["MOVE", "Biggest move"], ["GAP", "Biggest gap"], ["AZ", "A–Z"]] as const;
+type ListSort = (typeof SORTS)[number][0];
+const SHOWS = [["ALL", "All"], ["NOW", "At the pullback"], ["LONG", "Calls"], ["SHORT", "Puts"], ["ALMOST", "Almost"]] as const;
+type Show = (typeof SHOWS)[number][0];
 const PINNED = ["SPY", "QQQ"];
-const RIPE_SORTS = [["RIPE", "Ripe first"], ["GAP", "Biggest gap"], ["MOVE", "Biggest move"], ["AZ", "A–Z"]] as const;
-type RipeSort = (typeof RIPE_SORTS)[number][0];
-const RIPE_PER_PAGE = 12;
+const LIST_PER_PAGE = 15;
+/** The tickers in view refresh this often while the market is open; the whole list every FULL_EVERY of these. */
+const FAST_MS = 15_000, FULL_EVERY = 4, FULL_EVERY_CLOSED = 20, FAST_MAX = 40;
+const isMarketLive = () => { const n = et(Date.now() / 1000); return n.dow >= 1 && n.dow <= 5 && n.min >= ELLY_CONFIG.pmStart && n.min < ELLY_CONFIG.close; };
 const MAX_EXTRA = 30;
 /** Tickers opened from the watch list or the day's movers stay on the board for this visit only. */
 const MAX_PEEK = 8;
@@ -45,7 +46,6 @@ const CORE: Settings = DEFAULT_SETTINGS;
 type Feed = { five: EBar[]; daily: EBar[]; at: number };
 /** A feed is read once: the board is worked out again only for the tickers whose prices changed. */
 const analysed = new WeakMap<Feed, Analysis>();
-type ListView = "TRADE" | "WATCH" | "GAPS";
 type Movers = { bull: Mover[]; bear: Mover[] };
 /** Feeds and the morning scan are kept while the tab is open, so coming back to this page shows the board at once. */
 let lastFeeds: Record<string, Feed> = {};
@@ -76,6 +76,40 @@ function chipWord(a: Analysis): string {
   return a.state === "DONE" ? "Done" : "No trade";
 }
 
+/** One line of the list: a ticker, what to do with it now and where. */
+type Row = {
+  symbol: string; name: string; dir: Dir | null; price: number | null; changePct: number | null; gapPct: number | null;
+  /** 0 entry fired · 1 at the pullback · 2 tapping the 8 EMA · 3 passes, wait · 4 one gate short · 5 no setup. */
+  rank: number; kind: "BUY" | "NOW" | "WAIT" | "ALMOST" | "NONE"; word: string; detail: string;
+  /** SPY, QQQ or a ticker added by hand: always listed. */
+  mine: boolean; base: number;
+};
+function rowOf(symbol: string, base: number, mine: boolean, a: Analysis | undefined, r: Ripe | undefined, l: Live | undefined, p: Pick | undefined, g: Gap | undefined, dayMove: number | undefined): Row | null {
+  if (!a && !r && !l && !p) return null;
+  const price = g?.price ?? a?.price ?? null;
+  const head = { symbol, name: g?.name ?? "", price, changePct: g ? ((g.price - g.prev) / g.prev) * 100 : dayMove ?? null, gapPct: g?.gapPct ?? null, mine, base };
+  if (a?.state === "TRIGGERED" && a.plan) {
+    return { ...head, dir: a.plan.dir, rank: 0, kind: "BUY", word: `Buy ${a.plan.dir === "LONG" ? "calls" : "puts"}`, detail: `In at $${money(a.plan.entry)} · Stop $${money(a.plan.stop)} · Target 1 $${money(a.plan.t1)}` };
+  }
+  if (r) {
+    const long = r.dir === "LONG", lv = r.live;
+    const guide = lv ? `${lv.stop != null ? ` · Stop ≈ $${money(lv.stop)}` : ""}${lv.target != null ? ` · Target 1 ≈ $${money(lv.target)}` : ""}` : "";
+    const at = lv ? `${lv.setup === "L" ? `${lv.triggerName} retest` : "8 EMA tap"} $${money(lv.trigger)}` : "";
+    if (r.status === "FRESH") return { ...head, dir: r.dir, rank: 1, kind: "NOW", word: "At the pullback", detail: `${at}${guide}` };
+    if (r.status === "TAP") return { ...head, dir: r.dir, rank: 2, kind: "NOW", word: "Tapping 8 EMA", detail: `Wait for the ${long ? "higher low" : "rejection wick"} at the 8 EMA $${money(lv?.ema8)}` };
+    if (r.status === "WAIT") return { ...head, dir: r.dir, rank: 3, kind: "WAIT", word: "Wait for pullback", detail: `Extended ${Math.abs(lv?.fromPct ?? 0).toFixed(1)}% — let it come back to ${at}` };
+    return { ...head, dir: r.dir, rank: 3, kind: "WAIT", word: "Wait for the open", detail: r.pick ? `${Math.abs(r.pick.thruPct).toFixed(1)}% ${long ? "above" : "below"} yesterday's ${long ? "high" : "low"} $${money(r.pick.level)}` : "" };
+  }
+  if (a?.state === "READY" && a.dir) return { ...head, dir: a.dir, rank: 1, kind: "NOW", word: "Get ready", detail: a.reason };
+  if (l) return { ...head, dir: l.dir, rank: 4, kind: "ALMOST", word: "One gate short", detail: `${l.miss} · ${l.dir === "LONG" ? "PDH" : "PDL"} $${money(l.pd)} · ${l.dir === "LONG" ? "PMH" : "PML"} $${money(l.pm)}` };
+  if (p && p.tier === "WATCH") {
+    const long = p.dir === "LONG";
+    return { ...head, dir: p.dir, rank: 4, kind: "ALMOST", word: "Close to a break", detail: `${Math.abs(p.thruPct).toFixed(1)}% ${long ? "under" : "over"} yesterday's ${long ? "high" : "low"} $${money(p.level)}` };
+  }
+  if (!a) return null;
+  return { ...head, dir: a.dir ?? preSide(a), rank: 5, kind: "NONE", word: chipWord(a), detail: a.reason };
+}
+
 type Check = { label: string; ok: boolean | null; note: string };
 /** The gate as a checklist, read straight from the analysis: out of the middle, an outside day, and the 8 EMA agreeing. */
 function gateChecks(a: Analysis, levelSet: LevelSet): Check[] {
@@ -100,13 +134,6 @@ function gateChecks(a: Analysis, levelSet: LevelSet): Check[] {
     else out.push({ label: "8 EMA agrees", ok, note: `Price is ${above ? "above" : "below"} the 8 EMA ${money(a.ema8)}${ok ? "" : ` — no ${side === "LONG" ? "calls" : "puts"}`}` });
   }
   return out;
-}
-
-function stateClass(a: { state: State; dir: Analysis["dir"] }): string {
-  if (a.state === "TRIGGERED") return a.dir === "SHORT" ? "bg-short text-background" : "bg-long text-background";
-  if (a.state === "READY") return "bg-ready text-background";
-  if (a.state === "WATCH") return "border border-ready text-ready";
-  return "bg-muted text-muted-foreground";
 }
 
 function beep(loud: boolean) {
@@ -147,13 +174,7 @@ function EllyPage() {
   const [picks, setPicks] = useState<Pick[]>(() => lastPicks);
   const [movers, setMovers] = useState<Movers>(() => lastMovers);
   const [live, setLive] = useState<Live[]>(() => lastLive);
-  const [liveSide, setLiveSide] = useState<"ALL" | "LONG" | "SHORT">("ALL");
-  const [livePage, setLivePage] = useState(0);
-  const [liveFind, setLiveFind] = useState("");
-  const [nextScanAt, setNextScanAt] = useState(0);
   const [peek, setPeek] = useState<string[]>([]);
-  const [view, setView] = useState<ListView>("TRADE");
-  const [page, setPage] = useState(0);
   const [scanFailed, setScanFailed] = useState(false);
   const inFlight = useRef(new Set<string>());
   const pending = useRef(0);
@@ -166,12 +187,16 @@ function EllyPage() {
   const scanAt = useMemo(() => gaps.reduce((m, g) => Math.max(m, g.at), 0), [gaps]);
   const sessionOpen = scanAt > 0 && et(scanAt).min >= ELLY_CONFIG.open + 10;
   const ripe = useMemo(() => rankRipe(picks, live, ELLY_CONFIG.gapMinPct, sessionOpen), [picks, live, sessionOpen]);
-  const [ripeSort, setRipeSort] = useState<RipeSort>("RIPE");
-  const [ripeSide, setRipeSide] = useState<"ALL" | "LONG" | "SHORT">("ALL");
-  const [ripePage, setRipePage] = useState(0);
   const pickKey = useMemo(() => [...new Set([...ripe.map((r) => r.symbol), ...boardOf(trade, live, ELLY_CONFIG.boardCount)])].slice(0, ELLY_CONFIG.boardCount).join(","), [ripe, trade, live]);
-  const [boardSort, setBoardSort] = useState<BoardSort>("SIGNAL");
-  const [boardSide, setBoardSide] = useState<BoardSide>("ALL");
+  const [sort, setSort] = useState<ListSort>("SIGNAL");
+  const [show, setShow] = useState<Show>("ALL");
+  const [listPage, setListPage] = useState(0);
+  const [pulledAt, setPulledAt] = useState(0);
+  const [marketLive, setMarketLive] = useState(isMarketLive);
+  const found = useRef(new Map(lastGaps.map((g) => [g.symbol, g])));
+  const settled = useRef(lastGaps.length > 0), scanning = useRef(false);
+  const onScreen = useRef<string[]>([]), pickedRef = useRef("");
+  const detailRef = useRef<HTMLDivElement>(null);
   const watchlist = useMemo(() => [...new Set([...PINNED, ...(pickKey ? pickKey.split(",") : []), ...extras, ...peek])], [pickKey, extras, peek]);
 
   useEffect(() => {
@@ -179,8 +204,8 @@ function EllyPage() {
       const w: unknown = JSON.parse(window.localStorage.getItem(WATCH_KEY) ?? "null");
       if (Array.isArray(w)) setExtras([...new Set(w.filter((s): s is string => typeof s === "string" && TICKER.test(s) && !PINNED.includes(s)))].slice(0, MAX_EXTRA));
       setSound(window.localStorage.getItem(SOUND_KEY) !== "off");
-      const sort = window.localStorage.getItem(SORT_KEY);
-      if (BOARD_SORTS.some(([k]) => k === sort)) setBoardSort(sort as BoardSort);
+      const saved = window.localStorage.getItem(SORT_KEY);
+      if (SORTS.some(([k]) => k === saved)) setSort(saved as ListSort);
       setCanNotify(typeof Notification !== "undefined" && Notification.permission === "granted");
     } catch { /* keep the defaults */ }
     setReady(true);
@@ -219,85 +244,79 @@ function EllyPage() {
     return () => window.clearInterval(timer);
   }, [ready, watchlist, refresh]);
 
-  // The morning scan reads the whole list: every two minutes before the bell, every five after it (the
-  // gap is then fixed, so the trade and watch lists hold still while the bullish / bearish lists move).
-  // The strongest candidates get yesterday's exact high and low from the exchange's daily bar first.
+  // The scan: the whole list every minute while the market is open (every five when it is closed), and
+  // the tickers in view every few seconds in between. Each pull folds the new prices into the same map,
+  // so the lists are always worked out from the newest price of every stock.
+  // Stocks that look like setups get yesterday's exact high and low from the exchange's daily bar first.
+  const publish = useCallback((all: boolean) => {
+    const list = [...found.current.values()];
+    const now = Date.now() / 1000;
+    const today = et(list.reduce((m, g) => Math.max(m, g.at), 0)).day;
+    const rough = rankPicks(list), roughMovers = rankMovers(list, now), roughLive = rankLive(list, now);
+    const check = [...new Set([
+      ...rough,
+      ...roughMovers.bull.slice(0, ELLY_CONFIG.moverVerify),
+      ...roughMovers.bear.slice(0, ELLY_CONFIG.moverVerify),
+      ...roughLive,
+    ].map((p) => p.symbol))];
+    const exact: Record<string, DayRange | undefined> = knownDayRanges(check, today);
+    const waiting = check.length - Object.keys(exact).length;
+    // Only stocks checked against the exchange's daily bar are listed; `all` lets the feed's own range stand in for any the exchange did not answer.
+    const byCheck = check.flatMap((sym) => { const g = found.current.get(sym); return g ? [g] : []; });
+    const checked = all || waiting === 0 ? byCheck : byCheck.filter((g) => exact[g.symbol]);
+    const day = rankMovers(checked, now, exact);
+    lastGaps = list;
+    lastPicks = rankPicks(checked, exact);
+    lastMovers = { bull: day.bull.slice(0, ELLY_CONFIG.moverVerify), bear: day.bear.slice(0, ELLY_CONFIG.moverVerify) };
+    lastLive = rankLive(checked, now, exact);
+    setGaps(lastGaps);
+    setPicks(lastPicks);
+    setMovers(lastMovers);
+    setLive(lastLive);
+    setPulledAt(Date.now());
+    return { check, today, waiting };
+  }, []);
+  const pull = useCallback(async (symbols: readonly string[]) => {
+    for (const f of await loadGapFeeds(symbols)) { const g = gapOf(f); if (g) found.current.set(g.symbol, g); }
+  }, []);
+  const fullScan = useCallback(async () => {
+    if (scanning.current) return;
+    scanning.current = true;
+    try {
+      await pull(SCAN_UNIVERSE);
+      const r = publish(false);
+      if (r.waiting > 0) {
+        setChecking(true);
+        await loadDayRanges(r.check, r.today);
+        publish(true);
+      }
+      settled.current = true;
+      setScanFailed(false);
+    } catch { setScanFailed(true); }
+    setChecking(false);
+    scanning.current = false;
+  }, [pull, publish]);
   useEffect(() => {
     if (!ready) return;
-    let alive = true;
-    const scan = async () => {
-      try {
-        const found = (await loadGapFeeds(SCAN_UNIVERSE)).flatMap((f) => { const g = gapOf(f); return g ? [g] : []; });
-        const now = Date.now() / 1000;
-        const today = et(found.reduce((m, g) => Math.max(m, g.at), 0)).day;
-        const byGap = new Map(found.map((g) => [g.symbol, g]));
-        const rough = rankPicks(found), roughMovers = rankMovers(found, now), roughLive = rankLive(found, now);
-        const check = [...new Set([
-          ...rough,
-          ...roughMovers.bull.slice(0, ELLY_CONFIG.moverVerify),
-          ...roughMovers.bear.slice(0, ELLY_CONFIG.moverVerify),
-          ...roughLive,
-        ].map((p) => p.symbol))];
-        const byCheck = check.flatMap((sym) => { const g = byGap.get(sym); return g ? [g] : []; });
-        // Only stocks checked against the exchange's daily bar are listed; `all` lets the feed's own range stand in for any the exchange did not answer.
-        const publish = (all: boolean) => {
-          const exact: Record<string, DayRange | undefined> = knownDayRanges(check, today);
-          const checked = all ? byCheck : byCheck.filter((g) => exact[g.symbol]);
-          const ranked = rankPicks(checked, exact), day = rankMovers(checked, now, exact);
-          lastGaps = found;
-          lastPicks = ranked;
-          lastMovers = { bull: day.bull.slice(0, ELLY_CONFIG.moverVerify), bear: day.bear.slice(0, ELLY_CONFIG.moverVerify) };
-          setGaps(found);
-          setPicks(lastPicks);
-          lastLive = rankLive(checked, now, exact);
-          setMovers(lastMovers);
-          setLive(lastLive);
-        };
-        // The gappers and every stock already checked today show at once; the rest follow in one step.
-        const waiting = check.length - Object.keys(knownDayRanges(check, today)).length;
-        if (waiting > 0) {
-          setChecking(true);
-          publish(false);
-          await loadDayRanges(check, today);
-          if (!alive) return;
-        }
-        publish(true);
-        setChecking(false);
-        setScanFailed(false);
-      } catch { if (alive) { setScanFailed(true); setChecking(false); } }
-    };
-    void scan();
+    void fullScan();
     let ticks = 0;
-    const every = () => (et(Date.now() / 1000).min < ELLY_CONFIG.open ? 2 : 5);
-    setNextScanAt(Date.now() + every() * REFRESH_MS);
     const timer = window.setInterval(() => {
       ticks++;
-      const k = every();
-      setNextScanAt(Date.now() + (k - (ticks % k)) * REFRESH_MS);
       if (document.visibilityState !== "visible") return;
-      if (ticks % k === 0) void scan();
-    }, REFRESH_MS);
-    return () => { alive = false; window.clearInterval(timer); };
-  }, [ready]);
-  const strong = useMemo(() => rankGaps(gaps, ELLY_CONFIG.gapMinPct), [gaps]);
-  const shown = view === "TRADE" ? trade : watch;
-  const listed = view === "GAPS" ? strong.length : shown.length;
-  const perPage = view === "GAPS" ? ELLY_CONFIG.gapsPerPage : ELLY_CONFIG.picksPerPage;
-  const pages = Math.max(1, Math.ceil(listed / perPage));
-  const pageAt = Math.min(page, pages - 1), from = pageAt * perPage, to = from + perPage;
-  const scanAsOf = gaps.reduce((m, g) => Math.max(m, g.at), 0);
-  const watchGap = (sym: string) => {
-    if (!watchlist.includes(sym)) {
-      if (extras.length >= MAX_EXTRA) { setNote(`The board holds ${MAX_EXTRA} added tickers — remove one first`); return; }
-      saveExtras([...extras, sym]);
-    }
-    setPicked(sym);
-  };
+      const open = isMarketLive();
+      setMarketLive(open);
+      if (ticks % (open ? FULL_EVERY : FULL_EVERY_CLOSED) === 0) { void fullScan(); return; }
+      if (!open || scanning.current) return;
+      if (pickedRef.current) void refresh([pickedRef.current], false);
+      if (onScreen.current.length) void pull(onScreen.current.slice(0, FAST_MAX)).then(() => { if (!scanning.current) publish(settled.current); }).catch(() => { /* the next pull tries again */ });
+    }, FAST_MS);
+    return () => window.clearInterval(timer);
+  }, [ready, fullScan, pull, publish, refresh]);
   /** Opens a ticker's chart; one that is not on the board joins it for this visit only. */
   const openChart = (sym: string) => {
     if (!watchlist.includes(sym)) setPeek((list) => [...list.filter((x) => x !== sym), sym].slice(-MAX_PEEK));
     setPicked(sym);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const rows = useMemo(() => rankBoard(watchlist.flatMap((sym) => {
@@ -318,21 +337,6 @@ function EllyPage() {
     }
     return out;
   }, [rows, feeds]);
-  const gapPct = useMemo(() => new Map(gaps.map((g) => [g.symbol, g.gapPct])), [gaps]);
-  // The board as shown: SPY and QQQ lead, the rest in the chosen order.
-  const chips = useMemo(() => {
-    const side = (r: Analysis) => r.dir ?? preSide(r);
-    const size = (m: Map<string, number>, r: Analysis) => Math.abs(m.get(r.symbol) ?? 0);
-    const list = rows.filter((r) => PINNED.includes(r.symbol) || boardSide === "ALL" || (boardSide === "ACTIVE" ? r.state === "TRIGGERED" || r.state === "READY" || r.state === "WATCH" : side(r) === boardSide));
-    const byMove = (a: Analysis, b: Analysis) => size(dayPct, b) - size(dayPct, a);
-    // Signal order: entry, ready, watch, no trade, done; the bigger move first inside each.
-    const order = boardSort === "MOVE" ? byMove
-      : boardSort === "GAP" ? (a: Analysis, b: Analysis) => size(gapPct, b) - size(gapPct, a)
-      : boardSort === "AZ" ? (a: Analysis, b: Analysis) => a.symbol.localeCompare(b.symbol)
-      : (a: Analysis, b: Analysis) => SIGNAL_RANK[a.state] - SIGNAL_RANK[b.state] || byMove(a, b);
-    const sorted = list.slice().sort(order);
-    return [...sorted.filter((r) => PINNED.includes(r.symbol)), ...sorted.filter((r) => !PINNED.includes(r.symbol))];
-  }, [rows, boardSort, boardSide, dayPct, gapPct]);
   const triggers = useMemo(() => rows.flatMap((r) => r.alerts.filter((a) => a.kind === "TRIGGER")).sort((a, b) => b.t - a.t), [rows]);
   const selected = bySymbol.get(picked) ?? rows[0];
   // The market read: SPY and QQQ against their own premarket range, once the session is open.
@@ -340,19 +344,37 @@ function EllyPage() {
     const idx = PINNED.flatMap((sym) => { const a = bySymbol.get(sym); return a && !a.premarket ? [a] : []; });
     return idx.length === PINNED.length ? marketRead(idx.map((a) => ({ symbol: a.symbol, price: a.price, pmh: a.levels.PMH, pml: a.levels.PML, pdh: a.levels.PDH, pdl: a.levels.PDL }))) : null;
   }, [bySymbol]);
-  const ripeShown = useMemo(() => {
-    const list = ripe.filter((r) => ripeSide === "ALL" || r.dir === ripeSide);
-    return ripeSort === "RIPE" ? list : list.slice().sort((a, b) => ripeSort === "GAP" ? Math.abs(b.gapPct) - Math.abs(a.gapPct) : ripeSort === "MOVE" ? Math.abs(b.changePct) - Math.abs(a.changePct) : a.symbol.localeCompare(b.symbol));
-  }, [ripe, ripeSort, ripeSide]);
-  const ripePages = Math.max(1, Math.ceil(ripeShown.length / RIPE_PER_PAGE)), ripeAt = Math.min(ripePage, ripePages - 1);
+  const best = useMemo(() => bestOf(ripe, market?.tone ?? null, ELLY_CONFIG.best.count), [ripe, market]);
+  // One list: every stock that passes the gates, SPY and QQQ, hand-added tickers and any open entry.
+  const table = useMemo(() => {
+    const ripeBy = new Map(ripe.map((r) => [r.symbol, r])), liveBy = new Map(live.map((l) => [l.symbol, l]));
+    const pickBy = new Map(picks.map((p) => [p.symbol, p])), gapBy = new Map(gaps.map((g) => [g.symbol, g]));
+    const mine = new Set([...PINNED, ...extras, ...peek]);
+    const almost = sessionOpen ? live.filter((l) => l.tier === "WATCH").map((l) => l.symbol) : watch.map((p) => p.symbol);
+    const open = rows.filter((a) => a.state === "TRIGGERED" || a.state === "READY").map((a) => a.symbol);
+    const out = new Map<string, Row>();
+    [...new Set([...ripe.map((r) => r.symbol), ...open, ...mine, ...almost])].forEach((sym, base) => {
+      const row = rowOf(sym, base, mine.has(sym), bySymbol.get(sym), ripeBy.get(sym), liveBy.get(sym), pickBy.get(sym), gapBy.get(sym), dayPct.get(sym));
+      if (row) out.set(sym, row);
+    });
+    return out;
+  }, [ripe, live, picks, gaps, watch, rows, bySymbol, dayPct, extras, peek, sessionOpen]);
+  const query = draft.trim().toUpperCase();
+  const listed = useMemo(() => {
+    const size = (n: number | null) => Math.abs(n ?? 0);
+    return [...table.values()]
+      .filter((r) => (query ? r.symbol.includes(query)
+        : show === "NOW" ? r.rank <= 2
+        : show === "ALMOST" ? r.rank === 4
+        : (r.rank !== 4 || r.mine) && (show === "ALL" || r.dir === show)))
+      .sort((a, b) => (sort === "MOVE" ? size(b.changePct) - size(a.changePct) : sort === "GAP" ? size(b.gapPct) - size(a.gapPct) : sort === "AZ" ? a.symbol.localeCompare(b.symbol) : a.rank - b.rank) || a.base - b.base);
+  }, [table, query, show, sort]);
+  const listPages = Math.max(1, Math.ceil(listed.length / LIST_PER_PAGE)), listAt = Math.min(listPage, listPages - 1);
+  const nowCount = useMemo(() => [...table.values()].filter((r) => r.rank <= 2).length, [table]);
   const lastSession = scanAt > 0 && et(scanAt).day !== et(Date.now() / 1000).day;
-  const liveQuery = liveFind.trim().toUpperCase();
-  const liveShown = live.filter((l) => (liveSide === "ALL" || l.dir === liveSide) && (!liveQuery || l.symbol.includes(liveQuery)));
-  const livePages = Math.max(1, Math.ceil(liveShown.length / ELLY_CONFIG.live.perPage)), liveAt = Math.min(livePage, livePages - 1);
-  const goCount = live.filter((l) => l.tier === "GO").length;
-  const freshCount = live.filter((l) => l.status === "FRESH").length;
-  const liveRows = liveShown.slice(liveAt * ELLY_CONFIG.live.perPage, (liveAt + 1) * ELLY_CONFIG.live.perPage);
-  const liveCols = "sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1.1fr)_minmax(0,1fr)]";
+  // The tickers in view are the ones refreshed every few seconds.
+  onScreen.current = [...new Set([...best.map((r) => r.symbol), ...listed.slice(listAt * LIST_PER_PAGE, (listAt + 1) * LIST_PER_PAGE).map((r) => r.symbol), ...PINNED])];
+  pickedRef.current = selected?.symbol ?? "";
   // The newest entry is announced while it is fresh (its 5-minute bar plus the freshness window).
   const nowSec = Date.now() / 1000;
   const fresh = triggers.find((a) => nowSec - a.t <= ELLY_CONFIG.freshSec + 300);
@@ -374,11 +396,9 @@ function EllyPage() {
 
   const add = () => {
     const typed = [...new Set(draft.toUpperCase().split(/[\s,]+/).filter((s) => TICKER.test(s)))];
-    const already = typed.filter((s) => watchlist.includes(s));
-    const syms = typed.filter((s) => !watchlist.includes(s));
-    if (syms.length) saveExtras([...extras, ...syms].slice(0, MAX_EXTRA));
-    setNote(already.length ? `Already on the board: ${already.join(", ")}` : "");
-    setDraft("");
+    const syms = typed.filter((s) => !watchlist.includes(s) && !table.has(s));
+    if (syms.length) saveExtras([...new Set([...extras, ...syms])].slice(0, MAX_EXTRA));
+    if (typed[0]) { setDraft(""); openChart(typed[0]); }
   };
   const askNotify = async () => {
     if (typeof Notification === "undefined") { setNote("This browser has no notifications"); return; }
@@ -393,13 +413,13 @@ function EllyPage() {
       <header className="relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-divider px-3 py-2.5 shadow-box sm:px-6 sm:py-3">
         <PageSelect page="ellyd" />
         <p className="order-last min-w-0 basis-full text-[12.5px] text-muted-foreground sm:order-none sm:basis-auto sm:text-[13px]" role="status">
-          {updatedAt ? `Updated ${updatedAt} ET · 10-minute chart · refreshes every minute · prices delayed ~15 min` : "Loading prices…"}
+          {updatedAt ? `Chart updated ${updatedAt} ET · 10-minute chart · updates every 15 seconds while the market is open` : "Loading prices…"}
         </p>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <button type="button" aria-pressed={sound} onClick={() => { setSound(!sound); store(SOUND_KEY, sound ? "off" : "on"); }} className={top}>Sound {sound ? "on" : "off"}</button>
           {!canNotify && <button type="button" onClick={() => void askNotify()} className={`hidden sm:block ${top}`}>Notify me</button>}
           <ThemeBulb dark={dark} onToggle={toggleTheme} />
-          <button type="button" onClick={() => void refresh(watchlist, false)} disabled={busy} className={`disabled:opacity-50 sm:px-4 ${top}`}>Refresh</button>
+          <button type="button" onClick={() => { void refresh(watchlist, false); void fullScan(); }} disabled={busy} className={`disabled:opacity-50 sm:px-4 ${top}`}>Refresh</button>
         </div>
       </header>
 
@@ -412,205 +432,63 @@ function EllyPage() {
           </section>
         )}
         {fresh?.plan && (
-          <button type="button" onClick={() => setPicked(fresh.symbol)} className={`rounded-lg p-3 text-left text-background shadow-box sm:p-4 ${fresh.dir === "SHORT" ? "bg-short" : "bg-long"}`}>
+          <button type="button" onClick={() => openChart(fresh.symbol)} className={`rounded-lg p-3 text-left text-background shadow-box sm:p-4 ${fresh.dir === "SHORT" ? "bg-short" : "bg-long"}`}>
             <span className="block text-[17px] font-bold sm:text-xl">{fresh.text}</span>
             <span className="block text-[13.5px] font-semibold">{clock(fresh.t)} ET · Stop {money(fresh.plan.stop)} · Target 1 {money(fresh.plan.t1)} · Runner target {money(fresh.plan.t2)}</span>
           </button>
         )}
 
-        <section aria-label="Ripe now" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-bold">Ripe now</h2>
-            <span className="rounded-full border border-pill px-2.5 py-0.5 text-[12px] font-bold tabular-nums">{ripe.length} meet the criteria · {ripe.filter((r) => r.gapper).length} gapped {ELLY_CONFIG.gapMinPct}%+{sessionOpen ? ` · ${ripe.filter((r) => r.status === "FRESH" || r.status === "TAP").length} at the pullback now` : ""}</span>
-            <div className="ml-auto flex flex-wrap items-center gap-1.5">
-              {RIPE_SORTS.map(([key, label]) => <button key={key} type="button" aria-pressed={ripeSort === key} onClick={() => { setRipeSort(key); setRipePage(0); }} className={pill(ripeSort === key)}>{label}</button>)}
-              {(["ALL", "LONG", "SHORT"] as const).map((side) => <button key={side} type="button" aria-pressed={ripeSide === side} onClick={() => { setRipeSide(side); setRipePage(0); }} className={pill(ripeSide === side)}>{side === "ALL" ? "All" : side === "LONG" ? "Calls" : "Puts"}</button>)}
-            </div>
-            <p className="basis-full text-[12.5px] text-muted-foreground">
+        <section aria-label="What to trade today" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 className="text-xl font-extrabold">What to trade today</h2>
+            <p className="text-[12.5px] text-muted-foreground"><LiveClock at={pulledAt} live={marketLive} /></p>
+            <p className="basis-full text-[13px] text-muted-foreground">
               {gaps.length === 0 ? (scanFailed ? "The scan did not load — trying again shortly" : `Scanning all ${SCAN_UNIVERSE.length}…`)
-                : `${lastSession ? `Last session (${et(scanAt).day}) — the next premarket starts 04:00 ET · ` : ""}${sessionOpen
-                  ? `Every stock that passes all three gates now (out of the middle, outside day, 8 EMA agrees), or is tapping the 8 EMA while still beyond both levels · premarket gappers (${ELLY_CONFIG.gapMinPct}%+) first`
-                  : `Every stock with premarket already beyond yesterday's high or low, gappers (${ELLY_CONFIG.gapMinPct}%+) first — wait for the open, the break and the pullback`} · as of ${clock(scanAt)} ET`}
+                : `${lastSession ? `Last session (${et(scanAt).day}) · ` : ""}The best ${best.length} of ${ripe.length} setups — ${sessionOpen
+                  ? `gapped ${ELLY_CONFIG.gapMinPct}%+, still running the way they gapped${market?.tone === "UP" ? ", with the market (calls only)" : market?.tone === "DOWN" ? ", with the market (puts only)" : ""}; the ones at the pullback come first`
+                  : `gapped ${ELLY_CONFIG.gapMinPct}%+ beyond yesterday's range and holding their side of the premarket range. Wait for the open, the break and the pullback`}.`}
             </p>
           </div>
-          {gaps.length > 0 && ripeShown.length === 0 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : sessionOpen ? "No stock passes all three gates right now — see Live setups below for the ones one gate short." : "No stock is beyond yesterday's range yet."}</p>}
-          {ripeShown.length > 0 && (
-            <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {ripeShown.slice(ripeAt * RIPE_PER_PAGE, (ripeAt + 1) * RIPE_PER_PAGE).map((r) => <RipeCard key={r.symbol} r={r} on={selected?.symbol === r.symbol} onOpen={() => openChart(r.symbol)} />)}
+          {gaps.length > 0 && best.length === 0 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : "Nothing clears the extra filter right now. Every setup that passes the gates is in the list below."}</p>}
+          {best.length > 0 && (
+            <ol className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-3">
+              {best.map((r, i) => { const row = table.get(r.symbol); return row ? <BestCard key={r.symbol} n={i + 1} row={row} why={`Gap ${pct(r.gapPct)} · today ${pct(r.changePct)}${r.pick ? ` · score ${r.pick.score}` : ""}`} on={selected?.symbol === r.symbol} onOpen={() => openChart(r.symbol)} /> : null; })}
             </ol>
           )}
-          {ripePages > 1 && (
-            <div className="flex items-center justify-center gap-3 text-[13px] font-semibold">
-              <button type="button" disabled={ripeAt === 0} onClick={() => setRipePage(ripeAt - 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Previous</button>
-              <span className="tabular-nums text-muted-foreground">{ripeAt + 1} / {ripePages}</span>
-              <button type="button" disabled={ripeAt >= ripePages - 1} onClick={() => setRipePage(ripeAt + 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Next</button>
-            </div>
-          )}
         </section>
 
-        <section aria-label="Board" className="grid gap-2">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <div role="group" aria-label="Sort the board" className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[12.5px] font-semibold text-muted-foreground">Sort</span>
-              {BOARD_SORTS.map(([key, label]) => <button key={key} type="button" aria-pressed={boardSort === key} onClick={() => { setBoardSort(key); store(SORT_KEY, key); }} className={pill(boardSort === key)}>{label}</button>)}
-            </div>
-            <div role="group" aria-label="Show on the board" className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[12.5px] font-semibold text-muted-foreground">Show</span>
-              {([["ALL", "All"], ["ACTIVE", "Setups only"], ["LONG", "Calls"], ["SHORT", "Puts"]] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={boardSide === key} onClick={() => setBoardSide(key)} className={pill(boardSide === key)}>{label}</button>)}
-            </div>
-            <p className="text-[12.5px] text-muted-foreground">{chips.length} of {rows.length} tickers · entries are called for every ticker on the board</p>
-          </div>
-          <div className="flex flex-wrap items-stretch gap-2">
-            {chips.map((r) => (
-              <button key={r.symbol} type="button" data-state={r.state} aria-pressed={selected?.symbol === r.symbol} onClick={() => setPicked(r.symbol)} className={`grid min-w-[112px] gap-1 rounded-lg border-[1.5px] px-3 py-2 text-left shadow-box ${selected?.symbol === r.symbol ? "border-brand bg-muted" : "border-edge bg-card"}`}>
-                <span className="flex items-baseline justify-between gap-3"><span className="text-[15px] font-bold">{r.symbol}</span><span className="text-[12.5px] font-semibold tabular-nums text-muted-foreground">{money(r.price)}</span></span>
-                <span className="flex items-center justify-between gap-2"><span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide ${chipClass(r)}`}>{chipWord(r)}</span>{dayPct.has(r.symbol) && <span className={`text-[11.5px] font-semibold tabular-nums ${(dayPct.get(r.symbol) ?? 0) >= 0 ? "text-long" : "text-short"}`}>{pct(dayPct.get(r.symbol) ?? 0)}</span>}</span>
-              </button>
-            ))}
-            {rows.length === 0 && <p className="self-center text-[14px] text-muted-foreground">{busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</p>}
-            <form onSubmit={(e) => { e.preventDefault(); add(); }} className="flex items-center gap-2 self-center">
-              <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add tickers" aria-label="Add tickers" className="w-28 rounded-full border border-pill bg-card px-3 py-1 text-[13px] shadow-box" />
-              <button type="submit" className="rounded-full bg-foreground px-3 py-1 text-[13px] font-semibold text-background shadow-box">Add</button>
-            </form>
-          </div>
-        </section>
-
-        <div className="grid items-start gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_350px]">
+        <div ref={detailRef} className="scroll-mt-3">
           {selected ? <Detail a={selected} box={box} levelSet={CORE.levelSet} {...(extras.includes(selected.symbol) ? { onRemove: () => saveExtras(extras.filter((x) => x !== selected.symbol)) } : {})} /> : <div className={`p-5 text-[15px] text-muted-foreground ${box}`}>{busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</div>}
-          <section aria-label="What to trade today" className={`grid content-start gap-3 p-3 sm:p-4 ${box}`}>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="basis-full text-lg font-bold">What to trade today</h2>
-              <button type="button" aria-pressed={view === "TRADE"} onClick={() => { setView("TRADE"); setPage(0); }} className={pill(view === "TRADE")}>Trade ({trade.length})</button>
-              <button type="button" aria-pressed={view === "WATCH"} onClick={() => { setView("WATCH"); setPage(0); }} className={pill(view === "WATCH")}>Watch ({watch.length})</button>
-              <button type="button" aria-pressed={view === "GAPS"} onClick={() => { setView("GAPS"); setPage(0); }} className={pill(view === "GAPS")}>Gappers ({strong.length})</button>
-              <p className="basis-full text-[12.5px] text-muted-foreground">
-                {gaps.length
-                  ? view === "TRADE"
-                    ? `Scanned ${gaps.length} of ${SCAN_UNIVERSE.length} · every stock beyond yesterday's high or low before the bell · best score first · the board follows the ${ELLY_CONFIG.boardCount} strongest · as of ${clock(scanAsOf)} ET`
-                    : view === "WATCH"
-                      ? `Still inside yesterday's range, within ${ELLY_CONFIG.pick.nearPct}% of breaking it · best score first · as of ${clock(scanAsOf)} ET`
-                      : `${strong.length} gapped ${ELLY_CONFIG.gapMinPct}%+ · biggest first · as of ${clock(scanAsOf)} ET`
-                  : scanFailed ? "The morning scan did not load — trying again shortly" : `Scanning all ${SCAN_UNIVERSE.length}…`}
-              </p>
-            </div>
-            {checking && view !== "GAPS" && listed === 0 && <p className="text-[14px] text-muted-foreground">Checking yesterday's highs and lows…</p>}
-            {gaps.length > 0 && listed === 0 && !(checking && view !== "GAPS") && <p className="text-[14px] text-muted-foreground">{view === "TRADE" ? "Nothing is beyond yesterday's range — inside days are chop, so there is no trade pick yet." : view === "WATCH" ? "Nothing is close to breaking yesterday's range right now." : `No gaps of ${ELLY_CONFIG.gapMinPct}% or more right now.`}</p>}
-            {view !== "GAPS" && shown.length > 0 && (
-              <ol className="divide-y divide-divider">
-                {shown.slice(from, to).map((p, i) => {
-                  const up = p.dir === "LONG", tone = up ? "text-long" : "text-short", live = bySymbol.get(p.symbol);
-                  const where = p.thruPct > 0 ? `${p.thruPct.toFixed(1)}% ${up ? "above" : "below"} yesterday's ${up ? "high" : "low"} ${money(p.level)}` : `${Math.abs(p.thruPct).toFixed(1)}% ${up ? "under" : "over"} yesterday's ${up ? "high" : "low"} ${money(p.level)}`;
-                  const why = p.tier === "WATCH" ? (p.tested ? `already traded ${up ? "above" : "below"} it in premarket` : "needs the break") : p.hold >= ELLY_CONFIG.pick.holdMin ? `holding the ${up ? "top" : "bottom"} of premarket` : `off its premarket ${up ? "high" : "low"}`;
-                  return (
-                    <li key={p.symbol}>
-                      <button type="button" data-tier={p.tier} onClick={() => openChart(p.symbol)} aria-pressed={selected?.symbol === p.symbol} className={`grid w-full grid-cols-[1.6rem_minmax(0,1fr)_4.5rem] items-center gap-x-2.5 rounded-md px-1 py-2.5 text-left ${selected?.symbol === p.symbol ? "bg-muted" : ""}`}>
-                        <span className="text-[12px] font-bold tabular-nums text-muted-foreground">#{from + i + 1}</span>
-                        <span className="min-w-0">
-                          <span className="flex flex-wrap items-baseline gap-x-2"><span className={`text-[16px] font-bold ${tone}`}>{p.symbol}</span><span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide ${p.tier === "TRADE" ? `text-background ${up ? "bg-long" : "bg-short"}` : `border ${up ? "border-long text-long" : "border-short text-short"}`}`}>{up ? "Calls" : "Puts"}</span><span className={`text-[14px] font-bold tabular-nums ${tone}`}>{pct(p.gapPct)}</span><span className="text-[12px] font-bold tabular-nums text-muted-foreground">Score {p.score}</span></span>
-                          <span className="block text-[12.5px] tabular-nums"><span className="font-bold">${money(p.gap.price)}</span> <span className="text-muted-foreground">{p.gap.line.length > p.gap.pmCount ? `now · premarket $${money(p.price)}, ` : "· "}{where} · {why}</span></span>
-                          <span className="block truncate text-[12px] font-semibold text-muted-foreground">{live ? `Now: ${chipWord(live)}${live.premarket ? " — wait for the open" : ""}` : watchlist.includes(p.symbol) ? "Loading its chart…" : "Tap to open its chart"}</span>
-                        </span>
-                        <GapLine g={p.gap} />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
-            {view === "GAPS" && strong.length > 0 && (
-              <ol className="divide-y divide-divider">
-                {strong.slice(from, to).map((g, i) => {
-                  const up = g.gapPct > 0, tone = up ? "text-long" : "text-short", on = watchlist.includes(g.symbol);
-                  return (
-                    <li key={g.symbol} className="grid grid-cols-[1.6rem_minmax(0,1fr)_4.5rem_auto] items-center gap-x-2.5 py-2.5">
-                      <span className="text-[12px] font-bold tabular-nums text-muted-foreground">#{from + i + 1}</span>
-                      <div className="min-w-0">
-                        <p className="flex items-baseline gap-2"><span className={`text-[16px] font-bold ${tone}`}><span aria-hidden="true" className="mr-1 text-[11px]">{up ? "▲" : "▼"}</span>{g.symbol}</span><span className={`text-[15px] font-bold tabular-nums ${tone}`}>{pct(g.gapPct)}</span></p>
-                        <p className="truncate text-[12px] text-muted-foreground">{g.name}</p>
-                        <p className="truncate text-[12.5px] tabular-nums"><span className="font-bold">${money(g.price)}</span> <span className="text-muted-foreground">· was ${money(g.prev)}{g.line.length > g.pmCount ? ` · ${pct(g.sincePct)} since open` : ""}</span></p>
-                      </div>
-                      <GapLine g={g} />
-                      <button type="button" onClick={() => watchGap(g.symbol)} aria-label={on ? `Show ${g.symbol} chart` : `Add ${g.symbol} to the board`} className={`rounded-full border px-2.5 py-1 text-[12px] font-semibold shadow-box ${on ? "border-pill bg-card text-muted-foreground" : "border-brand bg-brand text-background"}`}>{on ? "On board" : "+ Board"}</button>
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
-            {pages > 1 && (
-              <div className="flex items-center justify-center gap-3 text-[13px] font-semibold">
-                <button type="button" disabled={pageAt === 0} onClick={() => setPage(pageAt - 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Previous</button>
-                <span className="tabular-nums text-muted-foreground">{pageAt + 1} / {pages}</span>
-                <button type="button" disabled={pageAt >= pages - 1} onClick={() => setPage(pageAt + 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Next</button>
-              </div>
-            )}
-            <p className="border-t border-divider pt-2 text-[12px] text-muted-foreground">A pick is only the setup. The entry still waits for the open, the break and the pullback to the 8 EMA.</p>
-          </section>
         </div>
 
-        <section aria-label="Live setups" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-bold">Live setups</h2>
-            <span className="rounded-full border border-pill px-2.5 py-0.5 text-[12px] font-bold tabular-nums">{goCount} GO · {freshCount} at the pullback now · {live.length - goCount} WATCH</span>
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              <input value={liveFind} onChange={(e) => { setLiveFind(e.target.value); setLivePage(0); }} placeholder="Filter ticker" aria-label="Filter live setups by ticker" className="w-28 rounded-full border border-pill bg-card px-3 py-1 text-[13px] shadow-box" />
-              {(["ALL", "LONG", "SHORT"] as const).map((side) => (
-                <button key={side} type="button" aria-pressed={liveSide === side} onClick={() => { setLiveSide(side); setLivePage(0); }} className={pill(liveSide === side)}>{side === "ALL" ? "All" : side === "LONG" ? "Calls" : "Puts"}</button>
-              ))}
+        <section aria-label="All setups" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h2 className="text-lg font-bold">All setups</h2>
+            <span className="rounded-full border border-pill px-2.5 py-0.5 text-[12px] font-bold tabular-nums">{sessionOpen ? `${nowCount} at the pullback now · ${ripe.length} pass every gate` : `${ripe.length} beyond yesterday's range`}</span>
+            <form onSubmit={(e) => { e.preventDefault(); add(); }} className="ml-auto flex items-center gap-2">
+              <input value={draft} onChange={(e) => { setDraft(e.target.value); setListPage(0); }} placeholder="Find or add a ticker" aria-label="Find or add a ticker" className="w-40 rounded-full border border-pill bg-card px-3 py-1 text-[13px] shadow-box" />
+              <button type="submit" className="rounded-full bg-foreground px-3 py-1 text-[13px] font-semibold text-background shadow-box">Add</button>
+            </form>
+            <div role="group" aria-label="Show" className="flex basis-full flex-wrap items-center gap-1.5">
+              {SHOWS.map(([key, label]) => <button key={key} type="button" aria-pressed={show === key} onClick={() => { setShow(key); setListPage(0); }} className={pill(show === key)}>{label}</button>)}
+              <span className="ml-2 text-[12.5px] font-semibold text-muted-foreground">Sort</span>
+              {SORTS.map(([key, label]) => <button key={key} type="button" aria-pressed={sort === key} onClick={() => { setSort(key); store(SORT_KEY, key); setListPage(0); }} className={pill(sort === key)}>{label}</button>)}
             </div>
-            <p className="basis-full text-[12.5px] text-muted-foreground">
-              {gaps.length === 0 ? `Scanning all ${SCAN_UNIVERSE.length}…`
-                : et(scanAsOf).min < ELLY_CONFIG.open + 10 ? "Starts after the first 10-minute candle closes at 09:40 ET."
-                : <>GO = all three gates pass on the last 10-minute close and the price still holds them · Fresh = at the level or the 8 EMA now (the pullback) · Wait = floating away, let it come back · WATCH = one gate short · as of {clock(scanAsOf)} ET · <ScanClock nextScanAt={nextScanAt} /></>}
-            </p>
           </div>
-          {gaps.length > 0 && liveShown.length === 0 && et(scanAsOf).min >= ELLY_CONFIG.open + 10 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : liveQuery ? `${liveQuery} is not on the list — it passes fewer than two gates.` : "Nothing passes the gate right now."}</p>}
-          {liveShown.length > 0 && (
-            <div className="grid">
-              <div aria-hidden="true" className={`hidden gap-x-3 border-b border-divider px-1 pb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground sm:grid ${liveCols}`}>
-                <span>Ticker</span><span>Price / gap</span><span>10m setup &amp; levels</span><span>10m state</span><span className="text-right">From setup</span>
-              </div>
-              <ol className="grid">
-                {liveRows.map((l, i) => {
-                  const long = l.dir === "LONG", tone = long ? "text-long" : "text-short", side = long ? "Calls" : "Puts";
-                  const go = l.tier === "GO", prev = liveRows[i - 1];
-                  const setup = l.setup === "L" ? `L entry · ${l.triggerName} retest` : "E entry · 8 EMA tap";
-                  const pmPct = ((l.price - l.pm) / l.pm) * 100;
-                  return (
-                    <li key={l.symbol} className="border-t border-divider first:border-t-0">
-                      {(!prev || prev.tier !== l.tier) && <p className={`px-1 pt-2 text-[11.5px] font-bold uppercase tracking-wide ${go ? "text-long" : "text-ready"}`}>{go ? `Active GO signals (${liveShown.filter((x) => x.tier === "GO").length})` : `Watch · one gate short (${liveShown.filter((x) => x.tier !== "GO").length})`}</p>}
-                      <button type="button" data-tier={l.tier} data-status={l.status} onClick={() => openChart(l.symbol)} aria-label={`Open the ${l.symbol} chart`} className={`grid w-full grid-cols-2 items-center gap-x-3 gap-y-1 border-l-4 px-1 py-2 pl-2 text-left ${liveCols} ${long ? "border-l-long" : "border-l-short"} ${selected?.symbol === l.symbol ? "bg-muted" : ""}`}>
-                        <span className="min-w-0"><span className={`block text-[15px] font-bold ${tone}`}>{l.symbol}</span><span className="block truncate text-[12px] text-muted-foreground">{l.name}</span></span>
-                        <span className="min-w-0 tabular-nums"><span className="block text-[14px] font-bold">${money(l.price)} <span className={`text-[12.5px] ${l.changePct >= 0 ? "text-long" : "text-short"}`}>{pct(l.changePct)}</span></span><span className="block text-[12px] text-muted-foreground">{long ? "PMH" : "PML"} {pct(pmPct)} · gap {pct(l.gapPct)}</span></span>
-                        <span className="col-span-2 min-w-0 text-[12.5px] tabular-nums sm:col-span-1">
-                          <span className="block font-bold">{go ? setup : `${side} · ${l.miss}`}</span>
-                          <span className="block text-muted-foreground">{go && l.stop != null ? `Stop ≈ ${money(l.stop)} · ` : ""}{go && l.target != null ? `Target 1 ≈ ${money(l.target)} · ` : ""}{long ? "PDH" : "PDL"} {money(l.pd)} · {long ? "PMH" : "PML"} {money(l.pm)} · 8 EMA {money(l.ema8)}</span>
-                        </span>
-                        <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11.5px] font-bold">
-                          <span className={`rounded-full px-2 py-0.5 uppercase ${go ? (long ? "bg-long text-background" : "bg-short text-background") : `border ${long ? "border-long text-long" : "border-short text-short"}`}`}>{side} {go ? "go" : "watch"}</span>
-                          <span className={`rounded-full border px-2 py-0.5 tabular-nums ${go ? "border-pill text-muted-foreground" : "border-ready text-ready"}`}>{l.gates}/3 gates</span>
-                        </span>
-                        <span className="min-w-0 text-[11.5px] tabular-nums sm:text-right">
-                          <span className="flex flex-wrap items-center gap-1.5 font-bold sm:justify-end">
-                            <span className={`rounded-full px-2 py-0.5 uppercase ${l.status === "FRESH" ? "bg-ready text-background" : l.status === "WAIT" ? "border border-pill text-muted-foreground" : "border border-ready text-ready"}`}>{l.status === "FRESH" ? "Fresh" : l.status === "WAIT" ? "Wait" : "Not yet"}</span>
-                            <span className={l.fromPct >= 0 ? "text-long" : "text-short"}>{pct(l.fromPct)}</span>
-                          </span>
-                          <span className="block text-muted-foreground">{l.triggerName} {money(l.trigger)}</span>
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
+          {listed.length === 0 && <p className="text-[14px] text-muted-foreground">{gaps.length === 0 ? `Scanning all ${SCAN_UNIVERSE.length}…` : checking ? "Checking yesterday's highs and lows…" : query ? `${query} is not in the list — press Add to put it on the page.` : show === "NOW" ? "Nothing is at its pullback right now." : show === "ALMOST" ? "Nothing is one gate short right now." : "Nothing passes the gates right now."}</p>}
+          {listed.length > 0 && (
+            <ol className="grid">
+              {listed.slice(listAt * LIST_PER_PAGE, (listAt + 1) * LIST_PER_PAGE).map((row) => <ListRow key={row.symbol} row={row} on={selected?.symbol === row.symbol} onOpen={() => openChart(row.symbol)} />)}
+            </ol>
           )}
-          {livePages > 1 && (
+          {listPages > 1 && (
             <div className="flex items-center justify-center gap-3 text-[13px] font-semibold">
-              <button type="button" disabled={liveAt === 0} onClick={() => setLivePage(liveAt - 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Previous</button>
-              <span className="tabular-nums text-muted-foreground">{liveAt + 1} / {livePages}</span>
-              <button type="button" disabled={liveAt >= livePages - 1} onClick={() => setLivePage(liveAt + 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Next</button>
+              <button type="button" disabled={listAt === 0} onClick={() => setListPage(listAt - 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Previous</button>
+              <span className="tabular-nums text-muted-foreground">{listAt + 1} / {listPages}</span>
+              <button type="button" disabled={listAt >= listPages - 1} onClick={() => setListPage(listAt + 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Next</button>
             </div>
           )}
-          <p className="border-t border-divider pt-2 text-[12px] text-muted-foreground">Read from 5-minute closes for the whole list, so the stop (the last 10-minute candle's far side) and Target 1 (the day's high or low) are close guides. Open a chart for the exact entry, stop and targets.</p>
+          <p className="border-t border-divider pt-2 text-[12px] text-muted-foreground">Buy = the entry fired on the chart · At the pullback = at the level or the 8 EMA now · Wait = passes every gate but extended · Almost = one gate short. Stops and targets marked ≈ are guides from 5-minute closes; the chart has the exact ones.</p>
         </section>
 
         <section aria-label="Bullish and bearish today" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
@@ -618,8 +496,8 @@ function EllyPage() {
             <h2 className="text-lg font-bold">Bullish and bearish today</h2>
             <p className="text-[12.5px] text-muted-foreground">
               {gaps.length === 0 ? `Scanning all ${SCAN_UNIVERSE.length}…`
-                : et(scanAsOf).min < ELLY_CONFIG.open + 10 ? "Starts after the first 10-minute candle closes at 09:40 ET."
-                : `Last 10-minute close beyond both levels · biggest movers first · checked every 5 minutes · as of ${clock(scanAsOf)} ET`}
+                : et(scanAt).min < ELLY_CONFIG.open + 10 ? "Starts after the first 10-minute candle closes at 09:40 ET."
+                : `Last 10-minute close beyond both levels · biggest movers first · checked every minute · as of ${clock(scanAt)} ET`}
             </p>
           </div>
           <div className="grid gap-4 md:grid-cols-2 md:gap-6">
@@ -629,7 +507,7 @@ function EllyPage() {
         </section>
 
         <p className="max-w-[80ch] text-[13px] text-muted-foreground">
-          Alerts only: this page never places a trade and has no economic calendar. Prices come about 15 minutes delayed and refresh every minute; 10-minute candles are built from 5-minute bars.
+          Alerts only: this page never places a trade and has no economic calendar. While the market is open the tickers on screen refresh every 15 seconds and the whole list every minute; prices may run behind the exchange, and 10-minute candles are built from 5-minute bars.
         </p>
       </main>
       <BriefNotice text={note || (failed.length ? `No prices for ${failed.slice(0, 3).join(", ")}${failed.length > 3 ? ` +${failed.length - 3}` : ""}` : "")} />
@@ -638,8 +516,8 @@ function EllyPage() {
   );
 }
 
-/** Counts down to the next scan of the whole list and, during the session, to the next 10-minute candle close. */
-function ScanClock({ nextScanAt }: { nextScanAt: number }) {
+/** How long ago the list's prices came in, and during the session the time left on the 10-minute candle. */
+function LiveClock({ at, live }: { at: number; live: boolean }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -647,18 +525,16 @@ function ScanClock({ nextScanAt }: { nextScanAt: number }) {
   }, []);
   const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
   const into = (et(now / 1000).min - ELLY_CONFIG.open) * 60 + (Math.floor(now / 1000) % 60);
-  const open = into >= 0 && into < (ELLY_CONFIG.close - ELLY_CONFIG.open) * 60;
+  const open = live && into >= 0 && into < (ELLY_CONFIG.close - ELLY_CONFIG.open) * 60;
+  const ago = Math.max(0, Math.round((now - at) / 1000));
   return (
-    <span className="tabular-nums">
-      next scan in {mmss(Math.max(0, Math.round((nextScanAt - now) / 1000)))}{open ? ` · next 10-minute candle closes in ${mmss(600 - (into % 600))}` : ""}
+    <span className="inline-flex flex-wrap items-center gap-x-1.5 tabular-nums" role="status">
+      <span aria-hidden="true" className={`inline-block size-2 rounded-full ${live ? "animate-pulse bg-long" : "bg-muted-foreground"}`} />
+      <span className="font-bold text-foreground">{live ? "Live" : "Market closed"}</span>
+      {at > 0 && <span>· prices updated {ago < 60 ? `${ago}s` : mmss(ago)} ago</span>}
+      {open && <span>· 10-minute candle closes in {mmss(600 - (into % 600))}</span>}
     </span>
   );
-}
-
-function chipClass(a: Analysis): string {
-  const pre = preSide(a);
-  if (pre) return pre === "LONG" ? "border border-long text-long" : "border border-short text-short";
-  return stateClass(a);
 }
 
 function Detail({ a, box, levelSet, onRemove }: { a: Analysis; box: string; levelSet: LevelSet; onRemove?: () => void }) {
@@ -777,36 +653,46 @@ function MoverLine({ m }: { m: Mover }) {
   );
 }
 
-/** The premarket and today's session as one small line, with yesterday's close dashed and the open marked. */
-function RipeCard({ r, on, onOpen }: { r: Ripe; on: boolean; onOpen: () => void }) {
-  const long = r.dir === "LONG", tone = long ? "text-long" : "text-short", l = r.live;
-  const tag = r.status === "FRESH" ? "At the pullback now" : r.status === "TAP" ? `Tapping the 8 EMA — wait for the ${long ? "higher low" : "rejection wick"}` : r.status === "WAIT" ? "Extended — wait for the pullback" : "Wait for the open";
-  const setup = l ? `${l.setup === "L" ? `L entry · ${l.triggerName} retest` : "E entry · 8 EMA tap"} $${money(l.trigger)}` : r.pick ? `${pct(r.pick.thruPct)} beyond yesterday's ${long ? "high" : "low"} $${money(r.pick.level)}` : "";
+/** One of the day's best setups: what to do, where, and why it made the cut. */
+function BestCard({ n, row, why, on, onOpen }: { n: number; row: Row; why: string; on: boolean; onOpen: () => void }) {
+  const long = row.dir !== "SHORT", tone = long ? "text-long" : "text-short";
   return (
     <li>
-      <button type="button" onClick={onOpen} aria-pressed={on} className={`grid h-full w-full gap-1 rounded-lg border-[1.5px] border-l-[5px] p-2.5 text-left shadow-box ${long ? "border-l-long" : "border-l-short"} ${on ? "border-brand bg-muted" : "border-edge bg-card"}`}>
-        <span className="flex flex-wrap items-baseline gap-x-2"><span className={`text-[16px] font-bold ${tone}`}>{r.symbol}</span><span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide text-background ${long ? "bg-long" : "bg-short"}`}>{long ? "Calls" : "Puts"}</span><span className={`text-[13px] font-bold tabular-nums ${tone}`}>Gap {pct(r.gapPct)}</span><span className="ml-auto text-[12.5px] font-semibold tabular-nums">${money(r.price)} <span className={r.changePct >= 0 ? "text-long" : "text-short"}>{pct(r.changePct)}</span></span></span>
-        <span className={`text-[12.5px] font-bold ${r.status === "FRESH" || r.status === "TAP" ? tone : "text-muted-foreground"}`}>{tag}</span>
-        <span className="truncate text-[12.5px] tabular-nums text-muted-foreground">{setup}</span>
-        {l && (l.stop != null || l.target != null) && <span className="truncate text-[12px] tabular-nums text-muted-foreground">{l.stop != null ? `Stop ≈ $${money(l.stop)}` : ""}{l.stop != null && l.target != null ? " · " : ""}{l.target != null ? `Target 1 ≈ $${money(l.target)}` : ""}</span>}
+      <button type="button" onClick={onOpen} aria-pressed={on} data-kind={row.kind} className={`grid h-full w-full content-start gap-1.5 rounded-lg border-[1.5px] border-t-[5px] p-3 text-left shadow-box ${long ? "border-t-long" : "border-t-short"} ${on ? "border-brand bg-muted" : "border-edge bg-background"}`}>
+        <span className="flex items-baseline gap-2">
+          <span className="text-[12px] font-bold tabular-nums text-muted-foreground">#{n}</span>
+          <span className={`text-[20px] font-extrabold leading-none ${tone}`}>{row.symbol}</span>
+          <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide text-background ${long ? "bg-long" : "bg-short"}`}>{long ? "Calls" : "Puts"}</span>
+          <span className="ml-auto text-[14px] font-bold tabular-nums">${money(row.price)}</span>
+        </span>
+        <span className={`text-[15px] font-bold ${row.kind === "BUY" || row.kind === "NOW" ? tone : ""}`}>{row.word}</span>
+        <span className="text-[13px] tabular-nums">{row.detail}</span>
+        <span className="text-[12px] tabular-nums text-muted-foreground">{why}</span>
       </button>
     </li>
   );
 }
 
-function GapLine({ g }: { g: Gap }) {
-  const W = 200, H = 44, pts = g.line;
-  if (pts.length < 2) return <span className="hidden sm:block" />;
-  const lo = Math.min(g.prev, ...pts), hi = Math.max(g.prev, ...pts);
-  const x = (i: number) => (i / (pts.length - 1)) * W, y = (p: number) => 3 + ((hi - p) / (hi - lo || 1)) * (H - 6);
+/** One ticker in the list: what to do with it now, where the entry is, and its price. */
+function ListRow({ row, on, onOpen }: { row: Row; on: boolean; onOpen: () => void }) {
+  const long = row.dir === "LONG", short = row.dir === "SHORT";
+  const tone = long ? "text-long" : short ? "text-short" : "";
+  const side = long ? "bg-long text-background" : short ? "bg-short text-background" : "bg-muted text-muted-foreground";
+  const tag = row.kind === "BUY" ? side : row.kind === "NOW" ? "bg-ready text-background"
+    : row.kind === "WAIT" ? `border ${long ? "border-long text-long" : short ? "border-short text-short" : "border-pill text-muted-foreground"}`
+    : row.kind === "ALMOST" ? "border border-ready text-ready" : "bg-muted text-muted-foreground";
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="hidden h-11 w-full sm:block" role="img" aria-label={`${g.symbol} price since the start of premarket`}>
-      <line x1={0} x2={W} y1={y(g.prev)} y2={y(g.prev)} strokeDasharray="3 4" strokeWidth={1} vectorEffect="non-scaling-stroke" className="stroke-muted-foreground" />
-      {g.pmCount > 0 && g.pmCount < pts.length && <line x1={x(g.pmCount)} x2={x(g.pmCount)} y1={0} y2={H} strokeWidth={1} vectorEffect="non-scaling-stroke" className="stroke-divider" />}
-      <path d={pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(" ")} fill="none" strokeWidth={1.6} vectorEffect="non-scaling-stroke" className={g.gapPct > 0 ? "stroke-long" : "stroke-short"} />
-    </svg>
+    <li className="border-t border-divider first:border-t-0">
+      <button type="button" onClick={onOpen} aria-pressed={on} data-kind={row.kind} aria-label={`${row.symbol}: ${row.word}. Open its chart`} className={`grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-l-4 py-2.5 pl-2.5 pr-1 text-left sm:grid-cols-[minmax(0,9rem)_11rem_minmax(0,1fr)_9rem] ${long ? "border-l-long" : short ? "border-l-short" : "border-l-divider"} ${on ? "bg-muted" : ""}`}>
+        <span className="order-1 min-w-0"><span className={`block text-[16px] font-bold leading-tight ${tone}`}>{row.symbol}</span><span className="block truncate text-[12px] text-muted-foreground">{row.name}</span></span>
+        <span className="order-3 sm:order-2"><span className={`inline-block rounded-full px-2.5 py-1 text-[11.5px] font-bold uppercase tracking-wide ${tag}`}>{row.word}</span></span>
+        <span className="order-4 col-span-2 min-w-0 text-[13px] tabular-nums text-muted-foreground sm:order-3 sm:col-span-1 sm:truncate">{row.detail}</span>
+        <span className="order-2 text-right tabular-nums sm:order-4"><span className="block text-[14.5px] font-bold">${money(row.price)}{row.changePct != null && <span className={`ml-1.5 text-[12.5px] ${row.changePct >= 0 ? "text-long" : "text-short"}`}>{pct(row.changePct)}</span>}</span>{row.gapPct != null && <span className="block text-[12px] text-muted-foreground">gap {pct(row.gapPct)}</span>}</span>
+      </button>
+    </li>
   );
 }
+
 
 /** Today's regular-session 10-minute candles, drawn at the box's real size so they stay tall and sharp. */
 function LevelsChart({ a }: { a: Analysis }) {

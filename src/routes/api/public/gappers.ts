@@ -82,7 +82,7 @@ export const Route = createFileRoute("/api/public/gappers")({
           try {
             const upstream = await fetch(`https://${host}/v7/finance/spark?symbols=${encodeURIComponent(symbols.join(","))}&range=2d&interval=5m&includePrePost=true`, { headers: HEADERS });
             if (upstream.ok) {
-              return Response.json({ feeds: slim((await upstream.json()) as Spark) }, { headers: { "Cache-Control": "public, max-age=30", ...CORS_HEADERS } });
+              return Response.json({ feeds: slim((await upstream.json()) as Spark) }, { headers: { "Cache-Control": "public, max-age=10", ...CORS_HEADERS } });
             }
             status = upstream.status;
           } catch { /* try the next host */ }
