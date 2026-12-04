@@ -11,6 +11,7 @@ type Key = {
   firstBreakTs: number | null;
   gap: number;
   idx: number;
+  lead?: number;
   firstBreakDir?: "LONG" | "SHORT" | null;
   pmGap?: number;
   chg?: number;
@@ -47,6 +48,16 @@ describe("All list order", () => {
         { sym: "BROKE", hasData: true, firstBreakTs: OPEN + 20 * 900, gap: 0.05, idx: 2 },
       ]),
     ).toEqual(["BROKE", "NEAR", "FAR"]);
+  });
+
+  it("on the same 15min candle, leads with the biggest move the way it broke, not list order", () => {
+    expect(
+      order([
+        { sym: "AAPL", hasData: true, firstBreakTs: OPEN + 900, gap: 0.01, idx: 0, lead: 0.4 },
+        { sym: "MSFT", hasData: true, firstBreakTs: OPEN + 900, gap: 0.01, idx: 1, lead: -0.2 },
+        { sym: "INTU", hasData: true, firstBreakTs: OPEN + 900, gap: 0.01, idx: 14, lead: 6.5 },
+      ]),
+    ).toEqual(["INTU", "AAPL", "MSFT"]);
   });
 
   it("keeps tickers without prices at the end", () => {

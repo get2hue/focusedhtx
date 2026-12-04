@@ -9,7 +9,7 @@ const ALLOWED_SYMBOLS = new Set([
   "XLF", "XLK", "XLE", "XLV", "XLI", "XLP", "XLU", "XLY", "XLB", "XLRE", "XLC", "SMH",
   "SOXX", "ARKK", "TLT", "HYG", "GLD", "SLV", "USO", "UNG", "KRE", "XBI", "XOP", "GDX",
   "GDXJ", "URA", "TAN", "LIT", "XRT", "ITA", "JETS", "IGV", "FDN", "AAPL", "MSFT", "NVDA",
-  "AMZN", "GOOGL", "GOOG", "META", "TSLA", "AVGO", "ORCL", "CRM", "AMD", "NFLX", "ADBE", "INTC",
+  "AMZN", "GOOGL", "GOOG", "META", "TSLA", "AVGO", "ORCL", "CRM", "AMD", "NFLX", "ADBE", "INTU", "INTC",
   "IBM", "CSCO", "TXN", "QCOM", "AMAT", "LRCX", "MU", "KLAC", "SNPS", "CDNS", "MRVL", "ARM",
   "ASML", "TSM", "ANET", "NXPI", "MCHP", "ON", "CRDO", "TSEM", "WDC", "STX", "DELL", "SMCI",
   "HPQ", "HPE", "P", "PLTR", "PANW", "CRWD", "FTNT", "SNOW", "DDOG", "NET", "ZS", "OKTA",

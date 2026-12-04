@@ -1,7 +1,7 @@
 // The stocks of the Focused dashboard's All tab (ALL_SYMBOLS in dashboard/team2trading-dashboard.html);
 // src/test/potter.test.ts fails when the two lists drift apart.
 export const POTTER_ALL: readonly string[] = [
-  "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "GOOG", "META", "TSLA", "AVGO", "ORCL", "CRM", "AMD", "NFLX", "ADBE",
+  "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "GOOG", "META", "TSLA", "AVGO", "ORCL", "CRM", "AMD", "NFLX", "ADBE", "INTU",
   "INTC", "IBM", "CSCO", "TXN", "QCOM", "AMAT", "LRCX", "MU", "KLAC", "SNPS", "CDNS", "MRVL", "ARM", "ASML",
   "TSM", "ANET", "NXPI", "MCHP", "ON", "CRDO", "TSEM", "WDC", "STX", "DELL", "SMCI", "HPQ", "HPE", "P",
   "PLTR", "PANW", "CRWD", "FTNT", "SNOW", "DDOG", "NET", "ZS", "OKTA", "MDB", "TEAM", "WDAY", "NOW", "SHOP",
