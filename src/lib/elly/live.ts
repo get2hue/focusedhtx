@@ -179,5 +179,7 @@ export function rankRipe(picks: readonly Pick[], live: readonly Live[], minGap: 
         symbol: p.symbol, name: p.name, dir: p.dir, gapPct: p.gapPct, price: p.gap.price, changePct: ((p.gap.price - p.gap.prev) / p.gap.prev) * 100,
         status: "PRE", gapper: gapped(p.dir, p.gapPct), live: null, pick: p,
       }));
-  return out.sort((a, b) => Number(b.gapper) - Number(a.gapper) || RIPE_ORDER[a.status] - RIPE_ORDER[b.status] || Math.abs(b.gapPct) - Math.abs(a.gapPct) || a.symbol.localeCompare(b.symbol));
+  // Gappers by the size of the gap; the rest by the size of the day's move.
+  const size = (r: Ripe) => Math.abs(r.gapper ? r.gapPct : r.changePct);
+  return out.sort((a, b) => Number(b.gapper) - Number(a.gapper) || RIPE_ORDER[a.status] - RIPE_ORDER[b.status] || size(b) - size(a) || a.symbol.localeCompare(b.symbol));
 }
