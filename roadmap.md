@@ -36,3 +36,8 @@
 - [x] Add the missing S&P 100 / Nasdaq 100 stocks to the shared stock list (Focused, EllyD, Potter, Matty).
 - [x] EllyD: remove the six-stock curated-list cap; keep quality filters, paginate all qualifying tickers, and refresh the visible page.
 - [x] EllyD: qualifying ticker sorts for setup strength, gap size, and intraday momentum.
+- [ ] EllyD: clear the board at market close and repopulate with fresh setups at open.
+- [ ] EllyD: market trend bar collapsed by default.
+- [ ] Potter: investigate and fix monthly charts and missing touchpoints.
+- [ ] All pages: measure and improve chart and data loading speed.
+- [ ] EllyD: explain bearish-only curated results, add Calls/Puts filters, and verify intraday scanning.

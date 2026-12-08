@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { MATTY_CONFIG } from "@/lib/matty/config";
 import { BATCH, loadDaily, loadFiveMinute, loadHourly, preloadScan } from "@/lib/matty/data";
@@ -99,14 +99,15 @@ function MattyPage() {
     const now = Math.floor(Date.now() / 1000);
     const found: ScanResult[] = [], bad: string[] = [];
     const order = new Map(list.map((sym, i) => [sym, i]));
-    const publish = () => setResults(found.slice().sort((x, y) => (order.get(x.plan.ticker) ?? 0) - (order.get(y.plan.ticker) ?? 0)));
+    const publish = () => { const sorted = found.slice().sort((x, y) => (order.get(x.plan.ticker) ?? 0) - (order.get(y.plan.ticker) ?? 0)); setResults(sorted); return sorted; };
     let next = 0, done = 0;
     const worker = async () => {
-      while (next < list.length) {
+      while (next < list.length && id === runId.current) {
         // Several stocks' history arrives in one request; each is then read from what came back.
         const chunk = list.slice(next, (next += BATCH));
         await preloadScan(chunk);
         for (const sym of chunk) {
+        if (id !== runId.current) return;
         try {
           const [daily, hourly] = await Promise.all([loadDaily(sym), loadHourly(sym)]);
           let r = scanTicker(sym, daily, hourly, [], now);
@@ -127,15 +128,15 @@ function MattyPage() {
     };
     await Promise.all(Array.from({ length: Math.min(SCAN_WORKERS, list.length) }, worker));
     if (id !== runId.current) return;
-    publish();
+    const sorted = publish();
     setFailed(bad);
     const at = new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York" });
     setScannedAt(at);
     setProgress(null);
-    lastScan = { results: found.slice().sort((x, y) => (order.get(x.plan.ticker) ?? 0) - (order.get(y.plan.ticker) ?? 0)), failed: bad, scannedAt: at };
+    lastScan = { results: sorted, failed: bad, scannedAt: at };
   }, []);
 
-  useEffect(() => { if (ready) void scan(watchlist); }, [ready, watchlist, scan]);
+  useEffect(() => { if (ready) void scan(watchlist); return () => { runId.current++; }; }, [ready, watchlist, scan]);
 
   const save = (list: string[]) => {
     setExtras(list);
@@ -237,7 +238,7 @@ function MattyPage() {
             </p>
           )}
           <div className="grid gap-4 lg:grid-cols-2">
-            {shown.slice(0, cardLimit).map((s) => <SignalCard key={`${s.ticker}-${s.setup}-${s.tf}`} s={s} />)}
+            {shown.slice(0, cardLimit).map((s) => <MemoSignalCard key={`${s.ticker}-${s.setup}-${s.tf}`} s={s} />)}
           </div>
           {shown.length > cardLimit && (
             <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-pill bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
@@ -337,6 +338,8 @@ function SignalCard({ s }: { s: Signal }) {
 }
 
 /** The level zone, trigger, stop and targets drawn over the candles. */
+const MemoSignalCard = memo(SignalCard);
+
 function LevelChart({ s }: { s: Signal }) {
   const W = 600, H = 240, padR = 92, padY = 12;
   const bars = s.bars;

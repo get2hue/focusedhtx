@@ -32,9 +32,11 @@ function bucket(t: number, tf: Tf): { key: number; end: number } {
   const off = etOffsetSec(t);
   const local = t + off;
   if (tf === "M") {
-    // Calendar months in New York time; the candle closes when the next month starts.
-    const d = new Date(local * 1000), y = d.getUTCFullYear(), m = d.getUTCMonth();
-    return { key: y * 12 + m, end: Date.UTC(y, m + 1, 1) / 1000 - off };
+    // Yahoo monthly timestamps identify the UTC calendar month (sometimes midnight UTC).
+    // The candle closes when the next month starts in New York.
+    const d = new Date(t * 1000), y = d.getUTCFullYear(), m = d.getUTCMonth();
+    const next = Date.UTC(y, m + 1, 1, 12) / 1000;
+    return { key: y * 12 + m, end: Date.UTC(y, m + 1, 1) / 1000 - etOffsetSec(next) };
   }
   if (tf === "W") {
     const k = Math.floor((Math.floor(local / 86400) + 3) / 7); // Monday to Sunday

@@ -1,6 +1,6 @@
 // Header pieces shared by the app's own pages (Calculator, Potter): the page dropdown, the
 // light/dark bulb and the back-to-top arrow.
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { ArrowUp, ChevronDown, Lightbulb, LightbulbOff } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -43,12 +43,16 @@ export function usePageTheme(): [boolean, () => void] {
 
 export function PageSelect({ page }: { page: PageName }) {
   const navigate = useNavigate();
+  const router = useRouter();
+  const warmPages = () => { for (const next of PAGES) if (next.value !== page && next.value !== "account") void router.preloadRoute({ to: next.to }).catch(() => undefined); };
   return (
     <div className="flex items-center gap-2">
       <span className="grid size-[26px] place-items-center rounded-lg bg-foreground text-[11px] font-extrabold text-background">{page.charAt(0).toUpperCase()}</span>
       <span className="relative inline-flex rounded-full border border-pill bg-muted p-[3px] shadow-box">
       <select
         aria-label="Page"
+        onFocus={warmPages}
+        onPointerEnter={warmPages}
         value={page}
         onChange={(e) => { const next = PAGES.find((p) => p.value === e.target.value); if (next && next.value !== page) void navigate({ to: next.to }); }}
         className="cursor-pointer appearance-none rounded-full bg-brand py-[5px] pl-3.5 pr-8 text-[13px] font-semibold text-background [&>option]:bg-card [&>option]:text-foreground"

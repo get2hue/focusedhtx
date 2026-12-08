@@ -60,7 +60,7 @@ function Index() {
     const url = URL.createObjectURL(new Blob([data.html], { type: "text/html;charset=utf-8" }));
     setSrc(url);
     return () => URL.revokeObjectURL(url);
-  }, [data]);
+  }, [data?.html]);
 
   return (
     <div className="h-dvh w-full overflow-hidden bg-background">

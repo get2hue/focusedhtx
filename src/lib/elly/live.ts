@@ -187,16 +187,14 @@ export function rankRipe(picks: readonly Pick[], live: readonly Live[], minGap: 
 // ---- what to trade today: the best of the ripe list ----
 // A second filter over the ripe list, so it is a short list rather than a copy of it. After the open a
 // stock must have gapped (`gapper`), still be running the way it gapped (the newest price beyond the
-// premarket price) and not trade against the market read (no puts while SPY and QQQ trend up, no calls
-// while they trend down). The ones at the pullback come first, then the strongest day. Before the open:
+// premarket price) and qualify on its own levels and EMA (the market read is context, not a direction veto). The ones at the pullback come first, then the strongest day. Before the open:
 // gappers already beyond yesterday's range that hold their side of the premarket range, best score first.
-export function bestOf(ripe: readonly Ripe[], tone: Market["tone"] | null): Ripe[] {
-  const against = tone === "UP" ? "SHORT" : tone === "DOWN" ? "LONG" : null;
+export function bestOf(ripe: readonly Ripe[], _tone: Market["tone"] | null): Ripe[] {
   const sign = (r: Ripe) => (r.dir === "LONG" ? 1 : -1);
   return ripe
     .filter((r) => r.gapper && (r.status === "PRE"
       ? (r.pick?.hold ?? 0) >= ELLY_CONFIG.pick.holdMin
-      : r.dir !== against && sign(r) * (r.changePct - r.gapPct) > 0))
+      : sign(r) * (r.changePct - r.gapPct) > 0))
     .sort((a, b) => RIPE_ORDER[a.status] - RIPE_ORDER[b.status]
       || (a.status === "PRE" ? (b.pick?.score ?? 0) - (a.pick?.score ?? 0) : sign(b) * b.changePct - sign(a) * a.changePct)
       || a.symbol.localeCompare(b.symbol));

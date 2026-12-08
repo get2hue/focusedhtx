@@ -160,7 +160,7 @@ describe("EllyD what to trade today", () => {
     expect(fadedRipe).toHaveLength(1);
     expect(bestOf(fadedRipe, null)).toEqual([]);
     const ripe = rankRipe([], rankLive([g("FAR", pre, [102, 103])], OPEN + 600), 1, true);
-    expect(bestOf(ripe, "DOWN")).toEqual([]);
+    expect(bestOf(ripe, "DOWN").map((r) => r.symbol)).toEqual(["FAR"]);
     expect(bestOf(ripe, "UP").map((r) => r.symbol)).toEqual(["FAR"]);
   });
 });

@@ -8,6 +8,7 @@ import { DEFAULT_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/l
 import { knownDayRanges, loadDaily, loadDayRanges, loadFiveMinute, loadGapFeeds } from "@/lib/elly/data";
 import { gapOf, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type Pick } from "@/lib/elly/gaps";
 import { bestOf, boardOf, marketRead, rankLive, rankRipe, type Live, type Ripe } from "@/lib/elly/live";
+import { boardSession, belongsToBoard } from "@/lib/elly/session";
 import { SCAN_UNIVERSE } from "@/lib/elly/universe";
 import { analyze, clock, et, rankBoard, type Analysis, type Dir, type EBar, type State } from "@/lib/elly/engine";
 
@@ -162,6 +163,8 @@ async function pooled<T>(items: readonly T[], work: (item: T) => Promise<void>) 
 
 function EllyPage() {
   const [dark, toggleTheme] = usePageTheme();
+  const [session, setSession] = useState(() => boardSession(Date.now() / 1000));
+  const boardActive = session !== null;
   const [extras, setExtras] = useState<string[]>([]);
   const [sound, setSound] = useState(true);
   const [ready, setReady] = useState(false);
@@ -188,13 +191,14 @@ function EllyPage() {
   const watch = useMemo(() => picks.filter((p) => p.tier === "WATCH"), [picks]);
   // Ripe now: every stock that passes the sheet's gates, premarket gappers first; they lead the board so entries are called for them.
   const scanAt = useMemo(() => gaps.reduce((m, g) => Math.max(m, g.at), 0), [gaps]);
-  const sessionOpen = scanAt > 0 && et(scanAt).min >= ELLY_CONFIG.open + 10;
+  const sessionOpen = boardActive && scanAt > 0 && et(scanAt).min >= ELLY_CONFIG.open + 10;
   const ripe = useMemo(() => rankRipe(picks, live, ELLY_CONFIG.gapMinPct, sessionOpen), [picks, live, sessionOpen]);
   const pickKey = useMemo(() => [...new Set([...ripe.map((r) => r.symbol), ...boardOf(trade, live, ELLY_CONFIG.boardCount)])].slice(0, ELLY_CONFIG.boardCount).join(","), [ripe, trade, live]);
   const [sort, setSort] = useState<ListSort>("SIGNAL");
   const [show, setShow] = useState<Show>("ALL");
   const [listPage, setListPage] = useState(0);
   const [bestPage, setBestPage] = useState(0);
+  const [bestSide, setBestSide] = useState<"ALL" | Dir>("ALL");
   const [bestSort, setBestSort] = useState<BestSort>("STRENGTH");
   const [pulledAt, setPulledAt] = useState(0);
   const [marketLive, setMarketLive] = useState(isMarketLive);
@@ -202,7 +206,22 @@ function EllyPage() {
   const settled = useRef(lastGaps.length > 0), scanning = useRef(false);
   const onScreen = useRef<string[]>([]), pickedRef = useRef("");
   const detailRef = useRef<HTMLDivElement>(null);
-  const watchlist = useMemo(() => [...new Set([...PINNED, ...(pickKey ? pickKey.split(",") : []), ...extras, ...peek])], [pickKey, extras, peek]);
+  const watchlist = useMemo(() => boardActive ? [...new Set([...PINNED, ...(pickKey ? pickKey.split(",") : []), ...extras, ...peek])] : [], [pickKey, extras, peek, boardActive]);
+
+  useEffect(() => {
+    const sync = () => setSession(boardSession(Date.now() / 1000));
+    const timer = window.setInterval(sync, 1000);
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", sync); document.removeEventListener("visibilitychange", sync); };
+  }, []);
+
+  useEffect(() => {
+    lastFeeds = {}; lastGaps = []; lastPicks = []; lastLive = []; lastMovers = { bull: [], bear: [] };
+    found.current.clear(); settled.current = false; seen.current = null;
+    setFeeds({}); setGaps([]); setPicks([]); setLive([]); setMovers(lastMovers);
+    setPicked(""); setPeek([]); setListPage(0); setBestPage(0); setPulledAt(0); setUpdatedAt(""); setFailed([]);
+  }, [session]);
 
   useEffect(() => {
     try {
@@ -220,13 +239,15 @@ function EllyPage() {
 
   // Each ticker shows the moment its prices arrive; a ticker already being loaded is not asked for twice.
   const refresh = useCallback(async (list: string[], asTheyCome: boolean) => {
+    const requestSession = boardSession(Date.now() / 1000);
+    if (!requestSession) return;
     const todo = list.filter((s) => !inFlight.current.has(s));
     if (!todo.length) return;
     for (const s of todo) inFlight.current.add(s);
     pending.current++;
     setBusy(true);
     const stamp = () => setUpdatedAt(new Date().toLocaleTimeString("en-US", { hour12: false, timeZone: "America/New_York" }));
-    const put = (add: Record<string, Feed>) => { lastFeeds = { ...lastFeeds, ...add }; setFeeds(lastFeeds); stamp(); };
+    const put = (add: Record<string, Feed>) => { if (boardSession(Date.now() / 1000) !== requestSession) return; lastFeeds = { ...lastFeeds, ...add }; setFeeds(lastFeeds); stamp(); };
     const got: Record<string, Feed> = {}, bad: string[] = [];
     await pooled(todo, async (sym) => {
       try {
@@ -254,8 +275,8 @@ function EllyPage() {
   // so the lists are always worked out from the newest price of every stock.
   // Stocks that look like setups get yesterday's exact high and low from the exchange's daily bar first.
   const publish = useCallback((all: boolean) => {
-    const list = [...found.current.values()];
     const now = Date.now() / 1000;
+    const list = [...found.current.values()].filter((g) => belongsToBoard(g.at, now));
     const today = et(list.reduce((m, g) => Math.max(m, g.at), 0)).day;
     const rough = rankPicks(list), roughMovers = rankMovers(list, now), roughLive = rankLive(list, now);
     const check = [...new Set([
@@ -282,10 +303,11 @@ function EllyPage() {
     return { check, today, waiting };
   }, []);
   const pull = useCallback(async (symbols: readonly string[]) => {
-    for (const f of await loadGapFeeds(symbols)) { const g = gapOf(f); if (g) found.current.set(g.symbol, g); }
+    if (!boardSession(Date.now() / 1000)) return;
+    for (const f of await loadGapFeeds(symbols)) { const g = gapOf(f); if (g && belongsToBoard(g.at, Date.now() / 1000)) found.current.set(g.symbol, g); }
   }, []);
   const fullScan = useCallback(async () => {
-    if (scanning.current) return;
+    if (scanning.current || !boardSession(Date.now() / 1000)) return;
     scanning.current = true;
     try {
       await pull(SCAN_UNIVERSE);
@@ -316,7 +338,7 @@ function EllyPage() {
       if (onScreen.current.length) void pull(onScreen.current.slice(0, FAST_MAX)).then(() => { if (!scanning.current) publish(settled.current); }).catch(() => { /* the next pull tries again */ });
     }, FAST_MS);
     return () => window.clearInterval(timer);
-  }, [ready, fullScan, pull, publish, refresh]);
+  }, [ready, session, fullScan, pull, publish, refresh]);
   /** Opens a ticker's chart; one that is not on the board joins it for this visit only. */
   const openChart = (sym: string) => {
     if (!watchlist.includes(sym)) setPeek((list) => [...list.filter((x) => x !== sym), sym].slice(-MAX_PEEK));
@@ -326,18 +348,19 @@ function EllyPage() {
 
   const rows = useMemo(() => rankBoard(watchlist.flatMap((sym) => {
     const f = feeds[sym];
-    if (!f) return [];
+    if (!f || !f.five.some((b) => belongsToBoard(b.t, Date.now() / 1000))) return [];
     const a = analysed.get(f) ?? analyze({ symbol: sym, fiveMin: f.five, daily: f.daily, settings: CORE });
     analysed.set(f, a);
     return [a];
-  })), [feeds, watchlist]);
+  })), [feeds, watchlist, session]);
   const bySymbol = useMemo(() => new Map(rows.map((r) => [r.symbol, r])), [rows]);
   // Each chip's move today (from yesterday's close in the daily bars) and its premarket gap from the scan.
   const dayPct = useMemo(() => {
     const out = new Map<string, number>();
     for (const r of rows) {
       const daily = feeds[r.symbol]?.daily ?? [], today = r.updated == null ? "" : et(r.updated).day;
-      const prev = daily.filter((d) => et(d.t).day < today).pop()?.c;
+      let prev: number | undefined;
+      for (let i = daily.length - 1; i >= 0; i--) { const b = daily[i]; if (b && et(b.t).day < today) { prev = b.c; break; } }
       if (prev && r.price != null) out.set(r.symbol, ((r.price - prev) / prev) * 100);
     }
     return out;
@@ -350,7 +373,7 @@ function EllyPage() {
     return idx.length === PINNED.length ? marketRead(idx.map((a) => ({ symbol: a.symbol, price: a.price, pmh: a.levels.PMH, pml: a.levels.PML, pdh: a.levels.PDH, pdl: a.levels.PDL }))) : null;
   }, [bySymbol]);
   const momentum = useMemo(() => new Map(gaps.map((g) => [g.symbol, intradayMomentum(g)])), [gaps]);
-  const best = useMemo(() => sortBest(bestOf(ripe, market?.tone ?? null), bestSort, momentum), [ripe, market, bestSort, momentum]);
+  const best = useMemo(() => sortBest(bestOf(ripe, market?.tone ?? null).filter((r) => bestSide === "ALL" || r.dir === bestSide), bestSort, momentum), [ripe, market, bestSort, momentum, bestSide]);
   const bestPerPage = ELLY_CONFIG.best.perPage;
   const bestPages = Math.max(1, Math.ceil(best.length / bestPerPage)), bestAt = Math.min(bestPage, bestPages - 1);
   const visibleBest = best.slice(bestAt * bestPerPage, (bestAt + 1) * bestPerPage);
@@ -422,7 +445,7 @@ function EllyPage() {
       <header className="relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-divider px-3 py-2.5 shadow-box sm:px-6 sm:py-3">
         <PageSelect page="ellyd" />
         <p className="order-last min-w-0 basis-full text-[12.5px] text-muted-foreground sm:order-none sm:basis-auto sm:text-[13px]" role="status">
-          {updatedAt ? `Chart updated ${updatedAt} ET · 10-minute chart · updates every 15 seconds while the market is open` : "Loading prices…"}
+          {!boardActive ? "Market closed · board cleared" : updatedAt ? `Chart updated ${updatedAt} ET · 10-minute chart · updates every 15 seconds while the market is open` : "Loading prices…"}
         </p>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <button type="button" aria-pressed={sound} onClick={() => { setSound(!sound); store(SOUND_KEY, sound ? "off" : "on"); }} className={top}>Sound {sound ? "on" : "off"}</button>
@@ -433,12 +456,13 @@ function EllyPage() {
       </header>
 
       <main className="mx-auto grid max-w-[1360px] gap-4 px-3 py-4 sm:gap-5 sm:px-6 sm:py-5">
+        {!boardActive ? <p role="status" className="py-8 text-center text-muted-foreground">Market closed — board cleared. Fresh setups return at 09:30 ET.</p> : <>
         {market && (
-          <section aria-label="Market read" className={`grid gap-0.5 border-l-[6px] p-3 sm:px-4 ${box} ${market.tone === "UP" ? "border-l-long" : market.tone === "DOWN" ? "border-l-short" : "border-l-ready"}`}>
-            <h2 className={`text-[17px] font-extrabold uppercase tracking-[0.18em] ${market.tone === "UP" ? "text-long" : market.tone === "DOWN" ? "text-short" : "text-ready"}`}>{market.title}</h2>
+          <details aria-label="Market read" className={`grid gap-0.5 border-l-[6px] p-3 sm:px-4 ${box} ${market.tone === "UP" ? "border-l-long" : market.tone === "DOWN" ? "border-l-short" : "border-l-ready"}`}>
+            <summary className={`cursor-pointer text-[17px] font-extrabold uppercase tracking-[0.18em] ${market.tone === "UP" ? "text-long" : market.tone === "DOWN" ? "text-short" : "text-ready"}`}>{market.title}</summary>
             <p className="text-[13.5px]"><span className="font-bold">Why </span>{market.why}</p>
             <p className="text-[13.5px]"><span className="font-bold">How to handle </span>{market.how}</p>
-          </section>
+          </details>
         )}
         {fresh?.plan && (
           <button type="button" onClick={() => openChart(fresh.symbol)} className={`rounded-lg p-3 text-left text-background shadow-box sm:p-4 ${fresh.dir === "SHORT" ? "bg-short" : "bg-long"}`}>
@@ -451,6 +475,9 @@ function EllyPage() {
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h2 className="text-xl font-extrabold">What to trade today</h2>
             <p className="text-[12.5px] text-muted-foreground"><LiveClock at={pulledAt} live={marketLive} /></p>
+            <div role="group" aria-label="Qualifying ticker direction" className="flex flex-wrap gap-1.5">
+              {([["ALL", "Both"], ["LONG", "Calls"], ["SHORT", "Puts"]] as const).map(([key, label]) => <Button key={key} variant="outline" size="sm" aria-pressed={bestSide === key} className={pill(bestSide === key)} onClick={() => { setBestSide(key); setBestPage(0); }}>{label}</Button>)}
+            </div>
             <Select value={bestSort} onValueChange={(value) => {
               const option = BEST_SORTS.find(([key]) => key === value);
               if (!option) return;
@@ -465,7 +492,7 @@ function EllyPage() {
             <p className="basis-full text-[13px] text-muted-foreground">
               {gaps.length === 0 ? (scanFailed ? "The scan did not load — trying again shortly" : `Scanning all ${SCAN_UNIVERSE.length}…`)
                 : `${lastSession ? `Last session (${et(scanAt).day}) · ` : ""}${best.length} qualifying setups of ${ripe.length} — ${sessionOpen
-                  ? `gapped ${ELLY_CONFIG.gapMinPct}%+, still running the way they gapped${market?.tone === "UP" ? ", with the market (calls only)" : market?.tone === "DOWN" ? ", with the market (puts only)" : ""}`
+                  ? `gapped ${ELLY_CONFIG.gapMinPct}%+, still running the way they gapped`
                   : `gapped ${ELLY_CONFIG.gapMinPct}%+ beyond yesterday's range and holding their side of the premarket range. Wait for the open, the break and the pullback`}.`}
             </p>
           </div>
@@ -536,6 +563,7 @@ function EllyPage() {
           </div>
         </section>
 
+        </>}
         <p className="max-w-[80ch] text-[13px] text-muted-foreground">
           Alerts only: this page never places a trade and has no economic calendar. While the market is open the tickers on screen refresh every 15 seconds and the whole list every minute; prices may run behind the exchange, and 10-minute candles are built from 5-minute bars.
         </p>

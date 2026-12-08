@@ -59,7 +59,9 @@ async function load(symbol: string, range: "potter-h" | "potter-m" | "potter-mo"
     if (!resp.ok) throw new Error(`Prices for ${symbol} could not be loaded`);
     json = await resp.json();
   }
-  const bars = cleanBars(parseChart(json));
+  const parsed = parseChart(json);
+  // Monthly OHLC contains real multi-week swings, not isolated intraday prints.
+  const bars = range === "potter-mo" ? parsed : cleanBars(parsed);
   cache.set(key, { at: Date.now(), bars });
   return bars;
 }

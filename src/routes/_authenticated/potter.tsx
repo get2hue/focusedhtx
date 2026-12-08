@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { BATCH, loadHourly, loadMonthly, preload } from "@/lib/potter/data";
 import { aggregate, firedByTicker, HOURLY_TFS, regimeOf, scanTicker, signalsOn, signalsToCsv, summarize, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
@@ -105,14 +105,15 @@ function PotterPage() {
     setRegime(reg);
     const found: ScanResult[] = [], bad: string[] = [];
     const order = new Map(list.map((sym, i) => [sym, i]));
-    const publish = () => setResults(found.slice().sort((x, y) => (order.get(x.summary.ticker) ?? 0) - (order.get(y.summary.ticker) ?? 0)));
+    const publish = () => { const sorted = found.slice().sort((x, y) => (order.get(x.summary.ticker) ?? 0) - (order.get(y.summary.ticker) ?? 0)); setResults(sorted); return sorted; };
     let next = 0, done = 0;
     const worker = async () => {
-      while (next < list.length) {
+      while (next < list.length && id === runId.current) {
         // Several stocks' history arrives in one request; each is then read from what came back.
         const chunk = list.slice(next, (next += BATCH));
         await preload(chunk, ["potter-h", "potter-mo"]);
         for (const sym of chunk) {
+        if (id !== runId.current) return;
         try {
           // Every offered timeframe is built from the hourly feed, so one download per ticker is enough.
           // Monthly candles are optional: a ticker without them is still scanned on the other timeframes.
@@ -131,15 +132,15 @@ function PotterPage() {
     };
     await Promise.all(Array.from({ length: Math.min(SCAN_WORKERS, list.length) }, worker));
     if (id !== runId.current) return;
-    publish();
+    const sorted = publish();
     setFailed(bad);
     const at = new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York" });
     setScannedAt(at);
     setProgress(null);
-    lastScan = { results: found.slice().sort((x, y) => (order.get(x.summary.ticker) ?? 0) - (order.get(y.summary.ticker) ?? 0)), failed: bad, regime: reg, scannedAt: at };
+    lastScan = { results: sorted, failed: bad, regime: reg, scannedAt: at };
   }, []);
 
-  useEffect(() => { if (ready) void scan(watchlist); }, [ready, watchlist, scan]);
+  useEffect(() => { if (ready) void scan(watchlist); return () => { runId.current++; }; }, [ready, watchlist, scan]);
 
   const save = (list: string[]) => {
     setExtras(list);
@@ -236,7 +237,7 @@ function PotterPage() {
                 ))}
               </h3>
               <div className="grid gap-4 lg:grid-cols-2">
-                {g.signals.map((s) => <SignalCard key={s.tf} s={s} colour />)}
+                {g.signals.map((s) => <MemoSignalCard key={s.tf} s={s} colour />)}
               </div>
             </section>
           ))}
@@ -251,7 +252,7 @@ function PotterPage() {
             </p>
           )}
           <div className="grid gap-4 lg:grid-cols-2">
-            {shown.slice(0, cardLimit).map((s) => <SignalCard key={`${s.ticker}-${s.tf}`} s={s} />)}
+            {shown.slice(0, cardLimit).map((s) => <MemoSignalCard key={`${s.ticker}-${s.tf}`} s={s} />)}
           </div>
           {shown.length > cardLimit && (
             <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-pill bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
@@ -351,10 +352,12 @@ function SignalCard({ s, colour = false }: { s: Signal; colour?: boolean }) {
   );
 }
 
+const MemoSignalCard = memo(SignalCard);
+
 /** The box, cost basis, trigger, stop and targets drawn over the candles. */
 function BoxChart({ s }: { s: Signal }) {
-  const W = 600, H = 240, padR = 92, padY = 12;
-  const start = Math.max(0, Math.min(s.box.startI - 8, s.bars.length - 40), s.bars.length - 140);
+  const W = 600, H = s.tf === "M" ? 330 : 240, padR = 92, padY = 24;
+  const start = Math.max(0, Math.min(s.box.startI - 4, s.bars.length - 40));
   const bars = s.bars.slice(start);
   const stopIsCb = Math.abs(s.stop - s.cb) < 1e-9;
   const lines = [
@@ -362,14 +365,18 @@ function BoxChart({ s }: { s: Signal }) {
     { p: s.stop, label: stopIsCb ? "Stop = CB" : "Stop", cls: "stroke-short fill-short" },
     ...s.targets.slice(0, 2).map((t, i) => ({ p: t.price, label: `T${i + 1}`, cls: "stroke-long fill-long" })),
   ];
-  const all = [...bars.flatMap((b) => [b.h, b.l]), s.top, s.floor, ...lines.map((l) => l.p)];
+  const candleLo = Math.min(s.floor, ...bars.map((b) => b.l));
+  const candleHi = Math.max(s.top, ...bars.map((b) => b.h));
+  const margin = (candleHi - candleLo) * 0.15;
+  const visibleLines = lines.filter((l) => l.p >= candleLo - margin && l.p <= candleHi + margin);
+  const all = [candleLo, candleHi, ...visibleLines.map((l) => l.p)];
   const lo = Math.min(...all), hi = Math.max(...all);
   const y = (p: number) => padY + ((hi - p) / (hi - lo || 1)) * (H - 2 * padY);
   const step = (W - padR) / bars.length;
   const x = (i: number) => (i + 0.5) * step;
   const boxX = Math.max(0, s.box.startI - start) * step;
   // Price labels on the right never sit on top of each other.
-  const labels = [...lines.map((l) => ({ text: `${l.label} ${price(l.p)}`, at: y(l.p), cls: l.cls })), ...(stopIsCb ? [] : [{ text: `CB ${price(s.cb)}`, at: y(s.cb), cls: "fill-foreground" }])].sort((a, b) => a.at - b.at);
+  const labels = [...visibleLines.map((l) => ({ text: `${l.label} ${price(l.p)}`, at: y(l.p), cls: l.cls })), ...(stopIsCb ? [] : [{ text: `CB ${price(s.cb)}`, at: y(s.cb), cls: "fill-foreground" }])].sort((a, b) => a.at - b.at);
   for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 12) labels[i]!.at = labels[i - 1]!.at + 12;
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-md bg-background" role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with ${s.topTouches} bounces on the top and ${s.floorTouches} on the floor, cost basis, trigger, stop and targets`}>
@@ -388,10 +395,10 @@ function BoxChart({ s }: { s: Signal }) {
       {(["H", "L"] as const).flatMap((kind) => s.box.contacts.filter((c) => c.kind === kind).map((c, n) => ({ ...c, n: n + 1 }))).filter((c) => c.i >= start).map((c) => (
         <g key={`${c.kind}${c.n}`} className="fill-brand stroke-background">
           <circle cx={x(c.i - start)} cy={y(c.price)} r={3.5} strokeWidth={1} />
-          <text x={x(c.i - start)} y={y(c.price) + (c.kind === "H" ? -7 : 13)} textAnchor="middle" stroke="none" className="text-[9px] font-bold">{c.n}</text>
+          <text x={x(c.i - start)} y={y(c.price) + (c.kind === "H" ? -7 : 13)} textAnchor="middle" stroke="none" className="text-[12px] font-bold">{c.n}</text>
         </g>
       ))}
-      {lines.map((l) => (
+      {visibleLines.map((l) => (
         <g key={l.label} className={l.cls}>
           <line x1={0} x2={W - padR} y1={y(l.p)} y2={y(l.p)} strokeWidth={1} strokeDasharray="2 3" />
         </g>
