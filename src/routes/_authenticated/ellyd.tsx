@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
+import { Button } from "@/components/ui/button";
 import { DEFAULT_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/lib/elly/config";
 import { knownDayRanges, loadDaily, loadDayRanges, loadFiveMinute, loadGapFeeds } from "@/lib/elly/data";
 import { gapOf, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type Pick } from "@/lib/elly/gaps";
@@ -191,6 +192,7 @@ function EllyPage() {
   const [sort, setSort] = useState<ListSort>("SIGNAL");
   const [show, setShow] = useState<Show>("ALL");
   const [listPage, setListPage] = useState(0);
+  const [bestPage, setBestPage] = useState(0);
   const [pulledAt, setPulledAt] = useState(0);
   const [marketLive, setMarketLive] = useState(isMarketLive);
   const found = useRef(new Map(lastGaps.map((g) => [g.symbol, g])));
@@ -344,7 +346,10 @@ function EllyPage() {
     const idx = PINNED.flatMap((sym) => { const a = bySymbol.get(sym); return a && !a.premarket ? [a] : []; });
     return idx.length === PINNED.length ? marketRead(idx.map((a) => ({ symbol: a.symbol, price: a.price, pmh: a.levels.PMH, pml: a.levels.PML, pdh: a.levels.PDH, pdl: a.levels.PDL }))) : null;
   }, [bySymbol]);
-  const best = useMemo(() => bestOf(ripe, market?.tone ?? null, ELLY_CONFIG.best.count), [ripe, market]);
+  const best = useMemo(() => bestOf(ripe, market?.tone ?? null), [ripe, market]);
+  const bestPerPage = ELLY_CONFIG.best.perPage;
+  const bestPages = Math.max(1, Math.ceil(best.length / bestPerPage)), bestAt = Math.min(bestPage, bestPages - 1);
+  const visibleBest = best.slice(bestAt * bestPerPage, (bestAt + 1) * bestPerPage);
   // One list: every stock that passes the gates, SPY and QQQ, hand-added tickers and any open entry.
   const table = useMemo(() => {
     const ripeBy = new Map(ripe.map((r) => [r.symbol, r])), liveBy = new Map(live.map((l) => [l.symbol, l]));
@@ -373,7 +378,7 @@ function EllyPage() {
   const nowCount = useMemo(() => [...table.values()].filter((r) => r.rank <= 2).length, [table]);
   const lastSession = scanAt > 0 && et(scanAt).day !== et(Date.now() / 1000).day;
   // The tickers in view are the ones refreshed every few seconds.
-  onScreen.current = [...new Set([...best.map((r) => r.symbol), ...listed.slice(listAt * LIST_PER_PAGE, (listAt + 1) * LIST_PER_PAGE).map((r) => r.symbol), ...PINNED])];
+  onScreen.current = [...new Set([...visibleBest.map((r) => r.symbol), ...listed.slice(listAt * LIST_PER_PAGE, (listAt + 1) * LIST_PER_PAGE).map((r) => r.symbol), ...PINNED])];
   pickedRef.current = selected?.symbol ?? "";
   // The newest entry is announced while it is fresh (its 5-minute bar plus the freshness window).
   const nowSec = Date.now() / 1000;
@@ -444,7 +449,7 @@ function EllyPage() {
             <p className="text-[12.5px] text-muted-foreground"><LiveClock at={pulledAt} live={marketLive} /></p>
             <p className="basis-full text-[13px] text-muted-foreground">
               {gaps.length === 0 ? (scanFailed ? "The scan did not load — trying again shortly" : `Scanning all ${SCAN_UNIVERSE.length}…`)
-                : `${lastSession ? `Last session (${et(scanAt).day}) · ` : ""}The best ${best.length} of ${ripe.length} setups — ${sessionOpen
+                : `${lastSession ? `Last session (${et(scanAt).day}) · ` : ""}${best.length} qualifying setups of ${ripe.length} — ${sessionOpen
                   ? `gapped ${ELLY_CONFIG.gapMinPct}%+, still running the way they gapped${market?.tone === "UP" ? ", with the market (calls only)" : market?.tone === "DOWN" ? ", with the market (puts only)" : ""}; the ones at the pullback come first`
                   : `gapped ${ELLY_CONFIG.gapMinPct}%+ beyond yesterday's range and holding their side of the premarket range. Wait for the open, the break and the pullback`}.`}
             </p>
@@ -452,8 +457,15 @@ function EllyPage() {
           {gaps.length > 0 && best.length === 0 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : "Nothing clears the extra filter right now. Every setup that passes the gates is in the list below."}</p>}
           {best.length > 0 && (
             <ol className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-3">
-              {best.map((r, i) => { const row = table.get(r.symbol); return row ? <BestCard key={r.symbol} n={i + 1} row={row} why={`Gap ${pct(r.gapPct)} · today ${pct(r.changePct)}${r.pick ? ` · score ${r.pick.score}` : ""}`} on={selected?.symbol === r.symbol} onOpen={() => openChart(r.symbol)} /> : null; })}
+              {visibleBest.map((r, i) => { const row = table.get(r.symbol); return row ? <BestCard key={r.symbol} n={bestAt * bestPerPage + i + 1} row={row} why={`Gap ${pct(r.gapPct)} · today ${pct(r.changePct)}${r.pick ? ` · score ${r.pick.score}` : ""}`} on={selected?.symbol === r.symbol} onOpen={() => openChart(r.symbol)} /> : null; })}
             </ol>
+          )}
+          {bestPages > 1 && (
+            <nav aria-label="What to trade today pages" className="flex items-center justify-center gap-3 text-[13px] font-semibold">
+              <Button variant="outline" size="sm" disabled={bestAt === 0} onClick={() => setBestPage(bestAt - 1)}>Previous</Button>
+              <span className="tabular-nums text-muted-foreground">{bestAt * bestPerPage + 1}–{Math.min((bestAt + 1) * bestPerPage, best.length)} of {best.length}</span>
+              <Button variant="outline" size="sm" disabled={bestAt >= bestPages - 1} onClick={() => setBestPage(bestAt + 1)}>Next</Button>
+            </nav>
           )}
         </section>
 

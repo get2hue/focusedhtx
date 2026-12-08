@@ -190,7 +190,7 @@ export function rankRipe(picks: readonly Pick[], live: readonly Live[], minGap: 
 // premarket price) and not trade against the market read (no puts while SPY and QQQ trend up, no calls
 // while they trend down). The ones at the pullback come first, then the strongest day. Before the open:
 // gappers already beyond yesterday's range that hold their side of the premarket range, best score first.
-export function bestOf(ripe: readonly Ripe[], tone: Market["tone"] | null, count: number): Ripe[] {
+export function bestOf(ripe: readonly Ripe[], tone: Market["tone"] | null): Ripe[] {
   const against = tone === "UP" ? "SHORT" : tone === "DOWN" ? "LONG" : null;
   const sign = (r: Ripe) => (r.dir === "LONG" ? 1 : -1);
   return ripe
@@ -199,6 +199,5 @@ export function bestOf(ripe: readonly Ripe[], tone: Market["tone"] | null, count
       : r.dir !== against && sign(r) * (r.changePct - r.gapPct) > 0))
     .sort((a, b) => RIPE_ORDER[a.status] - RIPE_ORDER[b.status]
       || (a.status === "PRE" ? (b.pick?.score ?? 0) - (a.pick?.score ?? 0) : sign(b) * b.changePct - sign(a) * a.changePct)
-      || a.symbol.localeCompare(b.symbol))
-    .slice(0, count);
+      || a.symbol.localeCompare(b.symbol));
 }

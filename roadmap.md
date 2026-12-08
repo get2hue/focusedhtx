@@ -34,3 +34,4 @@
 ## Open
 - [x] EllyD: Ripe now lists every stock passing all three gates, gappers first.
 - [x] Add the missing S&P 100 / Nasdaq 100 stocks to the shared stock list (Focused, EllyD, Potter, Matty).
+- [x] EllyD: remove the six-stock curated-list cap; keep quality filters, paginate all qualifying tickers, and refresh the visible page.

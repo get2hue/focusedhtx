@@ -53,3 +53,4 @@ use the editor.
 - Borders: `--box-border` / `--divider`; selected: `--accent`.
 - `chartSeries`: `+pm` candles only while the PM gappers filter is on.
 - More dashboard-file rules: `dashboard/AGENTS.md`.
+- EllyD's curated list retains every `bestOf` match and paginates the display; fast refresh follows only the visible page. Why: a display limit must not hide qualifying setups or increase price-request volume.

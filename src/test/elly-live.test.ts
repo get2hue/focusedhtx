@@ -134,24 +134,33 @@ describe("EllyD ripe now: the 8 EMA tap", () => {
 describe("EllyD what to trade today", () => {
   const pre = [...flat(10, 99), ...flat(10, 101)];
   const g = (sym: string, p: number[], session: number[], prev = 98) => gapOf({ ...feed(sym, p, session), prev })!;
-  it("keeps only gappers still running the way they gapped, the ones at the pullback first, capped", () => {
+  it("keeps only gappers still running the way they gapped, the ones at the pullback first", () => {
     const at = g("AT", pre, [102, 103, 101.05]);
     const far = g("FAR", pre, [102, 103]);
     // Passes every gate but never gapped: premarket sat at yesterday's close.
     const noGap = g("FLAT", [...flat(10, 97), ...flat(10, 98)], [100.5, 101]);
     const ripe = rankRipe([], rankLive([far, at, noGap], OPEN + 900), 1, true);
     expect(ripe.map((r) => r.symbol).sort()).toEqual(["AT", "FAR", "FLAT"]);
-    expect(bestOf(ripe, null, 6).map((r) => r.symbol)).toEqual(["AT", "FAR"]);
-    expect(bestOf(ripe, null, 1).map((r) => r.symbol)).toEqual(["AT"]);
+    expect(bestOf(ripe, null).map((r) => r.symbol)).toEqual(["AT", "FAR"]);
+  });
+  it("retains every qualifying live setup beyond the former six-stock cap", () => {
+    const gaps = Array.from({ length: 17 }, (_, i) => g(`GOOD${i}`, pre, [102, 103]));
+    const ripe = rankRipe([], rankLive(gaps, OPEN + 600), 1, true);
+    expect(bestOf(ripe, null).map((r) => r.symbol).sort()).toEqual(gaps.map((r) => r.symbol).sort());
+  });
+  it("retains every qualifying morning setup beyond the former six-stock cap", () => {
+    const gaps = Array.from({ length: 17 }, (_, i) => g(`PRE${i}`, pre, []));
+    const ripe = rankRipe(rankPicks(gaps), [], 1, false);
+    expect(bestOf(ripe, null).map((r) => r.symbol).sort()).toEqual(gaps.map((r) => r.symbol).sort());
   });
   it("drops a gapper that has faded under its premarket price, and calls while the market trends down", () => {
     // Gapped to 104 (+6.1%), now 103: beyond every level but giving the gap back.
     const faded = g("FADE", [...flat(10, 102), ...flat(10, 104)], [104.5, 104.5, 104.5, 104.4]);
     const fadedRipe = rankRipe([], rankLive([{ ...faded, pm: 105, gapPct: ((105 - 98) / 98) * 100 }], OPEN + 1200), 1, true);
     expect(fadedRipe).toHaveLength(1);
-    expect(bestOf(fadedRipe, null, 6)).toEqual([]);
+    expect(bestOf(fadedRipe, null)).toEqual([]);
     const ripe = rankRipe([], rankLive([g("FAR", pre, [102, 103])], OPEN + 600), 1, true);
-    expect(bestOf(ripe, "DOWN", 6)).toEqual([]);
-    expect(bestOf(ripe, "UP", 6).map((r) => r.symbol)).toEqual(["FAR"]);
+    expect(bestOf(ripe, "DOWN")).toEqual([]);
+    expect(bestOf(ripe, "UP").map((r) => r.symbol)).toEqual(["FAR"]);
   });
 });
