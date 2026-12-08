@@ -54,3 +54,4 @@ use the editor.
 - `chartSeries`: `+pm` candles only while the PM gappers filter is on.
 - More dashboard-file rules: `dashboard/AGENTS.md`.
 - EllyD's curated list retains every `bestOf` match and paginates the display; fast refresh follows only the visible page. Why: a display limit must not hide qualifying setups or increase price-request volume.
+- EllyD curated-list sorts live in `best-sort.ts` and only reorder matches; momentum uses the first regular-session price and ranks movement in the setup direction. Why: gaps must not be mistaken for intraday momentum or change entry eligibility.

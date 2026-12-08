@@ -2,6 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { BEST_SORTS, intradayMomentum, sortBest, type BestSort } from "@/lib/elly/best-sort";
 import { DEFAULT_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/lib/elly/config";
 import { knownDayRanges, loadDaily, loadDayRanges, loadFiveMinute, loadGapFeeds } from "@/lib/elly/data";
 import { gapOf, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type Pick } from "@/lib/elly/gaps";
@@ -193,6 +195,7 @@ function EllyPage() {
   const [show, setShow] = useState<Show>("ALL");
   const [listPage, setListPage] = useState(0);
   const [bestPage, setBestPage] = useState(0);
+  const [bestSort, setBestSort] = useState<BestSort>("STRENGTH");
   const [pulledAt, setPulledAt] = useState(0);
   const [marketLive, setMarketLive] = useState(isMarketLive);
   const found = useRef(new Map(lastGaps.map((g) => [g.symbol, g])));
@@ -346,7 +349,8 @@ function EllyPage() {
     const idx = PINNED.flatMap((sym) => { const a = bySymbol.get(sym); return a && !a.premarket ? [a] : []; });
     return idx.length === PINNED.length ? marketRead(idx.map((a) => ({ symbol: a.symbol, price: a.price, pmh: a.levels.PMH, pml: a.levels.PML, pdh: a.levels.PDH, pdl: a.levels.PDL }))) : null;
   }, [bySymbol]);
-  const best = useMemo(() => bestOf(ripe, market?.tone ?? null), [ripe, market]);
+  const momentum = useMemo(() => new Map(gaps.map((g) => [g.symbol, intradayMomentum(g)])), [gaps]);
+  const best = useMemo(() => sortBest(bestOf(ripe, market?.tone ?? null), bestSort, momentum), [ripe, market, bestSort, momentum]);
   const bestPerPage = ELLY_CONFIG.best.perPage;
   const bestPages = Math.max(1, Math.ceil(best.length / bestPerPage)), bestAt = Math.min(bestPage, bestPages - 1);
   const visibleBest = best.slice(bestAt * bestPerPage, (bestAt + 1) * bestPerPage);
@@ -447,17 +451,31 @@ function EllyPage() {
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h2 className="text-xl font-extrabold">What to trade today</h2>
             <p className="text-[12.5px] text-muted-foreground"><LiveClock at={pulledAt} live={marketLive} /></p>
+            <Select value={bestSort} onValueChange={(value) => {
+              const option = BEST_SORTS.find(([key]) => key === value);
+              if (!option) return;
+              setBestSort(option[0]);
+              setBestPage(0);
+            }}>
+              <SelectTrigger aria-label="Sort qualifying tickers" className="w-[210px] max-w-full rounded-full border-pill bg-card shadow-box sm:ml-auto">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>{BEST_SORTS.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+            </Select>
             <p className="basis-full text-[13px] text-muted-foreground">
               {gaps.length === 0 ? (scanFailed ? "The scan did not load — trying again shortly" : `Scanning all ${SCAN_UNIVERSE.length}…`)
                 : `${lastSession ? `Last session (${et(scanAt).day}) · ` : ""}${best.length} qualifying setups of ${ripe.length} — ${sessionOpen
-                  ? `gapped ${ELLY_CONFIG.gapMinPct}%+, still running the way they gapped${market?.tone === "UP" ? ", with the market (calls only)" : market?.tone === "DOWN" ? ", with the market (puts only)" : ""}; the ones at the pullback come first`
+                  ? `gapped ${ELLY_CONFIG.gapMinPct}%+, still running the way they gapped${market?.tone === "UP" ? ", with the market (calls only)" : market?.tone === "DOWN" ? ", with the market (puts only)" : ""}`
                   : `gapped ${ELLY_CONFIG.gapMinPct}%+ beyond yesterday's range and holding their side of the premarket range. Wait for the open, the break and the pullback`}.`}
             </p>
           </div>
           {gaps.length > 0 && best.length === 0 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : "Nothing clears the extra filter right now. Every setup that passes the gates is in the list below."}</p>}
           {best.length > 0 && (
             <ol className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-3">
-              {visibleBest.map((r, i) => { const row = table.get(r.symbol); return row ? <BestCard key={r.symbol} n={bestAt * bestPerPage + i + 1} row={row} why={`Gap ${pct(r.gapPct)} · today ${pct(r.changePct)}${r.pick ? ` · score ${r.pick.score}` : ""}`} on={selected?.symbol === r.symbol} onOpen={() => openChart(r.symbol)} /> : null; })}
+              {visibleBest.map((r, i) => {
+                const row = table.get(r.symbol), move = momentum.get(r.symbol);
+                return row ? <BestCard key={r.symbol} n={bestAt * bestPerPage + i + 1} row={row} why={`Gap ${pct(r.gapPct)} · ${bestSort === "MOMENTUM" ? `since open ${move == null ? "—" : pct(move)}` : `today ${pct(r.changePct)}`}${r.pick ? ` · score ${r.pick.score}` : ""}`} on={selected?.symbol === r.symbol} onOpen={() => openChart(r.symbol)} /> : null;
+              })}
             </ol>
           )}
           {bestPages > 1 && (
