@@ -8,7 +8,8 @@ import { DEFAULT_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/l
 import { knownDayRanges, loadDaily, loadDayRanges, loadFiveMinute, loadGapFeeds } from "@/lib/elly/data";
 import { gapOf, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type Pick } from "@/lib/elly/gaps";
 import { bestOf, boardOf, marketRead, rankLive, rankRipe, type Live, type Ripe } from "@/lib/elly/live";
-import { boardSession, belongsToBoard } from "@/lib/elly/session";
+import { belongsToBoard, isNewDay, lastOpen } from "@/lib/elly/session";
+import { Switch } from "@/components/ui/switch";
 import { SCAN_UNIVERSE } from "@/lib/elly/universe";
 import { analyze, clock, et, rankBoard, type Analysis, type Dir, type EBar, type State } from "@/lib/elly/engine";
 
@@ -29,7 +30,9 @@ export const Route = createFileRoute("/_authenticated/ellyd")({
   component: EllyPage,
 });
 
-const WATCH_KEY = "ellyd.watch", SOUND_KEY = "ellyd.sound", SORT_KEY = "ellyd.boardSort";
+const WATCH_KEY = "ellyd.watch", SOUND_KEY = "ellyd.sound", SORT_KEY = "ellyd.boardSort", NEW_DAY_KEY = "ellyd.newDay";
+/** The open the cached board belongs to; a later open starts it again. */
+let lastEpoch = 0;
 const SORTS = [["SIGNAL", "Best first"], ["MOVE", "Biggest move"], ["GAP", "Biggest gap"], ["AZ", "A–Z"]] as const;
 type ListSort = (typeof SORTS)[number][0];
 const SHOWS = [["ALL", "All"], ["NOW", "At the pullback"], ["LONG", "Calls"], ["SHORT", "Puts"], ["ALMOST", "Almost"]] as const;
@@ -163,8 +166,12 @@ async function pooled<T>(items: readonly T[], work: (item: T) => Promise<void>) 
 
 function EllyPage() {
   const [dark, toggleTheme] = usePageTheme();
-  const [session, setSession] = useState(() => boardSession(Date.now() / 1000));
-  const boardActive = session !== null;
+  const [epoch, setEpoch] = useState(() => lastOpen(Date.now() / 1000));
+  // New Day: the time the page was cleared by hand; it stays empty until the next open.
+  const [clearedAt, setClearedAt] = useState(0);
+  const boardActive = !isNewDay(clearedAt, Math.max(epoch, Date.now() / 1000));
+  const shown = useRef(boardActive), epochRef = useRef(epoch);
+  shown.current = boardActive; epochRef.current = epoch;
   const [extras, setExtras] = useState<string[]>([]);
   const [sound, setSound] = useState(true);
   const [ready, setReady] = useState(false);
@@ -209,25 +216,30 @@ function EllyPage() {
   const watchlist = useMemo(() => boardActive ? [...new Set([...PINNED, ...(pickKey ? pickKey.split(",") : []), ...extras, ...peek])] : [], [pickKey, extras, peek, boardActive]);
 
   useEffect(() => {
-    const sync = () => setSession(boardSession(Date.now() / 1000));
+    const sync = () => setEpoch(lastOpen(Date.now() / 1000));
     const timer = window.setInterval(sync, 1000);
     window.addEventListener("focus", sync);
     document.addEventListener("visibilitychange", sync);
     return () => { window.clearInterval(timer); window.removeEventListener("focus", sync); document.removeEventListener("visibilitychange", sync); };
   }, []);
 
+  // Each 09:30 ET open starts a fresh board; after the close the day's tickers stay until then.
   useEffect(() => {
+    const same = lastEpoch === 0 || lastEpoch === epoch;
+    lastEpoch = epoch;
+    if (same) return;
     lastFeeds = {}; lastGaps = []; lastPicks = []; lastLive = []; lastMovers = { bull: [], bear: [] };
     found.current.clear(); settled.current = false; seen.current = null;
     setFeeds({}); setGaps([]); setPicks([]); setLive([]); setMovers(lastMovers);
     setPicked(""); setPeek([]); setListPage(0); setBestPage(0); setPulledAt(0); setUpdatedAt(""); setFailed([]);
-  }, [session]);
+  }, [epoch]);
 
   useEffect(() => {
     try {
       const w: unknown = JSON.parse(window.localStorage.getItem(WATCH_KEY) ?? "null");
       if (Array.isArray(w)) setExtras([...new Set(w.filter((s): s is string => typeof s === "string" && TICKER.test(s) && !PINNED.includes(s)))].slice(0, MAX_EXTRA));
       setSound(window.localStorage.getItem(SOUND_KEY) !== "off");
+      setClearedAt(Number(window.localStorage.getItem(NEW_DAY_KEY)) || 0);
       const saved = window.localStorage.getItem(SORT_KEY);
       if (SORTS.some(([k]) => k === saved)) setSort(saved as ListSort);
       setCanNotify(typeof Notification !== "undefined" && Notification.permission === "granted");
@@ -239,15 +251,15 @@ function EllyPage() {
 
   // Each ticker shows the moment its prices arrive; a ticker already being loaded is not asked for twice.
   const refresh = useCallback(async (list: string[], asTheyCome: boolean) => {
-    const requestSession = boardSession(Date.now() / 1000);
-    if (!requestSession) return;
+    const requestEpoch = epochRef.current;
+    if (!shown.current) return;
     const todo = list.filter((s) => !inFlight.current.has(s));
     if (!todo.length) return;
     for (const s of todo) inFlight.current.add(s);
     pending.current++;
     setBusy(true);
     const stamp = () => setUpdatedAt(new Date().toLocaleTimeString("en-US", { hour12: false, timeZone: "America/New_York" }));
-    const put = (add: Record<string, Feed>) => { if (boardSession(Date.now() / 1000) !== requestSession) return; lastFeeds = { ...lastFeeds, ...add }; setFeeds(lastFeeds); stamp(); };
+    const put = (add: Record<string, Feed>) => { if (epochRef.current !== requestEpoch) return; lastFeeds = { ...lastFeeds, ...add }; setFeeds(lastFeeds); stamp(); };
     const got: Record<string, Feed> = {}, bad: string[] = [];
     await pooled(todo, async (sym) => {
       try {
@@ -303,11 +315,11 @@ function EllyPage() {
     return { check, today, waiting };
   }, []);
   const pull = useCallback(async (symbols: readonly string[]) => {
-    if (!boardSession(Date.now() / 1000)) return;
+    if (!shown.current) return;
     for (const f of await loadGapFeeds(symbols)) { const g = gapOf(f); if (g && belongsToBoard(g.at, Date.now() / 1000)) found.current.set(g.symbol, g); }
   }, []);
   const fullScan = useCallback(async () => {
-    if (scanning.current || !boardSession(Date.now() / 1000)) return;
+    if (scanning.current || !shown.current) return;
     scanning.current = true;
     try {
       await pull(SCAN_UNIVERSE);
@@ -338,7 +350,7 @@ function EllyPage() {
       if (onScreen.current.length) void pull(onScreen.current.slice(0, FAST_MAX)).then(() => { if (!scanning.current) publish(settled.current); }).catch(() => { /* the next pull tries again */ });
     }, FAST_MS);
     return () => window.clearInterval(timer);
-  }, [ready, session, fullScan, pull, publish, refresh]);
+  }, [ready, epoch, boardActive, fullScan, pull, publish, refresh]);
   /** Opens a ticker's chart; one that is not on the board joins it for this visit only. */
   const openChart = (sym: string) => {
     if (!watchlist.includes(sym)) setPeek((list) => [...list.filter((x) => x !== sym), sym].slice(-MAX_PEEK));
@@ -352,7 +364,7 @@ function EllyPage() {
     const a = analysed.get(f) ?? analyze({ symbol: sym, fiveMin: f.five, daily: f.daily, settings: CORE });
     analysed.set(f, a);
     return [a];
-  })), [feeds, watchlist, session]);
+  })), [feeds, watchlist, epoch]);
   const bySymbol = useMemo(() => new Map(rows.map((r) => [r.symbol, r])), [rows]);
   // Each chip's move today (from yesterday's close in the daily bars) and its premarket gap from the scan.
   const dayPct = useMemo(() => {
@@ -445,9 +457,13 @@ function EllyPage() {
       <header className="relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-divider px-3 py-2.5 shadow-box sm:px-6 sm:py-3">
         <PageSelect page="ellyd" />
         <p className="order-last min-w-0 basis-full text-[12.5px] text-muted-foreground sm:order-none sm:basis-auto sm:text-[13px]" role="status">
-          {!boardActive ? "Market closed · board cleared" : updatedAt ? `Chart updated ${updatedAt} ET · 10-minute chart · updates every 15 seconds while the market is open` : "Loading prices…"}
+          {!boardActive ? "New Day · page cleared until the 09:30 ET open" : updatedAt ? `Chart updated ${updatedAt} ET · 10-minute chart · updates every 15 seconds while the market is open` : "Loading prices…"}
         </p>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <label className={`flex cursor-pointer items-center gap-2 ${top}`}>
+            New Day
+            <Switch checked={!boardActive} aria-label="New Day" onCheckedChange={(on) => { const at = on ? Math.floor(Date.now() / 1000) : 0; setClearedAt(at); store(NEW_DAY_KEY, String(at)); }} />
+          </label>
           <button type="button" aria-pressed={sound} onClick={() => { setSound(!sound); store(SOUND_KEY, sound ? "off" : "on"); }} className={top}>Sound {sound ? "on" : "off"}</button>
           {!canNotify && <button type="button" onClick={() => void askNotify()} className={`hidden sm:block ${top}`}>Notify me</button>}
           <ThemeBulb dark={dark} onToggle={toggleTheme} />
@@ -456,7 +472,7 @@ function EllyPage() {
       </header>
 
       <main className="mx-auto grid max-w-[1360px] gap-4 px-3 py-4 sm:gap-5 sm:px-6 sm:py-5">
-        {!boardActive ? <p role="status" className="py-8 text-center text-muted-foreground">Market closed — board cleared. Fresh setups return at 09:30 ET.</p> : <>
+        {!boardActive ? <p role="status" className="py-8 text-center text-muted-foreground">New Day — page cleared. Fresh setups arrive at the 09:30 ET open; switch New Day off to bring the last session back.</p> : <>
         {market && (
           <details aria-label="Market read" className={`grid gap-0.5 border-l-[6px] p-3 sm:px-4 ${box} ${market.tone === "UP" ? "border-l-long" : market.tone === "DOWN" ? "border-l-short" : "border-l-ready"}`}>
             <summary className={`cursor-pointer text-[17px] font-extrabold uppercase tracking-[0.18em] ${market.tone === "UP" ? "text-long" : market.tone === "DOWN" ? "text-short" : "text-ready"}`}>{market.title}</summary>

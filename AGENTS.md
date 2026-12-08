@@ -55,3 +55,4 @@ use the editor.
 - More dashboard-file rules: `dashboard/AGENTS.md`.
 - EllyD's curated list retains every `bestOf` match and paginates the display; fast refresh follows only the visible page. Why: a display limit must not hide qualifying setups or increase price-request volume.
 - EllyD curated-list sorts live in `best-sort.ts` and only reorder matches; momentum uses the first regular-session price and ranks movement in the setup direction. Why: gaps must not be mistaken for intraday momentum or change entry eligibility.
+- EllyD's board restarts only at each weekday 09:30 ET open (`lastOpen` in `src/lib/elly/session.ts`); after the close it keeps the last session, and the New Day switch (`isNewDay`, browser storage) empties the page and stops its fetching until that open. Why: the user reviews the finished day and clears it by choice.
