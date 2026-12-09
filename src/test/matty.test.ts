@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MATTY_CONFIG } from "@/lib/matty/config";
-import { applyFlow, blindManSignal, boxSignal, findLevels, gapSignal, getMoneySignal, to15m, type Candle, type FlowOrder, type Level } from "@/lib/matty/engine";
+import { applyFlow, blindManSignal, boxSignal, findLevels, gapSignal, getMoneySignal, noChase, to15m, type Candle, type FlowOrder, type Level } from "@/lib/matty/engine";
 
 // 09:30 ET on Monday 1 June 2026 (daylight time).
 const BASE = Date.UTC(2026, 5, 1, 13, 30) / 1000;
@@ -49,6 +49,9 @@ describe("Matty setups", () => {
     expect(gapSignal("T", daily, [], 96.2, [])?.status).toBe("WATCH");
     const fired = gapSignal("T", daily, m15([first, [96, 97.2, 95.9, 97]]), 97, []);
     expect(fired).toMatchObject({ status: "TRIGGERED", side: "Calls", trigger: 96.5, t1: 98, t2: 100 });
+    // Still short of Target 1: the entry stands. Price already at Target 1: too late, shown as Watch.
+    expect(noChase([{ ...fired! }], 97)[0]!.status).toBe("TRIGGERED");
+    expect(noChase([{ ...fired! }], 98.2)[0]!.status).toBe("WATCH");
   });
 
   it("(d) a Get Money impulse is faded, never bought as a breakout", () => {
@@ -66,6 +69,8 @@ describe("Matty setups", () => {
     expect(fired).toMatchObject({ status: "TRIGGERED", side: "Puts", stop: 120 });
     expect(fired!.trigger).toBeLessThan(105);
     expect(fired!.t1!).toBeLessThan(fired!.trigger);
+    // Price back above the whole trapped level: the fade was taken back and is no longer fired.
+    expect(getMoneySignal("T", "D", daily, daily, hourly([110, 105, 103]), "1H", 108, [])?.status).not.toBe("TRIGGERED");
     // A new high after the impulse must not turn it into a calls signal.
     const breakout = getMoneySignal("T", "D", days([...quiet, [100, 120, 99.5, 119], [119, 125, 118, 124]]), daily, [], "1H", 124, []);
     expect(breakout?.side ?? "Puts").toBe("Puts");

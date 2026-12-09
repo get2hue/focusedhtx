@@ -114,15 +114,17 @@ describe("PotterBox scanner", () => {
   });
 
   it("lists fired signals for the picked timeframes only, best setup first", () => {
-    const sig = (ticker: string, tf: Signal["tf"], status: Signal["status"], more: Partial<Signal> = {}) => ({ ticker, tf, status, quality: "CLEAN", rr1: 2, sameBoxOn: [], flags: [], ...more }) as unknown as Signal;
+    const sig = (ticker: string, tf: Signal["tf"], status: Signal["status"], more: Partial<Signal> = {}) => ({ ticker, tf, status, quality: "CLEAN", rr1: 2, sameBoxOn: [], flags: [], trigger: 11, stop: 10, box: { atr: 1 }, ...more }) as unknown as Signal;
     const res = (signals: Signal[]) => ({ signals, byTf: [] }) as unknown as ScanResult;
     const list = firedOn([
       res([sig("AAA", "2H", "TRIGGERED"), sig("AAA", "W", "TRIGGERED"), sig("AAA", "4H", "READY")]),
       res([sig("BBB", "24H", "WATCH")]),
       res([sig("CCC", "24H", "TRIGGERED", { rr1: 4 }), sig("CCC", "1H", "TRIGGERED", { flags: ["Top touched 5x — exhausted"] })]),
+      res([sig("DDD", "4H", "TRIGGERED", { rr1: 4, trigger: 10.1 })]),
     ], ["1H", "2H", "4H", "8H", "12H", "24H"]);
     // CCC 24H: clean, R/R 4. AAA 2H: clean, R/R 2. CCC 1H: the same but exhausted. Weekly is a long timeframe, left out.
-    expect(list.map((s) => `${s.ticker} ${s.tf}`)).toEqual(["CCC 24H", "AAA 2H", "CCC 1H"]);
+    // DDD 4H barely closed through its line (0.1 ATR), so it ranks below the clear closes whatever its reward:risk.
+    expect(list.map((s) => `${s.ticker} ${s.tf}`)).toEqual(["CCC 24H", "AAA 2H", "CCC 1H", "DDD 4H"]);
   });
 
   it("builds 3 Day candles from three trading days, closing 20:00 ET on the third", () => {
@@ -136,7 +138,7 @@ describe("PotterBox scanner", () => {
   });
 
   it("keeps the filters distinct: fired, ready and watch never overlap and add up to All; Fired-all covers every timeframe", () => {
-    const sig = (ticker: string, tf: Signal["tf"], status: Signal["status"]) => ({ ticker, tf, status, quality: "CLEAN", rr1: 2, sameBoxOn: [], flags: [] }) as unknown as Signal;
+    const sig = (ticker: string, tf: Signal["tf"], status: Signal["status"]) => ({ ticker, tf, status, quality: "CLEAN", rr1: 2, sameBoxOn: [], flags: [], trigger: 11, stop: 10, box: { atr: 1 } }) as unknown as Signal;
     const res = (signals: Signal[]) => ({ signals, byTf: [] }) as unknown as ScanResult;
     const results = [
       res([sig("AAA", "24H", "TRIGGERED"), sig("AAA", "W", "TRIGGERED"), sig("AAA", "4H", "READY")]),

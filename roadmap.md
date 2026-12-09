@@ -52,3 +52,10 @@
 
 - [x] Potter: two charts per row, best setups first, Short / Long timeframe buttons (1H–24H; 3 Day, Weekly, Monthly).
 - [x] EllyD: taller main chart; All setups only in the dropdown, not at the bottom.
+
+## Open
+- [ ] Focused: recheck entry logic against the earlier rules and replay data; refine.
+- [x] Potter: recheck entry logic against the PotterBox sheet; refine for better entries.
+- [x] EllyD: recheck entry logic against the LE Model sheet; better and quicker entries.
+- [x] Matty: recheck entry logic against the MattyDayTrades sheet; better entries.
+- [ ] Focused home page: calmer, colour-separated reading layout — show preview pictures first, change nothing until the user picks.

@@ -505,6 +505,13 @@ export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: num
         if (!low.box || low.box.kind !== "BOX" || !sameBox(low.box, an.box, cfg)) break;
         const lc = (closedOf[low.tf] ?? [])[(closedOf[low.tf] ?? []).length - 1];
         if (lc && (s.dir === "Long" ? lc.c > s.trigger : lc.c < s.trigger)) {
+          // The entry moves to the lower close, so the plan is re-read from there: targets already behind
+          // it drop out, and with none left ahead there is nothing to enter for.
+          const sign = s.dir === "Long" ? 1 : -1, ahead = s.targets.filter((t) => sign * (t.price - lc.c) > 0.25 * an.box!.atr);
+          if (!ahead.length) break;
+          const risk = Math.max(Math.abs(lc.c - s.stop), cfg.minRiskAtr * an.box.atr);
+          const rr = (t?: Target) => (t ? Math.round((Math.abs(t.price - lc.c) / risk) * 10) / 10 : null);
+          s.targets = ahead; s.rr1 = rr(ahead[0]); s.rr2 = rr(ahead[1]);
           s.reason = `Cleaner entry: the ${TF_NAME[low.tf]} candle closed ${s.dir === "Long" ? "above" : "below"} ${fmt(s.trigger)} on the same box as the ${TF_NAME[s.tf]}. ${s.reason}`;
           s.setup = "Cleaner Entry"; s.status = "TRIGGERED"; s.triggerTf = low.tf; s.trigger = lc.c;
           break;
@@ -526,12 +533,16 @@ export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: num
 
 const STATUS_RANK: Record<Status, number> = { TRIGGERED: 0, READY: 1, WATCH: 2 };
 /**
- * How good a setup is, for ordering only: a clean box, reward:risk to Target 1 (counted up to 5),
- * the same box on other timeframes (up to 3), less for an exhausted line or a speculative plan.
+ * How good a setup is, for ordering only (weights: `cfg.score`): the candle closed well clear of the line,
+ * a clean box, some reward:risk to Target 1, the same box on other timeframes, less for an exhausted line
+ * or a speculative plan.
  */
-export function setupScore(s: Signal): number {
-  return (s.quality === "CLEAN" ? 2 : 0) + Math.min(Math.max(s.rr1 ?? 0, 0), 5) + Math.min(s.sameBoxOn.length, 3)
-    - (s.flags.some((f) => f.includes("exhausted")) ? 2 : 0) - (s.flags.includes("SPECULATIVE") ? 2 : 0);
+export function setupScore(s: Signal, cfg: PotterConfig = POTTER_CONFIG): number {
+  const w = cfg.score;
+  const strong = s.status === "TRIGGERED" && Math.abs(s.trigger - s.stop) > w.strongCloseAtr * s.box.atr;
+  return (strong ? w.strongClose : 0) + (s.quality === "CLEAN" ? w.clean : 0)
+    + w.rr * Math.min(Math.max(s.rr1 ?? 0, 0), w.rrCap) + w.sameBox * Math.min(s.sameBoxOn.length, w.sameBoxCap)
+    - (s.flags.some((f) => f.includes("exhausted")) ? w.exhausted : 0) - (s.flags.includes("SPECULATIVE") ? w.speculative : 0);
 }
 
 /** TRIGGERED first, then the best setup (`setupScore`), then the higher timeframe. */

@@ -294,7 +294,8 @@ export function getMoneySignal(ticker: string, tf: "W" | "D", bars: Candle[], da
   let fired = false;
   for (let k = Math.max(1, after.length - cfg.freshBars); k < after.length; k++) if (s * after[k]!.c < fLow && s * after[k - 1]!.c >= fLow) fired = true;
   const ready = cfg.readyAtr * atr(daily, cfg.atrPeriod), v = s * live;
-  const status: Status = fired ? "TRIGGERED" : v <= fHigh + ready && v >= fLow - ready ? "READY" : "WATCH";
+  // A fade that price has taken back (back through the whole trapped level) is no longer fired.
+  const status: Status = fired && v <= fHigh ? "TRIGGERED" : v <= fHigh + ready && v >= fLow - ready ? "READY" : "WATCH";
   const rest = trapped.slice(1).filter((z) => s * z.mid > start);
   const levelText = `${px(first.low)}–${px(first.high)}`, dir = imp.up ? "up" : "down", through = imp.up ? "below" : "above";
   const reason = status === "TRIGGERED" ? `After a huge ${TF_NAME[tf]} candle ${dir}, a ${TF_NAME[confirmTf]} candle closed ${through} the first trapped level ${levelText} — fade it.`
@@ -409,6 +410,15 @@ export function rankSignals(list: Signal[], cfg: MattyConfig = MATTY_CONFIG): Si
 export type Plan = { ticker: string; price: number; above: Level | null; below: Level | null; callsTarget: number | null; putsTarget: number | null; status: Record<Setup, Status | null> };
 export type ScanResult = { signals: Signal[]; plan: Plan; levels: Level[]; thin: Zone[] };
 
+/** An entry whose first target price has already reached has nothing left to take: it is shown as Watch, never as Fired. */
+export function noChase(signals: Signal[], live: number): Signal[] {
+  for (const s of signals) {
+    if (s.status !== "TRIGGERED" || s.t1 == null || !Number.isFinite(live)) continue;
+    if (s.side === "Calls" ? live >= s.t1 : live <= s.t1) { s.status = "WATCH"; s.reason = `Target 1 ${px(s.t1)} is already reached — too late to enter. ${s.reason}`; }
+  }
+  return signals;
+}
+
 /** `dailyRaw` are exchange daily bars; `hourlyRaw` and `m5Raw` may include extended hours (they are cut to the regular session). */
 export function scanTicker(ticker: string, dailyRaw: Bar[], hourlyRaw: Bar[], m5Raw: Bar[], now: number, cfg: MattyConfig = MATTY_CONFIG): ScanResult {
   const dAll = toDaily(dailyRaw), d = closedAt(dAll, now), w = closedAt(toWeekly(dAll), now);
@@ -423,6 +433,7 @@ export function scanTicker(ticker: string, dailyRaw: Bar[], hourlyRaw: Bar[], m5
     getMoneySignal(ticker, "W", w, d, h1, "1H", live, thin, cfg) ?? getMoneySignal(ticker, "D", d, d, h1, "1H", live, thin, cfg),
     blindManSignal(ticker, levels, m5, live, atr(d, cfg.atrPeriod), thin, cfg),
   ].filter((s): s is Signal => s !== null);
+  noChase(signals, live);
   const above = nextLevels(levels, live, true)[0] ?? null, below = nextLevels(levels, live, false)[0] ?? null;
   const best = (setup: Setup) => rankSignals(signals.filter((s) => s.setup === setup), cfg)[0]?.status ?? null;
   return {

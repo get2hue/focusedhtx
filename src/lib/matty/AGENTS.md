@@ -9,3 +9,4 @@
 - Watchlist: `POTTER_ALL` plus the user's manual tickers (`matty.extra`). Why: the user asked for the All list.
 - Data: the Yahoo route's `matty-d` (2y daily) plus Potter's `potter-h`; the 5-minute `potter-m` feed is downloaded only when `needsFiveMinute` (open gap or price near a major level). Why: keep a scan of the whole list light on Yahoo.
 - Every signal keeps `chartBars` candles and every card draws its chart, whatever the status (Potter too). Why: the user wants a chart under every filter, not only Fired.
+- `noChase` demotes a fired signal to Watch once price has reached its Target 1; Get Money is fired only while price is still through the trapped level; a Blind Man entry is fired for `blindFreshBars` (3) five-minute candles. Why: a replay of 747 signals found fired entries with nothing left to take and stale ones doing worse.

@@ -44,7 +44,8 @@ export const MATTY_CONFIG = {
   sweepStopAtr: 0.1,
   /** A retest or FVG entry must come within this many 5-minute candles of the snap-back close. */
   sweepEntryBars: 12,
-  blindFreshBars: 6,
+  /** A Blind Man entry older than this many 5-minute candles is not shown as fired: do not chase (replay: fresher entries reached Target 1 more often). */
+  blindFreshBars: 3,
   /** A major level within this many daily ATRs of price is on Blind Man watch. */
   blindWatchAtr: 0.5,
   /** Premium stops, shown as text: option prices are not available here. */

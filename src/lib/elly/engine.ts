@@ -338,7 +338,7 @@ export function analyze({ symbol, fiveMin, daily, oneMin, index, settings: S, do
         cand = { type: "L", level: n, entry: price }; break;
       }
       // E: after being extended, price taps the 8 EMA; long needs the first higher low, short a rejection wick.
-      if (!cand && extended[s] && !(min >= C.emaBanFrom && min < C.emaBanTo)) {
+      if (!cand && extended[s] && !(S.gates.afternoonEmaBan && min >= C.emaBanFrom && min < C.emaBanTo)) {
         const t0 = tap[s];
         const lvl = names.slice().sort((x, y) => (breaks[y] ?? 0) - (breaks[x] ?? 0))[0]!;
         if (s > 0) {

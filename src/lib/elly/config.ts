@@ -78,7 +78,9 @@ export const ELLY_CONFIG = {
 export type LevelSet = "ALL4" | "EITHER" | "PD_ONLY";
 export type ScaleOut = "HALF" | "TWO_THIRDS" | "THIRDS";
 export type Mode = "STANDARD" | "SCALP" | "ZERO_DTE";
-export type Gates = { threeTrade: boolean; dailyLoss: boolean; giveBack: boolean; ruleOfThrees: boolean; indexSanity: boolean; riskReward: boolean };
+export type Gates = { threeTrade: boolean; dailyLoss: boolean; giveBack: boolean; ruleOfThrees: boolean; indexSanity: boolean; riskReward: boolean;
+  /** Extra from the earlier sheet: no 8 EMA entries 14:00–15:00. Not in the core rules, so off. */
+  afternoonEmaBan: boolean };
 export type Settings = {
   levelSet: LevelSet;
   scaleOut: ScaleOut;
@@ -105,7 +107,7 @@ export const DEFAULT_SETTINGS: Settings = {
   emaMaxDistPct: 0.035,
   accountSize: 5000,
   // Core rules only by default: the extra filters are switched on in Settings.
-  gates: { threeTrade: true, dailyLoss: true, giveBack: true, ruleOfThrees: false, indexSanity: false, riskReward: false },
+  gates: { threeTrade: true, dailyLoss: true, giveBack: true, ruleOfThrees: false, indexSanity: false, riskReward: false, afternoonEmaBan: false },
   noTradeDay: false,
   threeMinute: false,
   sound: true,
