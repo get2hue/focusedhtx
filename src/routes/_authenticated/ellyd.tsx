@@ -702,7 +702,7 @@ function EllyPage() {
             </div>
           )}
           {bestView !== "EVERY" && best.length > 0 && (
-            <ol className="mt-2 grid items-stretch gap-2.5 border-t-2 border-divider pt-5 sm:mt-3 sm:grid-cols-2 sm:pt-6 md:grid-cols-3">
+            <ol className="mt-1 grid items-stretch gap-2.5 border-t border-divider/50 pt-3 sm:grid-cols-2 md:grid-cols-3">
               {visibleBest.map((r, i) => {
                 const row = table.get(r.symbol);
                 return row ? <BestCard key={r.symbol} n={bestAt * bestPerPage + i + 1} row={row} r={r} why={whyOf(r, tone)} chart={r.status === "PRE" ? "" : bySymbol.get(r.symbol)?.reason ?? ""} sinceOpen={momentum.get(r.symbol) ?? null} on={selected?.symbol === r.symbol} onOpen={() => openChart(r.symbol)} /> : null;
