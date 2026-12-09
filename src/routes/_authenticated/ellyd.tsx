@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag } from "@/components/PageChrome";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -884,6 +885,7 @@ function LiveCall({ fresh, top, row, market, onOpen, box }: {
   fresh: { symbol: string; dir: Dir | null; text: string; t: number; plan?: { stop: number | null; t1: number | null; t2: number | null } | null } | null;
   top: Ripe | null; row: Row | null; market: ReturnType<typeof marketRead>; live: boolean; onOpen: (symbol: string) => void; box: string;
 }) {
+  const [folded, setFolded] = useState(false);
   const toneClass = market?.tone === "UP" ? "text-long" : market?.tone === "DOWN" ? "text-short" : "text-ready";
   const marketWhy = market && <><p className="text-[13.5px]"><span className="font-bold">Why </span>{market.why}</p><p className="text-[13.5px]"><span className="font-bold">How to handle </span>{market.how}</p></>;
   const symbol = fresh?.symbol ?? top?.symbol ?? "";
@@ -908,8 +910,13 @@ function LiveCall({ fresh, top, row, market, onOpen, box }: {
       className={`grid gap-1.5 rounded-lg p-3 text-background shadow-box sm:px-4 ${long ? "bg-long" : "bg-short"}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="text-[11.5px] font-extrabold uppercase tracking-[0.14em] opacity-90">{fresh ? "Enter now" : "Top setup now"}</span>
+        {folded && <span className="text-[14px] font-bold">{symbol} · {long ? "Calls" : "Puts"}</span>}
         {market && <span className="ml-auto text-[12.5px] font-extrabold uppercase tracking-[0.16em]">{market.title}</span>}
+        <Button type="button" variant="ghost" size="icon" aria-label={folded ? "Expand live banner" : "Fold live banner"} title={folded ? "Expand live banner" : "Fold live banner"} aria-expanded={!folded} aria-controls="live-call-details" onClick={() => setFolded(!folded)} className="size-7 shrink-0 text-background hover:bg-background/15 hover:text-background">
+          {folded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}
+        </Button>
       </div>
+      <div id="live-call-details" hidden={folded}>
       <button type="button" onClick={() => onOpen(symbol)} className="grid gap-1 text-left" aria-label={`${call.head}. Open its chart`}>
         <span className="flex flex-wrap items-center gap-2">
           {!fresh && <span className="rounded-full bg-background px-2.5 py-0.5 text-[12.5px] font-extrabold uppercase tracking-wide text-foreground">{long ? "▲ Calls" : "▼ Puts"}</span>}
@@ -924,6 +931,7 @@ function LiveCall({ fresh, top, row, market, onOpen, box }: {
           {marketWhy}
         </details>
       )}
+      </div>
     </section>
   );
 }
