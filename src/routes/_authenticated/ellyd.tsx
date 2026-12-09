@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { customMarketSymbol } from "@/lib/market-symbol";
 import { WATCH_PAGE_SIZE, watchPage } from "@/lib/elly/watch-page";
+import { moverTimeframe } from "@/lib/elly/mover-timeframes";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BEST_SORTS, intradayMomentum, sortBest, type BestSort } from "@/lib/elly/best-sort";
 import { DEFAULT_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/lib/elly/config";
@@ -776,7 +777,7 @@ function EllyPage() {
             <Button size="sm" variant="ghost" onClick={() => setMoversSide("SHORT")} aria-pressed={moversSide === "SHORT"} className={moversSide === "SHORT" ? "bg-short text-on-brand hover:bg-short/90 hover:text-on-brand" : "text-short"}>▼ Bearish <span className="tabular-nums">{movers.bear.length}</span></Button>
           </div>
           <div id="session-movers-body" hidden={moversFolded} className="px-4 pb-4 sm:px-5">
-            <MoverList key={moversSide} title={moversSide === "LONG" ? "Bullish" : "Bearish"} up={moversSide === "LONG"} list={moversSide === "LONG" ? movers.bull : movers.bear} picked={selected?.symbol ?? ""} onOpen={openChart} />
+            <MoverList key={moversSide} title={moversSide === "LONG" ? "Bullish" : "Bearish"} up={moversSide === "LONG"} list={moversSide === "LONG" ? movers.bull : movers.bear} gaps={gaps} picked={selected?.symbol ?? ""} onOpen={openChart} />
           </div>
         </section>
 
@@ -891,24 +892,29 @@ function Detail({ a, box, levelSet, onRemove }: { a: Analysis; box: string; leve
 
 
 /** One side of the day's movers: each stock with its move, the levels it closed beyond and today's session as a line. */
-function MoverList({ title, up, list, picked, onOpen }: { title: string; up: boolean; list: Mover[]; picked: string; onOpen: (symbol: string) => void }) {
+function MoverList({ title, up, list, gaps, picked, onOpen }: { title: string; up: boolean; list: Mover[]; gaps: Gap[]; picked: string; onOpen: (symbol: string) => void }) {
   const [page, setPage] = useState(0);
   const per = ELLY_CONFIG.moversPerPage, pages = Math.max(1, Math.ceil(list.length / per)), at = Math.min(page, pages - 1);
   const tone = up ? "text-long" : "text-short";
   return (
     <div className="grid content-start gap-1" data-side={up ? "bull" : "bear"}>
+      <div className="grid grid-cols-[1.5rem_minmax(5rem,0.8fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 border-b border-divider px-1 py-2 text-xs font-semibold text-muted-foreground sm:grid-cols-[2rem_minmax(8rem,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(8rem,0.8fr)]"><span>#</span><span>Ticker</span><span className="text-center">1hr</span><span className="text-center">4hr</span><span className="hidden text-right sm:block">Levels</span></div>
       {list.length === 0 && <p className="py-2 text-[13.5px] text-muted-foreground">{up ? "Nothing has closed above yesterday's high and the premarket high." : "Nothing has closed below yesterday's low and the premarket low."}</p>}
       <ol className="divide-y divide-divider">
         {list.slice(at * per, at * per + per).map((m, index) => (
           <li key={m.symbol}>
-            <Button variant="ghost" onClick={() => onOpen(m.symbol)} aria-pressed={picked === m.symbol} aria-label={`${m.symbol} ${pct(m.changePct)} — open its chart`} className={`grid h-auto min-h-28 w-full grid-cols-[1.5rem_minmax(0,1fr)_minmax(6rem,40%)] items-center gap-x-3 rounded-none px-1 py-4 text-left whitespace-normal sm:grid-cols-[2rem_minmax(10rem,1fr)_minmax(0,2fr)_minmax(10rem,1fr)] ${picked === m.symbol ? "bg-muted" : ""}`}>
+            <Button variant="ghost" onClick={() => onOpen(m.symbol)} aria-pressed={picked === m.symbol} aria-label={`${m.symbol} ${pct(m.changePct)} — open its chart`} className={`grid h-auto min-h-28 w-full grid-cols-[1.5rem_minmax(5rem,0.8fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-3 rounded-none px-1 py-4 text-left whitespace-normal sm:grid-cols-[2rem_minmax(8rem,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(8rem,0.8fr)] ${picked === m.symbol ? "bg-muted" : ""}`}>
               <span className="text-xs tabular-nums text-muted-foreground">#{at * per + index + 1}</span>
               <span className="min-w-0">
                 <span className={`block text-lg font-bold ${tone}`}>{up ? "▲" : "▼"} {m.symbol}</span>
                 <span className="mt-1 block text-xs tabular-nums">${money(m.price)} <span className={tone}>{pct(m.changePct)}</span></span>
               </span>
-              <span className="block w-full min-w-0 py-1 [&_svg]:!h-24 [&_svg]:!w-full sm:[&_svg]:!h-28"><MoverLine m={m} /></span>
-              <span className="col-start-2 col-end-4 mt-1 min-w-0 sm:col-auto sm:mt-0 sm:text-right"><span className={`block text-xs font-bold ${tone}`}>{up ? "Above PDH + PMH" : "Below PDL + PML"}</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">Since {clock(m.since)} ET</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">{up ? "PDH" : "PDL"} {money(m.pd)} · {up ? "PMH" : "PML"} {money(m.pm)}</span></span>
+              {([1, 4] as const).map((hours) => {
+                const source = gaps.find((g) => g.symbol === m.symbol);
+                const points = source ? moverTimeframe(m.line, source.lt.slice(source.pmCount), hours) : [];
+                return <span key={hours} className="block w-full min-w-0 py-1 [&_svg]:!h-24 [&_svg]:!w-full sm:[&_svg]:!h-28"><MoverLine m={m} points={points} hours={hours} /></span>;
+              })}
+              <span className="col-start-2 col-end-5 mt-1 min-w-0 sm:col-auto sm:mt-0 sm:text-right"><span className={`block text-xs font-bold ${tone}`}>{up ? "Above PDH + PMH" : "Below PDL + PML"}</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">Since {clock(m.since)} ET</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">{up ? "PDH" : "PDL"} {money(m.pd)} · {up ? "PMH" : "PML"} {money(m.pm)}</span></span>
             </Button>
           </li>
         ))}
@@ -925,16 +931,16 @@ function MoverList({ title, up, list, picked, onOpen }: { title: string; up: boo
 }
 
 /** Fit the session's own movement; distant breakout levels must not flatten the line. */
-function MoverLine({ m }: { m: Mover }) {
-  const W = 480, H = 112, pts = m.line;
+function MoverLine({ m, points: pts, hours }: { m: Mover; points: number[]; hours: 1 | 4 }) {
+  const W = 480, H = 112;
   if (pts.length < 2) return <span />;
   const lo = Math.min(...pts), hi = Math.max(...pts);
   const mid = (hi + lo) / 2;
   const range = Math.max(hi - lo, Math.abs(mid) * 0.0001, 0.0001);
   const x = (i: number) => 4 + (i / (pts.length - 1)) * (W - 8), y = (p: number) => H / 2 + ((mid - p) / range) * (H - 20);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-24 w-full sm:h-28" role="img" aria-label={`${m.symbol} price through today's session`}>
-      <title>{m.symbol} regular-session prices; dashed line is the session range midpoint.</title>
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-24 w-full sm:h-28" role="img" aria-label={`${m.symbol} ${hours}hr line chart`}>
+      <title>{m.symbol} {hours}-hour closes from today's regular session, including the current candle; dashed line is the range midpoint.</title>
       <line x1={4} x2={W - 4} y1={H / 2} y2={H / 2} strokeDasharray="5 5" strokeWidth={1} vectorEffect="non-scaling-stroke" className="stroke-muted-foreground/50" />
       <path d={pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(" ")} fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" className={m.dir === "LONG" ? "stroke-long" : "stroke-short"} />
     </svg>
