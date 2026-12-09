@@ -1174,14 +1174,25 @@ function ListRow({ row, on, onOpen }: { row: Row; on: boolean; onOpen: () => voi
 function LevelsChart({ a }: { a: Analysis }) {
   const holder = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(900);
+  // The page can leave the chart a fraction of a screen pixel off the grid (1.5px borders above it), which
+  // smears every candle edge. `nudge` shifts the drawing back onto whole screen pixels.
+  const [nudge, setNudge] = useState({ x: 0, y: 0 });
   useEffect(() => {
     const el = holder.current;
     if (!el) return;
-    const fit = () => setW(Math.max(300, Math.round(el.clientWidth)));
+    const fit = () => {
+      setW(Math.max(300, Math.round(el.clientWidth)));
+      const r = el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+      const off = (v: number) => Math.round((Math.round(v * dpr) / dpr - v) * 1000) / 1000;
+      const x = off(r.left + window.scrollX), y = off(r.top + window.scrollY);
+      setNudge((n) => (n.x === x && n.y === y ? n : { x, y }));
+    };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
-    return () => ro.disconnect();
+    ro.observe(document.body);
+    window.addEventListener("resize", fit);
+    return () => { ro.disconnect(); window.removeEventListener("resize", fit); };
   }, []);
   const H = W < 640 ? 440 : 600, padR = 78, padY = 22;
   const bars = a.candles;
@@ -1228,9 +1239,9 @@ function LevelsChart({ a }: { a: Analysis }) {
   }
   const clip = `elly-clip-${a.symbol.replace(/[^A-Z0-9]/g, "")}`;
   return (
-    <div ref={holder} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 overflow-hidden">
+    <div ref={holder} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 pb-2">
       {bars.length < 2 || !last ? <p className="rounded-md border border-border bg-chart-surface p-6 text-center text-[13.5px] text-muted-foreground">The chart starts once the 09:30 ET session has two 10-minute candles.</p> : (
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block rounded-md bg-chart-surface ring-1 ring-inset ring-border" role="img" aria-label={`${a.symbol} 10-minute candles for today's regular session with PDH, PDL, PMH, PML, the 8 EMA, the 21 EMA, VWAP and today's entries`}>
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: "relative", left: nudge.x, top: nudge.y }} className="block rounded-md bg-chart-surface shadow-box ring-1 ring-inset ring-border" role="img" aria-label={`${a.symbol} 10-minute candles for today's regular session with PDH, PDL, PMH, PML, the 8 EMA, the 21 EMA, VWAP and today's entries`}>
         <defs><clipPath id={clip}><rect x={0} y={0} width={W - padR} height={H} /></clipPath></defs>
         {near.map((l) => <line key={l.label} x1={0} x2={W - padR} y1={Math.round(y(l.p))} y2={Math.round(y(l.p))} strokeWidth={2} strokeDasharray={l.dash} shapeRendering="crispEdges" className={l.cls} />)}
         {bars.map((b, i) => (

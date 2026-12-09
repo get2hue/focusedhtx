@@ -113,3 +113,4 @@
 - [x] EllyD, Potter, Matty: status text on the same line as the navbar when there is room
 - [x] EllyD: legend naming what each gate bubble is
 - [x] EllyD Session movers: mixed-colour tickers stay listed; top = all three timeframes the same colour (bullish or bearish)
+- [x] EllyD: main chart still blurry — make it crisp; floating shadow outside the chart box
