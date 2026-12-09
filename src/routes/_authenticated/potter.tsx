@@ -3,7 +3,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dataDate, type DataDate } from "@/lib/data-date";
 import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme, useCrispBox } from "@/components/PageChrome";
 import { BATCH, loadHourly, loadMonthly, preload } from "@/lib/potter/data";
-import { aggregate, firedOn, HOURLY_TFS, regimeOf, scanTicker, signalsOn, signalsToCsv, summarize, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
+import { aggregate, firedOn, HOURLY_TFS, regimeOf, scanTicker, signalsOn, signalsToCsv, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
+import { boxMap, MAP_GROUPS, type BoxRead, type Lean, type MapGroup } from "@/lib/potter/box-map";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
 const TITLE = "Potter — PotterBox scanner";
@@ -29,7 +30,7 @@ const TF_KEY = "potter.tf";
 const MAX_EXTRA = 40;
 /** Cards and rows drawn before "Show more", so a long list stays quick on a phone. */
 const CARDS_STEP = 12;
-const ROWS_STEP = 25;
+const ROWS_STEP = 8;
 /** The timeframes the user can switch between, in two groups picked with the Short / Long buttons. */
 const TF_GROUPS = { short: ["1H", "2H", "4H", "8H", "12H", "24H"], long: ["3D", "W", "M"] } as const satisfies Record<string, readonly Tf[]>;
 type Group = keyof typeof TF_GROUPS;
@@ -72,11 +73,13 @@ function PotterPage() {
   const [note, setNote] = useState("");
   const [dark, toggleTheme] = usePageTheme();
   const [cardLimit, setCardLimit] = useState(CARDS_STEP);
-  const [allRows, setAllRows] = useState(false);
+  const [mapRows, setMapRows] = useState(ROWS_STEP);
+  const [mapPick, setMapPick] = useState<MapGroup | null>(null);
+  const [mapOpen, setMapOpen] = useState("");
   const [results, setResults] = useState<ScanResult[]>(() => lastScan?.results ?? []);
   const watchlist = useMemo(() => [...POTTER_ALL, ...extras], [extras]);
   const signals = useMemo(() => signalsOn(results, tf), [results, tf]);
-  const summaries = useMemo(() => results.map((r) => summarize(r.summary.ticker, r.byTf.find((x) => x.tf === tf), r.summary.price)), [results, tf]);
+  const map = useMemo(() => boxMap(results, tf, TF_GROUPS[group]), [results, tf, group]);
   const [failed, setFailed] = useState<string[]>(() => lastScan?.failed ?? []);
   const [regime, setRegime] = useState<Regime | null>(() => lastScan?.regime ?? null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -283,33 +286,39 @@ function PotterPage() {
           )}
         </section>
 
-        <section aria-label="Watchlist summary" className="grid gap-3">
-          <h2 className="text-lg font-bold">Watchlist summary <span className="text-[13px] font-medium text-muted-foreground">· where each ticker sits on the {TF_NAME[tf]}</span></h2>
-          <div className="overflow-x-auto rounded-lg border border-edge bg-card shadow-box">
-            <table className="w-full text-left text-[13px] sm:min-w-[640px] sm:text-[13.5px]">
-              <thead className="text-muted-foreground">
-                <tr>{["Ticker", "Price", `${TF_NAME[tf]} structure`, "Where price is", "Nearest line", "Top", "Cost basis", "Floor"].map((h, i) => <th key={h} className={`px-2 py-2 font-semibold sm:px-3 ${i === 4 ? "hidden md:table-cell" : i > 4 ? "hidden sm:table-cell" : ""}`}>{h}</th>)}</tr>
-              </thead>
-              <tbody>
-                {(allRows ? summaries : summaries.slice(0, ROWS_STEP)).map((r) => (
-                  <tr key={r.ticker} className="border-t border-divider">
-                    <td className="px-2 py-2 font-bold sm:px-3">{r.ticker}</td>
-                    <td className="px-2 py-2 tabular-nums sm:px-3">{Number.isFinite(r.price) ? price(r.price) : "—"}</td>
-                    <td className="px-2 py-2 sm:px-3">{r.state}</td>
-                    <td className="px-2 py-2 sm:px-3">{r.position}</td>
-                    <td className="hidden px-3 py-2 md:table-cell">{r.nearest}</td>
-                    {[r.top, r.cb, r.floor].map((v, i) => <td key={i} className="hidden px-3 py-2 tabular-nums sm:table-cell">{v == null ? "—" : price(v)}</td>)}
-                  </tr>
+        {(() => {
+          // The first group with tickers leads until the user picks one.
+          const on = mapPick ?? MAP_GROUPS.find(([g]) => map[g].length)?.[0] ?? "LINE";
+          const rows = map[on];
+          return (
+            <section aria-label="Box map" className="grid gap-3">
+              <div>
+                <h2 className="text-lg font-bold">Box map <span className="text-[13px] font-medium text-muted-foreground">· where every ticker sits in its {TF_NAME[tf]} box</span></h2>
+                <p className="max-w-[80ch] text-[13px] text-muted-foreground">Cost basis is the middle of the box: above it the top is the next stop, below it the floor. A candle close through a line is the trigger. Tap a ticker for its chart.</p>
+              </div>
+              <div role="group" aria-label="Box map groups" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                {MAP_GROUPS.map(([g, label, hint]) => (
+                  <button key={g} type="button" aria-pressed={on === g} onClick={() => { setMapPick(g); setMapRows(ROWS_STEP); setMapOpen(""); }}
+                    className={`grid content-start gap-0.5 rounded-lg border-[1.5px] p-3 text-left shadow-box ${on === g ? "border-brand bg-brand text-on-brand" : "border-edge bg-card"}`}>
+                    <span className="text-2xl font-bold tabular-nums">{map[g].length}</span>
+                    <span className="text-[13.5px] font-bold">{label}</span>
+                    <span className={`text-[12px] ${on === g ? "text-on-brand" : "text-muted-foreground"}`}>{hint}</span>
+                  </button>
                 ))}
-              </tbody>
-            </table>
-          </div>
-          {summaries.length > ROWS_STEP && (
-            <button type="button" onClick={() => setAllRows(!allRows)} className="justify-self-center rounded-full border border-pill bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
-              {allRows ? "Show fewer" : `Show all ${summaries.length}`}
-            </button>
-          )}
-        </section>
+              </div>
+              {rows.length === 0
+                ? <p className="rounded-lg border border-edge bg-card p-5 text-[15px] shadow-box">{progress ? "Scanning…" : "No tickers here on this timeframe."}</p>
+                : <ul className="grid gap-2">
+                    {rows.slice(0, mapRows).map((r) => <MapRow key={r.ticker} r={r} open={mapOpen === r.ticker} onToggle={() => setMapOpen(mapOpen === r.ticker ? "" : r.ticker)} />)}
+                  </ul>}
+              {rows.length > mapRows && (
+                <button type="button" onClick={() => setMapRows(mapRows + ROWS_STEP)} className="justify-self-center rounded-full border border-pill bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
+                  Show more ({rows.length - mapRows} left)
+                </button>
+              )}
+            </section>
+          );
+        })()}
 
         <p className="max-w-[80ch] text-[13px] text-muted-foreground">
           Scanner only: it finds and ranks setups and never places a trade. Position size is your decision. Not checked here: earnings dates, FOMC/CPI dates, live option prices (so no "cheap contract" flag) and timeframes under 1H.
@@ -318,6 +327,53 @@ function PotterPage() {
       <BriefNotice text={note || (failed.length ? `No prices for ${failed.slice(0, 3).join(", ")}${failed.length > 3 ? ` +${failed.length - 3}` : ""} — skipped` : "")} />
       <BackToTop />
     </div>
+  );
+}
+
+const LEAN_TONE: Record<Lean, string> = { UP: "bg-long text-background", DOWN: "bg-short text-background", NONE: "bg-muted text-muted-foreground" };
+const LEAN_WORD: Record<Lean, string> = { UP: "above cost basis", DOWN: "below cost basis", NONE: "no box" };
+/** One ticker on the box map: where price sits between floor, cost basis and top, what the playbook waits for, and the other timeframes. */
+function MapRow({ r, open, onToggle }: { r: BoxRead; open: boolean; onToggle: () => void }) {
+  const up = r.cb != null && r.price >= r.cb;
+  // The edge shows the setup's direction; with no setup, the side of cost basis price holds.
+  const edge = r.signal ? (r.signal.dir === "Long" ? "border-l-long" : "border-l-short") : r.cb == null ? "border-l-edge" : up ? "border-l-long" : "border-l-short";
+  // The bar keeps a margin either side so a price outside the box still shows.
+  const spot = (v: number) => `${10 + Math.min(1.1, Math.max(-0.1, v)) * 80}%`;
+  const cbAt = r.top != null && r.floor != null && r.cb != null && r.top > r.floor ? (r.cb - r.floor) / (r.top - r.floor) : 0.5;
+  return (
+    <li className={`rounded-lg border-[1.5px] border-edge border-l-[5px] bg-card shadow-box ${edge}`}>
+      <button type="button" onClick={onToggle} aria-expanded={open} disabled={!r.signal} aria-label={`${r.ticker}${r.signal ? " — show its chart" : ""}`}
+        className="grid w-full items-center gap-x-5 gap-y-3 p-3 text-left sm:p-4 lg:grid-cols-[7.5rem_minmax(0,1fr)_minmax(0,1.5fr)_auto]">
+        <span className="grid gap-0.5">
+          <span className="text-lg font-bold">{r.ticker}</span>
+          <span className="text-[13.5px] tabular-nums">{Number.isFinite(r.price) ? price(r.price) : "—"}</span>
+          {r.line && <span className="text-[12px] text-muted-foreground">{r.line.pct.toFixed(1)}% from {r.line.name}</span>}
+        </span>
+        {r.top != null && r.cb != null && r.floor != null && r.at != null ? (
+          <span className="grid gap-1" role="img" aria-label={`Floor ${price(r.floor)}, cost basis ${price(r.cb)}, top ${price(r.top)}; price ${price(r.price)}`}>
+            <span className="relative block h-7">
+              <span className="absolute top-1/2 h-2 -translate-y-1/2 rounded-l-full bg-short/25" style={{ left: "10%", width: `${cbAt * 80}%` }} />
+              <span className="absolute top-1/2 h-2 -translate-y-1/2 rounded-r-full bg-long/25" style={{ left: spot(cbAt), width: `${(1 - cbAt) * 80}%` }} />
+              {[0, cbAt, 1].map((v, i) => <span key={i} className="absolute top-1/2 h-4 w-0.5 -translate-x-1/2 -translate-y-1/2 bg-foreground/60" style={{ left: spot(v) }} />)}
+              <span className={`absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card ${up ? "bg-long" : "bg-short"}`} style={{ left: spot(r.at) }} />
+            </span>
+            <span className="grid grid-cols-3 text-[12px] tabular-nums text-muted-foreground">
+              <span>Floor {price(r.floor)} · {r.floorTouches}×</span>
+              <span className="text-center">Cost basis {price(r.cb)}</span>
+              <span className="text-right">Top {price(r.top)} · {r.topTouches}×</span>
+            </span>
+          </span>
+        ) : <span className="text-[13px] text-muted-foreground">No box lines on this timeframe</span>}
+        <span className="grid gap-1 text-[13.5px]">
+          {r.signal && <span className="flex flex-wrap items-center gap-2 font-bold"><SideTag long={r.signal.dir === "Long"} word={r.signal.dir} /><span>{r.signal.setup} · {STATUS_WORD[r.signal.status]}</span></span>}
+          <span>{r.plan}</span>
+        </span>
+        <span className="flex flex-wrap gap-1" role="list" aria-label="Side of cost basis on each timeframe">
+          {r.stack.map((s) => <span key={s.tf} role="listitem" title={`${TF_NAME[s.tf]}: ${LEAN_WORD[s.lean]}`} aria-label={`${TF_NAME[s.tf]}: ${LEAN_WORD[s.lean]}`} className={`rounded-md px-1.5 py-0.5 text-[11.5px] font-bold ${LEAN_TONE[s.lean]}`}>{s.tf}</span>)}
+        </span>
+      </button>
+      {open && r.signal && <div className="border-t border-divider p-3 sm:p-4"><SignalCard s={r.signal} /></div>}
+    </li>
   );
 }
 
