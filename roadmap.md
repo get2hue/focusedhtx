@@ -84,3 +84,5 @@
 - [x] EllyD: align the marked cards and give every card the same size (asked Dec 9 15:00 UTC)
 - [x] EllyD: JD listed as calls after its setup failed — no re-entry on the candle that took the stop; stopped-out tickers leave the list until a new entry
 - [x] EllyD: replace Previous / Next with orange arrows
+- [x] EllyD: replace the 40-ticker decision list with six strongest confirmed setups, ready pullbacks before runners; keep All setups available.
+- [x] EllyD: explain why the current shortlisted tickers qualify and how their order is chosen.

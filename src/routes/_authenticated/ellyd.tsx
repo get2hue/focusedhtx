@@ -445,10 +445,10 @@ function EllyPage() {
       const c = confirmRipe(r, bySymbol.get(r.symbol));
       if (c === "PENDING") wait++; else if (c) ok.push(c); else no++;
     }
-    return { topList: bestOf(ok, tone), dropped: no, unchecked: wait };
+    return { topList: bestOf(ok, tone, Infinity), dropped: no, unchecked: wait };
   }, [candidates, bySymbol, tone]);
   const topPick = topList.find((r) => strengthOf(r, tone).score >= (r.status === "PRE" ? ELLY_CONFIG.best.minScorePre : ELLY_CONFIG.best.minScore)) ?? null;
-  const bestMatches = useMemo(() => topList.filter((r) => (bestSide === "ALL" || r.dir === bestSide) && (bestCap === "ALL" || capOf(r.symbol) === bestCap)), [topList, bestSide, bestCap]);
+  const bestMatches = useMemo(() => bestOf(topList.filter((r) => (bestSide === "ALL" || r.dir === bestSide) && (bestCap === "ALL" || capOf(r.symbol) === bestCap) && (bestSort !== "GAPPED" || r.gapper)), tone), [topList, bestSide, bestCap, bestSort, tone]);
   // The groups always lead with their strongest ticker, whatever order the cards below are sorted in.
   const bestGroups = useMemo(() => groupBest(sortBest(bestMatches, bestSort === "GAPPED" ? "GAPPED" : "STRENGTH", momentum)), [bestMatches, bestSort, momentum]);
   const callouts = useMemo(() => sortBest(bestMatches, bestSort === "GAPPED" ? "GAPPED" : "STRENGTH", momentum), [bestMatches, bestSort, momentum]);
@@ -655,7 +655,7 @@ function EllyPage() {
               <LiveClock at={pulledAt} live={marketLive} />
               <span>
               {gaps.length === 0 ? (scanFailed ? "The scan did not load — trying again shortly" : `Scanning all ${SCAN_UNIVERSE.length}…`)
-                : `· ${lastSession ? `${et(scanAt).day} · ` : ""}${best.length} ${sessionOpen ? "confirmed" : "premarket"}${dropped ? ` · ${dropped} excluded` : ""}${unchecked ? ` · ${unchecked} checking` : ""}`}
+                : `· ${lastSession ? `${et(scanAt).day} · ` : ""}${best.length} best ${sessionOpen ? "confirmed setups" : "premarket picks"}${unchecked ? ` · ${unchecked} checking` : ""}`}
               </span>
             </div>
           </div>

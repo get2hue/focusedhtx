@@ -71,7 +71,7 @@ export const ELLY_CONFIG = {
   /** Ripe now: a gapper beyond both levels whose 10-minute close sits at most this percent across the 8 EMA is a pullback in progress (TAP). */
   ripe: { tapPct: 0.5 },
   /** Shortlist score floor (also the banner floor); clean near-EMA pullbacks holding both levels can qualify without gap/index bonuses. Premarket uses `minScorePre`. The list keeps the `max` strongest matches (the user's cap), with this many rows per page. */
-  best: { rows: 3, calloutsPerPage: 4, nearEmaPct: 0.5, minScore: 4, minScorePre: 2, max: 40,
+  best: { rows: 2, calloutsPerPage: 4, nearEmaPct: 0.5, minScore: 4, minScorePre: 2, max: 6,
     /** A stock passing every gate but extended from its pullback is still listed (as "wait for the pullback") once it has moved this percent its way on the day. */
     runnerMinPct: 3 },
   moversPerPage: 5,

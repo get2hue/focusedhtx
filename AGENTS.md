@@ -53,7 +53,7 @@ use the editor.
 - Borders: `--box-border` / `--divider`; selected: `--accent`.
 - `chartSeries`: `+pm` candles only while the PM gappers filter is on.
 - More dashboard-file rules: `dashboard/AGENTS.md`.
-- EllyD's curated list retains every `bestOf` match (those at the quality floor `best.minScore`) and paginates the display; fast refresh follows only the visible page. Why: a display limit must not hide qualifying setups or increase price-request volume.
+- EllyD confirms uncapped `bestOf` candidates, then ranks and caps after side, size and gap filters; fast refresh follows the visible page. Why: a small shortlist must retain the strongest matches for each filter.
 - EllyD curated-list sorts live in `best-sort.ts` and only reorder matches (the `GAPPED` choice also hides non-gappers, by the user's request); momentum uses the first regular-session price and ranks movement in the setup direction. Why: gaps must not be mistaken for intraday momentum or change entry eligibility.
 - EllyD's board restarts at each weekday 09:30 ET open (`lastOpen`, `src/lib/elly/session.ts`) and keeps the last session after the close; New Day (`isNewDay`, browser storage) empties the page until the next premarket start, and while the market trades it only wipes and rescans. Why: the user reviews the finished day and clears it by choice; an empty page in market hours read as broken.
 - After-hours bars are never a ticker's newest price, day or state (EllyD `analyze` stops at the last premarket/regular bar; Focused `analyzeTicker` cuts trailing `afterhours` bars). Why: earnings moves after the bell showed as the day's price.

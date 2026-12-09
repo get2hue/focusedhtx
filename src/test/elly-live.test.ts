@@ -164,17 +164,26 @@ describe("EllyD what to trade today", () => {
   it("retains all 30 top-quality live setups, with no cap on how many", () => {
     const gaps = Array.from({ length: 30 }, (_, i) => g(`GOOD${i}`, pre, [102, 103, 101.05]));
     const ripe = rankRipe([], rankLive(gaps, OPEN + 900), 1, true);
-    expect(bestOf(ripe, null)).toHaveLength(30);
-    expect(bestOf(ripe, null).map((r) => r.symbol).sort()).toEqual(gaps.map((r) => r.symbol).sort());
+    expect(bestOf(ripe, null, Infinity)).toHaveLength(30);
+    expect(bestOf(ripe, null, Infinity).map((r) => r.symbol).sort()).toEqual(gaps.map((r) => r.symbol).sort());
   });
-  it("caps the list at the 40 strongest setups", () => {
-    const base = rankRipe([], rankLive([g("AT", pre, [102, 103, 101.05])], OPEN + 900), 1, true)[0]!;
+  it("keeps only the six strongest setups for a fast decision", () => {
+    const base = rankRipe([], rankLive([g("AT", pre, [102, 103, 101.05])], OPEN + 900), 1, true)[0];
+    if (!base) throw new Error("Expected a pullback fixture");
     const weak = Array.from({ length: 45 }, (_, i) => ({ ...base, symbol: `W${String(i).padStart(2, "0")}`, gapPct: 0, gapper: false }));
     const out = bestOf([...weak, base], null);
-    expect(ELLY_CONFIG.best.max).toBe(40);
-    expect(out).toHaveLength(40);
+    expect(ELLY_CONFIG.best.max).toBe(6);
+    expect(out).toHaveLength(6);
     // The gapper lines up one more condition than the clean non-gapper pullbacks, so it survives the cut on top.
     expect(out[0]?.symbol).toBe("AT");
+  });
+  it("keeps a confirmed ready pullback ahead of a higher-scoring runner", () => {
+    const base = rankRipe([], rankLive([g("AT", pre, [102, 103, 101.05])], OPEN + 900), 1, true)[0];
+    if (!base?.live) throw new Error("Expected a pullback fixture");
+    const ready = { ...base, symbol: "READY", dir: "SHORT" as const, changePct: -3, gapper: false, gapPct: 0 };
+    const runner = { ...base, symbol: "RUNNER", status: "WAIT" as const, changePct: 10 };
+    expect(strengthOf(runner, "UP").score).toBeGreaterThan(strengthOf(ready, "UP").score);
+    expect(bestOf([runner, ready], "UP").map((r) => r.symbol)).toEqual(["READY", "RUNNER"]);
   });
   it("lists only what the chart confirms, worded by the chart's state", () => {
     const tap = rankRipe([], rankLive([g("AT", pre, [102, 103, 101.05])], OPEN + 900), 1, true)[0]!;
@@ -245,7 +254,7 @@ describe("EllyD what to trade today", () => {
   it("retains every qualifying morning setup beyond the former six-stock cap", () => {
     const gaps = Array.from({ length: 17 }, (_, i) => g(`PRE${i}`, pre, []));
     const ripe = rankRipe(rankPicks(gaps), [], 1, false);
-    expect(bestOf(ripe, null).map((r) => r.symbol).sort()).toEqual(gaps.map((r) => r.symbol).sort());
+    expect(bestOf(ripe, null, Infinity).map((r) => r.symbol).sort()).toEqual(gaps.map((r) => r.symbol).sort());
   });
   it("drops a gapper that has faded under its premarket price, and calls while the market trends down", () => {
     // Gapped to 104 (+6.1%), now 103: beyond every level but giving the gap back.
