@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { customMarketSymbol } from "@/lib/market-symbol";
 import { WATCH_PAGE_SIZE, watchPage } from "@/lib/elly/watch-page";
 import { moverTimeframe } from "@/lib/elly/mover-timeframes";
+import { filterMovers, type MoverStage, type MoverSort } from "@/lib/elly/mover-filters";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BEST_SORTS, intradayMomentum, sortBest, type BestSort } from "@/lib/elly/best-sort";
 import { DEFAULT_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/lib/elly/config";
@@ -263,6 +264,10 @@ function EllyPage() {
   const [watchFiltersFolded, setWatchFiltersFolded] = useState(true);
   const [moversFolded, setMoversFolded] = useState(false);
   const [moversSide, setMoversSide] = useState<"LONG" | "SHORT">("LONG");
+  const [moversStage, setMoversStage] = useState<MoverStage>("BREAKS");
+  const [moversSort, setMoversSort] = useState<MoverSort>("MOVE");
+  const [moversCap, setMoversCap] = useState<"ALL" | "SMALL" | "LARGE">("ALL");
+  const moversRows = filterMovers(gaps, [...movers.bull, ...movers.bear], knownDayRanges(gaps.map((g) => g.symbol), et(scanAt).day), moversStage, moversSide, moversCap, moversSort);
   const [shortlist, setShortlist] = useState<{ scope: string; keys: string[] }>({ scope: "", keys: [] });
   const [bestGroup, setBestGroup] = useState<"ALL" | SetupType>("ALL");
   const [groupPage, setGroupPage] = useState(0);
@@ -767,17 +772,20 @@ function EllyPage() {
             <p className="text-[12.5px] text-muted-foreground">
               {gaps.length === 0 ? `Scanning all ${SCAN_UNIVERSE.length}…`
                 : et(scanAt).min < ELLY_CONFIG.open + 10 ? "Starts after the first 10-minute candle closes at 09:40 ET."
-                : `Beyond both levels · biggest moves first · ${clock(scanAt)} ET`}
+                : `${moversStage === "GAPS" ? "Premarket gaps 1%+" : moversStage === "LEVELS" ? "Price beyond yesterday's range" : "Confirmed 10m breaks beyond both levels"} · ${moversRows.length} matches · ${clock(scanAt)} ET`}
             </p>
           </div>
           <Button variant="ghost" size="icon" className="shrink-0 text-brand" aria-label={moversFolded ? "Expand session movers" : "Fold session movers"} aria-expanded={!moversFolded} aria-controls="session-movers-body" onClick={() => setMoversFolded((value) => !value)}>{moversFolded ? <ChevronDown className="size-5" /> : <ChevronUp className="size-5" />}</Button>
           </div>
-          <div className="flex flex-wrap items-center gap-2 border-t border-divider px-4 py-3 sm:px-5" role="group" aria-label="Movers direction">
-            <Button size="sm" variant="ghost" onClick={() => setMoversSide("LONG")} aria-pressed={moversSide === "LONG"} className={moversSide === "LONG" ? "bg-long text-on-brand hover:bg-long/90 hover:text-on-brand" : "text-long"}>▲ Bullish <span className="tabular-nums">{movers.bull.length}</span></Button>
-            <Button size="sm" variant="ghost" onClick={() => setMoversSide("SHORT")} aria-pressed={moversSide === "SHORT"} className={moversSide === "SHORT" ? "bg-short text-on-brand hover:bg-short/90 hover:text-on-brand" : "text-short"}>▼ Bearish <span className="tabular-nums">{movers.bear.length}</span></Button>
+          <div className="flex flex-wrap items-center gap-2 border-t border-divider px-4 py-3 sm:px-5" role="group" aria-label="Movers filters">
+            {([['GAPS', 'Gaps'], ['LEVELS', 'Levels'], ['BREAKS', 'Breaks']] as const).map(([value, label]) => <Button key={value} size="sm" variant="ghost" aria-pressed={moversStage === value} onClick={() => setMoversStage(value)} className={moversStage === value ? "bg-brand text-on-brand hover:bg-brand/90 hover:text-on-brand" : ""}>{label}</Button>)}
+            <Select value={moversSort} onValueChange={(value) => { if (value === "MOVE" || value === "SCORE" || value === "GAP") setMoversSort(value); }}><SelectTrigger aria-label="Sort session movers" className="h-8 w-36 rounded-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="MOVE">Day move</SelectItem><SelectItem value="SCORE">Score</SelectItem><SelectItem value="GAP">Gap %</SelectItem></SelectContent></Select>
+            <Select value={moversCap} onValueChange={(value) => { if (value === "ALL" || value === "SMALL" || value === "LARGE") setMoversCap(value); }}><SelectTrigger aria-label="Movers market cap" className="h-8 w-36 rounded-full"><SelectValue placeholder="Market cap" /></SelectTrigger><SelectContent>{CAPS.map(([value,label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select>
+            <Button size="sm" variant="ghost" onClick={() => setMoversSide("LONG")} aria-pressed={moversSide === "LONG"} className={moversSide === "LONG" ? "bg-long text-on-brand hover:bg-long/90 hover:text-on-brand" : "text-long"}>▲ Bullish</Button>
+            <Button size="sm" variant="ghost" onClick={() => setMoversSide("SHORT")} aria-pressed={moversSide === "SHORT"} className={moversSide === "SHORT" ? "bg-short text-on-brand hover:bg-short/90 hover:text-on-brand" : "text-short"}>▼ Bearish</Button>
           </div>
           <div id="session-movers-body" hidden={moversFolded} className="px-4 pb-4 sm:px-5">
-            <MoverList key={moversSide} title={moversSide === "LONG" ? "Bullish" : "Bearish"} up={moversSide === "LONG"} list={moversSide === "LONG" ? movers.bull : movers.bear} gaps={gaps} picked={selected?.symbol ?? ""} onOpen={openChart} />
+            <MoverList key={`${moversSide}:${moversStage}:${moversSort}:${moversCap}`} stage={moversStage} title={moversSide === "LONG" ? "Bullish" : "Bearish"} up={moversSide === "LONG"} list={moversRows} gaps={gaps} picked={selected?.symbol ?? ""} onOpen={openChart} />
           </div>
         </section>
 
@@ -892,14 +900,14 @@ function Detail({ a, box, levelSet, onRemove }: { a: Analysis; box: string; leve
 
 
 /** One side of the day's movers: each stock with its move, the levels it closed beyond and today's session as a line. */
-function MoverList({ title, up, list, gaps, picked, onOpen }: { title: string; up: boolean; list: Mover[]; gaps: Gap[]; picked: string; onOpen: (symbol: string) => void }) {
+function MoverList({ title, up, list, gaps, picked, onOpen, stage }: { title: string; up: boolean; list: Mover[]; gaps: Gap[]; picked: string; onOpen: (symbol: string) => void; stage: MoverStage }) {
   const [page, setPage] = useState(0);
   const per = ELLY_CONFIG.moversPerPage, pages = Math.max(1, Math.ceil(list.length / per)), at = Math.min(page, pages - 1);
   const tone = up ? "text-long" : "text-short";
   return (
     <div className="grid content-start gap-1" data-side={up ? "bull" : "bear"}>
       <div className="grid grid-cols-[1.5rem_minmax(5rem,0.8fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 border-b border-divider px-1 py-2 text-xs font-semibold text-muted-foreground sm:grid-cols-[2rem_minmax(8rem,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(8rem,0.8fr)]"><span>#</span><span>Ticker</span><span className="text-center">1hr</span><span className="text-center">4hr</span><span className="hidden text-right sm:block">Levels</span></div>
-      {list.length === 0 && <p className="py-2 text-[13.5px] text-muted-foreground">{up ? "Nothing has closed above yesterday's high and the premarket high." : "Nothing has closed below yesterday's low and the premarket low."}</p>}
+      {list.length === 0 && <p className="py-2 text-[13.5px] text-muted-foreground">No matching {title.toLowerCase()} tickers.</p>}
       <ol className="divide-y divide-divider">
         {list.slice(at * per, at * per + per).map((m, index) => (
           <li key={m.symbol}>
@@ -914,7 +922,7 @@ function MoverList({ title, up, list, gaps, picked, onOpen }: { title: string; u
                 const points = source ? moverTimeframe(m.line, source.lt.slice(source.pmCount), hours) : [];
                 return <span key={hours} className="block w-full min-w-0 py-1 [&_svg]:!h-24 [&_svg]:!w-full sm:[&_svg]:!h-28"><MoverLine m={m} points={points} hours={hours} /></span>;
               })}
-              <span className="col-start-2 col-end-5 mt-1 min-w-0 sm:col-auto sm:mt-0 sm:text-right"><span className={`block text-xs font-bold ${tone}`}>{up ? "Above PDH + PMH" : "Below PDL + PML"}</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">Since {clock(m.since)} ET</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">{up ? "PDH" : "PDL"} {money(m.pd)} · {up ? "PMH" : "PML"} {money(m.pm)}</span></span>
+              <span className="col-start-2 col-end-5 mt-1 min-w-0 sm:col-auto sm:mt-0 sm:text-right"><span className={`block text-xs font-bold ${tone}`}>{stage === "GAPS" ? `Gap ${pct(gaps.find((g) => g.symbol === m.symbol)?.gapPct ?? 0)}` : stage === "LEVELS" ? up ? "Above PDH" : "Below PDL" : up ? "Above PDH + PMH" : "Below PDL + PML"}</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">{stage === "BREAKS" ? "Since" : "Updated"} {clock(m.since)} ET</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">{up ? "PDH" : "PDL"} {money(m.pd)} · {up ? "PMH" : "PML"} {money(m.pm)}</span></span>
             </Button>
           </li>
         ))}
