@@ -80,3 +80,7 @@
 - [x] EllyD: list only setups the chart's own rules confirm (drops no-break gaps, two-stop-out tickers, lost 8 EMA); card wording follows the chart.
 - [x] EllyD: Enter saves custom ticker to bottom watchlist; remove View chart and align filters.
 - [x] EllyD: consolidate the marked shortlist heading and live status text.
+
+- [x] EllyD: align the marked cards and give every card the same size (asked Dec 9 15:00 UTC)
+- [x] EllyD: JD listed as calls after its setup failed — no re-entry on the candle that took the stop; stopped-out tickers leave the list until a new entry
+- [x] EllyD: replace Previous / Next with orange arrows

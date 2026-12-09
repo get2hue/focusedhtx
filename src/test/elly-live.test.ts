@@ -184,6 +184,13 @@ describe("EllyD what to trade today", () => {
     // The chart says "wait for the pullback": the card may not say "at the pullback".
     expect(confirmRipe(tap, read("WATCH"))).toMatchObject({ symbol: "AT", status: "WAIT" });
     expect(confirmRipe({ ...tap, status: "WAIT" }, read("READY"))).toMatchObject({ status: "FRESH" });
+    // A stopped-out setup has failed: off the list until the chart fires a new entry.
+    expect(confirmRipe(tap, { ...read("READY"), stopOuts: 1 })).toBeNull();
+    expect(confirmRipe(tap, { ...read("TRIGGERED"), stopOuts: 1 })).toBe(tap);
+    // Back inside yesterday's range or the premarket range on the newest price: not listed, unless the trade is still open.
+    const inside = { ...tap, price: tap.live!.pd - 0.01 };
+    expect(confirmRipe(inside, read("READY"))).toBeNull();
+    expect(confirmRipe(inside, read("TRIGGERED"))).toBe(inside);
     // Before the open there is nothing for the chart to confirm.
     const morning = { ...tap, status: "PRE" as const };
     expect(confirmRipe(morning, undefined)).toBe(morning);

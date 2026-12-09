@@ -295,12 +295,19 @@ export function whyOf(r: Ripe, tone: Market["tone"] | null): Why {
 // The list above is read from 5-minute closes in the scan feed; the chart's engine replays real candles and
 // is stricter (a level must be traded back to and closed through, two stop-outs end a ticker's day, a lost
 // 8 EMA is no trade). A stock is listed only while the engine agrees on its side, worded by the engine's state.
-export type EngineRead = { state: "CHOP" | "WATCH" | "READY" | "TRIGGERED" | "DONE"; dir: "LONG" | "SHORT" | null; premarket: boolean };
+export type EngineRead = { state: "CHOP" | "WATCH" | "READY" | "TRIGGERED" | "DONE"; dir: "LONG" | "SHORT" | null; premarket: boolean; stopOuts?: number };
 /** The row as the chart confirms it, null when the chart says no trade, "PENDING" while its candles are not in hand. Premarket picks have nothing to confirm yet. */
 export function confirmRipe(r: Ripe, a: EngineRead | undefined): Ripe | null | "PENDING" {
   if (r.status === "PRE") return r;
   if (!a || a.premarket) return "PENDING";
   if (a.dir !== r.dir || a.state === "CHOP" || a.state === "DONE") return null;
+  if (a.state !== "TRIGGERED") {
+    // A setup that already stopped out has failed: it is listed again only when the chart fires a new entry.
+    if ((a.stopOuts ?? 0) > 0) return null;
+    // The newest price must still sit beyond both levels; back inside either one is no setup.
+    const sign = r.dir === "LONG" ? 1 : -1;
+    if (r.live && (sign * (r.price - r.live.pd) <= 0 || sign * (r.price - r.live.pm) <= 0)) return null;
+  }
   // The engine's "wait for the pullback" is not at the pullback, and its "watch for the tap" / open trade is.
   if (a.state === "WATCH") return r.status === "WAIT" ? r : { ...r, status: "WAIT" };
   return r.status === "WAIT" ? { ...r, status: "FRESH" } : r;

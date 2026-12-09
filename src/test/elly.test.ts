@@ -177,3 +177,16 @@ describe("EllyD plan details", () => {
   });
 });
 
+
+describe("EllyD after a stop-out", () => {
+  it("does not re-enter on the 10-minute candle that took the stop", () => {
+    // Break over PMH 100.50, level retest entry at 10:05 (stop 100.50), stopped at 10:10, and a bounce
+    // back over the level five minutes later inside the same 10-minute candle.
+    const steps: Step[] = [100.2, 100.3, { c: 100.7, l: 100.55 }, { c: 100.9, l: 100.69 }, 100.8, { c: 100.75, l: 100.5 }, { c: 100.6, l: 100.52 }, { c: 100.7, l: 100.6 }, { c: 100.55, l: 100.48 }, { c: 100.7, l: 100.56 }];
+    const r = run(steps, DEFAULT_SETTINGS);
+    expect(r.alerts.map((a) => a.kind)).toContain("STOPPED");
+    expect(r.stopOuts).toBe(1);
+    expect(triggers(r.alerts)).toHaveLength(1);
+    expect(r.state).not.toBe("TRIGGERED");
+  });
+});

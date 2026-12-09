@@ -225,7 +225,8 @@ export function analyze({ symbol, fiveMin, daily, oneMin, index, settings: S, do
       if (s * (adverse - p.stop) <= 0) {
         push(b.t, "STOPPED", d, p.scaled ? `Runner stopped at ${px(p.stop)}` : `Stopped out at ${px(p.stop)}`);
         if (!p.scaled) stopOuts += 1;
-        pos = null; justClosed = true;
+        // The 10-minute candle that took the stop gives no new entry: a bounce inside it is not a held retest.
+        pos = null; justClosed = true; lastTriggerCandle = cur.t;
       } else {
         const newExtreme = s > 0 ? b.h > prevHod : b.l < prevLod;
         if (!p.scaled && s * (fav - p.t1) >= 0) {

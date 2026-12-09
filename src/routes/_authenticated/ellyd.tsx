@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag } from "@/components/PageChrome";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -69,6 +69,8 @@ const WORKERS = 6;
 const TICKER = /^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/;
 /** The sheet's core rules only; nothing on this page changes them. */
 const CORE: Settings = DEFAULT_SETTINGS;
+/** Page arrows: round and orange, on every pager of this page. */
+const ARROW = "grid size-8 shrink-0 place-items-center rounded-full bg-brand text-on-brand shadow-box disabled:opacity-35";
 type Feed = { five: EBar[]; daily: EBar[]; at: number };
 /** A feed is read once: the board is worked out again only for the tickers whose prices changed. */
 const analysed = new WeakMap<Feed, Analysis>();
@@ -494,7 +496,8 @@ function EllyPage() {
   pickedRef.current = selected?.symbol ?? "";
   // The newest entry is announced while it is fresh (its 5-minute bar plus the freshness window).
   const nowSec = Date.now() / 1000;
-  const fresh = triggers.find((a) => nowSec - a.t <= ELLY_CONFIG.freshSec + 300);
+  // Only while that trade is still open: an entry that has since stopped out is not announced.
+  const fresh = triggers.find((a) => nowSec - a.t <= ELLY_CONFIG.freshSec + 300 && bySymbol.get(a.symbol)?.state === "TRIGGERED" && bySymbol.get(a.symbol)?.alerts.filter((x) => x.kind === "TRIGGER").at(-1) === a);
 
   useEffect(() => {
     if (!rows.length) return;
@@ -568,9 +571,9 @@ function EllyPage() {
           )}
           {listPages > 1 && (
             <div className="flex items-center justify-center gap-3 text-[13px] font-semibold">
-              <button type="button" disabled={listAt === 0} onClick={() => setListPage(listAt - 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Previous</button>
+              <button type="button" aria-label="Previous" className={ARROW} disabled={listAt === 0} onClick={() => setListPage(listAt - 1)}><ChevronLeft aria-hidden className="size-5" strokeWidth={3} /></button>
               <span className="tabular-nums text-muted-foreground">{listAt + 1} / {listPages}</span>
-              <button type="button" disabled={listAt >= listPages - 1} onClick={() => setListPage(listAt + 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Next</button>
+              <button type="button" aria-label="Next" className={ARROW} disabled={listAt >= listPages - 1} onClick={() => setListPage(listAt + 1)}><ChevronRight aria-hidden className="size-5" strokeWidth={3} /></button>
             </div>
           )}
           <p className="border-t border-divider pt-2 text-[12px] text-muted-foreground">Buy = the entry fired on the chart · At the pullback = at the level or the 8 EMA now · Wait = passes every gate but extended · Almost = one gate short. Stops and targets marked ≈ are guides from 5-minute closes; the chart has the exact ones.</p>
@@ -683,14 +686,14 @@ function EllyPage() {
               })}
             </div>
             {groupPages > 1 && <nav aria-label="Live callout pages" className="flex items-center justify-center gap-3 text-[13px] font-semibold">
-              <Button variant="outline" size="sm" disabled={groupAt === 0} onClick={() => setGroupPage(groupAt - 1)}>Previous</Button>
+              <button type="button" aria-label="Previous" className={ARROW} disabled={groupAt === 0} onClick={() => setGroupPage(groupAt - 1)}><ChevronLeft aria-hidden className="size-5" strokeWidth={3} /></button>
               <span role="status" className="tabular-nums text-muted-foreground">{groupAt + 1} / {groupPages}</span>
-              <Button variant="outline" size="sm" disabled={groupAt >= groupPages - 1} onClick={() => setGroupPage(groupAt + 1)}>Next</Button>
+              <button type="button" aria-label="Next" className={ARROW} disabled={groupAt >= groupPages - 1} onClick={() => setGroupPage(groupAt + 1)}><ChevronRight aria-hidden className="size-5" strokeWidth={3} /></button>
             </nav>}
             </div>
           )}
           {bestView !== "EVERY" && best.length > 0 && (
-            <ol className="grid items-start gap-2.5 sm:grid-cols-2 md:grid-cols-3">
+            <ol className="grid items-stretch gap-2.5 sm:grid-cols-2 md:grid-cols-3">
               {visibleBest.map((r, i) => {
                 const row = table.get(r.symbol);
                 return row ? <BestCard key={r.symbol} n={bestAt * bestPerPage + i + 1} row={row} r={r} why={whyOf(r, tone)} chart={r.status === "PRE" ? "" : bySymbol.get(r.symbol)?.reason ?? ""} sinceOpen={momentum.get(r.symbol) ?? null} on={selected?.symbol === r.symbol} onOpen={() => openChart(r.symbol)} /> : null;
@@ -699,9 +702,9 @@ function EllyPage() {
           )}
           {bestView !== "EVERY" && bestPages > 1 && (
             <nav aria-label="What to trade today pages" className="flex items-center justify-center gap-3 text-[13px] font-semibold">
-              <Button variant="outline" size="sm" disabled={bestAt === 0} onClick={() => setBestPage(bestAt - 1)}>Previous</Button>
+              <button type="button" aria-label="Previous" className={ARROW} disabled={bestAt === 0} onClick={() => setBestPage(bestAt - 1)}><ChevronLeft aria-hidden className="size-5" strokeWidth={3} /></button>
               <span className="tabular-nums text-muted-foreground">{bestAt * bestPerPage + 1}–{Math.min((bestAt + 1) * bestPerPage, best.length)} of {best.length}</span>
-              <Button variant="outline" size="sm" disabled={bestAt >= bestPages - 1} onClick={() => setBestPage(bestAt + 1)}>Next</Button>
+              <button type="button" aria-label="Next" className={ARROW} disabled={bestAt >= bestPages - 1} onClick={() => setBestPage(bestAt + 1)}><ChevronRight aria-hidden className="size-5" strokeWidth={3} /></button>
             </nav>
           )}
         </section>
@@ -857,9 +860,9 @@ function MoverList({ title, up, list, picked, onOpen }: { title: string; up: boo
       </ol>
       {pages > 1 && (
         <div className="flex items-center justify-center gap-3 pt-1 text-[13px] font-semibold">
-          <button type="button" disabled={at === 0} onClick={() => setPage(at - 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Previous</button>
+          <button type="button" aria-label="Previous" className={ARROW} disabled={at === 0} onClick={() => setPage(at - 1)}><ChevronLeft aria-hidden className="size-5" strokeWidth={3} /></button>
           <span className="tabular-nums text-muted-foreground">{at + 1} / {pages}</span>
-          <button type="button" disabled={at >= pages - 1} onClick={() => setPage(at + 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Next</button>
+          <button type="button" aria-label="Next" className={ARROW} disabled={at >= pages - 1} onClick={() => setPage(at + 1)}><ChevronRight aria-hidden className="size-5" strokeWidth={3} /></button>
         </div>
       )}
     </div>
@@ -947,9 +950,9 @@ function BestCard({ n, row, r, why, chart, sinceOpen, on, onOpen }: { n: number;
     : r.pick ? [[`Yesterday's ${long ? "high" : "low"}`, `$${money(r.pick.level)}`], ["Beyond it", `${Math.abs(r.pick.thruPct).toFixed(1)}%`], ["Score", String(r.pick.score)]] : [];
   const facts = [`Gap ${pct(r.gapPct)}`, sinceOpen == null ? "" : `Since open ${pct(sinceOpen)}`, l ? `${Math.abs(l.fromEmaPct).toFixed(1)}% from 8 EMA` : "", capOf(r.symbol) === "SMALL" ? "Small cap" : ""].filter(Boolean);
   return (
-    <li className={`rounded-lg border-[1.5px] border-l-[5px] shadow-box ${long ? "border-l-long" : "border-l-short"} ${on ? "border-brand bg-muted" : "border-edge bg-card"}`}>
+    <li className={`relative flex min-w-0 flex-col rounded-lg border-[1.5px] border-l-[5px] shadow-box ${long ? "border-l-long" : "border-l-short"} ${on ? "border-brand bg-muted" : "border-edge bg-card"}`}>
       <button type="button" onClick={onOpen} aria-pressed={on} data-kind={row.kind} data-strength={strength.score} data-type={why.type} aria-label={`${row.symbol}: ${long ? "calls" : "puts"}, ${row.word}. Open its chart`}
-        className="grid w-full content-start gap-2 p-3 pb-2 text-left">
+        className="grid w-full flex-1 content-start gap-2 p-3 pb-2 text-left">
         <span className="flex items-center gap-2">
           <span className="text-[11.5px] font-bold tabular-nums text-muted-foreground">#{n}</span>
           <span className={`text-[20px] font-extrabold leading-none ${tone}`}>{row.symbol}</span>
@@ -967,7 +970,7 @@ function BestCard({ n, row, r, why, chart, sinceOpen, on, onOpen }: { n: number;
           </span>
         </span>
         {cells.length > 0 && (
-          <span className="grid grid-cols-3 gap-1.5">
+          <span className="grid min-h-[46px] grid-cols-3 gap-1.5">
             {cells.map(([label, value]) => (
               <span key={label} className="min-w-0 rounded-md bg-muted px-2 py-1">
                 <span className="block truncate text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">{label}</span>
@@ -976,14 +979,15 @@ function BestCard({ n, row, r, why, chart, sinceOpen, on, onOpen }: { n: number;
             ))}
           </span>
         )}
-        <span className="text-[12px] tabular-nums text-muted-foreground"><span className="font-bold text-foreground">{typeLabel}</span> · {facts.join(" · ")}</span>
+        <span className="line-clamp-2 min-h-[36px] text-[12px] leading-[18px] tabular-nums text-muted-foreground"><span className="font-bold text-foreground">{typeLabel}</span> · {facts.join(" · ")}</span>
       </button>
-      <details className="group border-t border-border px-3 py-2 text-[12px]">
+      <details name="elly-why" className="group border-t border-border px-3 py-2 text-[12px]">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-2 font-semibold text-muted-foreground [&::-webkit-details-marker]:hidden">
           <span>Why it qualifies</span>
           <span className="tabular-nums">{why.gates.filter((g) => g.ok).length}/{why.gates.length} gates · {strength.score}/{strength.of} lined up <span aria-hidden className="inline-block transition-transform group-open:rotate-180">▾</span></span>
         </summary>
-        <div className="mt-2 grid gap-2 leading-snug">
+        {/* Opens over the page below, so every card keeps the same size. */}
+        <div className="absolute inset-x-0 top-full z-20 mt-1 grid gap-2 rounded-lg border-[1.5px] border-edge bg-card p-3 leading-snug shadow-box">
           <p className="font-semibold">{why.reason}</p>
           {chart && <p><span aria-hidden className={tone}>✓</span> <span className="font-semibold">Confirmed on the chart</span> <span className="text-muted-foreground">— {chart}</span></p>}
           <div>
