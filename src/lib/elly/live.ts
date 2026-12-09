@@ -184,18 +184,38 @@ export function rankRipe(picks: readonly Pick[], live: readonly Live[], minGap: 
   return out.sort((a, b) => Number(b.gapper) - Number(a.gapper) || RIPE_ORDER[a.status] - RIPE_ORDER[b.status] || size(b) - size(a) || a.symbol.localeCompare(b.symbol));
 }
 
-// ---- what to trade today: the best of the ripe list ----
-// A second filter over the ripe list, so it is a short list rather than a copy of it. After the open a
-// stock must have gapped (`gapper`), still be running the way it gapped (the newest price beyond the
-// premarket price) and qualify on its own levels and EMA (the market read is context, not a direction veto). The ones at the pullback come first, then the strongest day. Before the open:
-// gappers already beyond yesterday's range that hold their side of the premarket range, best score first.
-export function bestOf(ripe: readonly Ripe[], _tone: Market["tone"] | null): Ripe[] {
+// ---- what to trade today: every ripe stock still moving its way, the most lined-up first ----
+// A stock qualifies when it is ripe and still going its way: a gapper must be running beyond its gap, a
+// stock that did not gap must be up (calls) or down (puts) on the day. Before the open: every TRADE pick
+// that gapped or holds its side of the premarket range. The market read never vetoes a direction.
+// `strengthOf` counts how many of the sheet's own conditions line up; it orders the list and is shown as
+// "n of m lined up" — a count, never a win rate.
+export type Strength = { score: number; of: number; checks: { label: string; ok: boolean }[] };
+export function strengthOf(r: Ripe, tone: Market["tone"] | null): Strength {
+  const sign = r.dir === "LONG" ? 1 : -1, l = r.live;
+  const withMarket = { label: "Market agrees", ok: tone === (r.dir === "LONG" ? "UP" : "DOWN") };
+  const gapped = { label: `Gapped ${ELLY_CONFIG.gapMinPct}%+`, ok: r.gapper };
+  const checks = r.status === "PRE"
+    ? [gapped, { label: "Holding its premarket side", ok: (r.pick?.hold ?? 0) >= ELLY_CONFIG.pick.holdMin }]
+    : [
+        { label: "At the pullback", ok: r.status === "FRESH" || r.status === "TAP" },
+        { label: "Near the 8 EMA", ok: l != null && Math.abs(l.fromEmaPct) <= ELLY_CONFIG.best.nearEmaPct },
+        gapped,
+        { label: "Extending past the gap", ok: sign * (r.changePct - r.gapPct) > 0 },
+        withMarket,
+      ];
+  return { score: checks.filter((c) => c.ok).length, of: checks.length, checks };
+}
+
+export function bestOf(ripe: readonly Ripe[], tone: Market["tone"] | null): Ripe[] {
   const sign = (r: Ripe) => (r.dir === "LONG" ? 1 : -1);
+  const score = new Map(ripe.map((r) => [r, strengthOf(r, tone).score]));
   return ripe
-    .filter((r) => r.gapper && (r.status === "PRE"
-      ? (r.pick?.hold ?? 0) >= ELLY_CONFIG.pick.holdMin
-      : sign(r) * (r.changePct - r.gapPct) > 0))
-    .sort((a, b) => RIPE_ORDER[a.status] - RIPE_ORDER[b.status]
+    .filter((r) => r.status === "PRE"
+      ? r.gapper || (r.pick?.hold ?? 0) >= ELLY_CONFIG.pick.holdMin
+      : r.gapper ? sign(r) * (r.changePct - r.gapPct) > 0 : sign(r) * r.changePct > 0)
+    .sort((a, b) => (score.get(b) ?? 0) - (score.get(a) ?? 0)
+      || RIPE_ORDER[a.status] - RIPE_ORDER[b.status]
       || (a.status === "PRE" ? (b.pick?.score ?? 0) - (a.pick?.score ?? 0) : sign(b) * b.changePct - sign(a) * a.changePct)
       || a.symbol.localeCompare(b.symbol));
 }

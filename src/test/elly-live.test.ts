@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gapOf, rankPicks, type GapFeed } from "@/lib/elly/gaps";
-import { bestOf, boardOf, liveOf, marketRead, rankLive, rankRipe } from "@/lib/elly/live";
+import { bestOf, boardOf, liveOf, marketRead, rankLive, rankRipe, strengthOf } from "@/lib/elly/live";
 
 const OPEN = 1_000_000;
 // 5-minute closes: `pre` ends at the open, `session` starts at it. Yesterday's range is 95–100.
@@ -134,14 +134,19 @@ describe("EllyD ripe now: the 8 EMA tap", () => {
 describe("EllyD what to trade today", () => {
   const pre = [...flat(10, 99), ...flat(10, 101)];
   const g = (sym: string, p: number[], session: number[], prev = 98) => gapOf({ ...feed(sym, p, session), prev })!;
-  it("keeps only gappers still running the way they gapped, the ones at the pullback first", () => {
+  it("lists every ripe stock still moving its way, the most lined-up first, a stock that never gapped last", () => {
     const at = g("AT", pre, [102, 103, 101.05]);
     const far = g("FAR", pre, [102, 103]);
     // Passes every gate but never gapped: premarket sat at yesterday's close.
     const noGap = g("FLAT", [...flat(10, 97), ...flat(10, 98)], [100.5, 101]);
     const ripe = rankRipe([], rankLive([far, at, noGap], OPEN + 900), 1, true);
     expect(ripe.map((r) => r.symbol).sort()).toEqual(["AT", "FAR", "FLAT"]);
-    expect(bestOf(ripe, null).map((r) => r.symbol)).toEqual(["AT", "FAR"]);
+    expect(bestOf(ripe, null).map((r) => r.symbol)).toEqual(["AT", "FAR", "FLAT"]);
+    const by = new Map(ripe.map((r) => [r.symbol, r]));
+    expect(strengthOf(by.get("AT")!, null).score).toBeGreaterThan(strengthOf(by.get("FAR")!, null).score);
+    // The market read adds one condition for the side it agrees with and never removes a stock.
+    expect(strengthOf(by.get("FAR")!, "UP").score).toBe(strengthOf(by.get("FAR")!, "DOWN").score + 1);
+    expect(strengthOf(by.get("FAR")!, "UP").of).toBe(5);
   });
   it("retains every qualifying live setup beyond the former six-stock cap", () => {
     const gaps = Array.from({ length: 17 }, (_, i) => g(`GOOD${i}`, pre, [102, 103]));

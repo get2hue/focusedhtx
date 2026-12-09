@@ -70,8 +70,8 @@ export const ELLY_CONFIG = {
   live: { minCandles: 8, perPage: 10 },
   /** Ripe now: a gapper beyond both levels whose 10-minute close sits at most this percent across the 8 EMA is a pullback in progress (TAP). */
   ripe: { tapPct: 0.5 },
-  /** What to trade today: every qualifying setup is retained, with this many visible per page. */
-  best: { perPage: 12 },
+  /** What to trade today: every qualifying setup is retained; this many rows of cards show per page; "near the 8 EMA" is within this percent of it. */
+  best: { rows: 3, nearEmaPct: 0.5 },
   moversPerPage: 5,
 } as const;
 

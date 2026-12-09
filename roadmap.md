@@ -66,3 +66,6 @@
 - [ ] Focused entry replay was inconclusive (harness bugs); candidates to validate: exact 13 EMA touch instead of 0.1% near miss, fill at the EMA rather than a better open, drop earlier after-hours bars from EMAs
 - [x] Green/red left edge, Long/Short tag and live price vs trigger on EllyD, Potter, Matty cards (Dec 9)
 - [x] Focus tab watchlist aligned with the cards (Dec 9)
+- [x] EllyD: wider trade list, 3 rows per page, most-lined-up first, dense cards (Dec 9)
+- [x] EllyD: Small cap / Large cap filter (hand-kept list, under ~$10B = small) (Dec 9)
+- [x] EllyD top bar: buttons on the dropdown's line, short status + price date underneath (Dec 9)

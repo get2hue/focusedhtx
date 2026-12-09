@@ -11,3 +11,16 @@ export const ELLY_ETFS: readonly string[] = [
   "GDXJ", "URA", "TAN", "LIT", "XRT", "ITA", "JETS", "IGV", "FDN",
 ];
 export const SCAN_UNIVERSE: readonly string[] = [...new Set([...ELLY_ETFS, ...POTTER_ALL])];
+
+/**
+ * Company size for the Small cap / Large cap filter. The price feed carries no market value, so this is a
+ * hand-kept list of the stocks under roughly $10 billion (the user's cutoff); every other stock is large, funds are neither.
+ */
+export const SMALL_CAPS: ReadonlySet<string> = new Set([
+  "TSEM", "PATH", "AI", "SOUN", "BBAI", "UPST", "MARA", "RIOT", "CLSK", "PTON", "U", "LYFT", "GME", "AMC", "DJT", "OPEN",
+  "LUNR", "JOBY", "ACHR", "IONQ", "RGTI", "QBTS", "LCID", "NIO", "HIMS", "CRSP", "BEAM", "NTLA", "BE", "ENPH", "CROX",
+  "NCLH", "AAL", "BILI", "FUTU",
+]);
+const FUNDS: ReadonlySet<string> = new Set(ELLY_ETFS);
+export type Cap = "SMALL" | "LARGE" | "FUND";
+export const capOf = (symbol: string): Cap => (FUNDS.has(symbol) ? "FUND" : SMALL_CAPS.has(symbol) ? "SMALL" : "LARGE");
