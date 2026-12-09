@@ -23,6 +23,11 @@ describe("EllyD qualifying ticker sort", () => {
     const momentum = new Map([["READY", 1], ["GAP", -3], ["RUN", 5]]);
     expect(sortBest(rows, "MOMENTUM", momentum).map((r) => r.symbol)).toEqual(["RUN", "GAP", "READY"]);
   });
+  it("shows only the 1%+ gappers, in the strength order, for the gapped choice", () => {
+    const mixed = [rows[0]!, { ...rows[1]!, gapper: false }, rows[2]!];
+    expect(sortBest(mixed, "GAPPED", new Map()).map((r) => r.symbol)).toEqual(["READY", "RUN"]);
+    expect(mixed).toHaveLength(3);
+  });
   it("puts unavailable intraday data last and retains every qualifying stock", () => {
     expect(sortBest(rows, "MOMENTUM", new Map([["GAP", -2]])).map((r) => r.symbol)).toEqual(["GAP", "READY", "RUN"]);
   });

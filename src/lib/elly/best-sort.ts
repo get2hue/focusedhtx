@@ -5,6 +5,7 @@ export const BEST_SORTS = [
   ["STRENGTH", "Setup strength"],
   ["GAP", "Gap size"],
   ["MOMENTUM", "Intraday momentum"],
+  ["GAPPED", "Gapped 1%+ only"],
 ] as const;
 export type BestSort = (typeof BEST_SORTS)[number][0];
 
@@ -15,9 +16,10 @@ export function intradayMomentum(g: Gap): number | null {
   return ((g.price - first) / first) * 100;
 }
 
-/** Display ordering only: preserve bestOf's qualification and strength ranking; never mutate its result. */
+/** Display only: reorders bestOf's matches; "GAPPED" keeps the strength order and shows just the 1%+ gappers. Never mutates its input. */
 export function sortBest(rows: readonly Ripe[], sort: BestSort, momentum: ReadonlyMap<string, number | null>): Ripe[] {
   if (sort === "STRENGTH") return [...rows];
+  if (sort === "GAPPED") return rows.filter((r) => r.gapper);
   const value = (r: Ripe) => {
     if (sort === "GAP") return Math.abs(r.gapPct);
     const move = momentum.get(r.symbol);
