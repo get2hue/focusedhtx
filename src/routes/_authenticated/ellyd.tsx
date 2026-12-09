@@ -907,7 +907,7 @@ function MoverList({ title, up, list, picked, onOpen }: { title: string; up: boo
                 <span className={`block text-lg font-bold ${tone}`}>{up ? "▲" : "▼"} {m.symbol}</span>
                 <span className="mt-1 block text-xs tabular-nums">${money(m.price)} <span className={tone}>{pct(m.changePct)}</span></span>
               </span>
-              <span className="block w-full min-w-0 [&_svg]:!h-16 [&_svg]:!w-full sm:[&_svg]:!h-20"><MoverLine m={m} /></span>
+              <span className="block w-full min-w-0 py-1 [&_svg]:!h-24 [&_svg]:!w-full sm:[&_svg]:!h-28"><MoverLine m={m} /></span>
               <span className="col-start-2 col-end-4 mt-1 min-w-0 sm:col-auto sm:mt-0 sm:text-right"><span className={`block text-xs font-bold ${tone}`}>{up ? "Above PDH + PMH" : "Below PDL + PML"}</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">Since {clock(m.since)} ET</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">{up ? "PDH" : "PDL"} {money(m.pd)} · {up ? "PMH" : "PML"} {money(m.pm)}</span></span>
             </Button>
           </li>
@@ -924,16 +924,19 @@ function MoverList({ title, up, list, picked, onOpen }: { title: string; up: boo
   );
 }
 
-/** Today's regular session as a line, with the level it closed beyond dashed. */
+/** Fit the session's own movement; distant breakout levels must not flatten the line. */
 function MoverLine({ m }: { m: Mover }) {
-  const W = 200, H = 52, pts = m.line;
+  const W = 480, H = 112, pts = m.line;
   if (pts.length < 2) return <span />;
-  const lo = Math.min(m.level, ...pts), hi = Math.max(m.level, ...pts);
-  const x = (i: number) => (i / (pts.length - 1)) * W, y = (p: number) => 3 + ((hi - p) / (hi - lo || 1)) * (H - 6);
+  const lo = Math.min(...pts), hi = Math.max(...pts);
+  const mid = (hi + lo) / 2;
+  const range = Math.max(hi - lo, Math.abs(mid) * 0.0001, 0.0001);
+  const x = (i: number) => 4 + (i / (pts.length - 1)) * (W - 8), y = (p: number) => H / 2 + ((mid - p) / range) * (H - 20);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-16 w-full sm:h-20" role="img" aria-label={`${m.symbol} price through today's session`}>
-      <line x1={0} x2={W} y1={y(m.level)} y2={y(m.level)} strokeDasharray="3 4" strokeWidth={1} vectorEffect="non-scaling-stroke" className="stroke-muted-foreground" />
-      <path d={pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(" ")} fill="none" strokeWidth={1.8} vectorEffect="non-scaling-stroke" className={m.dir === "LONG" ? "stroke-long" : "stroke-short"} />
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-24 w-full sm:h-28" role="img" aria-label={`${m.symbol} price through today's session`}>
+      <title>{m.symbol} regular-session prices; dashed line is the session range midpoint.</title>
+      <line x1={4} x2={W - 4} y1={H / 2} y2={H / 2} strokeDasharray="5 5" strokeWidth={1} vectorEffect="non-scaling-stroke" className="stroke-muted-foreground/50" />
+      <path d={pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(" ")} fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" className={m.dir === "LONG" ? "stroke-long" : "stroke-short"} />
     </svg>
   );
 }
