@@ -403,6 +403,15 @@
   .chart-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-top: -6px; }
   .tf-tabs { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 3px; box-shadow: var(--shadow); }
   .tf-tab { border-radius: 999px; padding: 5px 14px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+  .zoom-tools { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .zoom-set { display: inline-flex; align-items: center; gap: 4px; }
+  .zoom-set[hidden] { display: none; }
+  .zoom-btn { min-width: 32px; border-radius: 999px; padding: 5px 11px; font-size: 13px; font-weight: 600; line-height: 1.2; color: var(--text-muted); background: var(--surface-2); border: 1px solid var(--divider); }
+  .zoom-btn:hover:not(:disabled) { color: var(--text); }
+  .zoom-btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .zoom-btn:disabled { opacity: 0.4; cursor: default; }
+  .chart-box.zoomable canvas { cursor: grab; }
+  .chart-box.zoomable.panning canvas { cursor: grabbing; }
   .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--text-muted); align-items: center; }
   .legend span { display: inline-flex; align-items: center; }
   .legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
@@ -2945,11 +2954,7 @@
       b.classList.toggle("active", active);
       b.setAttribute("aria-selected", String(active));
     });
-    if (t.analysis) {
-      const s = chartSeries(t.analysis, tf);
-      t.viewport = { startIndex: s.defaultStart, endIndex: s.defaultEnd };
-      t.crosshair = null;
-    }
+    resetView(t);
     redrawPanel(sym);
   }
 
@@ -2998,6 +3003,16 @@
             <button type="button" class="tf-tab" data-tf="5m" role="tab" aria-selected="false">5m · Entries</button>
             <button type="button" class="tf-tab" data-tf="2m" role="tab" aria-selected="false">2m · Entries</button>
           </div>
+          <div class="zoom-tools" role="group" aria-label="${sym} chart zoom and pan">
+            <button type="button" class="zoom-btn" data-el="zoomLock" aria-pressed="false" title="Unlock to zoom and pan this chart">Zoom locked</button>
+            <span class="zoom-set" data-el="zoomSet" hidden>
+              <button type="button" class="zoom-btn" data-el="zoomLeft" aria-label="Move ${sym} chart earlier" title="Earlier">‹</button>
+              <button type="button" class="zoom-btn" data-el="zoomOut" aria-label="Zoom ${sym} chart out" title="Zoom out">−</button>
+              <button type="button" class="zoom-btn" data-el="zoomIn" aria-label="Zoom ${sym} chart in" title="Zoom in">+</button>
+              <button type="button" class="zoom-btn" data-el="zoomRight" aria-label="Move ${sym} chart later" title="Later">›</button>
+              <button type="button" class="zoom-btn" data-el="zoomReset" aria-label="Reset ${sym} chart to the whole day" title="Back to the whole day">Reset</button>
+            </span>
+          </div>
           <div class="legend">
             <span><i style="background:var(--ema13)"></i>13</span>
             <span><i style="background:var(--ema48)"></i>48</span>
@@ -3023,6 +3038,7 @@
         fresh: q("fresh"),
         freshText: q("freshText"),
         freshRetry: q("freshRetry"),
+        zoomLock: q("zoomLock"), zoomSet: q("zoomSet"), zoomLeft: q("zoomLeft"), zoomOut: q("zoomOut"), zoomIn: q("zoomIn"), zoomRight: q("zoomRight"), zoomReset: q("zoomReset"),
         livePin: q("livePin"),
         sessionBadge: q("sessionBadge"),
         decision: q("decision"),
@@ -3059,10 +3075,47 @@
         });
       });
 
-      // Canvas hover crosshair only (fixed current-day view — no zoom, no pan)
+      // The chart starts locked on the whole day. Unlocking it turns on the zoom and pan buttons, the scroll wheel and dragging.
       const canvas = tState.dom.canvas;
+      const span = () => tState.viewport.endIndex - tState.viewport.startIndex;
+      tState.dom.zoomLock.addEventListener("click", () => {
+        tState.zoomOn = !tState.zoomOn;
+        resetView(tState);
+        redrawChartCanvas(sym);
+      });
+      tState.dom.zoomReset.addEventListener("click", () => { resetView(tState); redrawChartCanvas(sym); });
+      tState.dom.zoomIn.addEventListener("click", () => applyChartView(sym, zoomView(tState.viewport, tState.viewDef, 1.5)));
+      tState.dom.zoomOut.addEventListener("click", () => applyChartView(sym, zoomView(tState.viewport, tState.viewDef, 1 / 1.5)));
+      tState.dom.zoomLeft.addEventListener("click", () => applyChartView(sym, panView(tState.viewport, tState.viewDef, -Math.max(1, span() * 0.25))));
+      tState.dom.zoomRight.addEventListener("click", () => applyChartView(sym, panView(tState.viewport, tState.viewDef, Math.max(1, span() * 0.25))));
+      updateZoomUi(tState);
+      canvas.addEventListener("wheel", (e) => {
+        if (!tState.zoomOn || !tState.viewport || !tState.viewDef || !tState.metrics) return;
+        e.preventDefault();
+        const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1;
+        if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+          applyChartView(sym, panView(tState.viewport, tState.viewDef, (e.deltaX * unit) / tState.metrics.slotWidth));
+          return;
+        }
+        const rect = canvas.getBoundingClientRect();
+        const anchor = tState.viewport.startIndex + (e.clientX - rect.left - tState.metrics.plotLeft) / tState.metrics.slotWidth - 0.5;
+        applyChartView(sym, zoomView(tState.viewport, tState.viewDef, Math.exp(-e.deltaY * unit * 0.0015), anchor));
+      }, { passive: false });
+      canvas.addEventListener("pointerdown", (e) => {
+        if (!tState.zoomOn || !tState.viewport || !tState.metrics || e.button > 0) return;
+        tState.drag = { x: e.clientX, vp: tState.viewport, slot: tState.metrics.slotWidth };
+        tState.dom.chartBox.classList.add("panning");
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+      });
+      const endDrag = () => { tState.drag = null; tState.dom.chartBox.classList.remove("panning"); };
+      canvas.addEventListener("pointerup", endDrag);
+      canvas.addEventListener("pointercancel", endDrag);
       canvas.addEventListener("pointermove", (e) => {
         if (!tState.analysis || !tState.viewport) return;
+        if (tState.drag && tState.zoomOn) {
+          applyChartView(sym, panView(tState.drag.vp, tState.viewDef, -(e.clientX - tState.drag.x) / tState.drag.slot));
+          return;
+        }
         const rect = canvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
@@ -3105,9 +3158,7 @@
   function resetChartWindows() {
     for (const t of Object.values(state.tickers)) {
       if (!t || !t.analysis) continue;
-      const s = chartSeries(t.analysis, t.tf);
-      t.viewport = { startIndex: s.defaultStart, endIndex: s.defaultEnd };
-      t.crosshair = null;
+      resetView(t);
       t.dirty = true;
     }
   }
@@ -3150,9 +3201,7 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const series = chartSeries(t.analysis, t.tf);
-    if (!t.viewport) {
-      t.viewport = { startIndex: series.defaultStart, endIndex: series.defaultEnd };
-    }
+    if (!t.viewport || !t.viewDef) resetView(t);
     t.metrics = renderChart(ctx, t.analysis, t.tf, t.viewport, w, h, t.crosshair, t.livePinPrice);
 
     // No candle readout on hover: only the thin crosshair with its price and time.
@@ -3441,6 +3490,75 @@
     return settings.view === "mag7" ? MAG7_SYMBOLS : CORE_SYMBOLS;
   }
 
+  /*CHART_VIEW_START*/
+  // Zoom and pan only ever narrow today's default range: a view never reaches past its first or last candle.
+  const MIN_VIEW_BARS = 8;
+  function clampView(vp, def) {
+    const full = def.endIndex - def.startIndex;
+    const span = Math.max(Math.min(full, MIN_VIEW_BARS - 1), Math.min(full, vp.endIndex - vp.startIndex));
+    const start = Math.max(def.startIndex, Math.min(def.endIndex - span, vp.startIndex));
+    return { startIndex: start, endIndex: start + span };
+  }
+  function isDefaultView(vp, def) {
+    return !!vp && !!def && Math.abs(vp.startIndex - def.startIndex) < 1e-6 && Math.abs(vp.endIndex - def.endIndex) < 1e-6;
+  }
+  // factor > 1 zooms in. The candle under `anchor` (the cursor, or the middle for the buttons) stays where it is.
+  function zoomView(vp, def, factor, anchor) {
+    const span = vp.endIndex - vp.startIndex;
+    if (!(span > 0) || !(factor > 0)) return clampView(vp, def);
+    const a = Number.isFinite(anchor) ? Math.max(vp.startIndex, Math.min(vp.endIndex, anchor)) : (vp.startIndex + vp.endIndex) / 2;
+    const next = clampView({ startIndex: 0, endIndex: span / factor }, { startIndex: 0, endIndex: def.endIndex - def.startIndex });
+    const nextSpan = next.endIndex - next.startIndex;
+    const start = a - (a - vp.startIndex) * (nextSpan / span);
+    return clampView({ startIndex: start, endIndex: start + nextSpan }, def);
+  }
+  function panView(vp, def, bars) {
+    return clampView({ startIndex: vp.startIndex + bars, endIndex: vp.endIndex + bars }, def);
+  }
+  // New prices: an untouched view keeps showing the whole day; a zoomed one stays put, or follows the newest candle when it was at the right edge.
+  function followView(vp, oldDef, newDef) {
+    if (!vp || !oldDef || isDefaultView(vp, oldDef)) return { startIndex: newDef.startIndex, endIndex: newDef.endIndex };
+    const shift = vp.endIndex >= oldDef.endIndex - 1e-6 ? newDef.endIndex - vp.endIndex : 0;
+    return clampView({ startIndex: vp.startIndex + shift, endIndex: vp.endIndex + shift }, newDef);
+  }
+  /*CHART_VIEW_END*/
+
+  // Puts a chart back on its default view (the whole day) and refreshes its zoom buttons.
+  function resetView(t) {
+    if (!t.analysis) return;
+    const s = chartSeries(t.analysis, t.tf);
+    t.viewDef = { startIndex: s.defaultStart, endIndex: s.defaultEnd };
+    t.viewport = { startIndex: s.defaultStart, endIndex: s.defaultEnd };
+    t.crosshair = null;
+    t.drag = null;
+    updateZoomUi(t);
+  }
+  function updateZoomUi(t) {
+    if (!t.dom || !t.dom.zoomLock) return;
+    const on = !!t.zoomOn;
+    t.dom.zoomLock.setAttribute("aria-pressed", String(on));
+    t.dom.zoomLock.textContent = on ? "Zoom on" : "Zoom locked";
+    t.dom.zoomLock.title = on ? "Lock the chart back on the whole day" : "Unlock to zoom and pan this chart";
+    t.dom.zoomSet.hidden = !on;
+    t.dom.chartBox.classList.toggle("zoomable", on);
+    const def = t.viewDef, vp = t.viewport;
+    const atDefault = !vp || !def || isDefaultView(vp, def);
+    t.dom.zoomReset.disabled = atDefault;
+    t.dom.zoomOut.disabled = atDefault;
+    t.dom.zoomIn.disabled = !vp || !def || vp.endIndex - vp.startIndex <= Math.min(def.endIndex - def.startIndex, MIN_VIEW_BARS - 1) + 1e-6;
+    t.dom.zoomLeft.disabled = atDefault || vp.startIndex <= def.startIndex + 1e-6;
+    t.dom.zoomRight.disabled = atDefault || vp.endIndex >= def.endIndex - 1e-6;
+  }
+  // Applies a zoom or pan made by the user (only while the chart is unlocked).
+  function applyChartView(sym, next) {
+    const t = state.tickers[sym];
+    if (!t || !t.zoomOn || !t.viewDef) return;
+    t.viewport = clampView(next, t.viewDef);
+    t.crosshair = null;
+    updateZoomUi(t);
+    redrawChartCanvas(sym);
+  }
+
   /*LINE_TONE_START*/
   // The line follows the card's break tag: red for a short break, green for a long one;
   // with no break yet it shows whether the day is up or down.
@@ -3683,7 +3801,11 @@
     t.fetchedAt = fetchedAt || Date.now();
     t.analysis = analysis;
     const s = chartSeries(t.analysis, t.tf);
-    t.viewport = { startIndex: s.defaultStart, endIndex: s.defaultEnd };
+    const newDef = { startIndex: s.defaultStart, endIndex: s.defaultEnd };
+    // A chart the user zoomed keeps its view through price updates; a locked one always shows the whole day.
+    t.viewport = t.zoomOn ? followView(t.viewport, t.viewDef, newDef) : { startIndex: newDef.startIndex, endIndex: newDef.endIndex };
+    t.viewDef = newDef;
+    updateZoomUi(t);
     redrawPanel(symbol);
     // A ticker of the big list joins quietly: only what happens after it loaded raises an alert.
     processEvents(t.analysis.events, firstLoad && !PINNED_SYMBOLS.includes(symbol));

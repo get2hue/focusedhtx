@@ -50,6 +50,7 @@
   --color-brand: var(--brand);
   --color-on-brand: var(--on-brand);
   --color-chart-surface: var(--chart-surface);
+  --color-chart-warm: var(--chart-warm);
   --color-tf-m: var(--tf-m);
   --color-tf-w: var(--tf-w);
   --color-tf-24: var(--tf-24);
@@ -175,6 +176,8 @@
   --on-brand: oklch(1.000 0.000 90);
   --topbar: oklch(0.305 0.024 239);
   --chart-surface: oklch(0.977 0.006 129);
+  /* EllyD's main chart: the warm cream the user picked from a reference (light theme only). */
+  --chart-warm: #f8f0df;
 }
 
 .dark {
@@ -225,6 +228,7 @@
   --on-brand: oklch(0.251 0.021 261);
   --topbar: oklch(0.288 0.024 261);
   --chart-surface: oklch(0.299 0.025 258);
+  --chart-warm: var(--chart-surface);
 }
 
 @layer base {

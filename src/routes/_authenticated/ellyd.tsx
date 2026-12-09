@@ -1243,7 +1243,7 @@ function LevelsChart({ a }: { a: Analysis }) {
   return (
     <div ref={holder} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 pb-2">
       {bars.length < 2 || !last ? <p className="rounded-md border border-border bg-chart-surface p-6 text-center text-[13.5px] text-muted-foreground">The chart starts once the 09:30 ET session has two 10-minute candles.</p> : (
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: "relative", left: nudge.x, top: nudge.y }} className="block rounded-md bg-chart-surface shadow-box ring-1 ring-inset ring-border" role="img" aria-label={`${a.symbol} 10-minute candles for today's regular session with PDH, PDL, PMH, PML, the 8 EMA, the 21 EMA, VWAP and today's entries`}>
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: "relative", left: nudge.x, top: nudge.y }} className="block rounded-md bg-chart-warm shadow-box ring-1 ring-inset ring-border" role="img" aria-label={`${a.symbol} 10-minute candles for today's regular session with PDH, PDL, PMH, PML, the 8 EMA, the 21 EMA, VWAP and today's entries`}>
         <defs><clipPath id={clip}><rect x={0} y={0} width={W - padR} height={H} /></clipPath></defs>
         {near.map((l) => <line key={l.label} x1={0} x2={W - padR} y1={Math.round(y(l.p))} y2={Math.round(y(l.p))} strokeWidth={2} strokeDasharray={l.dash} shapeRendering="crispEdges" className={l.cls} />)}
         {bars.map((b, i) => (
@@ -1261,9 +1261,9 @@ function LevelsChart({ a }: { a: Analysis }) {
         <text x={x(lo_i)} y={Math.min(H - 2, y(lod) + 13)} textAnchor="middle" className="fill-muted-foreground text-[10px] font-bold">LOD</text>
         {marks.map((m) => (
           <g key={m.id} data-entry={m.up ? "LONG" : "SHORT"} className={m.up ? "fill-long stroke-long" : "fill-short stroke-short"}>
-            <circle cx={m.cx} cy={y(m.entry)} r={4.5} strokeWidth={2} className="fill-background" />
+            <circle cx={m.cx} cy={y(m.entry)} r={4.5} strokeWidth={2} className="fill-chart-warm" />
             <path d={`M${m.cx},${m.tip} l-6,${m.s * 10} h12 z`} stroke="none" />
-            <text x={m.cx} y={m.ly} textAnchor={m.anchor} strokeWidth={5} strokeLinejoin="round" paintOrder="stroke" className="stroke-background text-[11px] font-bold tabular-nums">{m.up ? "Calls" : "Puts"} {money(m.entry)} · {m.at}</text>
+            <text x={m.cx} y={m.ly} textAnchor={m.anchor} strokeWidth={5} strokeLinejoin="round" paintOrder="stroke" className="stroke-chart-warm text-[11px] font-bold tabular-nums">{m.up ? "Calls" : "Puts"} {money(m.entry)} · {m.at}</text>
           </g>
         ))}
         {labels.map((l) => <text key={l.text} x={W - padR + 5} y={l.at + 3} className={`text-[10.5px] font-semibold ${l.cls.replace(/stroke-\S+\s*/, "")}`}>{l.text}</text>)}

@@ -1,7 +1,7 @@
 # dashboard
 
 - Mag 7 tickers load only while their tab is open, never cached in localStorage. Why: storage size.
-- Tested HTML functions sit (15M_TIMER, FRESHNESS, DESPIKE, ALL_SORT, ENTRY_ENGINE, ENTRY_CARD, SELFHEAL, LINE_TONE). Why: `src/test/*.test.ts` extract them from there.
+- Tested HTML functions sit (15M_TIMER, FRESHNESS, DESPIKE, ALL_SORT, ENTRY_ENGINE, ENTRY_CARD, SELFHEAL, LINE_TONE, CHART_VIEW). Why: `src/test/*.test.ts` extract them from there.
 - Symbol lists `CORE_SYMBOLS`, `MAG7_SYMBOLS`, `LIST_SYMBOLS` (split at AAPL into `ETF_LIST` and stocks-only `ALL_SYMBOLS`) must all be in `ALLOWED_SYMBOLS`. Only `PINNED_SYMBOLS` and Focus `settings.watchlist` are built up front; other cards are built lazily by `buildPanel` and paged by `layoutAll`; All shows `ALL_PER_PAGE` per page, ETFs `ETF_PER_PAGE`. Why: memory.
 - `quiet` in `renderChart` strips the 2m chart (no flags, only broken levels). Why: the user found it busy.
 - The self-healing check (`settingsProblems`, `diagnoseSite`, `healSummary`) sits (tested by `src/test/self-heal.test.ts`); `runSelfHeal` runs it from the 1s timer in the open page, repairs via `applyHealFixes`, and reports in `#healText` / `#healBar`. Why: a static file has no server job.
@@ -13,3 +13,4 @@
 - The top-bar status is two `.status-line` rows of short phrases (ellipsis on wide screens, bottom-aligned with the pills). Why: user's rule — two lines, no verbiage.
 - `redrawChartCanvas` sizes the canvas from the chart box's inner size (`clientWidth`/`clientHeight`), never its bordered rect. Why: a border made the bitmap larger than its frame and the chart blurry.
 - Focus tab: `--side-top` (set by `alignSideColumn` from the sort bar's height) starts the side column level with the ticker cards; watchlist rows share the add form's columns. Why: user asked for aligned edges.
+- Chart zoom/pan: per-ticker `zoomOn` (starts off = locked on the default view); `clampView` / `zoomView` / `panView` / `followView` (CHART_VIEW block, `src/test/chart-view.test.ts`) only narrow the default range; every default-view reset goes through `resetView`. Why: user wants zoom on request while charts never leave today's candles.

@@ -114,3 +114,5 @@
 - [x] EllyD: legend naming what each gate bubble is
 - [x] EllyD Session movers: mixed-colour tickers stay listed; top = all three timeframes the same colour (bullish or bearish)
 - [x] EllyD: main chart still blurry — make it crisp; floating shadow outside the chart box
+- [x] Focused: zoom and pan controls on the 2m and 15m charts with a reset; charts start locked at the default view
+- [x] EllyD: chart background in the colour of the attached picture
