@@ -2,3 +2,29 @@ export const WATCH_PAGE_SIZE = 5;
 export function watchPage<T>(rows: readonly T[], page: number): T[] {
   return rows.slice(page * WATCH_PAGE_SIZE, (page + 1) * WATCH_PAGE_SIZE);
 }
+export type Slot<T> = { key: string; sig: string; row: T };
+/**
+ * The order to show: rows already on screen keep their relative order (with the newest data) while their setup
+ * signature is unchanged; a new row, or one whose setup changed, is slotted in where the sort puts it. Rows gone
+ * from `sorted` leave at once, except those in `held` (still awaiting their check), which keep their place.
+ */
+export function steadyOrder<T>(previous: readonly Slot<T>[], sorted: readonly Slot<T>[], held: ReadonlySet<string> = new Set()): Slot<T>[] {
+  const now = new Map(sorted.map((s) => [s.key, s]));
+  const out: Slot<T>[] = [];
+  for (const p of previous) {
+    const cur = now.get(p.key);
+    if (cur ? cur.sig === p.sig : held.has(p.key)) out.push(cur ?? p);
+  }
+  const placed = new Set(out.map((s) => s.key));
+  sorted.forEach((s, i) => {
+    if (placed.has(s.key)) return;
+    let at = 0;
+    for (let j = i - 1; j >= 0; j--) {
+      const before = sorted[j];
+      if (before && placed.has(before.key)) { at = out.findIndex((o) => o.key === before.key) + 1; break; }
+    }
+    out.splice(at, 0, s);
+    placed.add(s.key);
+  });
+  return out;
+}

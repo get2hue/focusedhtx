@@ -129,3 +129,4 @@
 - [x] EllyD: reduce the Trend by timeframe chart height
 - [x] EllyD: Session movers defaults to All
 - [x] EllyD: changing Session movers filters opens its first visible matching stock
+- [x] EllyD: watchlist keeps a steady order through refreshes; new or changed setups take their sorted place

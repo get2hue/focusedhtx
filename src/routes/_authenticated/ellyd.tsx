@@ -6,7 +6,7 @@ import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag, u
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { customMarketSymbol } from "@/lib/market-symbol";
-import { WATCH_PAGE_SIZE, watchPage } from "@/lib/elly/watch-page";
+import { steadyOrder, WATCH_PAGE_SIZE, watchPage, type Slot } from "@/lib/elly/watch-page";
 import { alignedDir, knownMoverHistory, liftAligned, loadMoverHistory, MOVER_HISTORY, trendsOf, withLive, type Trend, type Trends } from "@/lib/elly/mover-timeframes";
 import { filterMovers, type MoverStage, type MoverSort } from "@/lib/elly/mover-filters";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -271,6 +271,7 @@ function EllyPage() {
   const [moversSort, setMoversSort] = useState<MoverSort>("MOVE");
   const [moversCap, setMoversCap] = useState<"ALL" | "SMALL" | "LARGE">("ALL");
   const moversRows = filterMovers(gaps, [...movers.bull, ...movers.bear], knownDayRanges(gaps.map((g) => g.symbol), et(scanAt).day), moversStage, moversSide, moversCap, moversSort);
+  const [watchOrder, setWatchOrder] = useState<{ scope: string; slots: Slot<Ripe>[] }>({ scope: "", slots: [] });
   const [shortlist, setShortlist] = useState<{ scope: string; keys: string[] }>({ scope: "", keys: [] });
   const [bestGroup, setBestGroup] = useState<"ALL" | SetupType>("ALL");
   const [groupPage, setGroupPage] = useState(0);
@@ -466,17 +467,28 @@ function EllyPage() {
   const momentum = useMemo(() => new Map(gaps.map((g) => [g.symbol, intradayMomentum(g)])), [gaps]);
   // Only what the chart confirms is listed: each candidate is re-read through the chart's own rules,
   // then ranked again. The single best of them feeds the live banner.
-  const { topList, dropped, unchecked } = useMemo(() => {
-    const ok: Ripe[] = []; let no = 0, wait = 0;
+  const { topList, dropped, unchecked, awaiting } = useMemo(() => {
+    const ok: Ripe[] = [], awaiting = new Set<string>(); let no = 0, wait = 0;
     for (const r of candidates.slice(0, ELLY_CONFIG.boardCount)) {
       const c = confirmRipe(r, bySymbol.get(r.symbol));
-      if (c === "PENDING") wait++; else if (c) ok.push(c); else no++;
+      if (c === "PENDING") { wait++; awaiting.add(`${r.symbol}:${r.dir}`); } else if (c) ok.push(c); else no++;
     }
-    return { topList: bestOf(ok, tone, Infinity), dropped: no, unchecked: wait };
+    return { topList: bestOf(ok, tone, Infinity), dropped: no, unchecked: wait, awaiting };
   }, [candidates, bySymbol, tone]);
   const topPick = topList.find((r) => strengthOf(r, tone).score >= (r.status === "PRE" ? ELLY_CONFIG.best.minScorePre : ELLY_CONFIG.best.minScore)) ?? null;
   const shortlistScope = `${epoch}:${clearedAt}:${boardActive}:${sessionOpen}:${bestSide}:${bestCap}:${bestSort === "GAPPED"}`;
-  const ripeWatchlist = useMemo(() => sortBest(topList.filter((r) => (bestSide === "ALL" || r.dir === bestSide) && (bestCap === "ALL" || capOf(r.symbol) === bestCap) && (bestSort !== "GAPPED" || r.gapper)), bestSort, momentum), [topList, bestSide, bestCap, bestSort, momentum]);
+  // The watchlist keeps its order through refreshes: only a new setup, or one whose readiness changed, is placed by the sort.
+  const watchScope = `${shortlistScope}:${bestSort}`;
+  const watchSlots = useMemo(() => {
+    const sorted = sortBest(topList.filter((r) => (bestSide === "ALL" || r.dir === bestSide) && (bestCap === "ALL" || capOf(r.symbol) === bestCap) && (bestSort !== "GAPPED" || r.gapper)), bestSort, momentum)
+      .map((row): Slot<Ripe> => ({ key: `${row.symbol}:${row.dir}`, sig: row.status === "WAIT" || row.status === "PRE" ? row.status : "READY", row }));
+    return steadyOrder(watchOrder.scope === watchScope ? watchOrder.slots : [], sorted, awaiting);
+  }, [topList, bestSide, bestCap, bestSort, momentum, watchOrder, watchScope, awaiting]);
+  useEffect(() => {
+    const id = (slots: Slot<Ripe>[]) => slots.map((x) => `${x.key}:${x.sig}`).join(",");
+    if (watchOrder.scope !== watchScope || id(watchSlots) !== id(watchOrder.slots)) setWatchOrder({ scope: watchScope, slots: watchSlots });
+  }, [watchSlots, watchOrder, watchScope]);
+  const ripeWatchlist = useMemo(() => watchSlots.map((x) => x.row), [watchSlots]);
   // The open chart never changes by itself: once the watchlist has a ticker with prices, the top one becomes the
   // picked one, and a picked ticker stays on the board (see `watchlist`) after it leaves the ripe list.
   // From then on only the user's tap moves the selection.
