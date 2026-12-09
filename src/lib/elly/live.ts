@@ -188,6 +188,7 @@ export function rankRipe(picks: readonly Pick[], live: readonly Live[], minGap: 
 // A stock qualifies when it is ripe and still going its way: a gapper must be running beyond its gap, a
 // stock that did not gap must be up (calls) or down (puts) on the day. Before the open: every TRADE pick
 // that gapped or holds its side of the premarket range. The market read never vetoes a direction.
+// Three ways on (`bestPath`): the score floor, a clean pullback, or a strong runner waiting for its pullback.
 // `strengthOf` counts how many of the sheet's own conditions line up; it orders the list and is shown as
 // "n of m lined up" — a count, never a win rate.
 export type Strength = { score: number; of: number; checks: { label: string; ok: boolean }[] };
@@ -208,9 +209,9 @@ export function strengthOf(r: Ripe, tone: Market["tone"] | null): Strength {
 }
 
 /** How a ripe stock gets onto "What to trade today": by its score, as a clean pullback, or not at all. */
-export type BestPath = "SCORE" | "PULLBACK" | null;
+export type BestPath = "SCORE" | "PULLBACK" | "RUNNER" | null;
 function bestPath(r: Ripe, score: number): BestPath {
-  const sign = r.dir === "LONG" ? 1 : -1, { minScore, minScorePre, nearEmaPct } = ELLY_CONFIG.best;
+  const sign = r.dir === "LONG" ? 1 : -1, { minScore, minScorePre, nearEmaPct, runnerMinPct } = ELLY_CONFIG.best;
   const moving = r.status === "PRE"
     ? r.gapper || (r.pick?.hold ?? 0) >= ELLY_CONFIG.pick.holdMin
     : r.gapper ? sign * (r.changePct - r.gapPct) > 0 : sign * r.changePct > 0;
@@ -218,10 +219,14 @@ function bestPath(r: Ripe, score: number): BestPath {
   if (score >= (r.status === "PRE" ? minScorePre : minScore)) return "SCORE";
   // Keep the four-condition floor, but do not require a gap or index agreement for a clean
   // pullback: both price gates, the EMA tap and continued movement matter more than those bonuses.
-  return r.status !== "PRE" && (r.status === "FRESH" || r.status === "TAP")
+  if (r.status !== "PRE" && (r.status === "FRESH" || r.status === "TAP")
     && r.live != null && r.live.outsideDay && r.live.outOfMiddle
     && Math.abs(r.live.fromEmaPct) <= nearEmaPct
-    && sign * (r.changePct - r.gapPct) > 0 ? "PULLBACK" : null;
+    && sign * (r.changePct - r.gapPct) > 0) return "PULLBACK";
+  // The day's strong trenders: every gate passes but the price is away from its pullback, so the two
+  // pullback conditions cannot line up. A big enough move its way keeps it listed as "wait for the pullback".
+  return r.status === "WAIT" && r.live?.tier === "GO"
+    && sign * r.changePct >= runnerMinPct && sign * (r.changePct - r.gapPct) > 0 ? "RUNNER" : null;
 }
 
 export function bestOf(ripe: readonly Ripe[], tone: Market["tone"] | null, max: number = ELLY_CONFIG.best.max): Ripe[] {
@@ -287,6 +292,7 @@ export function whyOf(r: Ripe, tone: Market["tone"] | null): Why {
   const floor = r.status === "PRE" ? ELLY_CONFIG.best.minScorePre : ELLY_CONFIG.best.minScore;
   const reason = path === "SCORE" ? `${strength.score} of ${strength.of} conditions line up (the list needs ${floor}).`
     : path === "PULLBACK" ? `Clean pullback: beyond both levels, within ${ELLY_CONFIG.best.nearEmaPct}% of the 8 EMA and still extending, so it is listed with ${strength.score} of ${strength.of} — no gap or market agreement needed.`
+    : path === "RUNNER" ? `Strong runner: passes every gate and is ${pc(r.changePct)} on the day (the list needs ${ELLY_CONFIG.best.runnerMinPct}%), but it is away from its pullback — no entry until it comes back to the level or the 8 EMA.`
     : `Not on the list: ${strength.score} of ${strength.of} conditions line up (needs ${floor}) and it is not a clean pullback.`;
   return { type: setupTypeOf(r), path, reason, gates, strength };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gapOf, rankPicks, type GapFeed } from "@/lib/elly/gaps";
-import { bestOf, boardOf, confirmRipe, groupBest, liveOf, marketRead, rankLive, rankRipe, setupTypeOf, strengthOf, whyOf } from "@/lib/elly/live";
+import { bestOf, boardOf, confirmRipe, groupBest, liveOf, marketRead, rankLive, rankRipe, setupTypeOf, strengthOf, whyOf, type Ripe } from "@/lib/elly/live";
 import { ELLY_CONFIG } from "@/lib/elly/config";
 
 const OPEN = 1_000_000;
@@ -135,6 +135,7 @@ describe("EllyD ripe now: the 8 EMA tap", () => {
   });
 });
 
+const by0 = (rows: readonly Ripe[], sym: string) => { const r = rows.find((x) => x.symbol === sym); if (!r) throw new Error(`No ${sym}`); return r; };
 describe("EllyD what to trade today", () => {
   const pre = [...flat(10, 99), ...flat(10, 101)];
   const g = (sym: string, p: number[], session: number[], prev = 98) => gapOf({ ...feed(sym, p, session), prev })!;
@@ -142,11 +143,18 @@ describe("EllyD what to trade today", () => {
     const at = g("AT", pre, [102, 103, 101.05]);
     const far = g("FAR", pre, [102, 103]);
     // Passes every gate but never gapped: premarket sat at yesterday's close.
-    const noGap = g("FLAT", [...flat(10, 97), ...flat(10, 98)], [100.5, 101]);
+    const noGap = g("FLAT", [...flat(10, 97), ...flat(10, 98)], [100.5, 100.8]);
     const ripe = rankRipe([], rankLive([far, at, noGap], OPEN + 900), 1, true);
     expect(ripe.map((r) => r.symbol).sort()).toEqual(["AT", "FAR", "FLAT"]);
-    // AT sits at its pullback (4 of 5); FAR is extended and FLAT never gapped: both pass the gates but miss the floor.
-    expect(bestOf(ripe, null).map((r) => r.symbol)).toEqual(["AT"]);
+    // AT sits at its pullback (4 of 5) and leads; FAR is extended but up 5% (a strong runner, listed to wait
+    // for its pullback); FLAT is extended and has not moved 3% its way, so it stays off.
+    expect(bestOf(ripe, null).map((r) => r.symbol)).toEqual(["AT", "FAR"]);
+    expect(whyOf(by0(ripe, "FAR"), null).path).toBe("RUNNER");
+    expect(whyOf(by0(ripe, "FLAT"), null).path).toBeNull();
+    // A runner that stopped holding a gate (no longer a live GO) or is giving its gap back is not listed.
+    const far0 = by0(ripe, "FAR");
+    expect(bestOf([{ ...far0, live: { ...far0.live!, tier: "WATCH" as const } }], null)).toEqual([]);
+    expect(bestOf([{ ...far0, changePct: far0.gapPct - 0.1 }], null)).toEqual([]);
     const by = new Map(ripe.map((r) => [r.symbol, r]));
     expect(strengthOf(by.get("AT")!, null).score).toBeGreaterThan(strengthOf(by.get("FAR")!, null).score);
     // The market read adds one condition for the side it agrees with and never removes a stock.
@@ -216,13 +224,13 @@ describe("EllyD what to trade today", () => {
     // A clean pullback with no gap and the market against it is listed by the pullback rule, and says so.
     expect(whyOf(weakTap, "DOWN").path).toBe("PULLBACK");
     // An extended non-gapper is not on the list at all.
-    expect(whyOf({ ...weakTap, status: "WAIT" as const, live: { ...tap.live, fromEmaPct: 2 } }, "DOWN").path).toBeNull();
+    expect(whyOf({ ...weakTap, status: "WAIT" as const, changePct: 1, live: { ...tap.live, fromEmaPct: 2 } }, "DOWN").path).toBeNull();
   });
   it("includes a clean non-gapper pullback without index agreement, but not an extended non-gapper", () => {
     const base = rankRipe([], rankLive([g("AT", pre, [102, 103, 101.05])], OPEN + 900), 1, true)[0];
     if (!base?.live) throw new Error("Expected a live pullback fixture");
     const clean = { ...base, symbol: "NO_GAP", gapPct: 0, gapper: false };
-    const extended = { ...clean, symbol: "EXTENDED", status: "WAIT" as const,
+    const extended = { ...clean, symbol: "EXTENDED", status: "WAIT" as const, changePct: 1,
       live: { ...base.live, fromEmaPct: ELLY_CONFIG.best.nearEmaPct + 0.1 } };
     expect(strengthOf(clean, "DOWN").score).toBe(3);
     expect(bestOf([extended, clean, base], "DOWN").map((r) => r.symbol)).toEqual(["AT", "NO_GAP"]);
@@ -246,8 +254,8 @@ describe("EllyD what to trade today", () => {
     expect(fadedRipe).toHaveLength(1);
     expect(bestOf(fadedRipe, null)).toEqual([]);
     const ripe = rankRipe([], rankLive([g("FAR", pre, [102, 103])], OPEN + 600), 1, true);
-    // An extended gapper is short of the floor on its own; the market agreeing lifts it, and the market never removes a side.
-    expect(bestOf(ripe, "DOWN")).toEqual([]);
+    // An extended gapper with a small move is short of the floor on its own, and the market never removes a side.
+    expect(bestOf(ripe.map((r) => ({ ...r, changePct: 2.5, gapPct: 2 })), "DOWN")).toEqual([]);
     const at = rankRipe([], rankLive([g("AT", pre, [102, 103, 101.05])], OPEN + 900), 1, true);
     expect(bestOf(at, "DOWN").map((r) => r.symbol)).toEqual(["AT"]);
     expect(bestOf(at, "UP").map((r) => r.symbol)).toEqual(["AT"]);
