@@ -3563,9 +3563,12 @@
     if (!syms.length) { dateEl.textContent = "No data yet"; verifyEl.textContent = ""; beat.classList.add("flat"); return; }
     let latest = state.tickers[syms[0]].analysis;
     for (const sym of syms) { const a = state.tickers[sym].analysis; if (a.lastTs > latest.lastTs) latest = a; }
-    const [y, mo, d] = latest.todayDate.split("-").map(Number);
+    // The date comes from the prices' own timestamps, and every ticker is checked against it.
+    const priceDay = getEtParts(latest.lastTs).dateKey;
+    const onDay = syms.filter((sym) => getEtParts(state.tickers[sym].analysis.lastTs).dateKey === priceDay).length;
+    const [y, mo, d] = priceDay.split("-").map(Number);
     const dayText = new Date(Date.UTC(y, mo - 1, d, 12)).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-    dateEl.textContent = `Data for ${dayText} · last price ${getEtParts(latest.lastTs).label} ET`;
+    dateEl.textContent = `Prices from ${dayText} · ${onDay === syms.length ? `all ${onDay} tickers verified on that date` : `${onDay} of ${syms.length} tickers on that date, ${syms.length - onDay} older`} · last price ${getEtParts(latest.lastTs).label} ET`;
     const bad = syms.filter((sym) => (state.tickers[sym].issues || []).length);
     const now = nowEtInfo();
     verifyEl.textContent = bad.length

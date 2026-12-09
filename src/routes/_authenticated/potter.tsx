@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { dataDate } from "@/lib/data-date";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { BATCH, loadHourly, loadMonthly, preload } from "@/lib/potter/data";
 import { aggregate, firedByTicker, HOURLY_TFS, regimeOf, scanTicker, signalsOn, signalsToCsv, summarize, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
@@ -52,7 +53,7 @@ const filterHelp = (f: Filter, tfName: string) =>
   : f === "WATCH" ? `Watch: not fired and not at the line yet. A ${tfName} setup is forming — nothing to do.`
   : `Every ${tfName} setup together: fired, ready and watch.`;
 /** The last finished scan, kept while the tab is open so coming back to this page shows it at once. */
-let lastScan: { results: ScanResult[]; failed: string[]; regime: Regime; scannedAt: string } | null = null;
+let lastScan: { results: ScanResult[]; failed: string[]; regime: Regime; scannedAt: string; dated: string } | null = null;
 /** A short pause that lets the page stay responsive while a long list is worked through. */
 const breathe = () => new Promise<void>((r) => window.setTimeout(r, 0));
 /** The word shown for each signal state. */
@@ -75,6 +76,7 @@ function PotterPage() {
   const [regime, setRegime] = useState<Regime | null>(() => lastScan?.regime ?? null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [scannedAt, setScannedAt] = useState<string>(() => lastScan?.scannedAt ?? "");
+  const [dated, setDated] = useState(() => lastScan?.dated ?? "");
   const [filter, setFilter] = useState<Filter>("FIRED");
   const runId = useRef(0);
 
@@ -103,7 +105,7 @@ function PotterPage() {
     } catch { /* regime stays Range when the indexes cannot be read */ }
     if (id !== runId.current) return;
     setRegime(reg);
-    const found: ScanResult[] = [], bad: string[] = [];
+    const found: ScanResult[] = [], bad: string[] = [], stamps: number[] = [];
     const order = new Map(list.map((sym, i) => [sym, i]));
     const publish = () => { const sorted = found.slice().sort((x, y) => (order.get(x.summary.ticker) ?? 0) - (order.get(y.summary.ticker) ?? 0)); setResults(sorted); return sorted; };
     let next = 0, done = 0;
@@ -119,6 +121,7 @@ function PotterPage() {
           // Monthly candles are optional: a ticker without them is still scanned on the other timeframes.
           const [hourly, monthly] = await Promise.all([loadHourly(sym), loadMonthly(sym).catch(() => [])]);
           found.push(scanTicker(sym, hourly, [], now, reg, undefined, SCAN_TFS, monthly));
+          stamps.push(hourly[hourly.length - 1]?.t ?? 0);
         } catch { bad.push(sym); }
         done += 1;
         if (id === runId.current) {
@@ -136,8 +139,10 @@ function PotterPage() {
     setFailed(bad);
     const at = new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York" });
     setScannedAt(at);
+    const dated = dataDate(stamps, Date.now())?.text ?? "";
+    setDated(dated);
     setProgress(null);
-    lastScan = { results: sorted, failed: bad, regime: reg, scannedAt: at };
+    lastScan = { results: sorted, failed: bad, regime: reg, scannedAt: at, dated };
   }, []);
 
   useEffect(() => { if (ready) void scan(watchlist); return () => { runId.current++; }; }, [ready, watchlist, scan]);
@@ -190,7 +195,7 @@ function PotterPage() {
       <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-divider px-3 py-2.5 shadow-box sm:px-6 sm:py-3 relative z-10">
         <PageSelect page="potter" />
         <p className="order-last min-w-0 basis-full text-[12.5px] text-muted-foreground sm:order-none sm:basis-auto sm:text-[13px]" role="status">
-          {progress ? `Scanning ${progress.done} of ${progress.total}…` : scannedAt ? `Scanned ${scannedAt} ET · closed candles only · premarket and after-hours included` : "Starting…"}
+          {progress ? `Scanning ${progress.done} of ${progress.total}…` : scannedAt ? `${dated ? `${dated} · ` : ""}Scanned ${scannedAt} ET · closed candles only · premarket and after-hours included` : "Starting…"}
           {regime && <> · Market (SPY/QQQ 24H): <strong className={regimeTone}>{regime}</strong></>}
         </p>
         <div className="ml-auto flex items-center gap-2">

@@ -42,7 +42,8 @@
 - [ ] All pages: measure and improve chart and data loading speed.
 - [x] EllyD: explain bearish-only curated results, add Calls/Puts filters, and verify intraday scanning.
 - [x] EllyD: keep the last session's tickers after the close; New Day switch clears the page until the next open.
-- [ ] EllyD: New Day shows nothing even during market hours — fix.
-- [ ] All pages: market open/close hours are wrong — after-hours (earnings) moves are showing; regular session only.
-- [ ] Focused and other pages: entries are shown late — find the cause and fix the logic.
-- [ ] EllyD: the earlier layout (screenshot image-21) gave more tickers to enter on — find why the current one shows fewer and fix.
+- [x] EllyD: New Day shows nothing even during market hours — fix.
+- [x] All pages: market open/close hours are wrong — after-hours (earnings) moves are showing; regular session only.
+- [x] Focused and other pages: entries are shown late — find the cause and fix the logic.
+- [x] EllyD: the earlier layout (screenshot image-21) gave more tickers to enter on — find why the current one shows fewer and fix.
+- [x] All pages: show the date the tickers' prices are from, verified against the prices themselves.

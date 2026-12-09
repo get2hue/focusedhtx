@@ -11,6 +11,7 @@ import { bestOf, boardOf, marketRead, rankLive, rankRipe, type Live, type Ripe }
 import { belongsToBoard, isNewDay, lastOpen, lastStart } from "@/lib/elly/session";
 import { Switch } from "@/components/ui/switch";
 import { SCAN_UNIVERSE } from "@/lib/elly/universe";
+import { dataDate } from "@/lib/data-date";
 import { analyze, clock, et, rankBoard, type Analysis, type Dir, type EBar, type State } from "@/lib/elly/engine";
 
 const TITLE = "EllyD — LE Model live board";
@@ -428,6 +429,7 @@ function EllyPage() {
   }, [table, query, show, sort]);
   const listPages = Math.max(1, Math.ceil(listed.length / LIST_PER_PAGE)), listAt = Math.min(listPage, listPages - 1);
   const nowCount = useMemo(() => [...table.values()].filter((r) => r.rank <= 2).length, [table]);
+  const dated = useMemo(() => dataDate(gaps.map((g) => g.at), pulledAt), [gaps, pulledAt]);
   const lastSession = scanAt > 0 && et(scanAt).day !== et(Date.now() / 1000).day;
   // The tickers in view are the ones refreshed every few seconds.
   onScreen.current = [...new Set([...visibleBest.map((r) => r.symbol), ...listed.slice(listAt * LIST_PER_PAGE, (listAt + 1) * LIST_PER_PAGE).map((r) => r.symbol), ...PINNED])];
@@ -522,6 +524,7 @@ function EllyPage() {
               </SelectTrigger>
               <SelectContent>{BEST_SORTS.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
             </Select>
+            {dated && <p data-testid="data-date" className="basis-full text-[13px] font-semibold">{dated.text}</p>}
             <p className="basis-full text-[13px] text-muted-foreground">
               {gaps.length === 0 ? (scanFailed ? "The scan did not load — trying again shortly" : `Scanning all ${SCAN_UNIVERSE.length}…`)
                 : `${lastSession ? `Last session (${et(scanAt).day}) · ` : ""}${best.length} qualifying setups of ${ripe.length} — ${sessionOpen
