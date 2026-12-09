@@ -535,6 +535,14 @@
     .status { align-self: flex-end; gap: 0; }
     .status-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   }
+  /* Focus tab alignment: the side column starts level with the ticker cards; the watchlist's rows,
+     prices and remove buttons line up with its title, input and add button. */
+  .watch, .activity { min-width: 0; }
+  @media (min-width: 900px) { .view-focus .watch { margin-top: var(--side-top, 0px); } }
+  .watch-item { grid-template-columns: minmax(0, 1fr) 36px; }
+  .watch-remove { justify-self: center; }
+  .watch-item { border-bottom: 1px solid var(--border); padding: 4px 0; }
+  .watch-row { margin: 0 0 0 -10px; width: calc(100% + 10px); padding: 9px 0 9px 10px; border-bottom: 0; }
 </style>
 </head>
 <body>
@@ -4395,6 +4403,17 @@
   };
 
   buildPanels();
+    // Focus tab: the side column starts level with the first ticker card, below the sort bar.
+    (function alignSideColumn() {
+      const head = document.querySelector(".all-head"), grid = document.getElementById("chartsGrid"), layout = document.querySelector(".layout");
+      if (!head || !grid || !layout || typeof ResizeObserver === "undefined") return;
+      const sync = () => {
+        const h = head.offsetHeight;
+        layout.style.setProperty("--side-top", h ? `${h + (parseFloat(getComputedStyle(grid).rowGap) || 0)}px` : "0px");
+      };
+      new ResizeObserver(sync).observe(head);
+      sync();
+    })();
   applyAppearance();
   applyView();
   initControls();

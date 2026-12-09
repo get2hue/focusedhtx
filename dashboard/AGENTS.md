@@ -12,3 +12,4 @@
 
 - The top-bar status is two `.status-line` rows of short phrases (ellipsis on wide screens, bottom-aligned with the pills). Why: user's rule — two lines, no verbiage.
 - `redrawChartCanvas` sizes the canvas from the chart box's inner size (`clientWidth`/`clientHeight`), never its bordered rect. Why: a border made the bitmap larger than its frame and the chart blurry.
+- Focus tab: `--side-top` (set by `alignSideColumn` from the sort bar's height) starts the side column level with the ticker cards; watchlist rows share the add form's columns. Why: user asked for aligned edges.
