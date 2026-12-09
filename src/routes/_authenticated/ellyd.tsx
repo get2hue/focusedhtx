@@ -420,7 +420,7 @@ function EllyPage() {
   const tone = market?.tone ?? null;
   // The single best setup right now, whatever the list's filters show: it feeds the live banner.
   const topList = useMemo(() => bestOf(ripe, tone), [ripe, tone]);
-  const topPick = topList[0] ?? null;
+  const topPick = topList.find((r) => strengthOf(r, tone).score >= (r.status === "PRE" ? ELLY_CONFIG.best.minScorePre : ELLY_CONFIG.best.minScore)) ?? null;
   const best = useMemo(() => sortBest(topList.filter((r) => (bestSide === "ALL" || r.dir === bestSide) && (bestCap === "ALL" || capOf(r.symbol) === bestCap)), bestSort, momentum), [topList, bestSort, momentum, bestSide, bestCap]);
   const bestPerPage = ELLY_CONFIG.best.rows * cardCols;
   const bestPages = Math.max(1, Math.ceil(best.length / bestPerPage)), bestAt = Math.min(bestPage, bestPages - 1);
@@ -559,7 +559,7 @@ function EllyPage() {
 
       <main className="mx-auto grid max-w-[1360px] gap-4 px-3 py-4 sm:gap-5 sm:px-6 sm:py-5">
         {!boardActive ? <p role="status" className="py-8 text-center text-muted-foreground">New Day — page cleared. The new day's stocks arrive when premarket starts at 04:00 ET; switch New Day off to bring the last session back.</p> : <>
-        <LiveCall fresh={fresh?.plan && topList.some((r) => r.symbol === fresh.symbol) ? fresh : null} top={marketLive && topPick && (topPick.status === "FRESH" || topPick.status === "TAP") ? topPick : null} row={topPick ? table.get(topPick.symbol) ?? null : null} market={market} live={marketLive} onOpen={openChart} box={box} />
+        <LiveCall fresh={fresh?.plan && topList.some((r) => r.symbol === fresh.symbol && strengthOf(r, tone).score >= ELLY_CONFIG.best.minScore) ? fresh : null} top={marketLive && topPick && (topPick.status === "FRESH" || topPick.status === "TAP") ? topPick : null} row={topPick ? table.get(topPick.symbol) ?? null : null} market={market} live={marketLive} onOpen={openChart} box={box} />
 
         <section aria-label="What to trade today" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -601,7 +601,7 @@ function EllyPage() {
             </Select>
             <p className="basis-full text-[13px] text-muted-foreground">
               {gaps.length === 0 ? (scanFailed ? "The scan did not load — trying again shortly" : `Scanning all ${SCAN_UNIVERSE.length}…`)
-                : `${lastSession ? `Last session (${et(scanAt).day}) · ` : ""}${best.length} top-quality ${best.length === 1 ? "setup" : "setups"} of ${ripe.length} that pass the gates · ${sessionOpen ? `${ELLY_CONFIG.best.minScore} of 5 conditions or better` : "gapped and holding"}${sessionOpen ? "" : " · wait for the open, the break and the pullback"}`}
+                : `${lastSession ? `Last session (${et(scanAt).day}) · ` : ""}${best.length} top-quality ${best.length === 1 ? "setup" : "setups"} of ${ripe.length} that pass the gates · ${sessionOpen ? "strongest first · clean pullbacks included" : "gapped and holding"}${sessionOpen ? "" : " · wait for the open, the break and the pullback"}`}
             </p>
           </div>
           {bestView !== "EVERY" && gaps.length > 0 && best.length === 0 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : "No top-quality setup right now — nothing to trade. The list fills in as prices move; All setups in the dropdown shows every ticker."}</p>}

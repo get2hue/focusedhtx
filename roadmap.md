@@ -72,3 +72,4 @@
 
 - [x] Matty: live alert banner naming the best setup to take and the contract length (days to expiry) for it.
 - [x] Potter and Matty: shorten the top-bar scan text and match EllyD's button/status layout (Dec 9)
+- [x] EllyD: include clean non-gapper pullbacks in the ranked shortlist; retain all qualifying setups, including 30, with three rows per page.

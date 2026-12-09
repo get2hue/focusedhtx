@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { gapOf, rankPicks, type GapFeed } from "@/lib/elly/gaps";
 import { bestOf, boardOf, liveOf, marketRead, rankLive, rankRipe, strengthOf } from "@/lib/elly/live";
+import { ELLY_CONFIG } from "@/lib/elly/config";
 
 const OPEN = 1_000_000;
 // 5-minute closes: `pre` ends at the open, `session` starts at it. Yesterday's range is 95–100.
@@ -149,10 +150,27 @@ describe("EllyD what to trade today", () => {
     expect(strengthOf(by.get("FAR")!, "UP").score).toBe(strengthOf(by.get("FAR")!, "DOWN").score + 1);
     expect(strengthOf(by.get("FAR")!, "UP").of).toBe(5);
   });
-  it("retains every top-quality live setup, with no cap on how many", () => {
-    const gaps = Array.from({ length: 17 }, (_, i) => g(`GOOD${i}`, pre, [102, 103, 101.05]));
+  it("retains all 30 top-quality live setups, with no cap on how many", () => {
+    const gaps = Array.from({ length: 30 }, (_, i) => g(`GOOD${i}`, pre, [102, 103, 101.05]));
     const ripe = rankRipe([], rankLive(gaps, OPEN + 900), 1, true);
+    expect(bestOf(ripe, null)).toHaveLength(30);
     expect(bestOf(ripe, null).map((r) => r.symbol).sort()).toEqual(gaps.map((r) => r.symbol).sort());
+  });
+  it("includes a clean non-gapper pullback without index agreement, but not an extended non-gapper", () => {
+    const base = rankRipe([], rankLive([g("AT", pre, [102, 103, 101.05])], OPEN + 900), 1, true)[0];
+    if (!base?.live) throw new Error("Expected a live pullback fixture");
+    const clean = { ...base, symbol: "NO_GAP", gapPct: 0, gapper: false };
+    const extended = { ...clean, symbol: "EXTENDED", status: "WAIT" as const,
+      live: { ...base.live, fromEmaPct: ELLY_CONFIG.best.nearEmaPct + 0.1 } };
+    expect(strengthOf(clean, "DOWN").score).toBe(3);
+    expect(bestOf([extended, clean, base], "DOWN").map((r) => r.symbol)).toEqual(["AT", "NO_GAP"]);
+  });
+  it("excludes clean-looking pullbacks that no longer hold either price gate", () => {
+    const base = rankRipe([], rankLive([g("AT", pre, [102, 103, 101.05])], OPEN + 900), 1, true)[0];
+    if (!base?.live) throw new Error("Expected a live pullback fixture");
+    const clean = { ...base, gapPct: 0, gapper: false };
+    expect(bestOf([{ ...clean, live: { ...base.live, outsideDay: false } }], null)).toEqual([]);
+    expect(bestOf([{ ...clean, live: { ...base.live, outOfMiddle: false } }], null)).toEqual([]);
   });
   it("retains every qualifying morning setup beyond the former six-stock cap", () => {
     const gaps = Array.from({ length: 17 }, (_, i) => g(`PRE${i}`, pre, []));
