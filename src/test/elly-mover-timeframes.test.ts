@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MOVER_HISTORY, moverHistory, withLive } from "@/lib/elly/mover-timeframes";
+import { alignedDir, liftAligned, MOVER_HISTORY, moverHistory, trendOf, withLive } from "@/lib/elly/mover-timeframes";
 
 // 15 regular sessions of hourly bars (09:30 … 15:30 ET, December = UTC-5), closes counting up from 1.
 const DAY0 = Date.UTC(2026, 10, 16, 14, 30) / 1000;
@@ -24,4 +24,32 @@ it("the 4hr chart has two closes per session across the whole history", () => {
 it("the last point follows the live price", () => {
   expect(withLive([1, 2, 3], 9)).toEqual([1, 2, 9]);
   expect(withLive([], 9)).toEqual([]);
+});
+
+const rising = Array.from({ length: 20 }, (_, i) => 100 + i), falling = [...rising].reverse();
+// Climbed, then dropped back under its average while the average still points up: neither.
+const mixed = [...rising, 108];
+
+it("each timeframe's own line decides its colour: bullish, bearish or neither", () => {
+  expect(trendOf(rising)).toBe("UP");
+  expect(trendOf(falling)).toBe("DOWN");
+  expect(trendOf(mixed)).toBe("FLAT");
+  expect(trendOf([1, 2])).toBe("FLAT");
+});
+
+it("15-minute closes are kept beside the hourly ones", () => {
+  const m15 = Array.from({ length: 100 }, (_, i) => ({ t: DAY0 + i * 900, o: i, h: i, l: i, c: i }));
+  expect(moverHistory(bars, m15).m15).toHaveLength(MOVER_HISTORY.m15Bars);
+  expect(moverHistory(bars, m15).m15.at(-1)).toBe(99);
+});
+
+it("only three matching timeframes make a top setup, and it must match the ticker's side", () => {
+  expect(alignedDir({ m15: "UP", h1: "UP", h4: "UP" })).toBe("LONG");
+  expect(alignedDir({ m15: "DOWN", h1: "DOWN", h4: "DOWN" })).toBe("SHORT");
+  expect(alignedDir({ m15: "FLAT", h1: "UP", h4: "UP" })).toBeNull();
+  expect(alignedDir({ m15: "FLAT", h1: "FLAT", h4: "FLAT" })).toBeNull();
+  const rows = [{ symbol: "A", dir: "LONG" as const }, { symbol: "B", dir: "LONG" as const }, { symbol: "C", dir: "SHORT" as const }, { symbol: "D", dir: "LONG" as const }];
+  const all = (t: "UP" | "DOWN") => ({ m15: t, h1: t, h4: t });
+  const trends = { A: { m15: "FLAT" as const, h1: "UP" as const, h4: "UP" as const }, B: all("DOWN"), C: all("DOWN"), D: all("UP") };
+  expect(liftAligned(rows, (s) => trends[s as keyof typeof trends]).map((r) => r.symbol)).toEqual(["C", "D", "A", "B"]);
 });

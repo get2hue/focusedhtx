@@ -35,8 +35,8 @@ const ALLOWED_SYMBOLS = new Set([
 // "daily" returns the exchange's official daily bars instead of minute bars.
 // "potter-h" / "potter-m" feed the Potter page: a year of hourly bars and a month of 5-minute bars,
 // both with premarket and after-hours included.
-const ALLOWED_RANGES = new Set(["5d", "1d", "daily", "potter-h", "potter-m", "potter-mo", "matty-d", "elly-m", "elly-d", "elly-1", "elly-h"]);
-const SLOW_RANGES = new Set(["potter-h", "potter-m", "potter-mo", "matty-d", "elly-d", "elly-h"]);
+const ALLOWED_RANGES = new Set(["5d", "1d", "daily", "potter-h", "potter-m", "potter-mo", "matty-d", "elly-m", "elly-d", "elly-1", "elly-h", "elly-15"]);
+const SLOW_RANGES = new Set(["potter-h", "potter-m", "potter-mo", "matty-d", "elly-d", "elly-h", "elly-15"]);
 const RANGE_QUERY: Record<string, string> = {
   daily: "range=10d&interval=1d",
   "potter-h": "range=1y&interval=1h&includePrePost=true",
@@ -51,6 +51,8 @@ const RANGE_QUERY: Record<string, string> = {
   "elly-1": "range=1d&interval=1m&includePrePost=true",
   // A month of regular-session hourly bars for the Session movers' 1hr and 4hr mini charts.
   "elly-h": "range=1mo&interval=1h",
+  // Five regular sessions of 15-minute bars for the Session movers' 15min mini chart.
+  "elly-15": "range=5d&interval=15m",
 };
 
 const YAHOO_HEADERS = {
@@ -115,7 +117,7 @@ async function fetchYahooChart(symbol: string, range: string): Promise<Response>
         const elly = range.startsWith("elly");
         const potter = range.startsWith("potter") || range.startsWith("matty") || elly;
         // The EllyD feeds are live, so only its daily bars are kept for long.
-        const keep = potter && (!elly || range === "elly-d" || range === "elly-h");
+        const keep = potter && (!elly || range === "elly-d" || range === "elly-h" || range === "elly-15");
         const body = potter ? slimChart(await upstream.text(), elly) : await upstream.text();
         return new Response(body, {
           status: 200,

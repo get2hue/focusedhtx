@@ -101,7 +101,14 @@
 
 - [x] EllyD: redesign session movers with full-width ranked chart rows, direction controls and folding.
 - [x] EllyD: selected ticker trade details fold independently and start folded.
-- [ ] EllyD: starred tickers show as a watchlist at the bottom of Session movers
-- [ ] EllyD: Session movers filters (Gaps / Levels / Breaks, sort, market cap, Bullish / Bearish) not working properly — check each and fix
-- [ ] EllyD Session movers: add a 15min line chart in front of 1hr
-- [ ] EllyD Session movers: colour each of 15min / 1hr / 4hr by its own trend (green bullish, red bearish, orange neither); all three agreeing moves the ticker up as a top setup within the filters
+- [x] EllyD: starred tickers show as a watchlist at the bottom of Session movers
+- [x] EllyD: Session movers filters (Gaps / Levels / Breaks, sort, market cap, Bullish / Bearish) not working properly — check each and fix
+- [x] EllyD Session movers: add a 15min line chart in front of 1hr
+- [x] EllyD Session movers: colour each of 15min / 1hr / 4hr by its own trend (green bullish, red bearish, orange neither); all three agreeing moves the ticker up as a top setup within the filters
+- [x] EllyD Session movers: All button (bullish and bearish together)
+- [x] EllyD watchlist: 4 gate bubbles back on each row
+- [x] EllyD watchlist: tapping Calls folds the Calls list and opens Puts, and the same for Puts
+- [x] EllyD: main chart is blurry — make it crisp
+- [x] EllyD: 4 gate bubbles on each ticker suggestion card (the callout tiles)
+- [x] EllyD, Potter, Matty: status text on the same line as the navbar when there is room
+- [x] EllyD: legend naming what each gate bubble is

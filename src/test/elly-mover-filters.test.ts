@@ -16,4 +16,8 @@ it("Breaks never promotes an unconfirmed gap or level ticker", () => {
 });
 it("company-size filtering uses the shared classification", () => {
   expect(filterMovers(gaps, [], exact, "LEVELS", "LONG", "SMALL", "MOVE")).toEqual([]);
+});it("All lists both sides, each ranked by its move in its own direction", () => {
+  const both = [gap("AAPL", 1, 104), gap("NVDA", -1, 94), gap("AMD", 1, 110)];
+  const ranges = Object.fromEntries(both.map((g) => [g.symbol, { pdh: 102, pdl: 98 }]));
+  expect(filterMovers(both, [], ranges, "LEVELS", "ALL", "ALL", "MOVE").map((m) => `${m.symbol}:${m.dir}`)).toEqual(["AMD:LONG", "NVDA:SHORT", "AAPL:LONG"]);
 });
