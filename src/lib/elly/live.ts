@@ -207,23 +207,86 @@ export function strengthOf(r: Ripe, tone: Market["tone"] | null): Strength {
   return { score: checks.filter((c) => c.ok).length, of: checks.length, checks };
 }
 
+/** How a ripe stock gets onto "What to trade today": by its score, as a clean pullback, or not at all. */
+export type BestPath = "SCORE" | "PULLBACK" | null;
+function bestPath(r: Ripe, score: number): BestPath {
+  const sign = r.dir === "LONG" ? 1 : -1, { minScore, minScorePre, nearEmaPct } = ELLY_CONFIG.best;
+  const moving = r.status === "PRE"
+    ? r.gapper || (r.pick?.hold ?? 0) >= ELLY_CONFIG.pick.holdMin
+    : r.gapper ? sign * (r.changePct - r.gapPct) > 0 : sign * r.changePct > 0;
+  if (!moving) return null;
+  if (score >= (r.status === "PRE" ? minScorePre : minScore)) return "SCORE";
+  // Keep the four-condition floor, but do not require a gap or index agreement for a clean
+  // pullback: both price gates, the EMA tap and continued movement matter more than those bonuses.
+  return r.status !== "PRE" && (r.status === "FRESH" || r.status === "TAP")
+    && r.live != null && r.live.outsideDay && r.live.outOfMiddle
+    && Math.abs(r.live.fromEmaPct) <= nearEmaPct
+    && sign * (r.changePct - r.gapPct) > 0 ? "PULLBACK" : null;
+}
+
 export function bestOf(ripe: readonly Ripe[], tone: Market["tone"] | null): Ripe[] {
   const sign = (r: Ripe) => (r.dir === "LONG" ? 1 : -1);
   const score = new Map(ripe.map((r) => [r, strengthOf(r, tone).score]));
-  const { minScore, minScorePre } = ELLY_CONFIG.best;
   return ripe
-    .filter((r) => r.status === "PRE"
-      ? r.gapper || (r.pick?.hold ?? 0) >= ELLY_CONFIG.pick.holdMin
-      : r.gapper ? sign(r) * (r.changePct - r.gapPct) > 0 : sign(r) * r.changePct > 0)
-    // Keep the four-condition floor, but do not require a gap or index agreement for a clean
-    // pullback: both price gates, the EMA tap and continued movement matter more than those bonuses.
-    .filter((r) => (score.get(r) ?? 0) >= (r.status === "PRE" ? minScorePre : minScore)
-      || (r.status !== "PRE" && (r.status === "FRESH" || r.status === "TAP")
-        && r.live != null && r.live.outsideDay && r.live.outOfMiddle
-        && Math.abs(r.live.fromEmaPct) <= ELLY_CONFIG.best.nearEmaPct
-        && sign(r) * (r.changePct - r.gapPct) > 0))
+    .filter((r) => bestPath(r, score.get(r) ?? 0) != null)
     .sort((a, b) => (score.get(b) ?? 0) - (score.get(a) ?? 0)
       || RIPE_ORDER[a.status] - RIPE_ORDER[b.status]
       || (a.status === "PRE" ? (b.pick?.score ?? 0) - (a.pick?.score ?? 0) : sign(b) * b.changePct - sign(a) * a.changePct)
-      || a.symbol.localeCompare(b.symbol));
+      || a.symbol.localeCompare(b.symbol))
+    // The user's cap: only the strongest `max` are listed, however many qualify.
+    .slice(0, ELLY_CONFIG.best.max);
+}
+
+// ---- setup types: the list grouped by the pullback on offer ----
+// Display only: the same matches, named by what the sheet says to do with them now.
+export const SETUP_TYPES = [
+  ["LEVEL", "Level retest", "L entry: back at the broken level"],
+  ["EMA", "8 EMA tap", "E entry: back at the 8 EMA"],
+  ["EXTENDED", "Extended", "Passes every gate; wait for the pullback"],
+  ["PRE", "Premarket", "Before the open: wait for the break and pullback"],
+] as const;
+export type SetupType = (typeof SETUP_TYPES)[number][0];
+export function setupTypeOf(r: Ripe): SetupType {
+  if (r.status === "PRE") return "PRE";
+  if (r.status === "WAIT") return "EXTENDED";
+  return r.status === "FRESH" && r.live?.setup === "L" ? "LEVEL" : "EMA";
+}
+export type SetupGroup = { type: SetupType; label: string; hint: string; rows: Ripe[] };
+/** Groups in the fixed order above, empty ones left out; each keeps the order it was given, so the first row of a strength-ordered list is the group's strongest. */
+export function groupBest(rows: readonly Ripe[]): SetupGroup[] {
+  return SETUP_TYPES.flatMap(([type, label, hint]) => {
+    const mine = rows.filter((r) => setupTypeOf(r) === type);
+    return mine.length ? [{ type, label, hint, rows: mine }] : [];
+  });
+}
+
+// ---- why a ticker is on the list: each filter it was run through, with its numbers ----
+export type Why = { type: SetupType; path: BestPath; reason: string; gates: { label: string; ok: boolean; detail: string }[]; strength: Strength };
+export function whyOf(r: Ripe, tone: Market["tone"] | null): Why {
+  const long = r.dir === "LONG", sign = long ? 1 : -1, l = r.live, p = r.pick;
+  const strength = strengthOf(r, tone), path = bestPath(r, strength.score);
+  const $ = (v: number) => `$${v.toFixed(2)}`, pc = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}%`;
+  const side = long ? "above" : "below", hl = long ? "high" : "low";
+  const gates: Why["gates"] = [];
+  if (l) {
+    const holds = (level: number) => sign * (r.price - level) > 0;
+    gates.push(
+      { label: "Outside day", ok: l.outsideDay && holds(l.pd), detail: `${$(r.price)} is ${holds(l.pd) ? side : "back inside"} yesterday's ${hl} ${$(l.pd)}` },
+      { label: "Out of the middle", ok: l.outOfMiddle && holds(l.pm), detail: `${$(r.price)} is ${holds(l.pm) ? side : "back inside"} the premarket ${hl} ${$(l.pm)}` },
+      { label: "8 EMA agrees", ok: l.emaAgrees, detail: l.emaAgrees ? `Last 10-minute close ${side} the 8 EMA ${$(l.ema8)}` : `Tapping the 8 EMA ${$(l.ema8)}: ${Math.abs(l.fromEmaPct).toFixed(2)}% across, inside the ${ELLY_CONFIG.ripe.tapPct}% allowed` },
+      r.gapper
+        ? { label: "Still running past its gap", ok: sign * (r.changePct - r.gapPct) > 0, detail: `Day ${pc(r.changePct)} against a ${pc(r.gapPct)} gap` }
+        : { label: `Still ${long ? "up" : "down"} on the day`, ok: sign * r.changePct > 0, detail: `Day ${pc(r.changePct)}` },
+    );
+  } else if (p) {
+    gates.push(
+      { label: "Premarket beyond yesterday's range", ok: p.tier === "TRADE", detail: `${$(p.price)} is ${Math.abs(p.thruPct).toFixed(2)}% ${p.thruPct >= 0 ? "beyond" : "inside"} yesterday's ${hl} ${$(p.level)}` },
+      { label: "Gapped or holding its side", ok: r.gapper || p.hold >= ELLY_CONFIG.pick.holdMin, detail: `Gap ${pc(r.gapPct)} · sitting ${Math.round(p.hold * 100)}% of the way to its premarket ${hl}` },
+    );
+  }
+  const floor = r.status === "PRE" ? ELLY_CONFIG.best.minScorePre : ELLY_CONFIG.best.minScore;
+  const reason = path === "SCORE" ? `${strength.score} of ${strength.of} conditions line up (the list needs ${floor}).`
+    : path === "PULLBACK" ? `Clean pullback: beyond both levels, within ${ELLY_CONFIG.best.nearEmaPct}% of the 8 EMA and still extending, so it is listed with ${strength.score} of ${strength.of} — no gap or market agreement needed.`
+    : `Not on the list: ${strength.score} of ${strength.of} conditions line up (needs ${floor}) and it is not a clean pullback.`;
+  return { type: setupTypeOf(r), path, reason, gates, strength };
 }

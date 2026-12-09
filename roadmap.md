@@ -74,3 +74,5 @@
 - [x] Potter and Matty: shorten the top-bar scan text and match EllyD's button/status layout (Dec 9)
 - [x] EllyD: include clean non-gapper pullbacks in the ranked shortlist; retain all qualifying setups, including 30, with three rows per page.
 - [x] EllyD: verify pictured sorts preserve qualifying stocks and reorder correctly; Gapped 1%+ narrows at the exact directional cutoff.
+- [x] EllyD: group "What to trade today" by setup type with the strongest ticker leading each group; per-ticker "Why it qualifies" details (gates and strength checks with numbers).
+- [x] EllyD: cap "What to trade today" at the 40 strongest qualifying setups (intraday setups and gap ups/downs that meet the criteria).

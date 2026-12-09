@@ -7,7 +7,7 @@ import { BEST_SORTS, intradayMomentum, sortBest, type BestSort } from "@/lib/ell
 import { DEFAULT_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/lib/elly/config";
 import { knownDayRanges, loadDaily, loadDayRanges, loadFiveMinute, loadGapFeeds } from "@/lib/elly/data";
 import { gapOf, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type Pick } from "@/lib/elly/gaps";
-import { bestOf, boardOf, marketRead, rankLive, rankRipe, strengthOf, type Live, type Ripe, type Strength } from "@/lib/elly/live";
+import { bestOf, boardOf, groupBest, marketRead, rankLive, rankRipe, SETUP_TYPES, strengthOf, whyOf, type Live, type Ripe, type SetupType, type Why } from "@/lib/elly/live";
 import { belongsToBoard, isNewDay, lastOpen, lastStart } from "@/lib/elly/session";
 import { Switch } from "@/components/ui/switch";
 import { SCAN_UNIVERSE, capOf } from "@/lib/elly/universe";
@@ -235,6 +235,7 @@ function EllyPage() {
   const [bestView, setBestView] = useState<"ALL" | Dir | "EVERY">("ALL");
   const [bestSort, setBestSort] = useState<BestSort>("STRENGTH");
   const [bestCap, setBestCap] = useState<(typeof CAPS)[number][0]>("ALL");
+  const [bestGroup, setBestGroup] = useState<"ALL" | SetupType>("ALL");
   const cardCols = useCardCols();
   const [pulledAt, setPulledAt] = useState(0);
   const [marketLive, setMarketLive] = useState(isMarketLive);
@@ -421,7 +422,11 @@ function EllyPage() {
   // The single best setup right now, whatever the list's filters show: it feeds the live banner.
   const topList = useMemo(() => bestOf(ripe, tone), [ripe, tone]);
   const topPick = topList.find((r) => strengthOf(r, tone).score >= (r.status === "PRE" ? ELLY_CONFIG.best.minScorePre : ELLY_CONFIG.best.minScore)) ?? null;
-  const best = useMemo(() => sortBest(topList.filter((r) => (bestSide === "ALL" || r.dir === bestSide) && (bestCap === "ALL" || capOf(r.symbol) === bestCap)), bestSort, momentum), [topList, bestSort, momentum, bestSide, bestCap]);
+  const bestMatches = useMemo(() => topList.filter((r) => (bestSide === "ALL" || r.dir === bestSide) && (bestCap === "ALL" || capOf(r.symbol) === bestCap)), [topList, bestSide, bestCap]);
+  // The groups always lead with their strongest ticker, whatever order the cards below are sorted in.
+  const bestGroups = useMemo(() => groupBest(sortBest(bestMatches, bestSort === "GAPPED" ? "GAPPED" : "STRENGTH", momentum)), [bestMatches, bestSort, momentum]);
+  const groupOn = bestGroups.some((g) => g.type === bestGroup) ? bestGroup : "ALL";
+  const best = useMemo(() => { const rows = sortBest(bestMatches, bestSort, momentum); return groupOn === "ALL" ? rows : rows.filter((r) => whyOf(r, tone).type === groupOn); }, [bestMatches, bestSort, momentum, groupOn, tone]);
   const bestPerPage = ELLY_CONFIG.best.rows * cardCols;
   const bestPages = Math.max(1, Math.ceil(best.length / bestPerPage)), bestAt = Math.min(bestPage, bestPages - 1);
   const visibleBest = best.slice(bestAt * bestPerPage, (bestAt + 1) * bestPerPage);
@@ -605,11 +610,33 @@ function EllyPage() {
             </p>
           </div>
           {bestView !== "EVERY" && gaps.length > 0 && best.length === 0 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : "No top-quality setup right now — nothing to trade. The list fills in as prices move; All setups in the dropdown shows every ticker."}</p>}
+          {bestView !== "EVERY" && bestGroups.length > 0 && (
+            <div role="group" aria-label="Setup types" className="grid grid-cols-2 gap-2 md:grid-cols-4">
+              {bestGroups.map((g) => {
+                const lead = g.rows[0]!, long = lead.dir === "LONG", st = strengthOf(lead, tone), on = groupOn === g.type;
+                return (
+                  <button key={g.type} type="button" data-group={g.type} aria-pressed={on} title={g.hint} onClick={() => { setBestGroup(on ? "ALL" : g.type); setBestPage(0); }}
+                    className={`grid min-w-0 gap-1 rounded-lg border-[1.5px] px-3 py-2 text-left shadow-box ${on ? "border-brand bg-muted" : "border-edge bg-card"}`}>
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className="truncate text-[12px] font-bold uppercase tracking-wide text-muted-foreground">{g.label}</span>
+                      <span className="shrink-0 text-[12px] font-bold tabular-nums text-muted-foreground">{g.rows.length}</span>
+                    </span>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className={`truncate text-[17px] font-extrabold leading-none ${long ? "text-long" : "text-short"}`}>{lead.symbol}</span>
+                      <SideTag long={long} word={long ? "Calls" : "Puts"} />
+                      <span className="ml-auto shrink-0 text-[11.5px] font-bold tabular-nums text-muted-foreground">{st.score}/{st.of}</span>
+                    </span>
+                    <span className="truncate text-[11.5px] text-muted-foreground">Strongest · {g.hint}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
           {bestView !== "EVERY" && best.length > 0 && (
-            <ol className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-3">
+            <ol className="grid items-start gap-2.5 sm:grid-cols-2 md:grid-cols-3">
               {visibleBest.map((r, i) => {
                 const row = table.get(r.symbol);
-                return row ? <BestCard key={r.symbol} n={bestAt * bestPerPage + i + 1} row={row} r={r} strength={strengthOf(r, tone)} sinceOpen={momentum.get(r.symbol) ?? null} on={selected?.symbol === r.symbol} onOpen={() => openChart(r.symbol)} /> : null;
+                return row ? <BestCard key={r.symbol} n={bestAt * bestPerPage + i + 1} row={row} r={r} why={whyOf(r, tone)} sinceOpen={momentum.get(r.symbol) ?? null} on={selected?.symbol === r.symbol} onOpen={() => openChart(r.symbol)} /> : null;
               })}
             </ol>
           )}
@@ -841,7 +868,8 @@ function LiveCall({ fresh, top, row, market, onOpen, box }: {
 }
 
 /** One of the day's setups to trade: the side, what to do now, the three prices, and how much lines up. */
-function BestCard({ n, row, r, strength, sinceOpen, on, onOpen }: { n: number; row: Row; r: Ripe; strength: Strength; sinceOpen: number | null; on: boolean; onOpen: () => void }) {
+function BestCard({ n, row, r, why, sinceOpen, on, onOpen }: { n: number; row: Row; r: Ripe; why: Why; sinceOpen: number | null; on: boolean; onOpen: () => void }) {
+  const strength = why.strength, typeLabel = SETUP_TYPES.find(([key]) => key === why.type)?.[1] ?? "";
   const long = row.dir !== "SHORT", tone = long ? "text-long" : "text-short", l = r.live;
   const bought = row.kind === "BUY";
   const cells: [string, string][] = bought
@@ -850,9 +878,9 @@ function BestCard({ n, row, r, strength, sinceOpen, on, onOpen }: { n: number; r
     : r.pick ? [[`Yesterday's ${long ? "high" : "low"}`, `$${money(r.pick.level)}`], ["Beyond it", `${Math.abs(r.pick.thruPct).toFixed(1)}%`], ["Score", String(r.pick.score)]] : [];
   const facts = [`Gap ${pct(r.gapPct)}`, sinceOpen == null ? "" : `Since open ${pct(sinceOpen)}`, l ? `${Math.abs(l.fromEmaPct).toFixed(1)}% from 8 EMA` : "", capOf(r.symbol) === "SMALL" ? "Small cap" : ""].filter(Boolean);
   return (
-    <li>
-      <button type="button" onClick={onOpen} aria-pressed={on} data-kind={row.kind} data-strength={strength.score} aria-label={`${row.symbol}: ${long ? "calls" : "puts"}, ${row.word}. Open its chart`}
-        className={`grid h-full w-full content-start gap-2 rounded-lg border-[1.5px] border-l-[5px] p-3 text-left shadow-box ${long ? "border-l-long" : "border-l-short"} ${on ? "border-brand bg-muted" : "border-edge bg-card"}`}>
+    <li className={`rounded-lg border-[1.5px] border-l-[5px] shadow-box ${long ? "border-l-long" : "border-l-short"} ${on ? "border-brand bg-muted" : "border-edge bg-card"}`}>
+      <button type="button" onClick={onOpen} aria-pressed={on} data-kind={row.kind} data-strength={strength.score} data-type={why.type} aria-label={`${row.symbol}: ${long ? "calls" : "puts"}, ${row.word}. Open its chart`}
+        className="grid w-full content-start gap-2 p-3 pb-2 text-left">
         <span className="flex items-center gap-2">
           <span className="text-[11.5px] font-bold tabular-nums text-muted-foreground">#{n}</span>
           <span className={`text-[20px] font-extrabold leading-none ${tone}`}>{row.symbol}</span>
@@ -879,9 +907,29 @@ function BestCard({ n, row, r, strength, sinceOpen, on, onOpen }: { n: number; r
             ))}
           </span>
         )}
-        <span className="text-[12px] tabular-nums text-muted-foreground">{facts.join(" · ")}</span>
-        <span className="text-[11.5px] leading-snug text-muted-foreground">{strength.checks.filter((c) => c.ok).map((c) => `✓ ${c.label}`).join("  ") || "Passes the gates only"}</span>
+        <span className="text-[12px] tabular-nums text-muted-foreground"><span className="font-bold text-foreground">{typeLabel}</span> · {facts.join(" · ")}</span>
       </button>
+      <details className="group border-t border-border px-3 py-2 text-[12px]">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 font-semibold text-muted-foreground [&::-webkit-details-marker]:hidden">
+          <span>Why it qualifies</span>
+          <span className="tabular-nums">{why.gates.filter((g) => g.ok).length}/{why.gates.length} gates · {strength.score}/{strength.of} lined up <span aria-hidden className="inline-block transition-transform group-open:rotate-180">▾</span></span>
+        </summary>
+        <div className="mt-2 grid gap-2 leading-snug">
+          <p className="font-semibold">{why.reason}</p>
+          <div>
+            <p className="text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">Gates (must pass)</p>
+            <ul className="grid gap-0.5">
+              {why.gates.map((g) => <li key={g.label} className="grid grid-cols-[1em_minmax(0,1fr)] gap-1.5"><span aria-hidden className={g.ok ? tone : "text-muted-foreground"}>{g.ok ? "✓" : "✕"}</span><span><span className="font-semibold">{g.label}</span> <span className="tabular-nums text-muted-foreground">— {g.detail}</span><span className="sr-only">{g.ok ? " (passes)" : " (fails)"}</span></span></li>)}
+            </ul>
+          </div>
+          <div>
+            <p className="text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">Strength (ranks the list)</p>
+            <ul className="grid grid-cols-2 gap-x-2 gap-y-0.5">
+              {strength.checks.map((c) => <li key={c.label} className={c.ok ? "font-semibold" : "text-muted-foreground"}><span aria-hidden className={c.ok ? tone : ""}>{c.ok ? "✓" : "–"}</span> {c.label}<span className="sr-only">{c.ok ? " (yes)" : " (no)"}</span></li>)}
+            </ul>
+          </div>
+        </div>
+      </details>
     </li>
   );
 }

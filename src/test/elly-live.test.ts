@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gapOf, rankPicks, type GapFeed } from "@/lib/elly/gaps";
-import { bestOf, boardOf, liveOf, marketRead, rankLive, rankRipe, strengthOf } from "@/lib/elly/live";
+import { bestOf, boardOf, groupBest, liveOf, marketRead, rankLive, rankRipe, setupTypeOf, strengthOf, whyOf } from "@/lib/elly/live";
 import { ELLY_CONFIG } from "@/lib/elly/config";
 
 const OPEN = 1_000_000;
@@ -155,6 +155,38 @@ describe("EllyD what to trade today", () => {
     const ripe = rankRipe([], rankLive(gaps, OPEN + 900), 1, true);
     expect(bestOf(ripe, null)).toHaveLength(30);
     expect(bestOf(ripe, null).map((r) => r.symbol).sort()).toEqual(gaps.map((r) => r.symbol).sort());
+  });
+  it("caps the list at the 40 strongest setups", () => {
+    const base = rankRipe([], rankLive([g("AT", pre, [102, 103, 101.05])], OPEN + 900), 1, true)[0]!;
+    const weak = Array.from({ length: 45 }, (_, i) => ({ ...base, symbol: `W${String(i).padStart(2, "0")}`, gapPct: 0, gapper: false }));
+    const out = bestOf([...weak, base], null);
+    expect(ELLY_CONFIG.best.max).toBe(40);
+    expect(out).toHaveLength(40);
+    // The gapper lines up one more condition than the clean non-gapper pullbacks, so it survives the cut on top.
+    expect(out[0]?.symbol).toBe("AT");
+  });
+  it("groups matches by setup type, strongest first in each group, and explains why each one qualifies", () => {
+    const tap = rankRipe([], rankLive([g("AT", pre, [102, 103, 101.05])], OPEN + 900), 1, true)[0]!;
+    if (!tap.live) throw new Error("Expected a live fixture");
+    const weakTap = { ...tap, symbol: "NO_GAP", gapPct: 0, gapper: false, live: { ...tap.live, setup: "E" as const } };
+    const level = { ...tap, symbol: "LVL", live: { ...tap.live, setup: "L" as const } };
+    const wait = { ...tap, symbol: "RUN", status: "WAIT" as const };
+    expect(setupTypeOf(tap)).toBe(tap.live.setup === "L" ? "LEVEL" : "EMA");
+    expect(setupTypeOf(level)).toBe("LEVEL");
+    expect(setupTypeOf(wait)).toBe("EXTENDED");
+    const groups = groupBest(bestOf([weakTap, wait, level, { ...tap, live: { ...tap.live, setup: "E" as const } }], "UP"));
+    expect(groups.map((x) => x.type)).toEqual(["LEVEL", "EMA", "EXTENDED"]);
+    // Within the 8 EMA group the gapper (more conditions) leads the non-gapper.
+    expect(groups[1]?.rows.map((r) => r.symbol)).toEqual(["AT", "NO_GAP"]);
+    const why = whyOf(tap, null);
+    expect(why.path).toBe("SCORE");
+    expect(why.gates.map((x) => x.label)).toEqual(["Outside day", "Out of the middle", "8 EMA agrees", "Still running past its gap"]);
+    expect(why.gates.every((x) => x.ok)).toBe(true);
+    expect(why.reason).toContain(`${why.strength.score} of 5`);
+    // A clean pullback with no gap and the market against it is listed by the pullback rule, and says so.
+    expect(whyOf(weakTap, "DOWN").path).toBe("PULLBACK");
+    // An extended non-gapper is not on the list at all.
+    expect(whyOf({ ...weakTap, status: "WAIT" as const, live: { ...tap.live, fromEmaPct: 2 } }, "DOWN").path).toBeNull();
   });
   it("includes a clean non-gapper pullback without index agreement, but not an extended non-gapper", () => {
     const base = rankRipe([], rankLive([g("AT", pre, [102, 103, 101.05])], OPEN + 900), 1, true)[0];
