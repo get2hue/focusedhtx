@@ -141,3 +141,4 @@
 - [x] Potter: Fired only on a fresh 1H close above/below the box or through cost basis, on every timeframe; stale breaks leave Fired
 - [x] Potter: Watch = at the top or bottom of the box (to arm), nearest first
 - [x] Potter: a box counts only after an impulse candle that left empty space, followed by the bouncing consolidation (all timeframes)
+- [x] Matty: top of the page rebuilt as an urgent trade ticket plus one decision board

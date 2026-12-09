@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dataDate, type DataDate } from "@/lib/data-date";
 import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme, useCrispBox } from "@/components/PageChrome";
+import { SETUP_BET, tradeBrief, type Brief, type Urgency } from "@/lib/matty/brief";
 import { contractTerm } from "@/lib/matty/contract";
 import { MATTY_CONFIG } from "@/lib/matty/config";
 import { BATCH, loadDaily, loadFiveMinute, loadHourly, preloadFiveMinute, preloadScan } from "@/lib/matty/data";
@@ -39,30 +40,20 @@ const ALL_SET = new Set(POTTER_ALL);
 const TICKER = /^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/;
 const price = (n: number | null) => (n == null || !Number.isFinite(n) ? "—" : n.toFixed(2));
 const STATUS_WORD: Record<Status, string> = { TRIGGERED: "Fired", READY: "Ready", WATCH: "Watch" };
-type StatusFilter = Status | "All";
-const STATUS_FILTERS: StatusFilter[] = ["TRIGGERED", "READY", "WATCH", "All"];
-const STATUS_HELP: Record<StatusFilter, string> = {
-  TRIGGERED: "Fired: the trigger happened on a closed candle.",
-  READY: "Ready: price is at the level and needs the closing candle.",
-  WATCH: "Watch: the setup exists but price is not at the trigger yet — nothing to do.",
-  All: "Every setup together: fired, ready and watch.",
+/** The three states, each with the one thing to do about it. They never overlap. */
+const STATES: [Status, string, string][] = [
+  ["TRIGGERED", "Fired", "The trigger candle closed. These are the trades."],
+  ["READY", "Ready", "Price is at the level. Wait for the closing candle."],
+  ["WATCH", "Watch", "Not at the trigger yet. Mark the level, nothing to do."],
+];
+type SideFilter = "Calls" | "Puts" | "All";
+const URGENCY_TONE: Record<Urgency, string> = {
+  NOW: "bg-brand text-on-brand", MOVING: "bg-ready text-background", LATE: "bg-foreground text-background",
+  STOP: "bg-short text-background", READY: "bg-ready text-background", WATCH: "bg-muted text-muted-foreground",
 };
+const pct = (n: number) => `${Math.abs(n).toFixed(1)}%`;
 
 /** The 5-minute feed is only worth downloading when a gap is open or price is close to a major level. */
-const SETUP_HELP: [string, string][] = [
-  ["All setups", "Every setup type together."],
-  ["Box", "Price went sideways between a top and a floor. It fires when a candle closes outside the box."],
-  ["Gap Fill", "The stock opened away from yesterday's close. The trade is back toward that close to fill the gap."],
-  ["Get Money", "One huge candle that ran too far. The trade is the fade: a big push up means Puts, a big drop means Calls."],
-  ["Blind Man", "Price pokes past a major level, grabs the stops, then a 5-minute candle closes back. The trade goes with the snap-back."],
-];
-const SIGNAL_HELP: [string, string][] = [
-  ["Fired", "The trigger happened on a closed candle. These are the trades."],
-  ["Ready", "Price is at the level and only needs the closing candle."],
-  ["Watch", "The setup exists but price is not at the trigger yet. Nothing to do."],
-  ["All", "Fired, Ready and Watch together."],
-];
-
 function needsFiveMinute(r: ScanResult, dayAtr: number): boolean {
   if (r.signals.some((s) => s.setup === "Gap Fill")) return true;
   const p = r.plan.price;
@@ -80,11 +71,11 @@ function MattyPage() {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [scannedAt, setScannedAt] = useState(() => lastScan?.scannedAt ?? "");
   const [dated, setDated] = useState<DataDate | null>(() => lastScan?.dated ?? null);
-  const [status, setStatus] = useState<StatusFilter>("TRIGGERED");
+  const [status, setStatus] = useState<Status>("TRIGGERED");
+  const [side, setSide] = useState<SideFilter>("All");
   const [setup, setSetup] = useState<Setup | "All">("All");
   const [cardLimit, setCardLimit] = useState(CARDS_STEP);
   const [allRows, setAllRows] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
   const runId = useRef(0);
   const watchlist = useMemo(() => [...POTTER_ALL, ...extras], [extras]);
 
@@ -186,17 +177,21 @@ function MattyPage() {
   const call = useMemo(() => {
     const s = signals.find((x) => x.status === "TRIGGERED");
     const plan = s && results.find((r) => r.plan.ticker === s.ticker)?.plan;
-    return s && plan ? { s, now: s.bars.at(-1)?.c ?? plan.price, term: contractTerm(s, s.bars.at(-1)?.c ?? plan.price, plan.dayAtr) } : null;
+    if (!s || !plan) return null;
+    const now = s.bars.at(-1)?.c ?? plan.price;
+    return { s, now, term: contractTerm(s, now, plan.dayAtr), brief: tradeBrief(s, now) };
   }, [signals, results]);
   const showCall = () => {
     if (!call) return;
-    setStatus("TRIGGERED"); setSetup("All");
+    setStatus("TRIGGERED"); setSetup("All"); setSide("All");
     const id = `sig-${call.s.ticker}-${call.s.setup}-${call.s.tf}`.replace(/\s/g, "");
     window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   };
-  const bySetup = signals.filter((s) => setup === "All" || s.setup === setup);
-  const shown = bySetup.filter((s) => status === "All" || s.status === status);
-  const count = (f: StatusFilter) => bySetup.filter((s) => f === "All" || s.status === f).length;
+  // One board: direction first, then the state, then the setup type.
+  const sided = signals.filter((s) => side === "All" || s.side === side);
+  const bySetup = sided.filter((s) => setup === "All" || s.setup === setup);
+  const shown = bySetup.filter((s) => s.status === status);
+  const stateWord = STATES.find(([v]) => v === status)![1];
   const downloadCsv = () => {
     const url = URL.createObjectURL(new Blob([signalsToCsv(signals)], { type: "text/csv" }));
     const a = document.createElement("a");
@@ -221,79 +216,58 @@ function MattyPage() {
       </header>
 
       <main className="mx-auto grid max-w-[1200px] gap-5 px-3 py-4 sm:gap-7 sm:px-6 sm:py-6">
-        {call && (
-          <section aria-label="Best setup now" aria-live="polite" className={`grid gap-1.5 rounded-lg p-3 text-background shadow-box sm:px-4 ${call.s.side === "Calls" ? "bg-long" : "bg-short"}`}>
-            <span className="text-[11.5px] font-extrabold uppercase tracking-[0.14em] opacity-90">Best setup to take{scannedAt ? ` · scanned ${scannedAt} ET` : " · still scanning"}</span>
-            <button type="button" onClick={showCall} className="grid gap-1 text-left" aria-label={`${call.s.ticker} ${call.s.side}. Show its card`}>
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-background px-2.5 py-0.5 text-[12.5px] font-extrabold uppercase tracking-wide text-foreground">{call.s.side === "Calls" ? "▲ Calls" : "▼ Puts"}</span>
-                <span className="text-[19px] font-extrabold leading-tight sm:text-[23px]">{call.s.ticker} — {call.s.setup} · {TF_NAME[call.s.tf]}</span>
-                <span className="text-[15px] font-bold tabular-nums">Now {price(call.now)}</span>
-              </span>
-              <span className="text-[14px] font-semibold tabular-nums">Fired at {price(call.s.trigger)} · Stop {price(call.s.stop)} · Target 1 {price(call.s.t1)} · Target 2 {price(call.s.t2)} · Premium stop {call.s.premiumStop}</span>
-              <span className="text-[15px] font-extrabold" data-testid="contract-term">Contract: {call.term.label}</span>
-              <span className="text-[13px] font-semibold opacity-95">{call.term.why} An estimate from the price chart, not from option prices.</span>
-            </button>
-          </section>
-        )}
+        {call && <Ticket call={call} scannedAt={scannedAt} onShow={showCall} />}
         {!call && progress && <p role="status" className="grid min-h-[8.5rem] place-items-center rounded-lg border border-edge bg-card p-3 text-[14px] font-semibold text-muted-foreground shadow-box">Finding the best setup…</p>}
-        <section aria-label="Watchlist" className="grid gap-2">
-          <h2 className="text-[13px] font-bold text-muted-foreground">Watchlist</h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-brand bg-brand shadow-box px-3 py-1.5 text-[13px] font-semibold sm:py-1 text-on-brand">All · {POTTER_ALL.length} stocks</span>
-            {extras.map((sym) => (
-              <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-pill bg-card shadow-box py-1 pl-3 pr-1 text-[13px] font-semibold">
-                {sym}
-                <button type="button" aria-label={`Remove ${sym}`} onClick={() => save(extras.filter((s) => s !== sym))} className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-muted">×</button>
-              </span>
-            ))}
-            <form onSubmit={(e) => { e.preventDefault(); add(); }} className="flex gap-2">
-              <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add ticker" aria-label="Add ticker" className="w-28 rounded-full border border-pill bg-card shadow-box px-3 py-1 text-[13px]" />
-              <button type="submit" className="rounded-full bg-foreground shadow-box px-3 py-1.5 text-[13px] font-semibold sm:py-1 text-background">Add</button>
-            </form>
-          </div>
-        </section>
 
         <section aria-label="Signals" className="grid gap-4">
-          <div className="grid gap-2">
-            <button type="button" aria-expanded={helpOpen} aria-controls="matty-filter-help" onClick={() => setHelpOpen(!helpOpen)} className="inline-flex items-center gap-2 justify-self-start rounded-full border border-pill bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold sm:py-1">
-              <span aria-hidden="true" className="grid size-4 place-items-center rounded-full bg-brand text-[11px] font-bold text-on-brand">?</span>
-              What the filters mean
-              <span aria-hidden="true" className={`text-[10px] text-muted-foreground transition-transform ${helpOpen ? "rotate-180" : ""}`}>▼</span>
-            </button>
-            {helpOpen && (
-              <div id="matty-filter-help" className="grid gap-4 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 text-[13.5px] sm:grid-cols-2 sm:p-4">
-                {([["Setup", SETUP_HELP], ["Signals", SIGNAL_HELP]] as const).map(([title, rows]) => (
-                  <div key={title} className="grid content-start gap-1.5">
-                    <h3 className="text-[13px] font-bold text-muted-foreground">{title}</h3>
-                    <dl className="grid gap-1.5">
-                      {rows.map(([name, text]) => (
-                        <div key={name}><dt className="inline font-bold">{name}: </dt><dd className="inline text-muted-foreground">{text}</dd></div>
-                      ))}
-                    </dl>
-                  </div>
+          <div className="grid gap-4 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box sm:p-4">
+            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+              <div>
+                <h2 className="text-lg font-bold">What to act on</h2>
+                <p className="text-[13.5px] text-muted-foreground" data-testid="board-summary">
+                  {progress && !signals.length ? "Scanning…" : shown.length
+                    ? <><strong className="text-foreground">{shown.length} {stateWord.toLowerCase()}</strong>{setup === "All" ? "" : ` ${setup}`}: <span className="text-long">{shown.filter((x) => x.side === "Calls").length} calls</span>, <span className="text-short">{shown.filter((x) => x.side === "Puts").length} puts</span>. Best first.</>
+                    : `Nothing ${stateWord.toLowerCase()} here right now.`}
+                </p>
+              </div>
+              <div role="group" aria-label="Direction" className="flex rounded-full border border-pill p-0.5">
+                {(["Calls", "Puts", "All"] as const).map((v) => (
+                  <button key={v} type="button" aria-pressed={side === v} onClick={() => { setSide(v); setCardLimit(CARDS_STEP); }}
+                    className={`rounded-full px-4 py-1.5 text-[14px] font-bold ${side === v ? (v === "Calls" ? "bg-long text-background" : v === "Puts" ? "bg-short text-background" : "bg-brand text-on-brand") : v === "Calls" ? "text-long" : v === "Puts" ? "text-short" : "text-muted-foreground"}`}>
+                    {v === "All" ? "All" : v === "Calls" ? "▲ Calls" : "▼ Puts"}
+                  </button>
                 ))}
               </div>
-            )}
+            </div>
+            <div role="group" aria-label="Setup state" className="grid gap-2 sm:grid-cols-3">
+              {STATES.map(([v, word, hint]) => (
+                <button key={v} type="button" aria-pressed={status === v} onClick={() => { setStatus(v); setCardLimit(CARDS_STEP); }}
+                  className={`grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 rounded-lg border-[1.5px] p-3 text-left ${status === v ? "border-brand bg-brand text-on-brand" : "border-edge bg-background"}`}>
+                  <span className="row-span-2 text-3xl font-bold tabular-nums">{bySetup.filter((x) => x.status === v).length}</span>
+                  <span className="text-[15px] font-bold">{word}</span>
+                  <span className={`text-[12.5px] ${status === v ? "text-on-brand" : "text-muted-foreground"}`}>{hint}</span>
+                </button>
+              ))}
+            </div>
+            <div className="grid gap-2">
+              <div role="group" aria-label="Setup" className="flex flex-wrap items-center gap-2">
+                <span className="mr-1 text-[13px] font-bold text-muted-foreground">Setup</span>
+                {(["All", ...SETUPS] as const).map((v) => (
+                  <button key={v} type="button" aria-pressed={setup === v} onClick={() => { setSetup(v); setCardLimit(CARDS_STEP); }} className={pill(setup === v)}>
+                    {v === "All" ? "All setups" : v} <span className="tabular-nums opacity-80">{sided.filter((x) => x.status === status && (v === "All" || x.setup === v)).length}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="text-[13px] text-muted-foreground" data-testid="setup-meaning">
+                {setup === "All"
+                  ? "Box = breakout from a sideways range · Gap Fill = back to yesterday's close · Get Money = fade of one huge candle · Blind Man = snap-back after a stop hunt at a major level."
+                  : <><strong className="text-foreground">{SETUP_BET[setup].kind}.</strong> {SETUP_BET[setup].bet} Out if {SETUP_BET[setup].out}.</>}
+              </p>
+            </div>
           </div>
-          <div role="group" aria-label="Setup" className="flex flex-wrap items-center gap-2">
-            <span className="mr-2 text-[13px] font-bold text-muted-foreground">Setup</span>
-            {(["All", ...SETUPS] as const).map((s) => (
-              <button key={s} type="button" aria-pressed={setup === s} onClick={() => { setSetup(s); setCardLimit(CARDS_STEP); }} className={pill(setup === s)}>{s === "All" ? "All setups" : s}</button>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="mr-2 text-lg font-bold">Signals</h2>
-            {STATUS_FILTERS.map((f) => (
-              <button key={f} type="button" aria-pressed={status === f} onClick={() => { setStatus(f); setCardLimit(CARDS_STEP); }} className={pill(status === f)}>
-                {f === "All" ? "All" : STATUS_WORD[f]} ({count(f)})
-              </button>
-            ))}
-          </div>
-          <p className="text-[13px] text-muted-foreground">{STATUS_HELP[status]}</p>
           {!progress && shown.length === 0 && (
             <p className="rounded-lg border border-edge bg-card shadow-box p-5 text-[15px]">
-              {bySetup.length ? "Nothing here right now. Pick another filter to see the rest." : "No setups on this watchlist right now. The two-way plan below shows where each ticker sits."}
+              {signals.length ? "Nothing here right now. Pick another state, direction or setup to see the rest." : "No setups on this watchlist right now. The two-way plan below shows where each ticker sits."}
             </p>
           )}
           <div className="grid gap-4 lg:grid-cols-2">
@@ -304,6 +278,23 @@ function MattyPage() {
               Show more ({shown.length - cardLimit} left)
             </button>
           )}
+        </section>
+
+        <section aria-label="Watchlist" className="grid gap-2">
+          <h2 className="text-[13px] font-bold text-muted-foreground">Watchlist</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-pill bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold sm:py-1">All · {POTTER_ALL.length} stocks</span>
+            {extras.map((sym) => (
+              <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-pill bg-card shadow-box py-1 pl-3 pr-1 text-[13px] font-semibold">
+                {sym}
+                <button type="button" aria-label={`Remove ${sym}`} onClick={() => save(extras.filter((x) => x !== sym))} className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-muted">×</button>
+              </span>
+            ))}
+            <form onSubmit={(e) => { e.preventDefault(); add(); }} className="flex gap-2">
+              <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add ticker" aria-label="Add ticker" className="w-28 rounded-full border border-pill bg-card shadow-box px-3 py-1 text-[13px]" />
+              <button type="submit" className="rounded-full bg-foreground shadow-box px-3 py-1.5 text-[13px] font-semibold sm:py-1 text-background">Add</button>
+            </form>
+          </div>
         </section>
 
         <section aria-label="Two-way plan" className="grid gap-3">
@@ -346,6 +337,64 @@ function MattyPage() {
   );
 }
 
+/** How far a fired trade has travelled from its entry to Target 1. */
+function Track({ s, now, brief }: { s: Signal; now: number; brief: Brief }) {
+  if (brief.progress == null || s.t1 == null) return null;
+  const at = Math.round(brief.progress * 100);
+  return (
+    <div className="grid gap-1.5" role="img" aria-label={`${at}% of the way from the entry ${price(s.trigger)} to Target 1 ${price(s.t1)}; now ${price(now)}`}>
+      <div className="flex items-baseline justify-between text-[12.5px] font-semibold text-muted-foreground">
+        <span>Entry <strong className="tabular-nums text-foreground">{price(s.trigger)}</strong></span>
+        <span>Now <strong className="tabular-nums text-foreground">{price(now)}</strong> · {at}% of the way</span>
+        <span>Target 1 <strong className="tabular-nums text-foreground">{price(s.t1)}</strong></span>
+      </div>
+      <div className="relative h-3 rounded-full bg-muted">
+        <div className={`h-full rounded-full ${s.side === "Calls" ? "bg-long" : "bg-short"}`} style={{ width: `${Math.max(2, at)}%` }} />
+        <span className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background bg-foreground" style={{ left: `${Math.min(98, Math.max(2, at))}%` }} />
+      </div>
+    </div>
+  );
+}
+
+/** The best fired setup as a trade ticket: what it is, how urgent, where to get out and where to take profit. */
+function Ticket({ call, scannedAt, onShow }: { call: { s: Signal; now: number; term: ReturnType<typeof contractTerm>; brief: Brief }; scannedAt: string; onShow: () => void }) {
+  const { s, now, term, brief } = call;
+  const calls = s.side === "Calls", tone = calls ? "text-long" : "text-short", bet = SETUP_BET[s.setup];
+  const stopWord = s.setup === "Blind Man" ? `Price goes ${calls ? "under" : "over"} ${price(s.stop)}` : `A ${TF_NAME[s.tf]} candle closes ${calls ? "below" : "above"} ${price(s.stop)}`;
+  const tiles: [string, string, string][] = [
+    ["1 · Entry", `${price(s.trigger)}`, brief.sincePct == null ? "" : `Now ${price(now)}: ${pct(brief.sincePct)} ${brief.sincePct >= 0 ? "your way" : "against you"} since it fired`],
+    ["2 · Get out if", stopWord, `That means ${bet.out}. Or the option is down ${s.premiumStop.replace(/-/g, "")}.`],
+    ["3 · Take profit", s.t1 == null ? "No target level" : `Trim at ${price(s.t1)}`, `${brief.toT1Pct == null ? "" : `${pct(brief.toT1Pct)} from here. `}${s.t2 == null ? "No runner level." : `Let the rest run to ${price(s.t2)}.`}`],
+    ["4 · Contract", term.label.replace(/ \(.*$/, ""), `${term.why} An estimate from the price chart, not from option prices.`],
+  ];
+  return (
+    <section aria-label="Best setup now" aria-live="polite" className={`grid gap-4 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box sm:p-5 border-l-[6px] ${calls ? "border-l-long" : "border-l-short"}`}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="basis-full text-[11.5px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">Best setup to take{scannedAt ? ` · scanned ${scannedAt} ET` : " · still scanning"}</span>
+        <span className={`rounded-md px-3 py-1 text-[15px] font-extrabold uppercase tracking-wide text-background ${calls ? "bg-long" : "bg-short"}`}>{calls ? "▲ Buy calls" : "▼ Buy puts"}</span>
+        <h2 className="text-[28px] font-extrabold leading-none">{s.ticker}</h2>
+        <span className="text-[14.5px] font-bold text-muted-foreground">{s.setup} · {bet.kind} · {TF_NAME[s.tf]} · {brief.horizon}</span>
+        <span data-testid="urgency" className={`ml-auto rounded-full px-3 py-1 text-[13px] font-extrabold uppercase tracking-wide ${URGENCY_TONE[brief.urgency]}`}>{brief.word}</span>
+      </div>
+      <p className="max-w-[90ch] text-[15px]"><strong>{brief.why}</strong> {bet.bet}</p>
+      <Track s={s} now={now} brief={brief} />
+      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {tiles.map(([label, value, more], i) => (
+          <div key={label} className="grid content-start gap-0.5 rounded-md border border-divider bg-background p-3" {...(i === 3 ? { "data-testid": "contract-term" } : {})}>
+            <dt className="text-[11.5px] font-extrabold uppercase tracking-wide text-muted-foreground">{label}</dt>
+            <dd className={`text-[17px] font-extrabold leading-snug tabular-nums ${i === 1 ? "text-foreground" : tone}`}>{value}</dd>
+            <dd className="text-[12.5px] text-muted-foreground">{more}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[13px] font-semibold">Do not chase a missed entry. Do not exit a valid trade early: trim at Target 1, let the runner work.</p>
+        <button type="button" onClick={onShow} aria-label={`${s.ticker} ${s.side}. Show its card`} className="rounded-full bg-foreground px-4 py-1.5 text-[13px] font-semibold text-background shadow-box">Show its chart</button>
+      </div>
+    </section>
+  );
+}
+
 function PlanSide({ level, target, tone }: { level: Level | null; target: number | null; tone: string }) {
   if (!level) return <span className="text-muted-foreground">No level</span>;
   return (
@@ -360,6 +409,7 @@ function SignalCard({ s }: { s: Signal }) {
   const calls = s.side === "Calls";
   const tone = calls ? "text-long" : "text-short";
   const fired = s.status === "TRIGGERED";
+  const brief = tradeBrief(s, s.bars.at(-1)?.c ?? s.trigger);
   const statusClass = fired ? (calls ? "bg-long text-background" : "bg-short text-background") : s.status === "READY" ? "bg-ready text-background" : "bg-muted text-muted-foreground";
   const stats: [string, string][] = [
     [fired ? "Fired at" : "Trigger", price(s.trigger)],
@@ -378,6 +428,7 @@ function SignalCard({ s }: { s: Signal }) {
         <span className="rounded-full bg-muted px-2.5 py-0.5 text-[12px] font-semibold">{TF_NAME[s.tf]}</span>
         <NowTag now={s.bars.at(-1)?.c} trigger={s.trigger} long={calls} fired={fired} />
       </div>
+      <p className="text-[13.5px]"><span className={`mr-2 rounded-full px-2.5 py-0.5 text-[11.5px] font-extrabold uppercase tracking-wide ${URGENCY_TONE[brief.urgency]}`}>{brief.word}</span>{brief.horizon} · {brief.why}</p>
       <p className="text-[14.5px]">{s.reason}</p>
       <dl className="grid grid-cols-3 gap-x-3 gap-y-2 sm:grid-cols-5">
         {stats.map(([label, value]) => (
