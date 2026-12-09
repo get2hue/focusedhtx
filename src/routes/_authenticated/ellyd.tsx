@@ -7,7 +7,7 @@ import { BEST_SORTS, intradayMomentum, sortBest, type BestSort } from "@/lib/ell
 import { DEFAULT_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/lib/elly/config";
 import { knownDayRanges, loadDaily, loadDayRanges, loadFiveMinute, loadGapFeeds } from "@/lib/elly/data";
 import { gapOf, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type Pick } from "@/lib/elly/gaps";
-import { bestOf, boardOf, groupBest, marketRead, rankLive, rankRipe, SETUP_TYPES, strengthOf, whyOf, type Live, type Ripe, type SetupType, type Why } from "@/lib/elly/live";
+import { bestOf, boardOf, confirmRipe, groupBest, marketRead, rankLive, rankRipe, SETUP_TYPES, strengthOf, whyOf, type Live, type Ripe, type SetupType, type Why } from "@/lib/elly/live";
 import { belongsToBoard, isNewDay, lastOpen, lastStart } from "@/lib/elly/session";
 import { Switch } from "@/components/ui/switch";
 import { SCAN_UNIVERSE, capOf } from "@/lib/elly/universe";
@@ -225,7 +225,21 @@ function EllyPage() {
   const scanAt = useMemo(() => gaps.reduce((m, g) => Math.max(m, g.at), 0), [gaps]);
   const sessionOpen = boardActive && scanAt > 0 && et(scanAt).min >= ELLY_CONFIG.open + 10;
   const ripe = useMemo(() => rankRipe(picks, live, ELLY_CONFIG.gapMinPct, sessionOpen), [picks, live, sessionOpen]);
-  const pickKey = useMemo(() => [...new Set([...ripe.map((r) => r.symbol), ...boardOf(trade, live, ELLY_CONFIG.boardCount)])].slice(0, ELLY_CONFIG.boardCount).join(","), [ripe, trade, live]);
+  // The market read: SPY and QQQ against their own premarket range, once the session is open.
+  const market = useMemo(() => {
+    const idx = PINNED.flatMap((sym) => {
+      const f = feeds[sym];
+      if (!boardActive || !f || !f.five.some((b) => belongsToBoard(b.t, Date.now() / 1000))) return [];
+      const a = analysed.get(f) ?? analyze({ symbol: sym, fiveMin: f.five, daily: f.daily, settings: CORE });
+      analysed.set(f, a);
+      return a.premarket ? [] : [a];
+    });
+    return idx.length === PINNED.length ? marketRead(idx.map((a) => ({ symbol: a.symbol, price: a.price, pmh: a.levels.PMH, pml: a.levels.PML, pdh: a.levels.PDH, pdl: a.levels.PDL }))) : null;
+  }, [feeds, boardActive, epoch]);
+  const tone = market?.tone ?? null;
+  // Every stock the scan would list, strongest first: they lead the board so the chart's rules can confirm each one.
+  const candidates = useMemo(() => bestOf(ripe, tone, Infinity), [ripe, tone]);
+  const pickKey = useMemo(() => [...new Set([...candidates.map((r) => r.symbol), ...ripe.map((r) => r.symbol), ...boardOf(trade, live, ELLY_CONFIG.boardCount)])].slice(0, ELLY_CONFIG.boardCount).join(","), [candidates, ripe, trade, live]);
   const [sort, setSort] = useState<ListSort>("SIGNAL");
   const [show, setShow] = useState<Show>("ALL");
   const [listPage, setListPage] = useState(0);
@@ -414,15 +428,17 @@ function EllyPage() {
   // A picked ticker whose prices are still on their way shows as loading, never as another ticker's chart.
   const pickedLoading = picked !== "" && !bySymbol.has(picked) && watchlist.includes(picked) && !failed.includes(picked) && !feeds[picked];
   const selected = bySymbol.get(picked) ?? (pickedLoading ? undefined : rows[0]);
-  // The market read: SPY and QQQ against their own premarket range, once the session is open.
-  const market = useMemo(() => {
-    const idx = PINNED.flatMap((sym) => { const a = bySymbol.get(sym); return a && !a.premarket ? [a] : []; });
-    return idx.length === PINNED.length ? marketRead(idx.map((a) => ({ symbol: a.symbol, price: a.price, pmh: a.levels.PMH, pml: a.levels.PML, pdh: a.levels.PDH, pdl: a.levels.PDL }))) : null;
-  }, [bySymbol]);
   const momentum = useMemo(() => new Map(gaps.map((g) => [g.symbol, intradayMomentum(g)])), [gaps]);
-  const tone = market?.tone ?? null;
-  // The single best setup right now, whatever the list's filters show: it feeds the live banner.
-  const topList = useMemo(() => bestOf(ripe, tone), [ripe, tone]);
+  // Only what the chart confirms is listed: each candidate is re-read through the chart's own rules,
+  // then ranked again. The single best of them feeds the live banner.
+  const { topList, dropped, unchecked } = useMemo(() => {
+    const ok: Ripe[] = []; let no = 0, wait = 0;
+    for (const r of candidates.slice(0, ELLY_CONFIG.boardCount)) {
+      const c = confirmRipe(r, bySymbol.get(r.symbol));
+      if (c === "PENDING") wait++; else if (c) ok.push(c); else no++;
+    }
+    return { topList: bestOf(ok, tone), dropped: no, unchecked: wait };
+  }, [candidates, bySymbol, tone]);
   const topPick = topList.find((r) => strengthOf(r, tone).score >= (r.status === "PRE" ? ELLY_CONFIG.best.minScorePre : ELLY_CONFIG.best.minScore)) ?? null;
   const bestMatches = useMemo(() => topList.filter((r) => (bestSide === "ALL" || r.dir === bestSide) && (bestCap === "ALL" || capOf(r.symbol) === bestCap)), [topList, bestSide, bestCap]);
   // The groups always lead with their strongest ticker, whatever order the cards below are sorted in.
@@ -608,10 +624,10 @@ function EllyPage() {
             </Select>
             <p className="basis-full text-[13px] text-muted-foreground">
               {gaps.length === 0 ? (scanFailed ? "The scan did not load — trying again shortly" : `Scanning all ${SCAN_UNIVERSE.length}…`)
-                : `${lastSession ? `Last session (${et(scanAt).day}) · ` : ""}${best.length} top-quality ${best.length === 1 ? "setup" : "setups"} of ${ripe.length} that pass the gates · ${sessionOpen ? "strongest first · clean pullbacks included" : "gapped and holding"}${sessionOpen ? "" : " · wait for the open, the break and the pullback"}`}
+                : `${lastSession ? `Last session (${et(scanAt).day}) · ` : ""}${best.length} ${sessionOpen ? "confirmed" : "top-quality"} ${best.length === 1 ? "setup" : "setups"}${sessionOpen ? `${dropped ? ` · ${dropped} dropped by the chart's rules` : ""}${unchecked ? ` · checking ${unchecked} more` : ""} · strongest first` : " · gapped and holding"}${sessionOpen ? "" : " · wait for the open, the break and the pullback"}`}
             </p>
           </div>
-          {bestView !== "EVERY" && gaps.length > 0 && best.length === 0 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : "No top-quality setup right now — nothing to trade. The list fills in as prices move; All setups in the dropdown shows every ticker."}</p>}
+          {bestView !== "EVERY" && gaps.length > 0 && best.length === 0 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : unchecked ? `Checking ${unchecked} setups against their charts…` : "No confirmed setup right now — nothing to trade. The list fills in as prices move; All setups in the dropdown shows every ticker."}</p>}
           {bestView !== "EVERY" && bestGroups.length > 0 && (
             <div role="group" aria-label="Setup types" className="grid grid-cols-2 gap-2 md:grid-cols-4">
               {bestGroups.map((g) => {
@@ -638,7 +654,7 @@ function EllyPage() {
             <ol className="grid items-start gap-2.5 sm:grid-cols-2 md:grid-cols-3">
               {visibleBest.map((r, i) => {
                 const row = table.get(r.symbol);
-                return row ? <BestCard key={r.symbol} n={bestAt * bestPerPage + i + 1} row={row} r={r} why={whyOf(r, tone)} sinceOpen={momentum.get(r.symbol) ?? null} on={selected?.symbol === r.symbol} onOpen={() => openChart(r.symbol)} /> : null;
+                return row ? <BestCard key={r.symbol} n={bestAt * bestPerPage + i + 1} row={row} r={r} why={whyOf(r, tone)} chart={r.status === "PRE" ? "" : bySymbol.get(r.symbol)?.reason ?? ""} sinceOpen={momentum.get(r.symbol) ?? null} on={selected?.symbol === r.symbol} onOpen={() => openChart(r.symbol)} /> : null;
               })}
             </ol>
           )}
@@ -870,7 +886,7 @@ function LiveCall({ fresh, top, row, market, onOpen, box }: {
 }
 
 /** One of the day's setups to trade: the side, what to do now, the three prices, and how much lines up. */
-function BestCard({ n, row, r, why, sinceOpen, on, onOpen }: { n: number; row: Row; r: Ripe; why: Why; sinceOpen: number | null; on: boolean; onOpen: () => void }) {
+function BestCard({ n, row, r, why, chart, sinceOpen, on, onOpen }: { n: number; row: Row; r: Ripe; why: Why; chart: string; sinceOpen: number | null; on: boolean; onOpen: () => void }) {
   const strength = why.strength, typeLabel = SETUP_TYPES.find(([key]) => key === why.type)?.[1] ?? "";
   const long = row.dir !== "SHORT", tone = long ? "text-long" : "text-short", l = r.live;
   const bought = row.kind === "BUY";
@@ -918,6 +934,7 @@ function BestCard({ n, row, r, why, sinceOpen, on, onOpen }: { n: number; row: R
         </summary>
         <div className="mt-2 grid gap-2 leading-snug">
           <p className="font-semibold">{why.reason}</p>
+          {chart && <p><span aria-hidden className={tone}>✓</span> <span className="font-semibold">Confirmed on the chart</span> <span className="text-muted-foreground">— {chart}</span></p>}
           <div>
             <p className="text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">Gates (must pass)</p>
             <ul className="grid gap-0.5">

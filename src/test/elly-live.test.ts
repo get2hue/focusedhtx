@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gapOf, rankPicks, type GapFeed } from "@/lib/elly/gaps";
-import { bestOf, boardOf, groupBest, liveOf, marketRead, rankLive, rankRipe, setupTypeOf, strengthOf, whyOf } from "@/lib/elly/live";
+import { bestOf, boardOf, confirmRipe, groupBest, liveOf, marketRead, rankLive, rankRipe, setupTypeOf, strengthOf, whyOf } from "@/lib/elly/live";
 import { ELLY_CONFIG } from "@/lib/elly/config";
 
 const OPEN = 1_000_000;
@@ -164,6 +164,26 @@ describe("EllyD what to trade today", () => {
     expect(out).toHaveLength(40);
     // The gapper lines up one more condition than the clean non-gapper pullbacks, so it survives the cut on top.
     expect(out[0]?.symbol).toBe("AT");
+  });
+  it("lists only what the chart confirms, worded by the chart's state", () => {
+    const tap = rankRipe([], rankLive([g("AT", pre, [102, 103, 101.05])], OPEN + 900), 1, true)[0]!;
+    const read = (state: "CHOP" | "WATCH" | "READY" | "TRIGGERED" | "DONE", dir: "LONG" | "SHORT" | null = "LONG") => ({ state, dir, premarket: false });
+    // No candles in hand yet: not listed, still to check.
+    expect(confirmRipe(tap, undefined)).toBe("PENDING");
+    // The chart says no trade (no break it accepts, lost the 8 EMA), done for the day, or the other side: dropped.
+    expect(confirmRipe(tap, read("CHOP", null))).toBeNull();
+    expect(confirmRipe(tap, read("CHOP"))).toBeNull();
+    expect(confirmRipe(tap, read("DONE", null))).toBeNull();
+    expect(confirmRipe(tap, read("READY", "SHORT"))).toBeNull();
+    // Confirmed at the pullback or in the trade: kept as it is.
+    expect(confirmRipe(tap, read("READY"))).toBe(tap);
+    expect(confirmRipe(tap, read("TRIGGERED"))).toBe(tap);
+    // The chart says "wait for the pullback": the card may not say "at the pullback".
+    expect(confirmRipe(tap, read("WATCH"))).toMatchObject({ symbol: "AT", status: "WAIT" });
+    expect(confirmRipe({ ...tap, status: "WAIT" }, read("READY"))).toMatchObject({ status: "FRESH" });
+    // Before the open there is nothing for the chart to confirm.
+    const morning = { ...tap, status: "PRE" as const };
+    expect(confirmRipe(morning, undefined)).toBe(morning);
   });
   it("groups matches by setup type, strongest first in each group, and explains why each one qualifies", () => {
     const tap = rankRipe([], rankLive([g("AT", pre, [102, 103, 101.05])], OPEN + 900), 1, true)[0]!;

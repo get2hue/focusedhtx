@@ -63,7 +63,7 @@ export const ELLY_CONFIG = {
   },
   /** Every stock that qualifies is listed, this many per page; this many stocks join the board by themselves (see `boardOf`). */
   picksPerPage: 10,
-  boardCount: 50,
+  boardCount: 60,
   /** Bullish / bearish through the day: this many per side get exact levels and are listed, this many per page. */
   moverVerify: 20,
   /** Live setups: the 8 EMA needs this many finished 10-minute closes (premarket included); rows per page. */
