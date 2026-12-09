@@ -29,6 +29,8 @@ export const POTTER_CONFIG = {
   breakAtr: 0.1,
   /** Price within this many ATRs of a trigger line is READY. */
   readyAtr: 0.35,
+  /** An hourly candle closing outside a box is the entry on every timeframe's box. */
+  hourlyConfirm: true,
   /** A trigger stays actionable for this many closed candles. */
   freshBars: 2,
   /** Average wick beyond the body (in ATRs) above which a box is DIRTY. */

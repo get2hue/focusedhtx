@@ -196,6 +196,36 @@ describe("PotterBox scanner", () => {
     const kept = dropThinPrints([{ t: at(9, 30), o: 183, h: 184, l: 182, c: 183.5 }, flat(at(10, 0), 183.5), { t: at(15, 30), o: 183.5, h: 184, l: 183, c: 183.67 }, flat(at(16, 30), 181), { t: at(17, 0), o: 183.6, h: 183.9, l: 183.5, c: 183.7 }]);
     expect(kept.map((b) => b.c)).toEqual([183.5, 183.5, 183.67, 183.7]);
   });
+  // Lines and entry confirmation (Dec 2026, the user's NU 24H and CVNA examples).
+  it("draws the line on the outer wall of its bounces, not their average", () => {
+    const box = findStructures(walk([80, 110, 100, 111, 99, 110, 100, 105])).find((x) => x.kind === "BOX")!;
+    expect(box.top).toBe(111);
+    expect(box.floor).toBe(99);
+    expect(box.cb).toBe(105);
+  });
+  it("fires a higher-timeframe box when an hourly candle closes outside it and holds, not before", () => {
+    // Hourly candles round the clock make a 2H box 100-110; then one more hour.
+    const closes = walk([...BOX, 105]).map((b) => b.c);
+    const hours: Bar[] = closes.map((c, i) => ({ t: Date.UTC(2026, 11, 7, 5) / 1000 + i * 3600, o: i ? closes[i - 1]! : c, h: Math.max(c, closes[i - 1] ?? c) + 0.1, l: Math.min(c, closes[i - 1] ?? c) - 0.1, c }));
+    const last = hours[hours.length - 1]!;
+    const next = (c: number): Bar => ({ t: last.t + 3600, o: last.c, h: Math.max(c, last.c), l: Math.min(c, last.c), c });
+    const scan = (extra: Bar[]) => { const all = [...hours, ...extra]; return scanTicker("TEST", all, [], all[all.length - 1]!.t + 3600, "Range", POTTER_CONFIG, ["2H", "1H"]); };
+    const four = (r: ScanResult) => r.byTf.find((x) => x.tf === "2H")!;
+    const base = four(scan([]));
+    expect(base.state).toBe("BOX");
+    expect(base.box!.phase).toBe("in");
+    const { top } = base.box!;
+    const inside = four(scan([next(top - 1)])).signal;
+    expect(inside?.status === "TRIGGERED" && inside.setup === "Breakout").toBe(false);
+    const out = four(scan([next(top + 2)])).signal!;
+    expect(out.setup).toBe("Breakout");
+    expect(out.status).toBe("TRIGGERED");
+    expect(out.triggerTf).toBe("1H");
+    expect(out.stop).toBe(top);
+    // Closed out, then closed back inside: it did not hold, so it is no entry.
+    const failed = four(scan([next(top + 2), { ...next(top - 1), t: last.t + 7200 }])).signal;
+    expect(failed?.status === "TRIGGERED" && failed.setup === "Breakout").toBe(false);
+  });
   it("still needs three bounces on each line", () => {
     expect(POTTER_CONFIG.minContactsPerSide).toBe(3);
   });

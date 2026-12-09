@@ -136,3 +136,4 @@
 - [x] Potter: ADP 1H chart differs from the user's chart — correct, and present ripe setups
 - [x] Potter: main switch Long / Short / All, pick timeframes; All = Long on top, Short below, best first
 - [x] Potter: CDW 2H differs from the user's chart — fix phantom extended-hours prints and redraw box lines on the real bounce prices
+- [x] Potter: lines on the outer candle bodies (NU example); entry = hourly candle close outside the box on every timeframe

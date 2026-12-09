@@ -272,7 +272,9 @@ export function findStructures(bars: Bar[], cfg: PotterConfig = POTTER_CONFIG): 
     const isBox = tops.length >= cfg.minContactsPerSide && floors.length >= cfg.minContactsPerSide;
     const isRange = !isBox && tops.length >= 1 && floors.length >= 1 && tops.length + floors.length >= 3;
     if (!isBox && !isRange) { a += 1; continue; }
-    const top = mean(tops.map((s) => s.at)), floor = mean(floors.map((s) => s.at));
+    // Bounces are counted against the middle of each zone; the line is drawn on its outer wall, the
+    // furthest body or wick that bounced there, the way the box is drawn by hand.
+    const top = Math.max(...tops.map((s) => s.at)), floor = Math.min(...floors.map((s) => s.at));
     if (!(top > floor)) { a += 1; continue; }
     const contacts = [...tops, ...floors].sort((x, y) => x.i - y.i);
     const lastC = contacts[contacts.length - 1]!;
@@ -402,7 +404,6 @@ export function analyzeTf(ticker: string, tf: Tf, bars: TfBar[], live: number, c
   const buf = cfg.breakAtr * atr, ready = cfg.readyAtr * atr;
   const fresh = (i: number) => i >= n - cfg.freshBars;
   const tfName = TF_NAME[tf];
-  type Draft = { setup: Setup; status: Status; dir: 1 | -1; trigger: number; stop: number; reason: string };
   let d: Draft | null = null;
   const crossUp = prev.c <= cb && lastBar.c > cb, crossDown = prev.c >= cb && lastBar.c < cb;
 
@@ -448,28 +449,32 @@ export function analyzeTf(ticker: string, tf: Tf, bars: TfBar[], live: number, c
       d = { setup: "Cost Basis Break", status: "WATCH", dir: up ? 1 : -1, trigger: cb, stop: cb, reason: `Inside the box ${up ? "below" : "above"} cost basis ${fmt(cb)}; nothing to do until a ${tfName} candle closes through it.` };
     }
   }
-  if (!d) return { ...base, state: "BOX", box, signal: null };
+  return { ...base, state: "BOX", box, signal: d ? draftSignal(ticker, tf, box, structures, recent, d, tf, cfg) : null };
+}
 
+type Draft = { setup: Setup; status: Status; dir: 1 | -1; trigger: number; stop: number; reason: string };
+/** Turns a drafted setup on `box` into a full signal (targets, reward:risk, flags); null when it breaks straight into the next box. */
+function draftSignal(ticker: string, tf: Tf, box: Structure, structures: Structure[], recent: TfBar[], d: Draft, triggerTf: Tf, cfg: PotterConfig): Signal | null {
+  const { top, floor, cb, atr } = box;
   const path = pathLevels(d.dir, d.trigger, box, structures, recent, cfg);
   const other = pathLevels(d.dir > 0 ? -1 : 1, d.trigger, box, structures, recent, cfg);
   const breakSetup = d.setup === "Breakout" || d.setup === "Breakdown";
   // The blender: a break straight into the next box has no room to travel, so it is not a setup.
-  if (breakSetup && path.blocked) return { ...base, state: "BOX", box, signal: null };
+  if (breakSetup && path.blocked) return null;
   const risk = Math.max(Math.abs(d.trigger - d.stop), cfg.minRiskAtr * atr);
-  const rr = (t?: Target) => (t ? Math.round((Math.abs(t.price - d!.trigger) / risk) * 10) / 10 : null);
+  const rr = (t?: Target) => (t ? Math.round((Math.abs(t.price - d.trigger) / risk) * 10) / 10 : null);
   const flags: string[] = [];
   if (Math.max(box.topTouches, box.floorTouches) >= cfg.exhaustedContacts) flags.push(`${box.topTouches >= cfg.exhaustedContacts ? "Top" : "Floor"} touched ${Math.max(box.topTouches, box.floorTouches)}x — exhausted`);
   else if ((d.dir > 0 ? box.topTouches : box.floorTouches) >= cfg.standardContacts) flags.push("3rd touch — break zone");
-  const signal: Signal = {
+  return {
     ticker, tf, setup: d.setup, status: d.status, dir: d.dir > 0 ? "Long" : "Short",
     top, cb, floor, topTouches: box.topTouches, floorTouches: box.floorTouches, quality: box.quality,
-    trigger: d.trigger, triggerTf: tf, stop: d.stop,
-    stopText: `Signal invalid if a ${tfName} candle closes ${d.dir > 0 ? "below" : "above"} ${fmt(d.stop)} (manual, close-based stop).`,
+    trigger: d.trigger, triggerTf, stop: d.stop,
+    stopText: `Signal invalid if a ${TF_NAME[triggerTf]} candle closes ${d.dir > 0 ? "below" : "above"} ${fmt(d.stop)} (manual, close-based stop).`,
     targets: path.targets, spaceAbove: (d.dir > 0 ? path : other).space, spaceBelow: (d.dir > 0 ? other : path).space,
     rr1: rr(path.targets[0]), rr2: rr(path.targets[1]),
     strike: "", expiry: "", hedge: "", flags, reason: d.reason, sameBoxOn: [], structuresInPath: path.structuresInPath, bars: recent, box,
   };
-  return { ...base, state: "BOX", box, signal };
 }
 
 export type Regime = "Uptrend" | "Downtrend" | "Range";
@@ -552,12 +557,29 @@ export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: num
   const durations = (byTf.find((x) => x.tf === "24H")?.structures ?? []).filter((s) => s.kind === "BOX" && s.phase !== "in").map((s) => s.endI - s.startI + 1);
   const avgDays = durations.length >= 2 ? mean(durations) : null;
   const signals: Signal[] = [];
+  // Entry confirmation: an hourly candle that closes outside a box is the entry on every timeframe's box,
+  // without waiting for that timeframe's own candle to close.
+  const h1 = closedOf["1H"] ?? aggregate(hourly, "1H").filter((b) => b.end <= nowSec);
+  for (const an of byTf) {
+    const box = an.box, lastTf = an.bars[an.bars.length - 1], lc = h1[h1.length - 1];
+    if (!cfg.hourlyConfirm || !box || box.kind !== "BOX" || box.isVoid || box.phase === "out" || !lastTf || !lc || TFS.indexOf(an.tf) >= TFS.indexOf("1H")) continue;
+    const buf = cfg.breakAtr * box.atr, side = (b: Bar) => (b.c > box.top + buf ? 1 : b.c < box.floor - buf ? -1 : 0);
+    const hit = h1.find((b) => b.end > lastTf.end && side(b) !== 0);
+    // ...and price has to hold outside: the newest hourly close is still beyond the same line.
+    if (!hit || side(lc) !== side(hit)) continue;
+    const up = side(hit) > 0, line = up ? box.top : box.floor;
+    const sig = draftSignal(ticker, an.tf, box, an.structures, an.bars, {
+      setup: up ? "Breakout" : "Breakdown", status: "TRIGGERED", dir: up ? 1 : -1, trigger: hit.c, stop: line,
+      reason: `A 1H candle closed ${up ? "above" : "below"} the ${TF_NAME[an.tf]} box ${up ? "top" : "floor"} at ${fmt(line)} and price is holding ${up ? "above" : "below"} it — the entry confirmation.`,
+    }, "1H", cfg);
+    if (sig) an.signal = sig;
+  }
   byTf.forEach((an, idx) => {
     const s = an.signal;
     if (!s || !an.box) return;
     s.sameBoxOn = byTf.filter((o) => o !== an && o.box && o.box.kind === "BOX" && sameBox(o.box, an.box!, cfg)).map((o) => o.tf);
     if (s.sameBoxOn.length) s.flags.push(`Same box on ${s.sameBoxOn.map((t) => TF_NAME[t]).join(", ")}`);
-    if (s.tf === "24H" && s.status === "TRIGGERED" && (s.setup === "Cost Basis Break" || s.setup === "Breakout" || s.setup === "Breakdown")) {
+    if (s.tf === "24H" && s.triggerTf === "24H" && s.status === "TRIGGERED" && (s.setup === "Cost Basis Break" || s.setup === "Breakout" || s.setup === "Breakdown")) {
       s.reason = `End-of-day 24H entry (${s.setup.toLowerCase()}): ${s.reason}`;
       s.setup = "EOD 24H";
     }
