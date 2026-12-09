@@ -575,7 +575,7 @@
 
       <div>
         <div class="set-title">How to alert</div>
-        <label class="check-pill"><input type="checkbox" id="optSound" checked /> Play a sound</label>
+        <label class="check-pill"><input type="checkbox" id="optSound" /> Play a sound</label>
         <label class="check-pill"><input type="checkbox" id="optNotif" checked /> Browser notification <span id="notifPermLabel" class="set-hint"></span></label>
         <div class="set-row" style="justify-content:flex-start">
           <button type="button" id="reqNotifBtn" class="ctrl-btn">Allow notifications</button>
@@ -2309,7 +2309,7 @@
     refreshSec: MIN_REFRESH_SEC,
     liveSec: 60,
     fanPct: 0.05,
-    sound: true,
+    sound: false,
     notif: true,
     evBreak: true,
     evEntry: true,
@@ -2388,10 +2388,16 @@
 
   for (const sym of SYMBOLS) ensureTicker(sym);
 
+  // Sound is one switch for every page (this key is shared with the other pages) and starts off.
+  const SOUND_KEY = "focused.sound";
+  function soundIsOn() {
+    try { return localStorage.getItem(SOUND_KEY) === "on"; } catch { return false; }
+  }
+
   // ---------- Alerts (WebAudio + Notification API + Flashing Banner + Log) ----------
   let audioCtx = null;
   function playChime(kind) {
-    if (!settings.sound) return;
+    if (!soundIsOn()) return;
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return;
@@ -4125,7 +4131,9 @@
     refreshSelect.value = String(settings.refreshSec);
     fanInput.value = String(settings.fanPct);
     finnhubInput.value = finnhubKey;
-    document.getElementById("optSound").checked = settings.sound;
+    document.getElementById("optSound").checked = soundIsOn();
+    // Another page (or tab) switching the sound keeps this switch in step.
+    window.addEventListener("storage", (e) => { if (e.key === SOUND_KEY) document.getElementById("optSound").checked = soundIsOn(); });
     document.getElementById("optNotif").checked = settings.notif;
     document.getElementById("optEvBreak").checked = settings.evBreak;
     document.getElementById("optEvEntry").checked = settings.evEntry;
@@ -4235,6 +4243,7 @@
     for (const [id, key] of toggleMap) {
       document.getElementById(id).addEventListener("change", (e) => {
         settings[key] = e.target.checked;
+        if (key === "sound") { try { localStorage.setItem(SOUND_KEY, e.target.checked ? "on" : "off"); } catch {} }
         saveJsonStorage(STORAGE_KEYS.settings, settings);
       });
     }

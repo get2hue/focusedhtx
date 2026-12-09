@@ -31,7 +31,7 @@ export const Route = createFileRoute("/_authenticated/ellyd")({
   component: EllyPage,
 });
 
-const WATCH_KEY = "ellyd.watch", SOUND_KEY = "ellyd.sound", SORT_KEY = "ellyd.boardSort", NEW_DAY_KEY = "ellyd.newDay";
+const WATCH_KEY = "ellyd.watch", SOUND_KEY = "focused.sound", SORT_KEY = "ellyd.boardSort", NEW_DAY_KEY = "ellyd.newDay";
 /** The open the cached board belongs to; a later open starts it again. */
 let lastEpoch = 0;
 const SORTS = [["SIGNAL", "Best first"], ["MOVE", "Biggest move"], ["GAP", "Biggest gap"], ["AZ", "A–Z"]] as const;
@@ -40,6 +40,8 @@ const SHOWS = [["ALL", "All"], ["NOW", "At the pullback"], ["LONG", "Calls"], ["
 type Show = (typeof SHOWS)[number][0];
 const PINNED = ["SPY", "QQQ"];
 const LIST_PER_PAGE = 15;
+/** The dropdown at the top of the page: the curated list by side, or every setup. */
+const VIEWS = [["ALL", "Both"], ["LONG", "Calls"], ["SHORT", "Puts"], ["EVERY", "All setups"]] as const;
 /** The tickers in view refresh this often while the market is open; the whole list every FULL_EVERY of these. */
 const FAST_MS = 15_000, FULL_EVERY = 4, FULL_EVERY_CLOSED = 20, FAST_MAX = 40;
 const isMarketLive = () => { const n = et(Date.now() / 1000); return n.dow >= 1 && n.dow <= 5 && n.min >= ELLY_CONFIG.pmStart && n.min < ELLY_CONFIG.close; };
@@ -182,7 +184,8 @@ function EllyPage() {
   const shown = useRef(boardActive), epochRef = useRef(epoch);
   shown.current = boardActive; epochRef.current = epoch;
   const [extras, setExtras] = useState<string[]>([]);
-  const [sound, setSound] = useState(true);
+  // One sound switch for every page (the key is shared with Focused); it starts off.
+  const [sound, setSound] = useState(false);
   const [ready, setReady] = useState(false);
   const [feeds, setFeeds] = useState<Record<string, Feed>>(() => lastFeeds);
   const [busy, setBusy] = useState(false);
@@ -215,6 +218,8 @@ function EllyPage() {
   const [listPage, setListPage] = useState(0);
   const [bestPage, setBestPage] = useState(0);
   const [bestSide, setBestSide] = useState<"ALL" | Dir>("ALL");
+  // The top dropdown: the curated list (both sides, calls or puts) or the whole "All setups" list moved up here.
+  const [bestView, setBestView] = useState<"ALL" | Dir | "EVERY">("ALL");
   const [bestSort, setBestSort] = useState<BestSort>("STRENGTH");
   const [pulledAt, setPulledAt] = useState(0);
   const [marketLive, setMarketLive] = useState(isMarketLive);
@@ -249,7 +254,7 @@ function EllyPage() {
     try {
       const w: unknown = JSON.parse(window.localStorage.getItem(WATCH_KEY) ?? "null");
       if (Array.isArray(w)) setExtras([...new Set(w.filter((s): s is string => typeof s === "string" && TICKER.test(s) && !PINNED.includes(s)))].slice(0, MAX_EXTRA));
-      setSound(window.localStorage.getItem(SOUND_KEY) !== "off");
+      setSound(window.localStorage.getItem(SOUND_KEY) === "on");
       setClearedAt(Number(window.localStorage.getItem(NEW_DAY_KEY)) || 0);
       const saved = window.localStorage.getItem(SORT_KEY);
       if (SORTS.some(([k]) => k === saved)) setSort(saved as ListSort);
@@ -467,6 +472,38 @@ function EllyPage() {
   const top = "rounded-full border border-pill bg-card px-3 py-1.5 text-[13px] font-semibold shadow-box";
   const box = "rounded-lg border-[1.5px] border-edge bg-card shadow-box";
 
+  const allSetups = (
+        <section aria-label="All setups" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h2 className="text-lg font-bold">All setups</h2>
+            <span className="rounded-full border border-pill px-2.5 py-0.5 text-[12px] font-bold tabular-nums">{sessionOpen ? `${nowCount} at the pullback now · ${ripe.length} pass every gate` : `${ripe.length} beyond yesterday's range`}</span>
+            <form onSubmit={(e) => { e.preventDefault(); add(); }} className="ml-auto flex items-center gap-2">
+              <input value={draft} onChange={(e) => { setDraft(e.target.value); setListPage(0); }} placeholder="Find or add a ticker" aria-label="Find or add a ticker" className="w-40 rounded-full border border-pill bg-card px-3 py-1 text-[13px] shadow-box" />
+              <button type="submit" className="rounded-full bg-foreground px-3 py-1 text-[13px] font-semibold text-background shadow-box">Add</button>
+            </form>
+            <div role="group" aria-label="Show" className="flex basis-full flex-wrap items-center gap-1.5">
+              {SHOWS.map(([key, label]) => <button key={key} type="button" aria-pressed={show === key} onClick={() => { setShow(key); setListPage(0); }} className={pill(show === key)}>{label}</button>)}
+              <span className="ml-2 text-[12.5px] font-semibold text-muted-foreground">Sort</span>
+              {SORTS.map(([key, label]) => <button key={key} type="button" aria-pressed={sort === key} onClick={() => { setSort(key); store(SORT_KEY, key); setListPage(0); }} className={pill(sort === key)}>{label}</button>)}
+            </div>
+          </div>
+          {listed.length === 0 && <p className="text-[14px] text-muted-foreground">{gaps.length === 0 ? `Scanning all ${SCAN_UNIVERSE.length}…` : checking ? "Checking yesterday's highs and lows…" : query ? `${query} is not in the list — press Add to put it on the page.` : show === "NOW" ? "Nothing is at its pullback right now." : show === "ALMOST" ? "Nothing is one gate short right now." : "Nothing passes the gates right now."}</p>}
+          {listed.length > 0 && (
+            <ol className="grid">
+              {listed.slice(listAt * LIST_PER_PAGE, (listAt + 1) * LIST_PER_PAGE).map((row) => <ListRow key={row.symbol} row={row} on={selected?.symbol === row.symbol} onOpen={() => openChart(row.symbol)} />)}
+            </ol>
+          )}
+          {listPages > 1 && (
+            <div className="flex items-center justify-center gap-3 text-[13px] font-semibold">
+              <button type="button" disabled={listAt === 0} onClick={() => setListPage(listAt - 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Previous</button>
+              <span className="tabular-nums text-muted-foreground">{listAt + 1} / {listPages}</span>
+              <button type="button" disabled={listAt >= listPages - 1} onClick={() => setListPage(listAt + 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Next</button>
+            </div>
+          )}
+          <p className="border-t border-divider pt-2 text-[12px] text-muted-foreground">Buy = the entry fired on the chart · At the pullback = at the level or the 8 EMA now · Wait = passes every gate but extended · Almost = one gate short. Stops and targets marked ≈ are guides from 5-minute closes; the chart has the exact ones.</p>
+        </section>
+  );
+
   return (
     <div className="min-h-dvh bg-background text-foreground">
       <header className="relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-divider px-3 py-2.5 shadow-box sm:px-6 sm:py-3">
@@ -510,9 +547,18 @@ function EllyPage() {
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h2 className="text-xl font-extrabold">What to trade today</h2>
             <p className="text-[12.5px] text-muted-foreground"><LiveClock at={pulledAt} live={marketLive} /></p>
-            <div role="group" aria-label="Qualifying ticker direction" className="flex flex-wrap gap-1.5">
-              {([["ALL", "Both"], ["LONG", "Calls"], ["SHORT", "Puts"]] as const).map(([key, label]) => <Button key={key} variant="outline" size="sm" aria-pressed={bestSide === key} className={pill(bestSide === key)} onClick={() => { setBestSide(key); setBestPage(0); }}>{label}</Button>)}
-            </div>
+            <Select value={bestView} onValueChange={(value) => {
+              const option = VIEWS.find(([key]) => key === value);
+              if (!option) return;
+              setBestView(option[0]);
+              if (option[0] !== "EVERY") setBestSide(option[0]);
+              setBestPage(0);
+            }}>
+              <SelectTrigger aria-label="Show which tickers" className="w-[150px] max-w-full rounded-full border-brand bg-brand font-semibold text-background shadow-box">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>{VIEWS.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+            </Select>
             <Select value={bestSort} onValueChange={(value) => {
               const option = BEST_SORTS.find(([key]) => key === value);
               if (!option) return;
@@ -532,8 +578,8 @@ function EllyPage() {
                   : `gapped ${ELLY_CONFIG.gapMinPct}%+ beyond yesterday's range and holding their side of the premarket range. Wait for the open, the break and the pullback`}.`}
             </p>
           </div>
-          {gaps.length > 0 && best.length === 0 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : "Nothing clears the extra filter right now. Every setup that passes the gates is in the list below."}</p>}
-          {best.length > 0 && (
+          {bestView !== "EVERY" && gaps.length > 0 && best.length === 0 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : "Nothing clears the extra filter right now. Every setup that passes the gates is in the list below."}</p>}
+          {bestView !== "EVERY" && best.length > 0 && (
             <ol className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-3">
               {visibleBest.map((r, i) => {
                 const row = table.get(r.symbol), move = momentum.get(r.symbol);
@@ -541,7 +587,7 @@ function EllyPage() {
               })}
             </ol>
           )}
-          {bestPages > 1 && (
+          {bestView !== "EVERY" && bestPages > 1 && (
             <nav aria-label="What to trade today pages" className="flex items-center justify-center gap-3 text-[13px] font-semibold">
               <Button variant="outline" size="sm" disabled={bestAt === 0} onClick={() => setBestPage(bestAt - 1)}>Previous</Button>
               <span className="tabular-nums text-muted-foreground">{bestAt * bestPerPage + 1}–{Math.min((bestAt + 1) * bestPerPage, best.length)} of {best.length}</span>
@@ -549,40 +595,13 @@ function EllyPage() {
             </nav>
           )}
         </section>
+        {bestView === "EVERY" && allSetups}
 
         <div ref={detailRef} className="scroll-mt-3">
           {selected ? <Detail a={selected} box={box} levelSet={CORE.levelSet} {...(extras.includes(selected.symbol) ? { onRemove: () => saveExtras(extras.filter((x) => x !== selected.symbol)) } : {})} /> : <div className={`p-5 text-[15px] text-muted-foreground ${box}`}>{busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</div>}
         </div>
 
-        <section aria-label="All setups" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h2 className="text-lg font-bold">All setups</h2>
-            <span className="rounded-full border border-pill px-2.5 py-0.5 text-[12px] font-bold tabular-nums">{sessionOpen ? `${nowCount} at the pullback now · ${ripe.length} pass every gate` : `${ripe.length} beyond yesterday's range`}</span>
-            <form onSubmit={(e) => { e.preventDefault(); add(); }} className="ml-auto flex items-center gap-2">
-              <input value={draft} onChange={(e) => { setDraft(e.target.value); setListPage(0); }} placeholder="Find or add a ticker" aria-label="Find or add a ticker" className="w-40 rounded-full border border-pill bg-card px-3 py-1 text-[13px] shadow-box" />
-              <button type="submit" className="rounded-full bg-foreground px-3 py-1 text-[13px] font-semibold text-background shadow-box">Add</button>
-            </form>
-            <div role="group" aria-label="Show" className="flex basis-full flex-wrap items-center gap-1.5">
-              {SHOWS.map(([key, label]) => <button key={key} type="button" aria-pressed={show === key} onClick={() => { setShow(key); setListPage(0); }} className={pill(show === key)}>{label}</button>)}
-              <span className="ml-2 text-[12.5px] font-semibold text-muted-foreground">Sort</span>
-              {SORTS.map(([key, label]) => <button key={key} type="button" aria-pressed={sort === key} onClick={() => { setSort(key); store(SORT_KEY, key); setListPage(0); }} className={pill(sort === key)}>{label}</button>)}
-            </div>
-          </div>
-          {listed.length === 0 && <p className="text-[14px] text-muted-foreground">{gaps.length === 0 ? `Scanning all ${SCAN_UNIVERSE.length}…` : checking ? "Checking yesterday's highs and lows…" : query ? `${query} is not in the list — press Add to put it on the page.` : show === "NOW" ? "Nothing is at its pullback right now." : show === "ALMOST" ? "Nothing is one gate short right now." : "Nothing passes the gates right now."}</p>}
-          {listed.length > 0 && (
-            <ol className="grid">
-              {listed.slice(listAt * LIST_PER_PAGE, (listAt + 1) * LIST_PER_PAGE).map((row) => <ListRow key={row.symbol} row={row} on={selected?.symbol === row.symbol} onOpen={() => openChart(row.symbol)} />)}
-            </ol>
-          )}
-          {listPages > 1 && (
-            <div className="flex items-center justify-center gap-3 text-[13px] font-semibold">
-              <button type="button" disabled={listAt === 0} onClick={() => setListPage(listAt - 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Previous</button>
-              <span className="tabular-nums text-muted-foreground">{listAt + 1} / {listPages}</span>
-              <button type="button" disabled={listAt >= listPages - 1} onClick={() => setListPage(listAt + 1)} className="rounded-full border border-pill bg-card px-3 py-1 shadow-box disabled:opacity-40">Next</button>
-            </div>
-          )}
-          <p className="border-t border-divider pt-2 text-[12px] text-muted-foreground">Buy = the entry fired on the chart · At the pullback = at the level or the 8 EMA now · Wait = passes every gate but extended · Almost = one gate short. Stops and targets marked ≈ are guides from 5-minute closes; the chart has the exact ones.</p>
-        </section>
+        {bestView !== "EVERY" && allSetups}
 
         <section aria-label="Bullish and bearish today" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
           <div>
