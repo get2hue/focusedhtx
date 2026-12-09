@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dataDate } from "@/lib/data-date";
 import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme } from "@/components/PageChrome";
+import { contractTerm } from "@/lib/matty/contract";
 import { MATTY_CONFIG } from "@/lib/matty/config";
 import { BATCH, loadDaily, loadFiveMinute, loadHourly, preloadScan } from "@/lib/matty/data";
 import { atr, rankSignals, scanTicker, SETUPS, signalsToCsv, TF_NAME, toDaily, type Level, type ScanResult, type Setup, type Signal, type Status } from "@/lib/matty/engine";
@@ -168,6 +169,18 @@ function MattyPage() {
   };
 
   const signals = useMemo(() => rankSignals(results.flatMap((r) => r.signals)), [results]);
+  // The banner: the best fired setup of the scan (the ranking's first), with the contract length it needs.
+  const call = useMemo(() => {
+    const s = signals.find((x) => x.status === "TRIGGERED");
+    const plan = s && results.find((r) => r.plan.ticker === s.ticker)?.plan;
+    return s && plan ? { s, now: s.bars.at(-1)?.c ?? plan.price, term: contractTerm(s, s.bars.at(-1)?.c ?? plan.price, plan.dayAtr) } : null;
+  }, [signals, results]);
+  const showCall = () => {
+    if (!call) return;
+    setStatus("TRIGGERED"); setSetup("All");
+    const id = `sig-${call.s.ticker}-${call.s.setup}-${call.s.tf}`.replace(/\s/g, "");
+    window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+  };
   const bySetup = signals.filter((s) => setup === "All" || s.setup === setup);
   const shown = bySetup.filter((s) => status === "All" || s.status === status);
   const count = (f: StatusFilter) => bySetup.filter((s) => f === "All" || s.status === f).length;
@@ -194,6 +207,21 @@ function MattyPage() {
       </header>
 
       <main className="mx-auto grid max-w-[1200px] gap-5 px-3 py-4 sm:gap-7 sm:px-6 sm:py-6">
+        {call && (
+          <section aria-label="Best setup now" aria-live="polite" className={`grid gap-1.5 rounded-lg p-3 text-background shadow-box sm:px-4 ${call.s.side === "Calls" ? "bg-long" : "bg-short"}`}>
+            <span className="text-[11.5px] font-extrabold uppercase tracking-[0.14em] opacity-90">Best setup to take · scanned {scannedAt} ET</span>
+            <button type="button" onClick={showCall} className="grid gap-1 text-left" aria-label={`${call.s.ticker} ${call.s.side}. Show its card`}>
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-background px-2.5 py-0.5 text-[12.5px] font-extrabold uppercase tracking-wide text-foreground">{call.s.side === "Calls" ? "▲ Calls" : "▼ Puts"}</span>
+                <span className="text-[19px] font-extrabold leading-tight sm:text-[23px]">{call.s.ticker} — {call.s.setup} · {TF_NAME[call.s.tf]}</span>
+                <span className="text-[15px] font-bold tabular-nums">Now {price(call.now)}</span>
+              </span>
+              <span className="text-[14px] font-semibold tabular-nums">Fired at {price(call.s.trigger)} · Stop {price(call.s.stop)} · Target 1 {price(call.s.t1)} · Target 2 {price(call.s.t2)} · Premium stop {call.s.premiumStop}</span>
+              <span className="text-[15px] font-extrabold" data-testid="contract-term">Contract: {call.term.label}</span>
+              <span className="text-[13px] font-semibold opacity-95">{call.term.why} An estimate from the price chart, not from option prices.</span>
+            </button>
+          </section>
+        )}
         <section aria-label="Watchlist" className="grid gap-2">
           <h2 className="text-[13px] font-bold text-muted-foreground">Watchlist</h2>
           <div className="flex flex-wrap items-center gap-2">
@@ -326,7 +354,7 @@ function SignalCard({ s }: { s: Signal }) {
     ["Premium stop", s.premiumStop],
   ];
   return (
-    <article data-status={STATUS_WORD[s.status]} data-setup={s.setup} className={`grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4 border-l-[5px] ${calls ? "border-l-long" : "border-l-short"}`}>
+    <article id={`sig-${s.ticker}-${s.setup}-${s.tf}`.replace(/\s/g, "")} data-status={STATUS_WORD[s.status]} data-setup={s.setup} className={`grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4 border-l-[5px] ${calls ? "border-l-long" : "border-l-short"}`}>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-xl font-bold">{s.ticker}</h3>
         <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${statusClass}`}>{STATUS_WORD[s.status]}</span>

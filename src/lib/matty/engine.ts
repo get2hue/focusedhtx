@@ -407,7 +407,7 @@ export function rankSignals(list: Signal[], cfg: MattyConfig = MATTY_CONFIG): Si
     || Number(b.flow === "Yes") - Number(a.flow === "Yes") || Number(b.thin) - Number(a.thin) || rewardRisk(b) - rewardRisk(a));
 }
 
-export type Plan = { ticker: string; price: number; above: Level | null; below: Level | null; callsTarget: number | null; putsTarget: number | null; status: Record<Setup, Status | null> };
+export type Plan = { ticker: string; price: number; above: Level | null; below: Level | null; callsTarget: number | null; putsTarget: number | null; /** The stock's usual daily range (ATR), for the contract length. */ dayAtr: number; status: Record<Setup, Status | null> };
 export type ScanResult = { signals: Signal[]; plan: Plan; levels: Level[]; thin: Zone[] };
 
 /** An entry whose first target price has already reached has nothing left to take: it is shown as Watch, never as Fired. */
@@ -439,7 +439,7 @@ export function scanTicker(ticker: string, dailyRaw: Bar[], hourlyRaw: Bar[], m5
   return {
     signals, levels, thin,
     plan: {
-      ticker, price: live, above, below,
+      ticker, price: live, above, below, dayAtr: atr(d, cfg.atrPeriod),
       callsTarget: above ? nextLevels(levels, above.high, true)[0]?.mid ?? null : null,
       putsTarget: below ? nextLevels(levels, below.low, false)[0]?.mid ?? null : null,
       status: { Box: best("Box"), "Gap Fill": best("Gap Fill"), "Get Money": best("Get Money"), "Blind Man": best("Blind Man") },

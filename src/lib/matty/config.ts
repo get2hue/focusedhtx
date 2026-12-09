@@ -58,5 +58,7 @@ export const MATTY_CONFIG = {
   /** SPX gamma stack example threshold; unused until a gamma provider is connected. */
   gammaStack: 1_500_000_000,
   chartBars: 90,
+  /** Contract length for the banner: the trading days Target 1 is away at the usual daily range, times `cushion`, never under the setup timeframe's floor nor over `maxDays` (calendar days to expiry). */
+  contract: { cushion: 3, maxDays: 60, minDays: { "5m": 2, "15m": 3, "1H": 5, "4H": 7, D: 14, W: 30 } },
 };
 export type MattyConfig = typeof MATTY_CONFIG;

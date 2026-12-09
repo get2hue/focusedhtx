@@ -69,3 +69,5 @@
 - [x] EllyD: wider trade list, 3 rows per page, most-lined-up first, dense cards (Dec 9)
 - [x] EllyD: Small cap / Large cap filter (hand-kept list, under ~$10B = small) (Dec 9)
 - [x] EllyD top bar: buttons on the dropdown's line, short status + price date underneath (Dec 9)
+
+- [x] Matty: live alert banner naming the best setup to take and the contract length (days to expiry) for it.

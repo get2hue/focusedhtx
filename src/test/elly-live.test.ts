@@ -134,23 +134,24 @@ describe("EllyD ripe now: the 8 EMA tap", () => {
 describe("EllyD what to trade today", () => {
   const pre = [...flat(10, 99), ...flat(10, 101)];
   const g = (sym: string, p: number[], session: number[], prev = 98) => gapOf({ ...feed(sym, p, session), prev })!;
-  it("lists every ripe stock still moving its way, the most lined-up first, a stock that never gapped last", () => {
+  it("lists only setups with at least four of the five conditions lined up", () => {
     const at = g("AT", pre, [102, 103, 101.05]);
     const far = g("FAR", pre, [102, 103]);
     // Passes every gate but never gapped: premarket sat at yesterday's close.
     const noGap = g("FLAT", [...flat(10, 97), ...flat(10, 98)], [100.5, 101]);
     const ripe = rankRipe([], rankLive([far, at, noGap], OPEN + 900), 1, true);
     expect(ripe.map((r) => r.symbol).sort()).toEqual(["AT", "FAR", "FLAT"]);
-    expect(bestOf(ripe, null).map((r) => r.symbol)).toEqual(["AT", "FAR", "FLAT"]);
+    // AT sits at its pullback (4 of 5); FAR is extended and FLAT never gapped: both pass the gates but miss the floor.
+    expect(bestOf(ripe, null).map((r) => r.symbol)).toEqual(["AT"]);
     const by = new Map(ripe.map((r) => [r.symbol, r]));
     expect(strengthOf(by.get("AT")!, null).score).toBeGreaterThan(strengthOf(by.get("FAR")!, null).score);
     // The market read adds one condition for the side it agrees with and never removes a stock.
     expect(strengthOf(by.get("FAR")!, "UP").score).toBe(strengthOf(by.get("FAR")!, "DOWN").score + 1);
     expect(strengthOf(by.get("FAR")!, "UP").of).toBe(5);
   });
-  it("retains every qualifying live setup beyond the former six-stock cap", () => {
-    const gaps = Array.from({ length: 17 }, (_, i) => g(`GOOD${i}`, pre, [102, 103]));
-    const ripe = rankRipe([], rankLive(gaps, OPEN + 600), 1, true);
+  it("retains every top-quality live setup, with no cap on how many", () => {
+    const gaps = Array.from({ length: 17 }, (_, i) => g(`GOOD${i}`, pre, [102, 103, 101.05]));
+    const ripe = rankRipe([], rankLive(gaps, OPEN + 900), 1, true);
     expect(bestOf(ripe, null).map((r) => r.symbol).sort()).toEqual(gaps.map((r) => r.symbol).sort());
   });
   it("retains every qualifying morning setup beyond the former six-stock cap", () => {
@@ -165,7 +166,10 @@ describe("EllyD what to trade today", () => {
     expect(fadedRipe).toHaveLength(1);
     expect(bestOf(fadedRipe, null)).toEqual([]);
     const ripe = rankRipe([], rankLive([g("FAR", pre, [102, 103])], OPEN + 600), 1, true);
-    expect(bestOf(ripe, "DOWN").map((r) => r.symbol)).toEqual(["FAR"]);
-    expect(bestOf(ripe, "UP").map((r) => r.symbol)).toEqual(["FAR"]);
+    // An extended gapper is short of the floor on its own; the market agreeing lifts it, and the market never removes a side.
+    expect(bestOf(ripe, "DOWN")).toEqual([]);
+    const at = rankRipe([], rankLive([g("AT", pre, [102, 103, 101.05])], OPEN + 900), 1, true);
+    expect(bestOf(at, "DOWN").map((r) => r.symbol)).toEqual(["AT"]);
+    expect(bestOf(at, "UP").map((r) => r.symbol)).toEqual(["AT"]);
   });
 });

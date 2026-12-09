@@ -210,10 +210,13 @@ export function strengthOf(r: Ripe, tone: Market["tone"] | null): Strength {
 export function bestOf(ripe: readonly Ripe[], tone: Market["tone"] | null): Ripe[] {
   const sign = (r: Ripe) => (r.dir === "LONG" ? 1 : -1);
   const score = new Map(ripe.map((r) => [r, strengthOf(r, tone).score]));
+  const { minScore, minScorePre } = ELLY_CONFIG.best;
   return ripe
     .filter((r) => r.status === "PRE"
       ? r.gapper || (r.pick?.hold ?? 0) >= ELLY_CONFIG.pick.holdMin
       : r.gapper ? sign(r) * (r.changePct - r.gapPct) > 0 : sign(r) * r.changePct > 0)
+    // The quality floor: only setups with nearly every condition lined up are worth listing.
+    .filter((r) => (score.get(r) ?? 0) >= (r.status === "PRE" ? minScorePre : minScore))
     .sort((a, b) => (score.get(b) ?? 0) - (score.get(a) ?? 0)
       || RIPE_ORDER[a.status] - RIPE_ORDER[b.status]
       || (a.status === "PRE" ? (b.pick?.score ?? 0) - (a.pick?.score ?? 0) : sign(b) * b.changePct - sign(a) * a.changePct)
