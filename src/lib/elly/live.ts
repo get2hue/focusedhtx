@@ -243,6 +243,17 @@ export function bestOf(ripe: readonly Ripe[], tone: Market["tone"] | null, max: 
     .slice(0, max);
 }
 
+/** Keep qualifying incumbents in place using their newest data; ranked newcomers fill vacancies only. */
+export function steadyBest(previous: readonly string[], ranked: readonly Ripe[], max: number = ELLY_CONFIG.best.max): Ripe[] {
+  const key = (r: Ripe) => `${r.symbol}:${r.dir}`;
+  const latest = new Map(ranked.map((r) => [key(r), r]));
+  const kept = previous.flatMap((id) => { const r = latest.get(id); return r ? [r] : []; });
+  const used = new Set(kept.map(key));
+  const out = [...kept, ...ranked.filter((r) => !used.has(key(r)))].slice(0, max);
+  // Readiness may change, but score and price fluctuations never shuffle a still-valid row.
+  return out.sort((a, b) => Number(a.status === "WAIT") - Number(b.status === "WAIT"));
+}
+
 // ---- setup types: the list grouped by the pullback on offer ----
 // Display only: the same matches, named by what the sheet says to do with them now.
 export const SETUP_TYPES = [

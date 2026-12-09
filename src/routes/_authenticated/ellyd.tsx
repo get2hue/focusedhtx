@@ -10,7 +10,7 @@ import { BEST_SORTS, intradayMomentum, sortBest, type BestSort } from "@/lib/ell
 import { DEFAULT_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/lib/elly/config";
 import { knownDayRanges, loadDaily, loadDayRanges, loadFiveMinute, loadGapFeeds } from "@/lib/elly/data";
 import { gapOf, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type Pick } from "@/lib/elly/gaps";
-import { bestOf, boardOf, confirmRipe, groupBest, marketRead, rankLive, rankRipe, SETUP_TYPES, strengthOf, whyOf, type Live, type Ripe, type SetupType, type Why } from "@/lib/elly/live";
+import { bestOf, boardOf, confirmRipe, groupBest, marketRead, rankLive, rankRipe, SETUP_TYPES, steadyBest, strengthOf, whyOf, type Live, type Ripe, type SetupType, type Why } from "@/lib/elly/live";
 import { belongsToBoard, isNewDay, lastOpen, lastStart } from "@/lib/elly/session";
 import { Switch } from "@/components/ui/switch";
 import { SCAN_UNIVERSE, capOf } from "@/lib/elly/universe";
@@ -256,6 +256,7 @@ function EllyPage() {
   const [bestView, setBestView] = useState<"ALL" | Dir | "EVERY">("ALL");
   const [bestSort, setBestSort] = useState<BestSort>("STRENGTH");
   const [bestCap, setBestCap] = useState<(typeof CAPS)[number][0]>("ALL");
+  const [shortlist, setShortlist] = useState<{ scope: string; keys: string[] }>({ scope: "", keys: [] });
   const [bestGroup, setBestGroup] = useState<"ALL" | SetupType>("ALL");
   const [groupPage, setGroupPage] = useState(0);
   const cardCols = useCardCols();
@@ -448,7 +449,15 @@ function EllyPage() {
     return { topList: bestOf(ok, tone, Infinity), dropped: no, unchecked: wait };
   }, [candidates, bySymbol, tone]);
   const topPick = topList.find((r) => strengthOf(r, tone).score >= (r.status === "PRE" ? ELLY_CONFIG.best.minScorePre : ELLY_CONFIG.best.minScore)) ?? null;
-  const bestMatches = useMemo(() => bestOf(topList.filter((r) => (bestSide === "ALL" || r.dir === bestSide) && (bestCap === "ALL" || capOf(r.symbol) === bestCap) && (bestSort !== "GAPPED" || r.gapper)), tone), [topList, bestSide, bestCap, bestSort, tone]);
+  const shortlistScope = `${epoch}:${clearedAt}:${boardActive}:${sessionOpen}:${bestSide}:${bestCap}:${bestSort === "GAPPED"}`;
+  const bestMatches = useMemo(() => {
+    const ranked = bestOf(topList.filter((r) => (bestSide === "ALL" || r.dir === bestSide) && (bestCap === "ALL" || capOf(r.symbol) === bestCap) && (bestSort !== "GAPPED" || r.gapper)), tone, Infinity);
+    return steadyBest(shortlist.scope === shortlistScope ? shortlist.keys : [], ranked);
+  }, [topList, bestSide, bestCap, bestSort, tone, shortlist, shortlistScope]);
+  useEffect(() => {
+    const keys = bestMatches.map((r) => `${r.symbol}:${r.dir}`);
+    if (shortlist.scope !== shortlistScope || keys.join(",") !== shortlist.keys.join(",")) setShortlist({ scope: shortlistScope, keys });
+  }, [bestMatches, shortlist, shortlistScope]);
   // The groups always lead with their strongest ticker, whatever order the cards below are sorted in.
   const bestGroups = useMemo(() => groupBest(sortBest(bestMatches, bestSort === "GAPPED" ? "GAPPED" : "STRENGTH", momentum)), [bestMatches, bestSort, momentum]);
   const callouts = useMemo(() => sortBest(bestMatches, bestSort === "GAPPED" ? "GAPPED" : "STRENGTH", momentum), [bestMatches, bestSort, momentum]);

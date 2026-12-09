@@ -86,3 +86,4 @@
 - [x] EllyD: replace Previous / Next with orange arrows
 - [x] EllyD: replace the 40-ticker decision list with six strongest confirmed setups, ready pullbacks before runners; keep All setups available.
 - [x] EllyD: explain why the current shortlisted tickers qualify and how their order is chosen.
+- [x] EllyD: keep qualified shortlist tickers steady through live refreshes; replace invalid ones only and verify live prices continue.
