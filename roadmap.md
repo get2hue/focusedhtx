@@ -138,3 +138,4 @@
 - [x] Potter: CDW 2H differs from the user's chart — fix phantom extended-hours prints and redraw box lines on the real bounce prices
 - [x] Potter: lines on the outer candle bodies (NU example); entry = hourly candle close outside the box on every timeframe
 - [x] Potter: enforce the 1H-close entry on every offered timeframe and rank Ready setups nearest to entry
+- [x] Potter: Fired only on a fresh 1H close above/below the box or through cost basis, on every timeframe; stale breaks leave Fired

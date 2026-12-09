@@ -29,8 +29,10 @@ export const POTTER_CONFIG = {
   breakAtr: 0.1,
   /** Price within this many ATRs of a trigger line is READY. */
   readyAtr: 0.35,
-  /** An hourly candle closing outside a box is the entry on every timeframe's box. */
+  /** A 1H candle closing out of a box or through its cost basis is the only entry, on every timeframe's box. */
   hourlyConfirm: true,
+  /** ...and it stays Fired while that close is one of this many newest closed 1H candles (the user chose 1: gone at the next hourly close). */
+  hourlyFreshBars: 1,
   /** A trigger stays actionable for this many closed candles. */
   freshBars: 2,
   /** Average wick beyond the body (in ATRs) above which a box is DIRTY. */

@@ -45,8 +45,8 @@ const TICKER = /^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/;
 const price = (n: number) => n.toFixed(2);
 /** The three states a setup can be in, in the order a decision reads them. */
 const STATES: [Status, string, string][] = [
-  ["TRIGGERED", "Fired", "Box breaks confirmed by a 1H close; cost basis entries kept"],
-  ["READY", "Ready", "Closest to entry first: box breaks need a 1H close"],
+  ["TRIGGERED", "Fired", "The latest 1H close above the box, below it or through cost basis"],
+  ["READY", "Ready", "Closest to entry first: each needs a 1H close"],
   ["WATCH", "Watch", "Setup forming: nothing to do yet"],
 ];
 type Side = "ALL" | "Long" | "Short";
@@ -303,7 +303,7 @@ function PotterPage() {
             <section aria-label="Box map" className="grid gap-3">
               <div>
                 <h2 className="text-lg font-bold">Box map <span className="text-[13px] font-medium text-muted-foreground">· where every ticker sits in its {TF_NAME[tf]} box</span></h2>
-                <p className="max-w-[80ch] text-[13px] text-muted-foreground">Cost basis is the middle of the box: above it the top is the next stop, below it the floor. A 1H close through the top or floor is the box entry; cost basis entries keep their own timeframe. Tap a ticker for its chart.</p>
+                <p className="max-w-[80ch] text-[13px] text-muted-foreground">Cost basis is the middle of the box: above it the top is the next stop, below it the floor. The only entry is a fresh 1H close through the top, the floor or cost basis. Tap a ticker for its chart.</p>
               </div>
               <div role="group" aria-label="Box map timeframe" className="flex flex-wrap items-center gap-1.5">
                 {TF_CHOICES.map((t) => (

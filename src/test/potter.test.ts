@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { aggregate, analyzeTf, applyHourlyBoxEntries, dropThinPrints, withHalfHours, firedOn, rankSignals, signalsOn, type ScanResult, type Signal, type Structure, type Tf, type TfAnalysis, findStructures, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
+import { aggregate, analyzeTf, applyHourlyEntries, dropThinPrints, withHalfHours, firedOn, rankSignals, signalsOn, type ScanResult, type Signal, type Structure, type Tf, type TfAnalysis, findStructures, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
 import { POTTER_CONFIG } from "@/lib/potter/config";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
@@ -242,7 +242,7 @@ describe("PotterBox scanner", () => {
 
   it("uses a closed 1H entry on every offered timeframe, Monthly through 1H", () => {
     const analyses = OFFERED.map(fakeAnalysis);
-    applyHourlyBoxEntries("TEST", analyses, [hourlyClose(112)], 112);
+    applyHourlyEntries("TEST", analyses, [hourlyClose(112)], 112);
     expect(analyses.map((a) => a.signal?.tf)).toEqual(OFFERED);
     for (const a of analyses) {
       expect(a.signal?.status).toBe("TRIGGERED");
@@ -255,15 +255,52 @@ describe("PotterBox scanner", () => {
     const a = fakeAnalysis("24H");
     a.box!.phase = "out"; a.box!.breakI = 0; a.box!.brokeDir = 1;
     a.signal = { setup: "Breakout", status: "TRIGGERED" } as Signal;
-    applyHourlyBoxEntries("TEST", [a], [hourlyClose(112), hourlyClose(105, 200)], 105);
+    applyHourlyEntries("TEST", [a], [hourlyClose(112), hourlyClose(105, 200)], 105);
     expect(a.signal).toBeNull();
   });
-  it("does not turn a cost basis entry into a box break while the 1H close is inside", () => {
+  const hours = (...closes: number[]) => closes.map((c, i) => hourlyClose(c, 100 + i * 100));
+  it("fires a cost basis entry only on the 1H close through cost basis, not on the higher timeframe's own close", () => {
+    // The 4H candle crossed cost basis, but no hourly candle just did: waiting, not Fired.
+    const stale = fakeAnalysis("4H");
+    stale.signal = { setup: "Cost Basis Break", status: "TRIGGERED" } as Signal;
+    applyHourlyEntries("TEST", [stale], hours(107, 107, 107), 107);
+    expect(stale.signal?.status).not.toBe("TRIGGERED");
+    // A 1H candle closes up through cost basis 105: Fired on every timeframe's box.
+    for (const tf of OFFERED) {
+      const a = fakeAnalysis(tf);
+      applyHourlyEntries("TEST", [a], hours(103, 107), 107);
+      expect(a.signal?.setup).toBe("Cost Basis Break");
+      expect(a.signal?.status).toBe("TRIGGERED");
+      expect(a.signal?.dir).toBe("Long");
+      expect(a.signal?.triggerTf).toBe("1H");
+      expect(a.signal?.trigger).toBe(107);
+      expect(a.signal?.firedAt).toBe(300);
+    }
+    // ...and down through it is the short.
+    const down = fakeAnalysis("24H");
+    applyHourlyEntries("TEST", [down], hours(107, 107, 103), 103);
+    expect(down.signal?.status).toBe("TRIGGERED");
+    expect(down.signal?.dir).toBe("Short");
+    // One hourly close later it is no longer an entry.
+    const late = fakeAnalysis("24H");
+    applyHourlyEntries("TEST", [late], hours(107, 103, 103), 103);
+    expect(late.signal?.status).not.toBe("TRIGGERED");
+  });
+  it("stops showing Fired once the 1H close that broke the box is no longer one of the newest hourly candles", () => {
+    const run = (...closes: number[]) => { const a = fakeAnalysis("4H"); applyHourlyEntries("TEST", [a], hours(...closes), closes[closes.length - 1]!); return a.signal; };
+    expect(POTTER_CONFIG.hourlyFreshBars).toBe(1);
+    const first = run(105, 112);
+    expect(first?.status).toBe("TRIGGERED");
+    expect(first?.firedAt).toBe(300);
+    // The next hourly candle closes, still above the box: the entry has passed, nothing is Fired or Ready.
+    expect(run(105, 112, 113)).toBeNull();
+    expect(run(105, 112, 113, 114, 115)).toBeNull();
+    // The same with the 4H candle itself closed outside (the user's BKNG card).
     const a = fakeAnalysis("4H");
-    const costBasis = { setup: "Cost Basis Break", status: "TRIGGERED" } as Signal;
-    a.signal = costBasis;
-    applyHourlyBoxEntries("TEST", [a], [hourlyClose(105)], 105);
-    expect(a.signal).toBe(costBasis);
+    a.box!.phase = "out"; a.box!.breakI = 0; a.box!.brokeDir = 1;
+    a.signal = { setup: "Breakout", status: "TRIGGERED" } as Signal;
+    applyHourlyEntries("TEST", [a], hours(105, 112, 113, 114, 115), 115);
+    expect(a.signal).toBeNull();
   });
   it("puts Ready setups nearest their entry first, even on a lower timeframe", () => {
     const sig = (ticker: string, tf: Tf, live: number, rr1: number) => ({ ticker, tf, live, status: "READY", trigger: 100, stop: 99, quality: "CLEAN", rr1, sameBoxOn: [], flags: [], bars: [], box: { atr: 1 } }) as unknown as Signal;
