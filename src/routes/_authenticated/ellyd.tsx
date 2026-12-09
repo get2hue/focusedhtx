@@ -411,7 +411,9 @@ function EllyPage() {
     return out;
   }, [rows, feeds]);
   const triggers = useMemo(() => rows.flatMap((r) => r.alerts.filter((a) => a.kind === "TRIGGER")).sort((a, b) => b.t - a.t), [rows]);
-  const selected = bySymbol.get(picked) ?? rows[0];
+  // A picked ticker whose prices are still on their way shows as loading, never as another ticker's chart.
+  const pickedLoading = picked !== "" && !bySymbol.has(picked) && watchlist.includes(picked) && !failed.includes(picked) && !feeds[picked];
+  const selected = bySymbol.get(picked) ?? (pickedLoading ? undefined : rows[0]);
   // The market read: SPY and QQQ against their own premarket range, once the session is open.
   const market = useMemo(() => {
     const idx = PINNED.flatMap((sym) => { const a = bySymbol.get(sym); return a && !a.premarket ? [a] : []; });
@@ -615,7 +617,7 @@ function EllyPage() {
               {bestGroups.map((g) => {
                 const lead = g.rows[0]!, long = lead.dir === "LONG", st = strengthOf(lead, tone), on = groupOn === g.type;
                 return (
-                  <button key={g.type} type="button" data-group={g.type} aria-pressed={on} title={g.hint} onClick={() => { setBestGroup(on ? "ALL" : g.type); setBestPage(0); }}
+                  <button key={g.type} type="button" data-group={g.type} aria-pressed={on} title={g.hint} onClick={() => { setBestGroup(on ? "ALL" : g.type); setBestPage(0); if (!on) openChart(lead.symbol); }}
                     className={`grid min-w-0 gap-1 rounded-lg border-[1.5px] px-3 py-2 text-left shadow-box ${on ? "border-brand bg-muted" : "border-edge bg-card"}`}>
                     <span className="flex items-baseline justify-between gap-2">
                       <span className="truncate text-[12px] font-bold uppercase tracking-wide text-muted-foreground">{g.label}</span>
@@ -651,7 +653,7 @@ function EllyPage() {
         {bestView === "EVERY" && allSetups}
 
         <div ref={detailRef} className="scroll-mt-3">
-          {selected ? <Detail a={selected} box={box} levelSet={CORE.levelSet} {...(extras.includes(selected.symbol) ? { onRemove: () => saveExtras(extras.filter((x) => x !== selected.symbol)) } : {})} /> : <div className={`p-5 text-[15px] text-muted-foreground ${box}`}>{busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</div>}
+          {selected ? <Detail a={selected} box={box} levelSet={CORE.levelSet} {...(extras.includes(selected.symbol) ? { onRemove: () => saveExtras(extras.filter((x) => x !== selected.symbol)) } : {})} /> : <div className={`p-5 text-[15px] text-muted-foreground ${box}`}>{pickedLoading ? `Loading ${picked}'s chart…` : busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</div>}
         </div>
 
         <section aria-label="Bullish and bearish today" className={`grid gap-3 p-3 sm:p-4 ${box}`}>

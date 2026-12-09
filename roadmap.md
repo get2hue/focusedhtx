@@ -76,3 +76,4 @@
 - [x] EllyD: verify pictured sorts preserve qualifying stocks and reorder correctly; Gapped 1%+ narrows at the exact directional cutoff.
 - [x] EllyD: group "What to trade today" by setup type with the strongest ticker leading each group; per-ticker "Why it qualifies" details (gates and strength checks with numbers).
 - [x] EllyD: cap "What to trade today" at the 40 strongest qualifying setups (intraday setups and gap ups/downs that meet the criteria).
+- [x] EllyD: picking a setup-type tile opens its strongest ticker's chart below; a picked ticker shows "Loading…" instead of another chart while its prices arrive.
