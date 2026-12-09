@@ -471,6 +471,61 @@
     .all-tools .chip-btn { padding: 5px 10px; font-size: 12px; }
     .sort-label { font-size: 12px; }
   }
+  /* ---- Look (user's pick, Dec 2026): "Sage and slate" in light, "Dusk" in dark. Each ticker is its own
+     raised card on a tinted page, the chart is set into the card, and the break direction colours the card. ---- */
+  :root {
+    --bg: #dde5df; --surface: #f8f9f5; --surface-2: #e9eee9; --border: #cfd8d1; --divider: #9aa8a0; --text-muted: #5d6a66;
+    --overlay: rgba(221,229,223,0.94); --raise: #f8f9f5;
+    --card: #f8f9f5; --card-border: #c6d0c9; --card-shadow: 0 1px 2px rgba(30,45,40,0.08), 0 10px 24px rgba(30,45,40,0.12);
+    --chart-bg: #f6f8f4; --chart-border: #d5dcd6;
+    --decision-bg: #eef2ed; --decision-border: #b9c5bd; --long-fill: #dff1ea; --long-border: #8fcabb; --short-fill: #f9e4e2; --short-border: #e7a9a6;
+    --topbar-bg: #24313a;
+  }
+  :root[data-theme="dark"] {
+    --bg: #1c222c; --surface: #2a323f; --surface-2: #343d4c; --border: #3e4857; --divider: #566173; --box-border: #6f7b8d;
+    --text: #e9ecf1; --text-muted: #a3adba; --pill-border: #66728a; --overlay: rgba(28,34,44,0.94); --raise: #3a4453;
+    --shadow: 0 1px 2px rgba(0,0,0,0.30), 0 10px 24px rgba(0,0,0,0.28); --shadow-pill: 0 4px 12px rgba(0,0,0,0.35);
+    --up-bg: rgba(31,199,168,0.16); --down-bg: rgba(255,89,103,0.16); --on-accent: #1c222c; --on-text: #1c222c;
+    --card: #2a323f; --card-border: #3e4857; --card-shadow: var(--shadow);
+    --chart-bg: #262e3a; --chart-border: #3e4857;
+    --decision-bg: #313a48; --decision-border: #4b5667; --long-fill: var(--up-bg); --long-border: #2f8f7d; --short-fill: var(--down-bg); --short-border: #a8525b;
+    --topbar-bg: #242b37; --head-bg: #313a48; --head-long: linear-gradient(180deg, #27473f, #2c3d40); --head-short: linear-gradient(180deg, #4a2f38, #3d323d);
+  }
+  body { background: var(--bg); }
+  /* Light: a dark slate top bar; everything inside it reads from these re-pointed colours. */
+  :root:not([data-theme="dark"]) .topbar {
+    --bg: #24313a; --surface: #33434e; --surface-2: #33434e; --text: #eef2f1; --text-muted: #b9c6c6; --text-soft: #dfe6e6;
+    --pill-border: #52646f; --border: #24313a; --on-text: #24313a; --up: #3ccab0; --up-strong: #5fd6bf; --down: #ff7d88; --down-strong: #ff9aa3;
+    --pill-bg: rgba(255,255,255,0.08); --stat-bg: rgba(255,255,255,0.08); --shadow: 0 1px 2px rgba(0,0,0,0.25); --shadow-pill: 0 3px 10px rgba(0,0,0,0.3);
+    color: var(--text);
+  }
+  .topbar { background: var(--topbar-bg); }
+  :root[data-theme="dark"] .topbar { border-bottom: 1px solid var(--border); }
+  .ticker-panel, .view-grid .ticker-panel { background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 16px; box-shadow: var(--card-shadow); }
+  .view-grid .ticker-panel::before, .view-grid .ticker-panel::after { display: none; }
+  .view-grid .charts-grid { --cg: 20px; gap: 20px var(--cg); }
+  .chart-box { box-shadow: none; border: 1px solid var(--chart-border); border-radius: 10px; background: var(--chart-bg); }
+  .decision { box-shadow: none; border-width: 1px; border-color: var(--decision-border); background: var(--decision-bg); }
+  .decision.long { background: var(--long-fill); border-color: var(--long-border); }
+  .decision.short, .decision.failed { background: var(--short-fill); border-color: var(--short-border); }
+  .activity, .watch { background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 16px 18px; box-shadow: var(--card-shadow); }
+  /* Light: the break direction is a coloured edge on the card. */
+  :root:not([data-theme="dark"]) .ticker-panel:has(.break-pill.long) { border-left: 5px solid var(--up); }
+  :root:not([data-theme="dark"]) .ticker-panel:has(.break-pill.short) { border-left: 5px solid var(--down); }
+  /* Dark: the break direction is a coloured band across the card's header. */
+  :root[data-theme="dark"] .ticker-panel { padding-top: 0; overflow: hidden; }
+  :root[data-theme="dark"] .ticker-panel .p-head { margin: 0 -16px; padding: 16px 16px 14px; background: var(--head-bg); border-bottom: 1px solid var(--border); }
+  :root[data-theme="dark"] .ticker-panel:has(.break-pill.long) { border-top: 4px solid var(--up); }
+  :root[data-theme="dark"] .ticker-panel:has(.break-pill.short) { border-top: 4px solid var(--down); }
+  :root[data-theme="dark"] .ticker-panel:has(.break-pill.long) .p-head { background: var(--head-long); }
+  :root[data-theme="dark"] .ticker-panel:has(.break-pill.short) .p-head { background: var(--head-short); }
+  :root[data-theme="dark"] .break-pill.long { background: var(--up); color: var(--on-text); }
+  :root[data-theme="dark"] .break-pill.short { background: var(--down); color: var(--on-text); }
+  @media (max-width: 599px) {
+    .ticker-panel, .view-grid .ticker-panel { padding: 12px; }
+    :root[data-theme="dark"] .ticker-panel { padding-top: 0; }
+    :root[data-theme="dark"] .ticker-panel .p-head { margin: 0 -12px; padding: 12px; }
+  }
 </style>
 </head>
 <body>
@@ -659,16 +714,16 @@
   };
 
   const CHART_COLORS = {
-    bg: "#f7f2e6",
-    sessionPremarket: "#f4ead5",
-    sessionRegular: "#f7f2e6",
+    bg: "#f6f8f4",
+    sessionPremarket: "#ecf0e9",
+    sessionRegular: "#f6f8f4",
     sessionAfterhours: "#e5e7ec",
     gridLine: "rgba(100, 116, 139, 0.11)",
     openDivider: "rgba(51, 65, 85, 0.48)",
-    axisBg: "#f7f2e6",
-    axisBorder: "#d6cdb6",
+    axisBg: "#f6f8f4",
+    axisBorder: "#d5dcd6",
     axisText: "#8f9488",
-    axisRule: "#e6dfcc",
+    axisRule: "#e3e8e3",
     entryLong: "#089981",
     entryShort: "#f23645",
     aPlusRing: "#f5b301",
@@ -697,13 +752,13 @@
   };
   const LIGHT_CHART_COLORS = { ...CHART_COLORS };
   const DARK_CHART_COLORS = {
-    bg: "#0b0c0e",
-    sessionRegular: "#0b0c0e",
-    sessionPremarket: "#15171b",
+    bg: "#262e3a",
+    sessionRegular: "#262e3a",
+    sessionPremarket: "#2f3846",
     openDivider: "rgba(203, 213, 225, 0.4)",
-    axisBg: "#0b0c0e",
-    axisText: "#7d8591",
-    axisRule: "#23262b",
+    axisBg: "#262e3a",
+    axisText: "#98a2b0",
+    axisRule: "#39424f",
     entryLong: "#1fc7a8",
     entryShort: "#ff5967",
     candleUp: "#1fc7a8",
@@ -717,7 +772,7 @@
     currentPrice: "#f2f3f5",
     crosshair: "rgba(226, 232, 240, 0.5)",
     crosshairPill: "#e5e7eb",
-    tagText: "#0b0c0e",
+    tagText: "#1c222c",
     pillBorder: "#717985",
   };
 

@@ -58,4 +58,5 @@
 - [x] Potter: recheck entry logic against the PotterBox sheet; refine for better entries.
 - [x] EllyD: recheck entry logic against the LE Model sheet; better and quicker entries.
 - [x] Matty: recheck entry logic against the MattyDayTrades sheet; better entries.
-- [ ] Focused home page: calmer, colour-separated reading layout — show preview pictures first, change nothing until the user picks.
+- [x] Focused home page: calmer, colour-separated reading layout — show preview pictures first, change nothing until the user picks.
+- [x] Focused: apply look B (Sage and slate) for light and C (Dusk) for dark.

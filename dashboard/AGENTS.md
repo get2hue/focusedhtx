@@ -8,3 +8,4 @@
 - The line chart's colour comes from `lineTone`: the first 15m break, else the day's direction. Why: the line must agree with the card's break tag.
 - Focused desktop: the last `@media (min-width: 900px)` block centres `body` at a capped `max-width`. Why: full width too wide.
 - All-list ties: tickers that broke on the same 15m candle are ordered by `lead` (the day's move the way they broke), never by list position. Why: list order put the Mag 7 on top every day.
+- The look lives in the last block of the `<style>`: page, card, chart-inset and top-bar colours are variables (`--card`, `--chart-bg`, `--topbar-bg`, ...), the light top bar re-points the shared variables inside `.topbar`, and the canvas backgrounds in `CHART_COLORS` / `DARK_CHART_COLORS` must equal `--chart-bg`. Why: the user picked "Sage and slate" (light) and "Dusk" (dark); cards replaced the divider lines.
