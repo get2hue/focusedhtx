@@ -2,7 +2,7 @@
 // light/dark bulb and the back-to-top arrow.
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { ArrowUp, ChevronDown, Lightbulb, LightbulbOff } from "lucide-react";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 
 /** The Focused dashboard's saved settings; its `theme` is shared so every page switches together. */
 const SETTINGS_KEY = "t2t_settings_v1";
@@ -132,21 +132,39 @@ export function NowTag({ now, trigger, long, fired }: { now: number | undefined;
   );
 }
 
+// One shared watcher tells every chart when the page's layout moved, so forty charts cost one measurement pass.
+const layoutSubs = new Set<() => void>();
+let layoutWatch: ResizeObserver | null = null, layoutFrame = 0;
+const layoutMoved = () => { if (!layoutFrame) layoutFrame = window.requestAnimationFrame(() => { layoutFrame = 0; for (const fn of [...layoutSubs]) fn(); }); };
+function onLayout(fn: () => void): () => void {
+  layoutSubs.add(fn);
+  if (!layoutWatch) { layoutWatch = new ResizeObserver(layoutMoved); layoutWatch.observe(document.body); window.addEventListener("resize", layoutMoved); }
+  return () => { layoutSubs.delete(fn); };
+}
+
 /**
- * A chart box's real width in whole pixels, so a chart is drawn at the size it is shown instead of being
- * stretched from a fixed drawing (stretching lands candles between pixels and blurs them).
+ * A chart box's real size in whole pixels plus the tiny shift that puts the drawing exactly on the screen's
+ * pixel grid. A chart is drawn at the size it is shown (stretching lands candles between pixels and blurs
+ * them), and text above a chart often leaves it a fraction of a pixel off the grid, which smears every edge.
+ * Put the ref on the holder and the style on the drawing inside it.
  */
-export function useBoxWidth<T extends HTMLElement>(fallback: number): [RefObject<T | null>, number] {
+export function useCrispBox<T extends HTMLElement>(fallback: number, min = 280): [RefObject<T | null>, number, CSSProperties, number] {
   const holder = useRef<T>(null);
-  const [width, setWidth] = useState(fallback);
+  const [box, setBox] = useState({ w: fallback, h: 0, x: 0, y: 0 });
   useEffect(() => {
     const el = holder.current;
     if (!el) return;
-    const fit = () => setWidth(Math.max(280, Math.round(el.clientWidth)));
+    const fit = () => {
+      const r = el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+      const snap = (v: number) => Math.round((Math.round(v * dpr) / dpr - v) * 1000) / 1000;
+      const next = { w: Math.max(min, Math.floor(el.clientWidth)), h: Math.floor(el.clientHeight), x: snap(r.left + window.scrollX), y: snap(r.top + window.scrollY) };
+      setBox((old) => (old.w === next.w && old.h === next.h && old.x === next.x && old.y === next.y ? old : next));
+    };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  return [holder, width];
+    const off = onLayout(fit);
+    return () => { ro.disconnect(); off(); };
+  }, [min]);
+  return [holder, box.w, { position: "relative", left: box.x, top: box.y }, box.h];
 }

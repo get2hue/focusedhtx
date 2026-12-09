@@ -21,4 +21,6 @@ export async function loadDaily(symbol: string): Promise<Bar[]> {
 }
 /** The daily and hourly feeds for several stocks in one request, ahead of a scan. */
 export const preloadScan = (symbols: readonly string[]) => preload(symbols, ["matty-d", "potter-h"], (sym, r) => r === "matty-d" && Boolean(cache.get(sym) && Date.now() - cache.get(sym)!.at < KEEP_MS));
+/** The 5-minute feed for the stocks of a batch that need it, in one request instead of one per stock. */
+export const preloadFiveMinute = (symbols: readonly string[]) => preload(symbols, ["potter-m"]);
 export { BATCH, loadFiveMinute, loadHourly };

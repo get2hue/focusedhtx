@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dataDate, type DataDate } from "@/lib/data-date";
-import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme, useBoxWidth } from "@/components/PageChrome";
+import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme, useCrispBox } from "@/components/PageChrome";
 import { contractTerm } from "@/lib/matty/contract";
 import { MATTY_CONFIG } from "@/lib/matty/config";
-import { BATCH, loadDaily, loadFiveMinute, loadHourly, preloadScan } from "@/lib/matty/data";
+import { BATCH, loadDaily, loadFiveMinute, loadHourly, preloadFiveMinute, preloadScan } from "@/lib/matty/data";
 import { atr, rankSignals, scanTicker, SETUPS, signalsToCsv, TF_NAME, toDaily, type Level, type ScanResult, type Setup, type Signal, type Status } from "@/lib/matty/engine";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
@@ -109,12 +109,25 @@ function MattyPage() {
         // Several stocks' history arrives in one request; each is then read from what came back.
         const chunk = list.slice(next, (next += BATCH));
         await preloadScan(chunk);
+        // First pass without intraday candles; the stocks that need 5-minute bars then get them in one request.
+        const first = new Map<string, { daily: Awaited<ReturnType<typeof loadDaily>>; hourly: Awaited<ReturnType<typeof loadHourly>>; r: ScanResult }>();
+        await Promise.all(chunk.map(async (sym) => {
+          try {
+            const [daily, hourly] = await Promise.all([loadDaily(sym), loadHourly(sym)]);
+            first.set(sym, { daily, hourly, r: scanTicker(sym, daily, hourly, [], now) });
+          } catch { /* counted as failed below */ }
+        }));
+        if (id !== runId.current) return;
+        const intraday = new Set(chunk.filter((sym) => { const f = first.get(sym); return f && needsFiveMinute(f.r, atr(toDaily(f.daily), MATTY_CONFIG.atrPeriod)); }));
+        if (intraday.size) await preloadFiveMinute([...intraday]);
         for (const sym of chunk) {
         if (id !== runId.current) return;
         try {
-          const [daily, hourly] = await Promise.all([loadDaily(sym), loadHourly(sym)]);
-          let r = scanTicker(sym, daily, hourly, [], now);
-          if (needsFiveMinute(r, atr(toDaily(daily), MATTY_CONFIG.atrPeriod))) {
+          const f = first.get(sym);
+          if (!f) throw new Error("no prices");
+          const { daily, hourly } = f;
+          let r = f.r;
+          if (intraday.has(sym)) {
             try { r = scanTicker(sym, daily, hourly, await loadFiveMinute(sym), now); } catch { /* keep the result without intraday entries */ }
           }
           found.push(r);
@@ -124,7 +137,7 @@ function MattyPage() {
         if (id === runId.current) {
           setProgress({ done, total: list.length });
           // A finished scan stays up until the new one is complete.
-          if ((done === BATCH || done % 24 === 0) && !lastScan) publish();
+          if ((done === BATCH || done % 96 === 0) && !lastScan) publish();
         }
         if (done % 8 === 0) await breathe();
         }
@@ -190,7 +203,7 @@ function MattyPage() {
     a.href = url; a.download = "matty-signals.csv"; a.click();
     URL.revokeObjectURL(url);
   };
-  const pill = (on: boolean) => `rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${on ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`;
+  const pill = (on: boolean) => `rounded-full border shadow-box px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${on ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`;
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
@@ -210,7 +223,7 @@ function MattyPage() {
       <main className="mx-auto grid max-w-[1200px] gap-5 px-3 py-4 sm:gap-7 sm:px-6 sm:py-6">
         {call && (
           <section aria-label="Best setup now" aria-live="polite" className={`grid gap-1.5 rounded-lg p-3 text-background shadow-box sm:px-4 ${call.s.side === "Calls" ? "bg-long" : "bg-short"}`}>
-            <span className="text-[11.5px] font-extrabold uppercase tracking-[0.14em] opacity-90">Best setup to take · scanned {scannedAt} ET</span>
+            <span className="text-[11.5px] font-extrabold uppercase tracking-[0.14em] opacity-90">Best setup to take{scannedAt ? ` · scanned ${scannedAt} ET` : " · still scanning"}</span>
             <button type="button" onClick={showCall} className="grid gap-1 text-left" aria-label={`${call.s.ticker} ${call.s.side}. Show its card`}>
               <span className="flex flex-wrap items-center gap-2">
                 <span className="rounded-full bg-background px-2.5 py-0.5 text-[12.5px] font-extrabold uppercase tracking-wide text-foreground">{call.s.side === "Calls" ? "▲ Calls" : "▼ Puts"}</span>
@@ -223,10 +236,11 @@ function MattyPage() {
             </button>
           </section>
         )}
+        {!call && progress && <p role="status" className="grid min-h-[8.5rem] place-items-center rounded-lg border border-edge bg-card p-3 text-[14px] font-semibold text-muted-foreground shadow-box">Finding the best setup…</p>}
         <section aria-label="Watchlist" className="grid gap-2">
           <h2 className="text-[13px] font-bold text-muted-foreground">Watchlist</h2>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-brand bg-brand shadow-box px-3 py-1 text-[13px] font-semibold text-on-brand">All · {POTTER_ALL.length} stocks</span>
+            <span className="rounded-full border border-brand bg-brand shadow-box px-3 py-1.5 text-[13px] font-semibold sm:py-1 text-on-brand">All · {POTTER_ALL.length} stocks</span>
             {extras.map((sym) => (
               <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-pill bg-card shadow-box py-1 pl-3 pr-1 text-[13px] font-semibold">
                 {sym}
@@ -235,14 +249,14 @@ function MattyPage() {
             ))}
             <form onSubmit={(e) => { e.preventDefault(); add(); }} className="flex gap-2">
               <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add ticker" aria-label="Add ticker" className="w-28 rounded-full border border-pill bg-card shadow-box px-3 py-1 text-[13px]" />
-              <button type="submit" className="rounded-full bg-foreground shadow-box px-3 py-1 text-[13px] font-semibold text-background">Add</button>
+              <button type="submit" className="rounded-full bg-foreground shadow-box px-3 py-1.5 text-[13px] font-semibold sm:py-1 text-background">Add</button>
             </form>
           </div>
         </section>
 
         <section aria-label="Signals" className="grid gap-4">
           <div className="grid gap-2">
-            <button type="button" aria-expanded={helpOpen} aria-controls="matty-filter-help" onClick={() => setHelpOpen(!helpOpen)} className="inline-flex items-center gap-2 justify-self-start rounded-full border border-pill bg-card shadow-box px-3 py-1 text-[13px] font-semibold">
+            <button type="button" aria-expanded={helpOpen} aria-controls="matty-filter-help" onClick={() => setHelpOpen(!helpOpen)} className="inline-flex items-center gap-2 justify-self-start rounded-full border border-pill bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold sm:py-1">
               <span aria-hidden="true" className="grid size-4 place-items-center rounded-full bg-brand text-[11px] font-bold text-on-brand">?</span>
               What the filters mean
               <span aria-hidden="true" className={`text-[10px] text-muted-foreground transition-transform ${helpOpen ? "rotate-180" : ""}`}>▼</span>
@@ -388,7 +402,7 @@ function SignalCard({ s }: { s: Signal }) {
 const MemoSignalCard = memo(SignalCard);
 
 function LevelChart({ s }: { s: Signal }) {
-  const [holder, W] = useBoxWidth<HTMLDivElement>(600);
+  const [holder, W, snap] = useCrispBox<HTMLDivElement>(600);
   const H = 240, padR = 92, padY = 12;
   const bars = s.bars;
   if (bars.length < 2) return null;
@@ -409,15 +423,15 @@ function LevelChart({ s }: { s: Signal }) {
   for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 12) labels[i]!.at = labels[i - 1]!.at + 12;
   return (
     <div ref={holder} className="min-w-0 overflow-hidden">
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block rounded-md bg-chart-surface ring-1 ring-inset ring-border" role="img" aria-label={`${s.ticker} ${TF_NAME[s.chartTf]} candles with the level zone, trigger, stop and targets`}>
-      <rect x={zoneX} y={y(s.zoneHigh)} width={W - padR - zoneX} height={Math.max(2, y(s.zoneLow) - y(s.zoneHigh))} className="fill-foreground/10 stroke-foreground/50" strokeWidth={1} />
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={snap} className="block rounded-md bg-chart-surface ring-1 ring-inset ring-border" role="img" aria-label={`${s.ticker} ${TF_NAME[s.chartTf]} candles with the level zone, trigger, stop and targets`}>
+      <rect x={Math.round(zoneX) + 0.5} y={Math.round(y(s.zoneHigh)) + 0.5} width={Math.round(W - padR - zoneX) - 1} height={Math.max(2, Math.round(y(s.zoneLow) - y(s.zoneHigh)))} className="fill-foreground/10 stroke-foreground/50" strokeWidth={1} />
       {bars.map((b, i) => (
         <g key={b.t} className={b.c >= b.o ? "stroke-long fill-long" : "stroke-short fill-short"}>
           <line x1={Math.round(x(i)) + 0.5} x2={Math.round(x(i)) + 0.5} y1={Math.round(y(b.h))} y2={Math.round(y(b.l))} strokeWidth={1} shapeRendering="crispEdges" />
           <rect x={Math.round(x(i)) + 0.5 - Math.max(1, Math.round(step * 0.32)) - 0.5} y={Math.round(y(Math.max(b.o, b.c)))} width={Math.max(1, Math.round(step * 0.32)) * 2 + 1} height={Math.max(1, Math.round(Math.abs(y(b.o) - y(b.c))))} stroke="none" shapeRendering="crispEdges" />
         </g>
       ))}
-      {lines.map((l) => <line key={l.label} x1={0} x2={W - padR} y1={y(l.p)} y2={y(l.p)} strokeWidth={1} strokeDasharray="2 3" className={l.cls} />)}
+      {lines.map((l) => <line key={l.label} x1={0} x2={W - padR} y1={Math.round(y(l.p)) + 0.5} y2={Math.round(y(l.p)) + 0.5} strokeWidth={1} strokeDasharray="2 3" shapeRendering="crispEdges" className={l.cls} />)}
       {labels.map((l) => <text key={l.text} x={W - padR + 4} y={l.at + 3} stroke="none" className={`text-[10px] font-semibold ${l.cls.replace(/stroke-\S+\s*/, "")}`}>{l.text}</text>)}
       <text x={4} y={H - 4} className="fill-muted-foreground text-[10px] font-semibold">{TF_NAME[s.chartTf]} candles</text>
     </svg>

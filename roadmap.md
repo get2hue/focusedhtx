@@ -120,3 +120,9 @@
 - [x] EllyD: the selected ticker must stay selected when the watchlist updates or new tickers arrive
 - [x] EllyD: 15min, 1hr and 4hr line charts for the selected watchlist ticker, in the marked space, in the trend colours
 - [x] EllyD: chart keeps a fixed height and width so everything stays in place
+- [x] All pages: speed pass (measure, fix slow loads)
+- [x] All pages: mobile pass (no sideways scroll, readable controls)
+- [x] All pages: find blurry charts and make them crisp
+- [x] EllyD: 15min line charts (Trend by timeframe + Session movers) start at today's market open
+- [x] EllyD: card backgrounds take the chart's cream background colour
+- [x] EllyD: Trend by timeframe charts taller, filling the empty space under them

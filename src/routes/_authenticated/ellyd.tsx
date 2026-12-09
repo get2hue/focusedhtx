@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type ChartView, clampView, followView, isDefaultView, panView, zoomView, MIN_VIEW_BARS } from "@/lib/chart-view";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Star } from "lucide-react";
-import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag } from "@/components/PageChrome";
+import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag, useCrispBox } from "@/components/PageChrome";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { customMarketSymbol } from "@/lib/market-symbol";
@@ -666,7 +666,7 @@ function EllyPage() {
               </span>
             </div>
           </div>
-          <div id="trade-today-details" hidden={tradeFolded} className="grid gap-3">
+          <div id="trade-today-details" hidden={tradeFolded} className="grid content-start gap-3 lg:min-h-[8.75rem]">
           {bestView !== "EVERY" && gaps.length > 0 && best.length === 0 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : unchecked ? `Checking ${unchecked} setups against their charts…` : "No confirmed setup right now — nothing to trade. The list fills in as prices move; All setups in the dropdown shows every ticker."}</p>}
           {bestView !== "EVERY" && bestGroups.length > 0 && (
             <div className="grid gap-2">
@@ -678,7 +678,7 @@ function EllyPage() {
                 const long = lead.dir === "LONG", st = strengthOf(lead, tone), on = picked === lead.symbol, gates = whyOf(lead, tone).gates;
                 return (
                   <Button key={lead.symbol} type="button" variant="outline" data-symbol={lead.symbol} data-group={g[0]} aria-pressed={on} title={g[2]} onClick={() => { setBestGroup("ALL"); openChart(lead.symbol); }}
-                    className={`grid h-auto min-w-0 items-stretch justify-stretch gap-1 rounded-lg border-[1.5px] px-3 py-2 text-left whitespace-normal shadow-box ${on ? "border-brand bg-muted" : "border-edge bg-card"}`}>
+                    className={`grid h-auto min-w-0 items-stretch justify-stretch gap-1 rounded-lg border-[1.5px] px-3 py-2 text-left whitespace-normal shadow-box ${on ? "border-brand bg-muted" : "border-edge bg-chart-warm"}`}>
                     <span className="flex items-baseline justify-between gap-2">
                       <span className="truncate text-[12px] font-bold uppercase tracking-wide text-muted-foreground">{g[1]}</span>
                       <span className="shrink-0 text-[12px] font-bold tabular-nums text-muted-foreground">${money(lead.price)}</span>
@@ -887,7 +887,7 @@ function Detail({ a, box, levelSet, onRemove }: { a: Analysis; box: string; leve
     : "bg-muted text-foreground";
   const tile = "rounded-lg border border-divider bg-background px-3 py-2";
   return (
-    <section aria-label={`${a.symbol} detail`} className={`grid min-w-0 content-start gap-4 p-3 sm:p-5 ${box} border-l-[5px] ${side0 ? (calls ? "border-l-long" : "border-l-short") : "border-l-edge"}`}>
+    <section aria-label={`${a.symbol} detail`} className={`flex min-w-0 flex-col gap-4 p-3 sm:p-5 ${box} border-l-[5px] ${side0 ? (calls ? "border-l-long" : "border-l-short") : "border-l-edge"}`}>
       <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1">
         <h2 className="text-2xl font-bold">{a.symbol}</h2>
         <span className="text-2xl font-bold tabular-nums">{money(a.price)}</span>
@@ -974,10 +974,10 @@ function MoverList({ title, list: filtered, gaps, picked, onOpen, stage, saved, 
     void loadMoverHistory(loadKey.split(",")).then(() => { if (live) setHistoryTick((n) => n + 1); });
     return () => { live = false; };
   }, [loadKey]);
-  const COLS = "grid-cols-[1.25rem_minmax(4.25rem,0.9fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] sm:grid-cols-[2rem_minmax(7.5rem,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(8rem,0.8fr)]";
+  const COLS = "grid-cols-[1.25rem_repeat(3,minmax(0,1fr))] sm:grid-cols-[2rem_minmax(7.5rem,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(8rem,0.8fr)]";
   return (
     <div className="grid content-start gap-1">
-      <div className="flex items-center border-b border-divider text-xs font-semibold text-muted-foreground"><div className={`grid min-w-0 flex-1 items-center gap-3 px-1 py-2 ${COLS}`}><span>#</span><span>Ticker</span><span className="text-center">15min</span><span className="text-center">1hr</span><span className="text-center">4hr</span><span className="hidden text-right sm:block">Levels</span></div><span aria-hidden className="w-9 shrink-0" /></div>
+      <div className="flex items-center border-b border-divider text-xs font-semibold text-muted-foreground"><div className={`grid min-w-0 flex-1 items-center gap-3 px-1 py-2 ${COLS}`}><span>#</span><span className="max-sm:col-span-3">Ticker</span><span className="text-center max-sm:col-start-2">15min</span><span className="text-center">1hr</span><span className="text-center">4hr</span><span className="hidden text-right sm:block">Levels</span></div><span aria-hidden className="w-9 shrink-0" /></div>
       <p className="pt-1 text-xs text-muted-foreground"><span className="font-semibold text-long">Green</span> bullish · <span className="font-semibold text-short">Red</span> bearish · <span className="font-semibold text-brand">Orange</span> neither. All three the same colour moves a ticker to the top; mixed ones stay listed below.</p>
       {list.length === 0 && <p className="py-2 text-[13.5px] text-muted-foreground">No matching {title.toLowerCase()} tickers.</p>}
       <ol className="divide-y divide-divider">
@@ -987,15 +987,15 @@ function MoverList({ title, list: filtered, gaps, picked, onOpen, stage, saved, 
           <li key={m.symbol} data-side={up ? "bull" : "bear"} data-top={top} className={`flex items-center ${picked === m.symbol ? "bg-muted" : ""}`}>
             <Button variant="ghost" onClick={() => onOpen(m.symbol)} aria-pressed={picked === m.symbol} aria-label={`${m.symbol} ${pct(m.changePct)} — open its chart`} className={`grid h-auto min-h-28 min-w-0 flex-1 items-center gap-x-3 rounded-none px-1 py-4 text-left whitespace-normal ${COLS}`}>
               <span className="text-xs tabular-nums text-muted-foreground">#{at * per + index + 1}</span>
-              <span className="min-w-0">
+              <span className="min-w-0 max-sm:col-span-3">
                 <span className={`block text-lg font-bold ${tone}`}>{up ? "▲" : "▼"} {m.symbol}</span>
                 <span className="mt-1 block text-xs tabular-nums">${money(m.price)} <span className={tone}>{pct(m.changePct)}</span></span>
                 {top && <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold text-on-brand ${agreed === "LONG" ? "bg-long" : "bg-short"}`}>Top setup · all {agreed === "LONG" ? "bullish" : "bearish"}</span>}
               </span>
               {(["m15", "h1", "h4"] as const).map((frame) => (
-                <span key={frame} className="block w-full min-w-0 py-1 [&_svg]:!h-24 [&_svg]:!w-full sm:[&_svg]:!h-28"><MoverLine symbol={m.symbol} points={history ? withLive(history[frame], m.price) : []} frame={frame} trend={t?.[frame] ?? "FLAT"} /></span>
+                <span key={frame} className={`block w-full min-w-0 py-1 [&_svg]:!size-auto ${frame === "m15" ? "max-sm:col-start-2" : ""}`}><MoverLine symbol={m.symbol} points={history ? withLive(history[frame === "m15" ? "today" : frame], m.price) : []} frame={frame} trend={t?.[frame] ?? "FLAT"} /></span>
               ))}
-              <span className="col-start-2 col-end-6 mt-1 min-w-0 sm:col-auto sm:mt-0 sm:text-right"><span className={`block text-xs font-bold ${tone}`}>{stage === "GAPS" ? `Gap ${pct(gaps.find((g) => g.symbol === m.symbol)?.gapPct ?? 0)}` : stage === "LEVELS" ? up ? "Above PDH" : "Below PDL" : up ? "Above PDH + PMH" : "Below PDL + PML"}</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">{stage === "BREAKS" ? "Since" : "Updated"} {clock(m.since)} ET</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">{up ? "PDH" : "PDL"} {money(m.pd)} · {up ? "PMH" : "PML"} {money(m.pm)}</span></span>
+              <span className="col-start-2 -col-end-1 mt-1 min-w-0 sm:col-auto sm:mt-0 sm:text-right"><span className={`block text-xs font-bold ${tone}`}>{stage === "GAPS" ? `Gap ${pct(gaps.find((g) => g.symbol === m.symbol)?.gapPct ?? 0)}` : stage === "LEVELS" ? up ? "Above PDH" : "Below PDL" : up ? "Above PDH + PMH" : "Below PDL + PML"}</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">{stage === "BREAKS" ? "Since" : "Updated"} {clock(m.since)} ET</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">{up ? "PDH" : "PDL"} {money(m.pd)} · {up ? "PMH" : "PML"} {money(m.pm)}</span></span>
             </Button>
             <Button variant="ghost" size="icon" onClick={() => onStar(m.symbol)} aria-pressed={saved.includes(m.symbol)} aria-label={saved.includes(m.symbol) ? `Remove ${m.symbol} from watchlist` : `Add ${m.symbol} to watchlist`} title={saved.includes(m.symbol) ? "Remove from watchlist" : "Add to watchlist"} className={`size-9 shrink-0 ${saved.includes(m.symbol) ? "text-brand hover:text-brand" : "text-muted-foreground"}`}><Star aria-hidden className="size-5" {...(saved.includes(m.symbol) ? { fill: "currentColor" } : {})} /></Button>
           </li>
@@ -1027,22 +1027,22 @@ function FrameCharts({ symbol, price }: { symbol: string; price: number | null |
   const history = knownMoverHistory(symbol), t = history && price != null ? trendsOf(history, price) : null, agreed = alignedDir(t);
   const FRAMES = [["m15", "15min"], ["h1", "1hr"], ["h4", "4hr"]] as const;
   return (
-    <section aria-label={`${symbol} 15min, 1hr and 4hr line charts`} className="grid min-w-0 gap-2">
+    <section aria-label={`${symbol} 15min, 1hr and 4hr line charts`} className="mt-3 flex min-h-0 min-w-0 flex-1 flex-col gap-2">
       <div className="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1">
         <h3 className="text-sm font-bold">Trend by timeframe</h3>
         {agreed && <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold text-background ${agreed === "LONG" ? "bg-long" : "bg-short"}`}>All {agreed === "LONG" ? "bullish" : "bearish"}</span>}
         <p className="text-[12px] text-muted-foreground sm:ml-auto"><span className="font-bold text-long">Green</span> bullish · <span className="font-bold text-short">Red</span> bearish · <span className="font-bold text-brand">Orange</span> neither</p>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid flex-1 gap-3 sm:grid-cols-3">
         {FRAMES.map(([frame, label]) => {
           const trend = t?.[frame] ?? "FLAT";
           return (
-            <div key={frame} className="grid min-w-0 gap-1 rounded-md bg-chart-warm p-2 shadow-box ring-1 ring-inset ring-border">
+            <div key={frame} className="grid min-w-0 grid-rows-[auto_minmax(0,1fr)] gap-1 rounded-md bg-chart-warm p-2 shadow-box ring-1 ring-inset ring-border">
               <div className="flex h-4 items-center justify-between gap-2 text-xs font-bold">
                 <span>{label}</span>
                 {t && <span className={trend === "UP" ? "text-long" : trend === "DOWN" ? "text-short" : "text-brand"}>{trend === "UP" ? "▲ Bullish" : trend === "DOWN" ? "▼ Bearish" : "Neither"}</span>}
               </div>
-              <MoverLine symbol={symbol} points={history && price != null ? withLive(history[frame], price) : []} frame={frame} trend={trend} />
+              <MoverLine symbol={symbol} points={history && price != null ? withLive(history[frame === "m15" ? "today" : frame], price) : []} frame={frame} trend={trend} tall />
             </div>
           );
         })}
@@ -1051,20 +1051,26 @@ function FrameCharts({ symbol, price }: { symbol: string; price: number | null |
   );
 }
 
-function MoverLine({ symbol, points: pts, frame, trend }: { symbol: string; points: number[]; frame: keyof Trends; trend: Trend }) {
-  const W = 480, H = 112, name = frame === "m15" ? "15min" : frame === "h1" ? "1hr" : "4hr";
-  if (pts.length < 2) return <span className="block h-24 w-full animate-pulse rounded-md bg-muted sm:h-28" aria-label={`Loading ${symbol} ${name} chart`} />;
+function MoverLine({ symbol, points: pts, frame, trend, tall = false }: { symbol: string; points: number[]; frame: keyof Trends; trend: Trend; tall?: boolean }) {
+  // Drawn at the box's own size on the screen's pixel grid: a stretched drawing smeared the line.
+  const [holder, W, snap, boxH] = useCrispBox<HTMLSpanElement>(240, 40);
+  const H = boxH || 112, name = frame === "m15" ? "15min" : frame === "h1" ? "1hr" : "4hr";
   const lo = Math.min(...pts), hi = Math.max(...pts);
   const mid = (hi + lo) / 2;
   const range = Math.max(hi - lo, Math.abs(mid) * 0.0001, 0.0001);
-  const x = (i: number) => 4 + (i / (pts.length - 1)) * (W - 8), y = (p: number) => H / 2 + ((mid - p) / range) * (H - 20);
+  const x = (i: number) => 4 + (i / Math.max(1, pts.length - 1)) * (W - 8), y = (p: number) => H / 2 + ((mid - p) / range) * (H - 20);
   const word = trend === "UP" ? "bullish" : trend === "DOWN" ? "bearish" : "neither bullish nor bearish";
+  const midY = Math.round(H / 2) + 0.5;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-24 w-full sm:h-28" role="img" data-frame={frame} data-trend={trend} aria-label={`${symbol} ${name} line chart, ${word}`}>
-      <title>{symbol} {frame === "m15" ? "15-minute closes over the last three sessions" : frame === "h1" ? "hourly closes over about the last two weeks" : "4-hour closes over the last month"}, regular sessions only, ending at the newest price — {word}; dashed line is the range midpoint.</title>
-      <line x1={4} x2={W - 4} y1={H / 2} y2={H / 2} strokeDasharray="5 5" strokeWidth={1} vectorEffect="non-scaling-stroke" className="stroke-muted-foreground/50" />
-      <path d={pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(" ")} fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" className={trend === "UP" ? "stroke-long" : trend === "DOWN" ? "stroke-short" : "stroke-brand"} />
-    </svg>
+    <span ref={holder} className={`relative block w-full min-w-0 overflow-hidden ${tall ? "min-h-24 sm:min-h-28" : "h-24 sm:h-28"}`}>
+      {pts.length < 2 ? <span className="absolute inset-0 block animate-pulse rounded-md bg-muted" role="img" aria-label={`Loading ${symbol} ${name} chart`} /> : (
+        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, position: "absolute" }} className="block" role="img" data-frame={frame} data-trend={trend} data-points={pts.length} aria-label={`${symbol} ${name} line chart, ${word}`}>
+          <title>{symbol} {frame === "m15" ? "15-minute closes from the latest session's opening price" : frame === "h1" ? "hourly closes over about the last two weeks" : "4-hour closes over the last month"}, regular sessions only, ending at the newest price — {word}; dashed line is the range midpoint.</title>
+          <line x1={4} x2={W - 4} y1={midY} y2={midY} strokeDasharray="5 5" strokeWidth={1} shapeRendering="crispEdges" className="stroke-muted-foreground/50" />
+          <path d={pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(" ")} fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" shapeRendering="geometricPrecision" className={trend === "UP" ? "stroke-long" : trend === "DOWN" ? "stroke-short" : "stroke-brand"} />
+        </svg>
+      )}
+    </span>
   );
 }
 
@@ -1135,7 +1141,7 @@ function BestCard({ n, row, r, why, chart, sinceOpen, on, onOpen }: { n: number;
     : r.pick ? [[`Yesterday's ${long ? "high" : "low"}`, `$${money(r.pick.level)}`], ["Beyond it", `${Math.abs(r.pick.thruPct).toFixed(1)}%`], ["Score", String(r.pick.score)]] : [];
   const facts = [`Gap ${pct(r.gapPct)}`, sinceOpen == null ? "" : `Since open ${pct(sinceOpen)}`, l ? `${Math.abs(l.fromEmaPct).toFixed(1)}% from 8 EMA` : "", capOf(r.symbol) === "SMALL" ? "Small cap" : ""].filter(Boolean);
   return (
-    <li className={`relative flex min-w-0 flex-col rounded-lg border-[1.5px] border-l-[5px] shadow-box ${long ? "border-l-long" : "border-l-short"} ${on ? "border-brand bg-muted" : "border-edge bg-card"}`}>
+    <li className={`relative flex min-w-0 flex-col rounded-lg border-[1.5px] border-l-[5px] shadow-box ${long ? "border-l-long" : "border-l-short"} ${on ? "border-brand bg-muted" : "border-edge bg-chart-warm"}`}>
       <button type="button" onClick={onOpen} aria-pressed={on} data-kind={row.kind} data-strength={strength.score} data-type={why.type} aria-label={`${row.symbol}: ${long ? "calls" : "puts"}, ${row.word}. Open its chart`}
         className="grid w-full flex-1 content-start gap-2 p-3 pb-2 text-left">
         <span className="flex items-center gap-2">

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dataDate, type DataDate } from "@/lib/data-date";
-import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme, useBoxWidth } from "@/components/PageChrome";
+import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme, useCrispBox } from "@/components/PageChrome";
 import { BATCH, loadHourly, loadMonthly, preload } from "@/lib/potter/data";
 import { aggregate, firedOn, HOURLY_TFS, regimeOf, scanTicker, signalsOn, signalsToCsv, summarize, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
@@ -132,7 +132,7 @@ function PotterPage() {
         if (id === runId.current) {
           setProgress({ done, total: list.length });
           // Results appear while the long list is still loading; a finished scan stays up until the new one is complete.
-          if ((done === BATCH || done % 24 === 0) && !lastScan) publish();
+          if ((done === BATCH || done % 96 === 0) && !lastScan) publish();
         }
         if (done % 8 === 0) await breathe();
         }
@@ -215,7 +215,7 @@ function PotterPage() {
         <section aria-label="Watchlist" className="grid gap-2">
           <h2 className="text-[13px] font-bold text-muted-foreground">Watchlist</h2>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-brand bg-brand shadow-box px-3 py-1 text-[13px] font-semibold text-on-brand">All · {POTTER_ALL.length} stocks</span>
+            <span className="rounded-full border border-brand bg-brand shadow-box px-3 py-1.5 text-[13px] font-semibold sm:py-1 text-on-brand">All · {POTTER_ALL.length} stocks</span>
             {extras.map((sym) => (
               <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-pill bg-card shadow-box py-1 pl-3 pr-1 text-[13px] font-semibold">
                 {sym}
@@ -224,7 +224,7 @@ function PotterPage() {
             ))}
             <form onSubmit={(e) => { e.preventDefault(); add(); }} className="flex gap-2">
               <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add ticker" aria-label="Add ticker" className="w-28 rounded-full border border-pill bg-card shadow-box px-3 py-1 text-[13px]" />
-              <button type="submit" className="rounded-full bg-foreground shadow-box px-3 py-1 text-[13px] font-semibold text-background">Add</button>
+              <button type="submit" className="rounded-full bg-foreground shadow-box px-3 py-1.5 text-[13px] font-semibold sm:py-1 text-background">Add</button>
             </form>
           </div>
         </section>
@@ -242,7 +242,7 @@ function PotterPage() {
             <span className="mr-2 text-[13px] font-bold text-muted-foreground">Timeframe</span>
             {TF_GROUPS[group].map((t) => (
               <button key={t} type="button" aria-pressed={tf === t} onClick={() => pickTf(t)}
-                className={`rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${tf === t ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>
+                className={`rounded-full border shadow-box px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${tf === t ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>
                 {TF_NAME[t]}
               </button>
             ))}
@@ -251,7 +251,7 @@ function PotterPage() {
             <h2 className="mr-2 text-lg font-bold">Signals</h2>
             {FILTERS.map((f) => (
               <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); setCardLimit(CARDS_STEP); }}
-                className={`rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${filter === f ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>
+                className={`rounded-full border shadow-box px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${filter === f ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>
                 {filterName(f, TF_NAME[tf], group)} ({count(f)})
               </button>
             ))}
@@ -380,7 +380,7 @@ const MemoSignalCard = memo(SignalCard);
 
 /** The box, cost basis, trigger, stop and targets drawn over the candles. */
 function BoxChart({ s }: { s: Signal }) {
-  const [holder, W] = useBoxWidth<HTMLDivElement>(600);
+  const [holder, W, snap] = useCrispBox<HTMLDivElement>(600);
   const H = s.tf === "M" ? 330 : 240, padR = 92, padY = 24;
   const start = Math.max(0, Math.min(s.box.startI - 4, s.bars.length - 40));
   const bars = s.bars.slice(start);
@@ -405,9 +405,9 @@ function BoxChart({ s }: { s: Signal }) {
   for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 12) labels[i]!.at = labels[i - 1]!.at + 12;
   return (
     <div ref={holder} className="min-w-0 overflow-hidden">
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block rounded-md bg-chart-surface ring-1 ring-inset ring-border" role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with ${s.topTouches} bounces on the top and ${s.floorTouches} on the floor, cost basis, trigger, stop and targets`}>
-      <rect x={boxX} y={y(s.top)} width={W - padR - boxX} height={y(s.floor) - y(s.top)} className="fill-foreground/5 stroke-foreground/60" strokeWidth={1} />
-      <line x1={boxX} x2={W - padR} y1={y(s.cb)} y2={y(s.cb)} className="stroke-foreground" strokeWidth={1} strokeDasharray="5 4" />
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={snap} className="block rounded-md bg-chart-surface ring-1 ring-inset ring-border" role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with ${s.topTouches} bounces on the top and ${s.floorTouches} on the floor, cost basis, trigger, stop and targets`}>
+      <rect x={Math.round(boxX) + 0.5} y={Math.round(y(s.top)) + 0.5} width={Math.round(W - padR - boxX) - 1} height={Math.max(1, Math.round(y(s.floor) - y(s.top)))} className="fill-foreground/5 stroke-foreground/60" strokeWidth={1} />
+      <line x1={boxX} x2={W - padR} y1={Math.round(y(s.cb)) + 0.5} y2={Math.round(y(s.cb)) + 0.5} className="stroke-foreground" strokeWidth={1} strokeDasharray="5 4" shapeRendering="crispEdges" />
       {bars.map((b, i) => {
         const up = b.c >= b.o;
         return (
@@ -426,7 +426,7 @@ function BoxChart({ s }: { s: Signal }) {
       ))}
       {visibleLines.map((l) => (
         <g key={l.label} className={l.cls}>
-          <line x1={0} x2={W - padR} y1={y(l.p)} y2={y(l.p)} strokeWidth={1} strokeDasharray="2 3" />
+          <line x1={0} x2={W - padR} y1={Math.round(y(l.p)) + 0.5} y2={Math.round(y(l.p)) + 0.5} strokeWidth={1} strokeDasharray="2 3" shapeRendering="crispEdges" />
         </g>
       ))}
       {labels.map((l) => <text key={l.text} x={W - padR + 4} y={l.at + 3} stroke="none" className={`text-[10px] font-semibold ${l.cls.replace(/stroke-\S+\s*/, "")}`}>{l.text}</text>)}

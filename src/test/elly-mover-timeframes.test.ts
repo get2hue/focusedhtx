@@ -53,3 +53,14 @@ it("all three timeframes the same colour, bullish or bearish, makes a top setup;
   const trends = { A: { m15: "FLAT" as const, h1: "UP" as const, h4: "UP" as const }, B: all("DOWN"), C: all("DOWN"), D: all("UP") };
   expect(liftAligned(rows, (s) => trends[s as keyof typeof trends]).map((r) => r.symbol)).toEqual(["B", "C", "D", "A"]);
 });
+
+it("draws the 15min line from the newest session's opening price only", () => {
+  // Two sessions of 15-minute bars: yesterday 100..125, today opening at 200 and closing 201, 202, 203.
+  const open = (day: number) => Date.UTC(2026, 11, day, 14, 30) / 1000;
+  const yesterday = Array.from({ length: 26 }, (_, i) => ({ t: open(8) + i * 900, o: 100 + i, h: 100 + i, l: 100 + i, c: 100 + i }));
+  const today = [201, 202, 203].map((c, i) => ({ t: open(9) + i * 900, o: c - 1, h: c, l: c - 1, c }));
+  const h = moverHistory([], [...yesterday, ...today]);
+  expect(h.today).toEqual([200, 201, 202, 203]);
+  // The trend still reads the longer history, so the colour is meaningful minutes after the open.
+  expect(h.m15).toHaveLength(29);
+});

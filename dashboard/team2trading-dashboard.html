@@ -552,6 +552,17 @@
   .watch-remove { justify-self: center; }
   .watch-item { border-bottom: 1px solid var(--border); padding: 4px 0; }
   .watch-row { margin: 0 0 0 -10px; width: calc(100% + 10px); padding: 9px 0 9px 10px; border-bottom: 0; }
+  /* Loading steadiness: the decision box and the phone status keep their loaded height while prices arrive,
+     so cards and buttons do not jump under a finger. */
+  .decision[data-pending] { min-height: 184px; }
+  @media (max-width: 600px) {
+    .decision[data-pending] { min-height: 225px; }
+    .status-line { min-height: 2.7em; }
+    /* Phone tap targets: small controls get a finger-sized height. */
+    .topbar-tools .seg-btn { padding: 7px 12px; }
+    .zoom-btn { padding: 8px 12px; }
+    .link-btn { padding: 8px 4px; }
+  }
 </style>
 </head>
 <body>
@@ -2981,7 +2992,7 @@
           </div>
         </header>
 
-        <section class="decision" data-el="decision" aria-label="${sym} what to do now">
+        <section class="decision" data-pending data-el="decision" aria-label="${sym} what to do now">
           <div class="d-title" data-el="dTitle">Loading…</div>
           <div class="d-break" data-el="dBreak" hidden></div>
           <p class="d-text" data-el="dText">Getting today's prices.</p>
@@ -3329,6 +3340,7 @@
     d.dBreak.className = `d-break ${dec.breakLine ? dec.breakLine.dir : ""}`;
     d.dBreak.textContent = dec.breakLine ? dec.breakLine.text : "";
     d.decision.className = `decision ${dec.tone}`;
+    d.decision.removeAttribute("data-pending");
     d.dTitle.textContent = dec.title;
     d.dText.textContent = dec.text;
     const statsHtml = dec.stats.map((s) => `

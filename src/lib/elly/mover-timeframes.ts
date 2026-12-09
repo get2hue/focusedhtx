@@ -10,7 +10,8 @@ import { parseBars } from "./data";
  * average's direction over `slopeBars`; only the first `rankCount` rows of a list are checked for agreement.
  */
 export const MOVER_HISTORY = { m15Bars: 78, hourBars: 70, batch: 6, keepMs: 5 * 60 * 1000, ema: 8, slopeBars: 3, rankCount: 30 } as const;
-export type MoverHistory = { m15: number[]; h1: number[]; h4: number[] };
+/** `m15` (three sessions) is what the 15min trend is read from; `today` is the line that chart draws: the newest session only, from its opening price. */
+export type MoverHistory = { m15: number[]; today: number[]; h1: number[]; h4: number[] };
 export type Trend = "UP" | "DOWN" | "FLAT";
 export type Trends = { m15: Trend; h1: Trend; h4: Trend };
 
@@ -23,7 +24,9 @@ export function moverHistory(bars: readonly EBar[], m15Bars: readonly EBar[] = [
     dayStart.set(day, start);
     h4.set(`${day}:${Math.floor((b.t - start) / (4 * 3600))}`, b.c);
   }
-  return { m15: m15Bars.slice(-MOVER_HISTORY.m15Bars).map((b) => b.c), h1: bars.slice(-MOVER_HISTORY.hourBars).map((b) => b.c), h4: [...h4.values()] };
+  const lastDay = m15Bars.length ? et(m15Bars[m15Bars.length - 1]!.t).day : "", session = m15Bars.filter((b) => et(b.t).day === lastDay);
+  const today = session.length ? [session[0]!.o, ...session.map((b) => b.c)] : [];
+  return { m15: m15Bars.slice(-MOVER_HISTORY.m15Bars).map((b) => b.c), today, h1: bars.slice(-MOVER_HISTORY.hourBars).map((b) => b.c), h4: [...h4.values()] };
 }
 
 /** The same line ending at the newest price, so the chart's last point follows the live quote. */
