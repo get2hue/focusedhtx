@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { intradayMomentum, sortBest } from "@/lib/elly/best-sort";
 import { gapOf } from "@/lib/elly/gaps";
+import { rankRipe } from "@/lib/elly/live";
+import type { Pick } from "@/lib/elly/gaps";
 import type { Ripe } from "@/lib/elly/live";
 
 const row = (symbol: string, dir: "LONG" | "SHORT", gapPct: number): Ripe => ({
@@ -30,6 +32,26 @@ describe("EllyD qualifying ticker sort", () => {
   });
   it("puts unavailable intraday data last and retains every qualifying stock", () => {
     expect(sortBest(rows, "MOMENTUM", new Map([["GAP", -2]])).map((r) => r.symbol)).toEqual(["GAP", "READY", "RUN"]);
+  });
+  it("keeps the same 30 qualifying stocks in every sort, while changing their order", () => {
+    const thirty = Array.from({ length: 30 }, (_, i) => row(`STOCK${i}`, "LONG", i + 1));
+    const momentum = new Map(thirty.map((r, i) => [r.symbol, 30 - i]));
+    for (const sort of ["STRENGTH", "GAP", "MOMENTUM"] as const) {
+      expect(sortBest(thirty, sort, momentum).map((r) => r.symbol).sort()).toEqual(thirty.map((r) => r.symbol).sort());
+    }
+    expect(sortBest(thirty, "GAP", momentum)[0]?.symbol).toBe("STOCK29");
+    expect(sortBest(thirty, "MOMENTUM", momentum)[0]?.symbol).toBe("STOCK0");
+  });
+  it("includes exactly 1% gaps in the setup direction and excludes smaller or opposite gaps", () => {
+    const pick = (symbol: string, dir: "LONG" | "SHORT", gapPct: number): Pick => ({
+      symbol, name: symbol, dir, gapPct, tier: "TRADE", hold: 1, score: 90,
+    } as Pick);
+    const candidates = rankRipe([
+      pick("UP1", "LONG", 1), pick("DOWN1", "SHORT", -1),
+      pick("UP_SMALL", "LONG", 0.99), pick("DOWN_SMALL", "SHORT", -0.99),
+      pick("OPPOSITE", "LONG", -2),
+    ].map((p) => ({ ...p, gap: { price: 100, prev: 99 } as Pick["gap"] })), [], 1, false);
+    expect(sortBest(candidates, "GAPPED", new Map()).map((r) => r.symbol).sort()).toEqual(["DOWN1", "UP1"]);
   });
   it("measures momentum from the first regular-session price and not yesterday or premarket", () => {
     const gap = gapOf({ symbol: "RUN", name: "RUN", prev: 90, open: 1000, t: [700, 1000, 1300], c: [95, 100, 105] });

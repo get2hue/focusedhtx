@@ -70,7 +70,7 @@ export const ELLY_CONFIG = {
   live: { minCandles: 8, perPage: 10 },
   /** Ripe now: a gapper beyond both levels whose 10-minute close sits at most this percent across the 8 EMA is a pullback in progress (TAP). */
   ripe: { tapPct: 0.5 },
-  /** What to trade today: only setups with at least `minScore` of the five conditions lined up (`minScorePre` of two before the open) are listed, none capped; this many rows of cards show per page; "near the 8 EMA" is within this percent of it. */
+  /** Shortlist score floor (also the banner floor); clean near-EMA pullbacks holding both levels can qualify without gap/index bonuses. Premarket uses `minScorePre`. Matches are uncapped, with this many rows per page. */
   best: { rows: 3, nearEmaPct: 0.5, minScore: 4, minScorePre: 2 },
   moversPerPage: 5,
 } as const;
