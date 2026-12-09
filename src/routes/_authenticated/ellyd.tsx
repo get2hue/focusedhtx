@@ -266,7 +266,7 @@ function EllyPage() {
   const [bestCap, setBestCap] = useState<(typeof CAPS)[number][0]>("ALL");
   const [watchFiltersFolded, setWatchFiltersFolded] = useState(true);
   const [moversFolded, setMoversFolded] = useState(false);
-  const [moversSide, setMoversSide] = useState<"ALL" | "LONG" | "SHORT">("LONG");
+  const [moversSide, setMoversSide] = useState<"ALL" | "LONG" | "SHORT">("ALL");
   const [moversStage, setMoversStage] = useState<MoverStage>("BREAKS");
   const [moversSort, setMoversSort] = useState<MoverSort>("MOVE");
   const [moversCap, setMoversCap] = useState<"ALL" | "SMALL" | "LARGE">("ALL");
@@ -427,6 +427,17 @@ function EllyPage() {
     if (!watchlist.includes(sym)) setPeek((list) => [...list.filter((x) => x !== sym), sym].slice(-MAX_PEEK));
     setPicked(sym);
     detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  // A filter or sort is an explicit choice: open its leading match instead of leaving an unrelated chart selected.
+  const chooseMovers = (next: { side?: typeof moversSide; stage?: MoverStage; sort?: MoverSort; cap?: typeof moversCap }) => {
+    const side = next.side ?? moversSide, stage = next.stage ?? moversStage, sortBy = next.sort ?? moversSort, cap = next.cap ?? moversCap;
+    if (next.side) setMoversSide(next.side);
+    if (next.stage) setMoversStage(next.stage);
+    if (next.sort) setMoversSort(next.sort);
+    if (next.cap) setMoversCap(next.cap);
+    const matches = filterMovers(gaps, [...movers.bull, ...movers.bear], knownDayRanges(gaps.map((g) => g.symbol), et(scanAt).day), stage, side, cap, sortBy);
+    const first = orderMovers(matches)[0];
+    if (first) openChart(first.symbol);
   };
 
   const rows = useMemo(() => rankBoard(watchlist.flatMap((sym) => {
@@ -804,12 +815,12 @@ function EllyPage() {
           <Button variant="ghost" size="icon" className="shrink-0 text-brand" aria-label={moversFolded ? "Expand session movers" : "Fold session movers"} aria-expanded={!moversFolded} aria-controls="session-movers-body" onClick={() => setMoversFolded((value) => !value)}>{moversFolded ? <ChevronDown className="size-5" /> : <ChevronUp className="size-5" />}</Button>
           </div>
           <div className="flex flex-wrap items-center gap-2 border-t border-divider px-4 py-3 sm:px-5" role="group" aria-label="Movers filters">
-            {([['GAPS', 'Gaps'], ['LEVELS', 'Levels'], ['BREAKS', 'Breaks']] as const).map(([value, label]) => <Button key={value} size="sm" variant="ghost" aria-pressed={moversStage === value} onClick={() => setMoversStage(value)} className={moversStage === value ? "bg-brand text-on-brand hover:bg-brand/90 hover:text-on-brand" : ""}>{label}</Button>)}
-            <Select value={moversSort} onValueChange={(value) => { if (value === "MOVE" || value === "SCORE" || value === "GAP") setMoversSort(value); }}><SelectTrigger aria-label="Sort session movers" className="h-8 w-36 rounded-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="MOVE">Day move</SelectItem><SelectItem value="SCORE">Score</SelectItem><SelectItem value="GAP">Gap %</SelectItem></SelectContent></Select>
-            <Select value={moversCap} onValueChange={(value) => { if (value === "ALL" || value === "SMALL" || value === "LARGE") setMoversCap(value); }}><SelectTrigger aria-label="Movers market cap" className="h-8 w-36 rounded-full"><SelectValue placeholder="Market cap" /></SelectTrigger><SelectContent>{CAPS.map(([value,label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select>
-            <Button size="sm" variant="ghost" onClick={() => setMoversSide("ALL")} aria-pressed={moversSide === "ALL"} className={moversSide === "ALL" ? "bg-brand text-on-brand hover:bg-brand/90 hover:text-on-brand" : ""}>All</Button>
-            <Button size="sm" variant="ghost" onClick={() => setMoversSide("LONG")} aria-pressed={moversSide === "LONG"} className={moversSide === "LONG" ? "bg-long text-on-brand hover:bg-long/90 hover:text-on-brand" : "text-long"}>▲ Bullish</Button>
-            <Button size="sm" variant="ghost" onClick={() => setMoversSide("SHORT")} aria-pressed={moversSide === "SHORT"} className={moversSide === "SHORT" ? "bg-short text-on-brand hover:bg-short/90 hover:text-on-brand" : "text-short"}>▼ Bearish</Button>
+            {([['GAPS', 'Gaps'], ['LEVELS', 'Levels'], ['BREAKS', 'Breaks']] as const).map(([value, label]) => <Button key={value} size="sm" variant="ghost" aria-pressed={moversStage === value} onClick={() => chooseMovers({ stage: value })} className={moversStage === value ? "bg-brand text-on-brand hover:bg-brand/90 hover:text-on-brand" : ""}>{label}</Button>)}
+            <Select value={moversSort} onValueChange={(value) => { if (value === "MOVE" || value === "SCORE" || value === "GAP") chooseMovers({ sort: value }); }}><SelectTrigger aria-label="Sort session movers" className="h-8 w-36 rounded-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="MOVE">Day move</SelectItem><SelectItem value="SCORE">Score</SelectItem><SelectItem value="GAP">Gap %</SelectItem></SelectContent></Select>
+            <Select value={moversCap} onValueChange={(value) => { if (value === "ALL" || value === "SMALL" || value === "LARGE") chooseMovers({ cap: value }); }}><SelectTrigger aria-label="Movers market cap" className="h-8 w-36 rounded-full"><SelectValue placeholder="Market cap" /></SelectTrigger><SelectContent>{CAPS.map(([value,label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select>
+            <Button size="sm" variant="ghost" onClick={() => chooseMovers({ side: "ALL" })} aria-pressed={moversSide === "ALL"} className={moversSide === "ALL" ? "bg-brand text-on-brand hover:bg-brand/90 hover:text-on-brand" : ""}>All</Button>
+            <Button size="sm" variant="ghost" onClick={() => chooseMovers({ side: "LONG" })} aria-pressed={moversSide === "LONG"} className={moversSide === "LONG" ? "bg-long text-on-brand hover:bg-long/90 hover:text-on-brand" : "text-long"}>▲ Bullish</Button>
+            <Button size="sm" variant="ghost" onClick={() => chooseMovers({ side: "SHORT" })} aria-pressed={moversSide === "SHORT"} className={moversSide === "SHORT" ? "bg-short text-on-brand hover:bg-short/90 hover:text-on-brand" : "text-short"}>▼ Bearish</Button>
           </div>
           <div id="session-movers-body" hidden={moversFolded} className="px-4 pb-4 sm:px-5">
             <MoverList key={`${moversSide}:${moversStage}:${moversSort}:${moversCap}`} stage={moversStage} title={moversSide === "ALL" ? "Session" : moversSide === "LONG" ? "Bullish" : "Bearish"} list={moversRows} gaps={gaps} picked={selected?.symbol ?? ""} onOpen={openChart} saved={extras} onStar={toggleSaved} />
@@ -958,14 +969,22 @@ function GateBubbles({ gates, long, on = false }: { gates: Why["gates"]; long: b
   );
 }
 
+/** The visible mover order, including the all-three-timeframes lift, shared by rows and filter selection. */
+function orderMovers(list: Mover[]) {
+  const bySymbol = new Map(list.map((m) => [m.symbol, m]));
+  return liftAligned(list, (symbol) => {
+    const m = bySymbol.get(symbol), history = knownMoverHistory(symbol);
+    return m && history ? trendsOf(history, m.price) : null;
+  });
+}
+
 /** One side of the day's movers: each stock with its move, the levels it closed beyond and today's session as a line. */
 function MoverList({ title, list: filtered, gaps, picked, onOpen, stage, saved, onStar }: { title: string; list: Mover[]; gaps: Gap[]; picked: string; onOpen: (symbol: string) => void; stage: MoverStage; saved: string[]; onStar: (symbol: string) => void }) {
   const [page, setPage] = useState(0);
   // The lines redraw and the top setups move up as each stock's history (days and weeks of it) arrives.
   const [, setHistoryTick] = useState(0);
   const trends = (m: Mover) => { const h = knownMoverHistory(m.symbol); return h ? trendsOf(h, m.price) : null; };
-  const priceOf = new Map(filtered.map((m) => [m.symbol, m]));
-  const list = liftAligned(filtered, (symbol) => { const m = priceOf.get(symbol); return m ? trends(m) : null; });
+  const list = orderMovers(filtered);
   const per = ELLY_CONFIG.moversPerPage, pages = Math.max(1, Math.ceil(list.length / per)), at = Math.min(page, pages - 1);
   const loadKey = [...new Set([...filtered.slice(0, MOVER_HISTORY.rankCount), ...list.slice(at * per, at * per + per)].map((m) => m.symbol))].join(",");
   useEffect(() => {
@@ -1033,7 +1052,7 @@ function FrameCharts({ symbol, price }: { symbol: string; price: number | null |
         {agreed && <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold text-background ${agreed === "LONG" ? "bg-long" : "bg-short"}`}>All {agreed === "LONG" ? "bullish" : "bearish"}</span>}
         <p className="text-[12px] text-muted-foreground sm:ml-auto"><span className="font-bold text-long">Green</span> bullish · <span className="font-bold text-short">Red</span> bearish · <span className="font-bold text-brand">Orange</span> neither</p>
       </div>
-      <div className="grid flex-1 gap-3 sm:grid-cols-3">
+      <div className="grid content-start gap-3 sm:grid-cols-3">
         {FRAMES.map(([frame, label]) => {
           const trend = t?.[frame] ?? "FLAT";
           return (
@@ -1062,7 +1081,7 @@ function MoverLine({ symbol, points: pts, frame, trend, tall = false }: { symbol
   const word = trend === "UP" ? "bullish" : trend === "DOWN" ? "bearish" : "neither bullish nor bearish";
   const midY = Math.round(H / 2) + 0.5;
   return (
-    <span ref={holder} className={`relative block w-full min-w-0 overflow-hidden ${tall ? "min-h-24 sm:min-h-28" : "h-24 sm:h-28"}`}>
+    <span ref={holder} className={`relative block w-full min-w-0 overflow-hidden ${tall ? "h-40 sm:h-60" : "h-24 sm:h-28"}`}>
       {pts.length < 2 ? <span className="absolute inset-0 block animate-pulse rounded-md bg-muted" role="img" aria-label={`Loading ${symbol} ${name} chart`} /> : (
         <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, position: "absolute" }} className="block" role="img" data-frame={frame} data-trend={trend} data-points={pts.length} aria-label={`${symbol} ${name} line chart, ${word}`}>
           <title>{symbol} {frame === "m15" ? "15-minute closes from the latest session's opening price" : frame === "h1" ? "hourly closes over about the last two weeks" : "4-hour closes over the last month"}, regular sessions only, ending at the newest price — {word}; dashed line is the range midpoint.</title>

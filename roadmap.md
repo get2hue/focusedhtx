@@ -126,3 +126,6 @@
 - [x] EllyD: 15min line charts (Trend by timeframe + Session movers) start at today's market open
 - [x] EllyD: card backgrounds take the chart's cream background colour
 - [x] EllyD: Trend by timeframe charts taller, filling the empty space under them
+- [x] EllyD: reduce the Trend by timeframe chart height
+- [x] EllyD: Session movers defaults to All
+- [x] EllyD: changing Session movers filters opens its first visible matching stock
