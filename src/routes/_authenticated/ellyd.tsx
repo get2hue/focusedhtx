@@ -2,6 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag } from "@/components/PageChrome";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { customMarketSymbol } from "@/lib/market-symbol";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BEST_SORTS, intradayMomentum, sortBest, type BestSort } from "@/lib/elly/best-sort";
 import { DEFAULT_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/lib/elly/config";
@@ -206,6 +208,8 @@ function EllyPage() {
   const [updatedAt, setUpdatedAt] = useState("");
   const [picked, setPicked] = useState("");
   const [draft, setDraft] = useState("");
+  const [chartDraft, setChartDraft] = useState("");
+  const [chartError, setChartError] = useState("");
   const [note, setNote] = useState("");
   const [canNotify, setCanNotify] = useState(false);
   const [gaps, setGaps] = useState<Gap[]>(() => lastGaps);
@@ -427,7 +431,7 @@ function EllyPage() {
   const triggers = useMemo(() => rows.flatMap((r) => r.alerts.filter((a) => a.kind === "TRIGGER")).sort((a, b) => b.t - a.t), [rows]);
   // A picked ticker whose prices are still on their way shows as loading, never as another ticker's chart.
   const pickedLoading = picked !== "" && !bySymbol.has(picked) && watchlist.includes(picked) && !failed.includes(picked) && !feeds[picked];
-  const selected = bySymbol.get(picked) ?? (pickedLoading ? undefined : rows[0]);
+  const selected = picked ? bySymbol.get(picked) : rows[0];
   const momentum = useMemo(() => new Map(gaps.map((g) => [g.symbol, intradayMomentum(g)])), [gaps]);
   // Only what the chart confirms is listed: each candidate is re-read through the chart's own rules,
   // then ranked again. The single best of them feeds the live banner.
@@ -515,6 +519,14 @@ function EllyPage() {
     const syms = typed.filter((s) => !watchlist.includes(s) && !table.has(s));
     if (syms.length) saveExtras([...new Set([...extras, ...syms])].slice(0, MAX_EXTRA));
     if (typed[0]) { setDraft(""); openChart(typed[0]); }
+  };
+  const viewCustomChart = () => {
+    const result = customMarketSymbol.safeParse(chartDraft.trim().toUpperCase());
+    if (!result.success) { setChartError("Enter a valid ticker, like AAPL or BRK-B."); return; }
+    setChartError("");
+    setChartDraft(result.data);
+    openChart(result.data);
+    void refresh([result.data], true);
   };
   const askNotify = async () => {
     if (typeof Notification === "undefined") { setNote("This browser has no notifications"); return; }
@@ -611,6 +623,11 @@ function EllyPage() {
               </SelectTrigger>
               <SelectContent>{CAPS.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
             </Select>
+            <form onSubmit={(e) => { e.preventDefault(); viewCustomChart(); }} className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+              <Input value={chartDraft} onChange={(e) => { setChartDraft(e.target.value); setChartError(""); }} maxLength={15} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="Custom ticker" aria-label="Custom ticker" aria-invalid={Boolean(chartError)} aria-describedby={chartError ? "custom-chart-error" : undefined} className="w-[130px] rounded-full border-pill bg-card shadow-box" />
+              <Button type="submit" variant="outline" size="sm" className="rounded-full border-pill shadow-box">View chart</Button>
+              {chartError && <p id="custom-chart-error" role="alert" className="basis-full text-[12px] text-short">{chartError}</p>}
+            </form>
             <Select value={bestSort} onValueChange={(value) => {
               const option = BEST_SORTS.find(([key]) => key === value);
               if (!option) return;
@@ -669,7 +686,7 @@ function EllyPage() {
         {bestView === "EVERY" && allSetups}
 
         <div ref={detailRef} className="scroll-mt-3">
-          {selected ? <Detail a={selected} box={box} levelSet={CORE.levelSet} {...(extras.includes(selected.symbol) ? { onRemove: () => saveExtras(extras.filter((x) => x !== selected.symbol)) } : {})} /> : <div className={`p-5 text-[15px] text-muted-foreground ${box}`}>{pickedLoading ? `Loading ${picked}'s chart…` : busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</div>}
+          {selected ? <Detail a={selected} box={box} levelSet={CORE.levelSet} {...(extras.includes(selected.symbol) ? { onRemove: () => saveExtras(extras.filter((x) => x !== selected.symbol)) } : {})} /> : <div role="status" className={`p-5 text-[15px] text-muted-foreground ${box}`}>{picked && failed.includes(picked) ? `No prices for ${picked}. Check the ticker or press View chart to try again.` : pickedLoading ? `Loading ${picked}'s chart…` : picked && feeds[picked] ? `No current-session prices for ${picked}.` : busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</div>}
         </div>
 
         <section aria-label="Bullish and bearish today" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
