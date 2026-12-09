@@ -260,6 +260,8 @@ function EllyPage() {
   const [bestSort, setBestSort] = useState<BestSort>("STRENGTH");
   const [bestCap, setBestCap] = useState<(typeof CAPS)[number][0]>("ALL");
   const [watchFiltersFolded, setWatchFiltersFolded] = useState(true);
+  const [moversFolded, setMoversFolded] = useState(false);
+  const [moversSide, setMoversSide] = useState<"LONG" | "SHORT">("LONG");
   const [shortlist, setShortlist] = useState<{ scope: string; keys: string[] }>({ scope: "", keys: [] });
   const [bestGroup, setBestGroup] = useState<"ALL" | SetupType>("ALL");
   const [groupPage, setGroupPage] = useState(0);
@@ -757,18 +759,24 @@ function EllyPage() {
           </div>
         </div>
 
-        <section aria-label="Bullish and bearish today" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
+        <section aria-label="Bullish and bearish today" className="overflow-hidden border-y border-divider bg-card">
+          <div className="flex items-center justify-between gap-3 px-4 py-4 sm:px-5">
           <div>
-            <h2 className="text-lg font-bold">Bullish and bearish today</h2>
+            <h2 className="text-lg font-bold">Session movers</h2>
             <p className="text-[12.5px] text-muted-foreground">
               {gaps.length === 0 ? `Scanning all ${SCAN_UNIVERSE.length}…`
                 : et(scanAt).min < ELLY_CONFIG.open + 10 ? "Starts after the first 10-minute candle closes at 09:40 ET."
-                : `Last 10-minute close beyond both levels · biggest movers first · checked every minute · as of ${clock(scanAt)} ET`}
+                : `Beyond both levels · biggest moves first · ${clock(scanAt)} ET`}
             </p>
           </div>
-          <div className="grid gap-4 md:grid-cols-2 md:gap-6">
-            <MoverList title="Bullish" up list={movers.bull} picked={selected?.symbol ?? ""} onOpen={openChart} />
-            <MoverList title="Bearish" up={false} list={movers.bear} picked={selected?.symbol ?? ""} onOpen={openChart} />
+          <Button variant="ghost" size="icon" className="shrink-0 text-brand" aria-label={moversFolded ? "Expand session movers" : "Fold session movers"} aria-expanded={!moversFolded} aria-controls="session-movers-body" onClick={() => setMoversFolded((value) => !value)}>{moversFolded ? <ChevronDown className="size-5" /> : <ChevronUp className="size-5" />}</Button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 border-t border-divider px-4 py-3 sm:px-5" role="group" aria-label="Movers direction">
+            <Button size="sm" variant="ghost" onClick={() => setMoversSide("LONG")} aria-pressed={moversSide === "LONG"} className={moversSide === "LONG" ? "bg-long text-on-brand hover:bg-long/90 hover:text-on-brand" : "text-long"}>▲ Bullish <span className="tabular-nums">{movers.bull.length}</span></Button>
+            <Button size="sm" variant="ghost" onClick={() => setMoversSide("SHORT")} aria-pressed={moversSide === "SHORT"} className={moversSide === "SHORT" ? "bg-short text-on-brand hover:bg-short/90 hover:text-on-brand" : "text-short"}>▼ Bearish <span className="tabular-nums">{movers.bear.length}</span></Button>
+          </div>
+          <div id="session-movers-body" hidden={moversFolded} className="px-4 pb-4 sm:px-5">
+            <MoverList key={moversSide} title={moversSide === "LONG" ? "Bullish" : "Bearish"} up={moversSide === "LONG"} list={moversSide === "LONG" ? movers.bull : movers.bear} picked={selected?.symbol ?? ""} onOpen={openChart} />
           </div>
         </section>
 
@@ -805,6 +813,7 @@ function LiveClock({ at, live }: { at: number; live: boolean }) {
 }
 
 function Detail({ a, box, levelSet, onRemove }: { a: Analysis; box: string; levelSet: LevelSet; onRemove?: () => void }) {
+  const [detailsFolded, setDetailsFolded] = useState(true);
   const pre = preSide(a), side0 = a.dir ?? pre;
   const calls = side0 !== "SHORT", side = calls ? "calls" : "puts";
   const tone = calls ? "text-long" : "text-short";
@@ -830,6 +839,12 @@ function Detail({ a, box, levelSet, onRemove }: { a: Analysis; box: string; leve
         {onRemove && <button type="button" onClick={onRemove} className="ml-auto rounded-full border border-pill bg-card px-3 py-1 text-[12.5px] font-semibold text-muted-foreground shadow-box">Remove from board</button>}
       </div>
 
+      <div className="flex items-center justify-between gap-3 border-y border-divider py-2">
+        <p className="min-w-0 text-sm font-semibold">{head}</p>
+        <Button variant="ghost" size="icon" className="shrink-0 text-brand" aria-label={detailsFolded ? "Expand trade details" : "Fold trade details"} aria-expanded={!detailsFolded} aria-controls="selected-trade-details" onClick={() => setDetailsFolded((value) => !value)}>{detailsFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button>
+      </div>
+      <div id="selected-trade-details" hidden={detailsFolded}>
+      <div className="grid gap-4">
       <div role="status" className={`rounded-lg px-4 py-3 shadow-box ${banner}`}>
         <p className="text-[22px] font-bold leading-tight sm:text-[26px]">{head}</p>
         <p className="text-[14px] font-semibold opacity-90">{live && a.plan ? `${TRIGGER_WORD[a.plan.trigger]} · ${a.reason}` : a.reason}</p>
@@ -866,6 +881,8 @@ function Detail({ a, box, levelSet, onRemove }: { a: Analysis; box: string; leve
           </li>
         ))}
       </ul>
+      </div>
+      </div>
 
       <LevelsChart a={a} />
     </section>
@@ -880,27 +897,27 @@ function MoverList({ title, up, list, picked, onOpen }: { title: string; up: boo
   const tone = up ? "text-long" : "text-short";
   return (
     <div className="grid content-start gap-1" data-side={up ? "bull" : "bear"}>
-      <h3 className={`text-[15px] font-bold ${tone}`}><span aria-hidden="true" className="mr-1 text-[12px]">{up ? "▲" : "▼"}</span>{title} <span className="tabular-nums">{list.length}</span></h3>
       {list.length === 0 && <p className="py-2 text-[13.5px] text-muted-foreground">{up ? "Nothing has closed above yesterday's high and the premarket high." : "Nothing has closed below yesterday's low and the premarket low."}</p>}
       <ol className="divide-y divide-divider">
-        {list.slice(at * per, at * per + per).map((m) => (
+        {list.slice(at * per, at * per + per).map((m, index) => (
           <li key={m.symbol}>
-            <button type="button" onClick={() => onOpen(m.symbol)} aria-pressed={picked === m.symbol} aria-label={`${m.symbol} ${pct(m.changePct)} — open its chart`} className={`grid w-full grid-cols-[minmax(0,1fr)_minmax(6.5rem,42%)] items-center gap-x-3 rounded-md px-1 py-2.5 text-left ${picked === m.symbol ? "bg-muted" : ""}`}>
+            <Button variant="ghost" onClick={() => onOpen(m.symbol)} aria-pressed={picked === m.symbol} aria-label={`${m.symbol} ${pct(m.changePct)} — open its chart`} className={`grid h-auto min-h-28 w-full grid-cols-[1.5rem_minmax(0,1fr)_minmax(6rem,40%)] items-center gap-x-3 rounded-none px-1 py-4 text-left whitespace-normal sm:grid-cols-[2rem_minmax(10rem,1fr)_minmax(0,2fr)_minmax(10rem,1fr)] ${picked === m.symbol ? "bg-muted" : ""}`}>
+              <span className="text-xs tabular-nums text-muted-foreground">#{at * per + index + 1}</span>
               <span className="min-w-0">
-                <span className="flex flex-wrap items-baseline gap-x-2"><span className={`text-[16px] font-bold ${tone}`}>{m.symbol}</span><span className={`text-[15px] font-bold tabular-nums ${tone}`}>{pct(m.changePct)}</span><span className="text-[13px] font-bold tabular-nums">${money(m.price)}</span></span>
-                <span className={`block text-[11.5px] font-bold uppercase tracking-wide ${tone}`}>{up ? "Above PDH + PMH" : "Below PDL + PML"} · since {clock(m.since)}</span>
-                <span className="block truncate text-[12px] tabular-nums text-muted-foreground">{up ? "PDH" : "PDL"} {money(m.pd)} · {up ? "PMH" : "PML"} {money(m.pm)}</span>
+                <span className={`block text-lg font-bold ${tone}`}>{up ? "▲" : "▼"} {m.symbol}</span>
+                <span className="mt-1 block text-xs tabular-nums">${money(m.price)} <span className={tone}>{pct(m.changePct)}</span></span>
               </span>
-              <MoverLine m={m} />
-            </button>
+              <span className="block w-full min-w-0 [&_svg]:!h-16 [&_svg]:!w-full sm:[&_svg]:!h-20"><MoverLine m={m} /></span>
+              <span className="col-start-2 col-end-4 mt-1 min-w-0 sm:col-auto sm:mt-0 sm:text-right"><span className={`block text-xs font-bold ${tone}`}>{up ? "Above PDH + PMH" : "Below PDL + PML"}</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">Since {clock(m.since)} ET</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">{up ? "PDH" : "PDL"} {money(m.pd)} · {up ? "PMH" : "PML"} {money(m.pm)}</span></span>
+            </Button>
           </li>
         ))}
       </ol>
       {pages > 1 && (
         <div className="flex items-center justify-center gap-3 pt-1 text-[13px] font-semibold">
-          <button type="button" aria-label="Previous" className={ARROW} disabled={at === 0} onClick={() => setPage(at - 1)}><ChevronLeft aria-hidden className="size-5" strokeWidth={3} /></button>
+          <Button variant="ghost" size="icon" aria-label={`Previous ${title} movers`} className={ARROW} disabled={at === 0} onClick={() => setPage(at - 1)}><ChevronLeft aria-hidden className="size-5" strokeWidth={3} /></Button>
           <span className="tabular-nums text-muted-foreground">{at + 1} / {pages}</span>
-          <button type="button" aria-label="Next" className={ARROW} disabled={at >= pages - 1} onClick={() => setPage(at + 1)}><ChevronRight aria-hidden className="size-5" strokeWidth={3} /></button>
+          <Button variant="ghost" size="icon" aria-label={`Next ${title} movers`} className={ARROW} disabled={at >= pages - 1} onClick={() => setPage(at + 1)}><ChevronRight aria-hidden className="size-5" strokeWidth={3} /></Button>
         </div>
       )}
     </div>
@@ -914,7 +931,7 @@ function MoverLine({ m }: { m: Mover }) {
   const lo = Math.min(m.level, ...pts), hi = Math.max(m.level, ...pts);
   const x = (i: number) => (i / (pts.length - 1)) * W, y = (p: number) => 3 + ((hi - p) / (hi - lo || 1)) * (H - 6);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-13 w-full" role="img" aria-label={`${m.symbol} price through today's session`}>
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-16 w-full sm:h-20" role="img" aria-label={`${m.symbol} price through today's session`}>
       <line x1={0} x2={W} y1={y(m.level)} y2={y(m.level)} strokeDasharray="3 4" strokeWidth={1} vectorEffect="non-scaling-stroke" className="stroke-muted-foreground" />
       <path d={pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(" ")} fill="none" strokeWidth={1.8} vectorEffect="non-scaling-stroke" className={m.dir === "LONG" ? "stroke-long" : "stroke-short"} />
     </svg>

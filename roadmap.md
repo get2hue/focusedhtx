@@ -98,3 +98,6 @@
 - [x] EllyD: move setup filters into the watchlist card, not What to trade today.
 
 - [x] EllyD: paginate Calls and Puts independently, five tickers per page.
+
+- [x] EllyD: redesign session movers with full-width ranked chart rows, direction controls and folding.
+- [x] EllyD: selected ticker trade details fold independently and start folded.
