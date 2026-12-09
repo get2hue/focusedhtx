@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { aggregate, analyzeTf, withHalfHours, firedOn, signalsOn, type ScanResult, type Signal, findStructures, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
+import { aggregate, analyzeTf, dropThinPrints, withHalfHours, firedOn, signalsOn, type ScanResult, type Signal, findStructures, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
 import { POTTER_CONFIG } from "@/lib/potter/config";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
@@ -181,6 +181,20 @@ describe("PotterBox scanner", () => {
     const bars = walk(WOBBLE).map((b) => (b.c === 106 && b.o === 105 ? { ...b, h: 110 } : b));
     expect(findStructures(bars).find((x) => x.kind === "BOX")?.topTouches).toBe(4);
     expect(findStructures(bars, { ...POTTER_CONFIG, wickContacts: false }).find((x) => x.kind === "BOX")?.topTouches).toBe(3);
+  });
+  // Line placement (Dec 2026): the user's CDW 2H box sat on the real bounce prices; ours was averaged into the candles.
+  it("draws each line on the bounces that reached it, not dragged in by a turn in mid-box", () => {
+    const box = findStructures(walk(WOBBLE)).find((x) => x.kind === "BOX")!;
+    expect(box.top).toBeCloseTo(110, 5);
+    expect(box.floor).toBeCloseTo(100, 5);
+    expect(box.contacts.every((c) => c.price === 110 || c.price === 100)).toBe(true);
+  });
+  it("leaves out single prints with no range before and after the session, keeps them inside it", () => {
+    // 2026-12-09 ET (UTC-5): a 16:30 print at 181.00 that never traded, and a real flat bar at 10:00.
+    const at = (h: number, m: number) => Date.UTC(2026, 11, 9, h + 5, m) / 1000;
+    const flat = (t: number, p: number) => ({ t, o: p, h: p, l: p, c: p });
+    const kept = dropThinPrints([{ t: at(9, 30), o: 183, h: 184, l: 182, c: 183.5 }, flat(at(10, 0), 183.5), { t: at(15, 30), o: 183.5, h: 184, l: 183, c: 183.67 }, flat(at(16, 30), 181), { t: at(17, 0), o: 183.6, h: 183.9, l: 183.5, c: 183.7 }]);
+    expect(kept.map((b) => b.c)).toEqual([183.5, 183.5, 183.67, 183.7]);
   });
   it("still needs three bounces on each line", () => {
     expect(POTTER_CONFIG.minContactsPerSide).toBe(3);

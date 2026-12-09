@@ -90,6 +90,18 @@ export function withHalfHours(hourly: Bar[], halfHours: Bar[]): Bar[] {
   return from == null ? hourly : [...hourly.filter((b) => b.t < from), ...halfHours];
 }
 
+/**
+ * Before and after the regular session the feed reports single quotes with no range (open = high = low = close)
+ * that never traded on the user's charting platform. One print is not a candle: they are left out.
+ */
+export function dropThinPrints(src: Bar[]): Bar[] {
+  return src.filter((b) => {
+    if (b.h !== b.l) return true;
+    const m = etMinuteOfDay(b.t);
+    return m >= 570 && m < 960;
+  });
+}
+
 const median = (a: number[]) => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)]! : NaN; };
 
 /**
@@ -97,7 +109,8 @@ const median = (a: number[]) => { const s = a.slice().sort((x, y) => x - y); ret
  * print, not a move (a real gap stays at the new level), so it is pulled back; the same for a wick far
  * beyond its own body.
  */
-export function cleanBars(src: Bar[]): Bar[] {
+export function cleanBars(all: Bar[]): Bar[] {
+  const src = dropThinPrints(all);
   const rets: number[] = [];
   for (let i = 1; i < src.length; i++) rets.push(Math.abs(src[i]!.c / src[i - 1]!.c - 1));
   const thr = Math.min(0.06, Math.max(0.01, 8 * (median(rets) || 0)));
@@ -205,40 +218,61 @@ export function findStructures(bars: Bar[], cfg: PotterConfig = POTTER_CONFIG): 
   const atr = atrSeries(bars, cfg.atrPeriod);
   const swings = findSwings(bars, atr, cfg);
   const out: Structure[] = [];
-  let a = 0;
-  while (a < swings.length) {
-    const tops: Swing[] = [], floors: Swing[] = [];
-    let b = a, missRun = 0, misses = 0, missFrom = -1;
+  type Touch = Swing & { /** The price where this bounce met the line. */ at: number };
+  type Walk = { tops: Touch[]; floors: Touch[]; end: number; misses: number };
+  // Walks the waves from `from` against two lines anchored on real bounce prices. A line only moves within
+  // the bounces that reached it, so a wave that turns in mid-box never drags it into the candles.
+  const walk = (from: number, topAt: Swing, floorAt: Swing): Walk | null => {
+    if (!(topAt.body > floorAt.body)) return null;
+    const tops: Touch[] = [], floors: Touch[] = [];
+    let top = topAt.body, floor = floorAt.body, missRun = 0, misses = 0, missFrom = -1, b = from;
     for (; b < swings.length; b++) {
-      const sw = swings[b]!;
-      const side = sw.kind === "H" ? tops : floors;
-      // Boundaries are zones drawn by eye: the slack grows with the height of the box.
-      const height = tops.length && floors.length ? mean(tops.map((s) => s.body)) - mean(floors.map((s) => s.body)) : 0;
-      const tol = Math.max(cfg.contactAtr * atr[sw.i]!, cfg.contactHeightPct * height);
-      const line = side.length ? mean(side.map((s) => s.body)) : NaN;
-      // A wave still forming that has closed beyond the line is a break in progress, not a contact.
-      if (side.length && sw.live && (sw.kind === "H" ? sw.body > line + cfg.breakAtr * atr[sw.i]! : sw.body < line - cfg.breakAtr * atr[sw.i]!)) break;
-      // Bodies first; a wick that reaches the same mark also counts.
-      const off = side.length ? Math.min(Math.abs(sw.body - line), cfg.wickContacts ? Math.abs(sw.wick - line) : Infinity) : 0;
-      if (off > tol) {
-        // A wave that turns in mid-box, short of the line, is sat through, not counted (a close out past the
-        // line is a break and ends the structure, so a punchback keeps its breakout),
-        // once both lines have two bounces and price comes back to bounce again; otherwise the structure ends there.
-        const outside = sw.kind === "H" ? sw.body > line : sw.body < line;
-        if (outside || tops.length < 2 || floors.length < 2 || sw.live || missRun >= cfg.maxMisses || misses >= cfg.maxMissesPerBox) break;
+      const sw = swings[b]!, isTop = sw.kind === "H";
+      const side = isTop ? tops : floors, line = isTop ? top : floor, out = isTop ? 1 : -1;
+      const tol = Math.max(cfg.contactAtr * atr[sw.i]!, cfg.contactHeightPct * (top - floor));
+      // How far the candle body closed out past the line (negative: it stopped short of it).
+      const past = out * (sw.body - line), wickPast = out * (sw.wick - line);
+      // A close out past the line is a break, not a bounce: the structure ends there (before the anchor it
+      // means the line was drawn inside the candles, so this pair of lines is no box at all).
+      if (past > (sw.live ? cfg.breakAtr * atr[sw.i]! : tol)) { if (!side.length) return null; break; }
+      // Bodies first; a wick that reaches the same mark also counts (a wick through the line leaves it where it is).
+      // A wave before the line's first bounce is the way into the structure, not a bounce off it.
+      if (sw.i < (isTop ? topAt : floorAt).i) continue;
+      const at = past >= -tol ? sw.body : cfg.wickContacts && wickPast >= -tol ? (wickPast <= tol ? sw.wick : line) : NaN;
+      if (Number.isNaN(at)) {
+        // A wave that turns in mid-box, short of the line, is sat through, not counted, once both lines
+        // have a bounce (`missAfterContacts`) and price comes back to bounce again; otherwise the structure ends there.
+        if (tops.length < cfg.missAfterContacts || floors.length < cfg.missAfterContacts || sw.live || missRun >= cfg.maxMisses || misses >= cfg.maxMissesPerBox) break;
         if (!missRun) missFrom = b;
         missRun++; misses++;
         continue;
       }
       missRun = 0;
-      side.push(sw);
+      side.push({ ...sw, at });
+      const m = mean(side.map((x) => x.at));
+      if (isTop) top = m; else floor = m;
+      if (!(top > floor)) return null;
     }
     // Misses with no bounce after them were the way out of the structure, not part of it.
-    if (missRun) b = missFrom;
+    if (missRun) { b = missFrom; misses -= missRun; }
+    return { tops, floors, end: b, misses };
+  };
+  let a = 0;
+  while (a < swings.length) {
+    // The lines start on one of the first bounces on each side; the pair with the most bounces on both wins.
+    const firstOf = (kind: "H" | "L") => swings.slice(a, a + 2 * cfg.anchorSwings).filter((x) => x.kind === kind).slice(0, cfg.anchorSwings);
+    let best: Walk | null = null;
+    const rank = (w: Walk) => Math.min(w.tops.length, w.floors.length) * 1000 + (w.tops.length + w.floors.length) * 10 - w.misses;
+    for (const t of firstOf("H")) for (const f of firstOf("L")) {
+      const w = walk(a, t, f);
+      if (w && w.tops.length && w.floors.length && (!best || rank(w) > rank(best))) best = w;
+    }
+    if (!best) { a += 1; continue; }
+    const { tops, floors, end: b } = best;
     const isBox = tops.length >= cfg.minContactsPerSide && floors.length >= cfg.minContactsPerSide;
     const isRange = !isBox && tops.length >= 1 && floors.length >= 1 && tops.length + floors.length >= 3;
     if (!isBox && !isRange) { a += 1; continue; }
-    const top = mean(tops.map((s) => s.body)), floor = mean(floors.map((s) => s.body));
+    const top = mean(tops.map((s) => s.at)), floor = mean(floors.map((s) => s.at));
     if (!(top > floor)) { a += 1; continue; }
     const contacts = [...tops, ...floors].sort((x, y) => x.i - y.i);
     const lastC = contacts[contacts.length - 1]!;
@@ -247,7 +281,7 @@ export function findStructures(bars: Bar[], cfg: PotterConfig = POTTER_CONFIG): 
     const st: Structure = {
       kind: isBox ? "BOX" : "RANGE", top, floor, cb: (top + floor) / 2, height: top - floor,
       topTouches: tops.length, floorTouches: floors.length,
-      contacts: contacts.map((s) => ({ i: s.i, kind: s.kind, price: s.body })),
+      contacts: contacts.map((s) => ({ i: s.i, kind: s.kind, price: s.at })),
       quality: wickiness > cfg.cleanWickAtr ? "DIRTY" : "CLEAN",
       startI: contacts[0]!.i, lastContactI: lastC.i, lastContact: lastC.kind, atr: boxAtr,
       phase: "in", brokeDir: 0, breakI: -1, reenterI: -1, isVoid: false, retested: false,
@@ -354,7 +388,7 @@ export function analyzeTf(ticker: string, tf: Tf, bars: TfBar[], live: number, c
   if (cfg.preferBox && box && (box.kind === "RANGE" || box.isVoid)) {
     for (let i = structures.length - 1; i >= 0; i--) {
       const s = structures[i]!;
-      if (s.kind === "BOX" && !s.isVoid && reach(s)) { box = s; break; }
+      if (s.kind === "BOX" && !s.isVoid && reach(s) && box.cb <= s.top && box.cb >= s.floor) { box = s; break; }
     }
   }
   const base = { tf, structures, bars: recent, live };
@@ -441,7 +475,7 @@ export function analyzeTf(ticker: string, tf: Tf, bars: TfBar[], live: number, c
 export type Regime = "Uptrend" | "Downtrend" | "Range";
 /** Index context on the 24H: higher highs and higher lows = uptrend; lower and lower = downtrend. */
 export function regimeOf(daily: Bar[], cfg: PotterConfig = POTTER_CONFIG): Regime {
-  const sw = findSwings(daily, atrSeries(daily, cfg.atrPeriod), cfg);
+  const sw = findSwings(daily, atrSeries(daily, cfg.atrPeriod), { ...cfg, swingAtr: cfg.regimeSwingAtr });
   const hs = sw.filter((s) => s.kind === "H").slice(-2), ls = sw.filter((s) => s.kind === "L").slice(-2);
   if (hs.length < 2 || ls.length < 2) return "Range";
   const hh = hs[1]!.body > hs[0]!.body, hl = ls[1]!.body > ls[0]!.body;

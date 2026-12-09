@@ -2,17 +2,23 @@
 export const POTTER_CONFIG = {
   atrPeriod: 14,
   /** A wave ends when price reverses by this many ATRs (consecutive candles pressing a line = one contact). */
-  swingAtr: 0.85,
+  swingAtr: 0.6,
+  /** The market-direction read keeps its own, coarser waves. */
+  regimeSwingAtr: 0.85,
   /** Contacts within this many ATRs of each other share one boundary. */
-  contactAtr: 0.75,
+  contactAtr: 0.5,
   /** ...or within this share of the box height, whichever is larger. */
-  contactHeightPct: 0.25,
+  contactHeightPct: 0.2,
+  /** A line starts on one of this many first waves on its side (the pair with the most bounces wins). */
+  anchorSwings: 2,
   /** Bounces needed at BOTH boundaries before a structure is a box rather than a range. */
   minContactsPerSide: 3,
   /** A wick that reaches the line counts as a bounce even when the candle body stops short of it. */
   wickContacts: true,
   /** Waves in a row that turn in mid-box, short of a line, that a box may sit through before the next bounce; more ends it. */
   maxMisses: 2,
+  /** Bounces each line needs before a mid-box turn may be sat through. */
+  missAfterContacts: 2,
   /** ...and the most such waves in one box. */
   maxMissesPerBox: 3,
   /** A box that price is still at is read before a newer, looser range drawn over the same prices. */
