@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dataDate } from "@/lib/data-date";
-import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
+import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { MATTY_CONFIG } from "@/lib/matty/config";
 import { BATCH, loadDaily, loadFiveMinute, loadHourly, preloadScan } from "@/lib/matty/data";
 import { atr, rankSignals, scanTicker, SETUPS, signalsToCsv, TF_NAME, toDaily, type Level, type ScanResult, type Setup, type Signal, type Status } from "@/lib/matty/engine";
@@ -326,12 +326,14 @@ function SignalCard({ s }: { s: Signal }) {
     ["Premium stop", s.premiumStop],
   ];
   return (
-    <article data-status={STATUS_WORD[s.status]} data-setup={s.setup} className="grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4">
+    <article data-status={STATUS_WORD[s.status]} data-setup={s.setup} className={`grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4 border-l-[5px] ${calls ? "border-l-long" : "border-l-short"}`}>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-xl font-bold">{s.ticker}</h3>
         <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${statusClass}`}>{STATUS_WORD[s.status]}</span>
-        <span className={`text-[15px] font-bold ${tone}`}>{s.side} · {s.setup}</span>
-        <span className="ml-auto rounded-full bg-muted px-2.5 py-0.5 text-[12px] font-semibold">{TF_NAME[s.tf]}</span>
+        <SideTag long={calls} word={s.side} />
+        <span className={`text-[15px] font-bold ${tone}`}>{s.setup}</span>
+        <span className="rounded-full bg-muted px-2.5 py-0.5 text-[12px] font-semibold">{TF_NAME[s.tf]}</span>
+        <NowTag now={s.bars.at(-1)?.c} trigger={s.trigger} long={calls} fired={fired} />
       </div>
       <p className="text-[14.5px]">{s.reason}</p>
       <dl className="grid grid-cols-3 gap-x-3 gap-y-2 sm:grid-cols-5">

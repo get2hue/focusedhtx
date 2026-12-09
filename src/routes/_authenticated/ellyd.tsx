@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
+import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag } from "@/components/PageChrome";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BEST_SORTS, intradayMomentum, sortBest, type BestSort } from "@/lib/elly/best-sort";
@@ -666,10 +666,11 @@ function Detail({ a, box, levelSet, onRemove }: { a: Analysis; box: string; leve
     : "bg-muted text-foreground";
   const tile = "rounded-lg border border-divider bg-background px-3 py-2";
   return (
-    <section aria-label={`${a.symbol} detail`} className={`grid min-w-0 gap-4 p-3 sm:p-5 ${box}`}>
+    <section aria-label={`${a.symbol} detail`} className={`grid min-w-0 gap-4 p-3 sm:p-5 ${box} ${side0 ? `border-l-[5px] ${calls ? "border-l-long" : "border-l-short"}` : ""}`}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="text-2xl font-bold">{a.symbol}</h2>
         <span className="text-2xl font-bold tabular-nums">{money(a.price)}</span>
+        {side0 && <SideTag long={calls} word={calls ? "Calls" : "Puts"} />}
         {onRemove && <button type="button" onClick={onRemove} className="ml-auto rounded-full border border-pill bg-card px-3 py-1 text-[12.5px] font-semibold text-muted-foreground shadow-box">Remove from board</button>}
       </div>
 
@@ -769,11 +770,11 @@ function BestCard({ n, row, why, on, onOpen }: { n: number; row: Row; why: strin
   const long = row.dir !== "SHORT", tone = long ? "text-long" : "text-short";
   return (
     <li>
-      <button type="button" onClick={onOpen} aria-pressed={on} data-kind={row.kind} className={`grid h-full w-full content-start gap-1.5 rounded-lg border-[1.5px] border-t-[5px] p-3 text-left shadow-box ${long ? "border-t-long" : "border-t-short"} ${on ? "border-brand bg-muted" : "border-edge bg-background"}`}>
+      <button type="button" onClick={onOpen} aria-pressed={on} data-kind={row.kind} className={`grid h-full w-full content-start gap-1.5 rounded-lg border-[1.5px] border-l-[5px] p-3 text-left shadow-box ${long ? "border-l-long" : "border-l-short"} ${on ? "border-brand bg-muted" : "border-edge bg-background"}`}>
         <span className="flex items-baseline gap-2">
           <span className="text-[12px] font-bold tabular-nums text-muted-foreground">#{n}</span>
           <span className={`text-[20px] font-extrabold leading-none ${tone}`}>{row.symbol}</span>
-          <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide text-background ${long ? "bg-long" : "bg-short"}`}>{long ? "Calls" : "Puts"}</span>
+          <SideTag long={long} word={long ? "Calls" : "Puts"} />
           <span className="ml-auto text-[14px] font-bold tabular-nums">${money(row.price)}</span>
         </span>
         <span className={`text-[15px] font-bold ${row.kind === "BUY" || row.kind === "NOW" ? tone : ""}`}>{row.word}</span>

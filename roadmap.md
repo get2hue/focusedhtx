@@ -64,3 +64,5 @@
 - [x] Focused's look applied to Calculator, EllyD, Potter, Matty, Account (Dec 9)
 - [x] Focused status text cut to two lines, aligned with the bottom of the top-row pills (Dec 9)
 - [ ] Focused entry replay was inconclusive (harness bugs); candidates to validate: exact 13 EMA touch instead of 0.1% near miss, fill at the EMA rather than a better open, drop earlier after-hours bars from EMAs
+- [x] Green/red left edge, Long/Short tag and live price vs trigger on EllyD, Potter, Matty cards (Dec 9)
+- [x] Focus tab watchlist aligned with the cards (Dec 9)

@@ -109,3 +109,25 @@ export function BriefNotice({ text }: { text: string }) {
     </p>
   );
 }
+
+/** The direction at first glance: a solid green "▲ Long" or red "▼ Short" tag (or Calls / Puts). */
+export function SideTag({ long, word }: { long: boolean; word: string }) {
+  return (
+    <span data-side={long ? "long" : "short"} className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[12.5px] font-extrabold uppercase tracking-wide text-background ${long ? "bg-long" : "bg-short"}`}>
+      <span aria-hidden>{long ? "▲" : "▼"}</span>{word}
+    </span>
+  );
+}
+
+/** The newest price and how far it is from the trigger (before the entry) or has moved since it (after). */
+export function NowTag({ now, trigger, long, fired }: { now: number | undefined; trigger: number; long: boolean; fired: boolean }) {
+  if (now == null || !Number.isFinite(now) || !(trigger > 0)) return null;
+  const move = ((now - trigger) / trigger) * 100 * (long ? 1 : -1);
+  const text = fired ? `${move >= 0 ? "+" : "−"}${Math.abs(move).toFixed(1)}% since entry` : `${Math.abs(move).toFixed(1)}% ${move < 0 ? "to trigger" : "past trigger"}`;
+  return (
+    <span className="ml-auto text-right leading-tight tabular-nums">
+      <span className="block text-[15px] font-bold">Now {now >= 1000 ? now.toFixed(0) : now.toFixed(2)}</span>
+      <span className={`block text-[12px] font-semibold ${fired ? (move >= 0 ? "text-long" : "text-short") : "text-muted-foreground"}`}>{text}</span>
+    </span>
+  );
+}

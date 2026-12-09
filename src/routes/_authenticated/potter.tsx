@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dataDate } from "@/lib/data-date";
-import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
+import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { BATCH, loadHourly, loadMonthly, preload } from "@/lib/potter/data";
 import { aggregate, firedOn, HOURLY_TFS, regimeOf, scanTicker, signalsOn, signalsToCsv, summarize, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
@@ -331,12 +331,14 @@ function SignalCard({ s, colour = false }: { s: Signal; colour?: boolean }) {
     ["R/R to T1", s.rr1 == null ? "—" : String(s.rr1)],
   ];
   return (
-    <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className={`grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4 ${colour ? `border-t-[5px] ${TF_EDGE[s.tf] ?? ""}` : ""}`}>
+    <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className={`grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4 border-l-[5px] ${long ? "border-l-long" : "border-l-short"} ${colour ? `border-t-[5px] ${TF_EDGE[s.tf] ?? ""}` : ""}`}>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-xl font-bold">{s.ticker}</h3>
         <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${statusClass}`}>{STATUS_WORD[s.status]}</span>
-        <span className={`text-[15px] font-bold ${tone}`}>{s.dir} · {s.setup}</span>
-        <span className={`ml-auto rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${colour ? `border border-white/30 text-white ${TF_TONE[s.tf] ?? "bg-foreground"}` : "bg-muted"}`}>{TF_NAME[s.tf]}{s.triggerTf !== s.tf ? ` (fired on ${TF_NAME[s.triggerTf]})` : ""}</span>
+        <SideTag long={long} word={s.dir} />
+        <span className={`text-[15px] font-bold ${tone}`}>{s.setup}</span>
+        <span className={`rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${colour ? `border border-white/30 text-white ${TF_TONE[s.tf] ?? "bg-foreground"}` : "bg-muted"}`}>{TF_NAME[s.tf]}{s.triggerTf !== s.tf ? ` (fired on ${TF_NAME[s.triggerTf]})` : ""}</span>
+        <NowTag now={s.bars.at(-1)?.c} trigger={s.trigger} long={long} fired={s.status === "TRIGGERED"} />
       </div>
       <p className="text-[14.5px]">{s.reason}</p>
       <dl className="grid grid-cols-3 gap-x-3 gap-y-2 sm:grid-cols-6">
