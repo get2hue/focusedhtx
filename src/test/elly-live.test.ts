@@ -14,6 +14,9 @@ const flat = (n: number, v: number) => Array.from({ length: n }, () => v);
 const live = (f: GapFeed, bars: number) => liveOf(gapOf(f)!, OPEN + bars * 300);
 
 describe("EllyD live setups", () => {
+  it("shows four live callouts per page", () => {
+    expect(ELLY_CONFIG.best.calloutsPerPage).toBe(4);
+  });
   it("is GO when the 10-minute close is beyond the premarket range and yesterday's range with the 8 EMA agreeing", () => {
     // Premarket 99–101; the session closes at 103: above PMH 101, above PDH 100, above the 8 EMA.
     const l = live(feed("GO", [...flat(10, 99), ...flat(10, 101)], [102, 103]), 2);
