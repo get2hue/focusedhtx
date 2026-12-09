@@ -674,7 +674,7 @@ function EllyPage() {
         </section>
         {bestView === "EVERY" && !tradeFolded && allSetups}
 
-        <div ref={detailRef} className="grid scroll-mt-3 items-start gap-4 md:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[240px_minmax(0,1fr)]">
+        <div ref={detailRef} className="grid scroll-mt-3 items-stretch gap-4 md:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[240px_minmax(0,1fr)]">
           <aside aria-label="My watchlist" className="min-w-0 overflow-hidden rounded-lg border border-edge bg-card shadow-box">
             <div className="grid gap-3 border-b border-divider p-3">
               <div className="flex items-center justify-between gap-2"><h2 className="text-base font-bold">Watchlist</h2><span className="text-xs font-semibold tabular-nums text-muted-foreground">{ripeWatchlist.length} ripe</span></div>
@@ -748,7 +748,7 @@ function EllyPage() {
               {!ripeWatchlist.length && !extras.length && <p className="px-2 py-3 text-[13px] text-muted-foreground">No confirmed ripe tickers yet.</p>}
             </div>
           </aside>
-          <div aria-label="Selected ticker chart" className="min-w-0">
+          <div aria-label="Selected ticker chart" className="grid min-w-0 [&>div]:h-full">
           {selected ? <Detail a={selected} box={box} levelSet={CORE.levelSet} {...(extras.includes(selected.symbol) ? { onRemove: () => saveExtras(extras.filter((x) => x !== selected.symbol)) } : {})} /> : <div role="status" className={`p-5 text-[15px] text-muted-foreground ${box}`}>{picked && failed.includes(picked) ? `No prices for ${picked}. Check the ticker and press Enter to try again.` : pickedLoading ? `Loading ${picked}'s chart…` : picked && feeds[picked] ? `No current-session prices for ${picked}.` : busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</div>}
           </div>
         </div>
@@ -818,7 +818,7 @@ function Detail({ a, box, levelSet, onRemove }: { a: Analysis; box: string; leve
     : "bg-muted text-foreground";
   const tile = "rounded-lg border border-divider bg-background px-3 py-2";
   return (
-    <section aria-label={`${a.symbol} detail`} className={`grid min-w-0 gap-4 p-3 sm:p-5 ${box} ${side0 ? `border-l-[5px] ${calls ? "border-l-long" : "border-l-short"}` : ""}`}>
+    <section aria-label={`${a.symbol} detail`} className={`grid min-w-0 content-start gap-4 p-3 sm:p-5 ${box} ${side0 ? `border-l-[5px] ${calls ? "border-l-long" : "border-l-short"}` : ""}`}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="text-2xl font-bold">{a.symbol}</h2>
         <span className="text-2xl font-bold tabular-nums">{money(a.price)}</span>
