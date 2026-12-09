@@ -254,6 +254,7 @@ function EllyPage() {
   const [bestSort, setBestSort] = useState<BestSort>("STRENGTH");
   const [bestCap, setBestCap] = useState<(typeof CAPS)[number][0]>("ALL");
   const [bestGroup, setBestGroup] = useState<"ALL" | SetupType>("ALL");
+  const [groupPage, setGroupPage] = useState(0);
   const cardCols = useCardCols();
   const [pulledAt, setPulledAt] = useState(0);
   const [marketLive, setMarketLive] = useState(isMarketLive);
@@ -447,6 +448,10 @@ function EllyPage() {
   const bestMatches = useMemo(() => topList.filter((r) => (bestSide === "ALL" || r.dir === bestSide) && (bestCap === "ALL" || capOf(r.symbol) === bestCap)), [topList, bestSide, bestCap]);
   // The groups always lead with their strongest ticker, whatever order the cards below are sorted in.
   const bestGroups = useMemo(() => groupBest(sortBest(bestMatches, bestSort === "GAPPED" ? "GAPPED" : "STRENGTH", momentum)), [bestMatches, bestSort, momentum]);
+  const groupsPerPage = cardCols === 1 ? 1 : 2;
+  const groupPages = Math.max(1, Math.ceil(bestGroups.length / groupsPerPage));
+  const groupAt = Math.min(groupPage, groupPages - 1);
+  const visibleGroups = bestGroups.slice(groupAt * groupsPerPage, (groupAt + 1) * groupsPerPage);
   const groupOn = bestGroups.some((g) => g.type === bestGroup) ? bestGroup : "ALL";
   const best = useMemo(() => { const rows = sortBest(bestMatches, bestSort, momentum); return groupOn === "ALL" ? rows : rows.filter((r) => whyOf(r, tone).type === groupOn); }, [bestMatches, bestSort, momentum, groupOn, tone]);
   const bestPerPage = ELLY_CONFIG.best.rows * cardCols;
@@ -651,12 +656,15 @@ function EllyPage() {
           </div>
           {bestView !== "EVERY" && gaps.length > 0 && best.length === 0 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : unchecked ? `Checking ${unchecked} setups against their charts…` : "No confirmed setup right now — nothing to trade. The list fills in as prices move; All setups in the dropdown shows every ticker."}</p>}
           {bestView !== "EVERY" && bestGroups.length > 0 && (
-            <div role="group" aria-label="Setup types" className="grid grid-cols-2 gap-2 md:grid-cols-4">
-              {bestGroups.map((g) => {
-                const lead = g.rows[0]!, long = lead.dir === "LONG", st = strengthOf(lead, tone), on = groupOn === g.type;
+            <div className="grid gap-2">
+            <div role="group" aria-label="Setup types" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {visibleGroups.map((g) => {
+                const lead = g.rows[0];
+                if (!lead) return null;
+                const long = lead.dir === "LONG", st = strengthOf(lead, tone), on = groupOn === g.type;
                 return (
-                  <button key={g.type} type="button" data-group={g.type} aria-pressed={on} title={g.hint} onClick={() => { setBestGroup(on ? "ALL" : g.type); setBestPage(0); if (!on) openChart(lead.symbol); }}
-                    className={`grid min-w-0 gap-1 rounded-lg border-[1.5px] px-3 py-2 text-left shadow-box ${on ? "border-brand bg-muted" : "border-edge bg-card"}`}>
+                  <Button key={g.type} type="button" variant="outline" data-group={g.type} aria-pressed={on} title={g.hint} onClick={() => { setBestGroup(on ? "ALL" : g.type); setBestPage(0); if (!on) openChart(lead.symbol); }}
+                    className={`grid h-auto min-w-0 items-stretch justify-stretch gap-1 rounded-lg border-[1.5px] px-3 py-2 text-left whitespace-normal shadow-box ${on ? "border-brand bg-muted" : "border-edge bg-card"}`}>
                     <span className="flex items-baseline justify-between gap-2">
                       <span className="truncate text-[12px] font-bold uppercase tracking-wide text-muted-foreground">{g.label}</span>
                       <span className="shrink-0 text-[12px] font-bold tabular-nums text-muted-foreground">{g.rows.length}</span>
@@ -667,9 +675,15 @@ function EllyPage() {
                       <span className="ml-auto shrink-0 text-[11.5px] font-bold tabular-nums text-muted-foreground">{st.score}/{st.of}</span>
                     </span>
                     <span className="truncate text-[11.5px] text-muted-foreground">Strongest · {g.hint}</span>
-                  </button>
+                  </Button>
                 );
               })}
+            </div>
+            {groupPages > 1 && <nav aria-label="Setup type pages" className="flex items-center justify-center gap-3 text-[13px] font-semibold">
+              <Button variant="outline" size="sm" disabled={groupAt === 0} onClick={() => setGroupPage(groupAt - 1)}>Previous</Button>
+              <span role="status" className="tabular-nums text-muted-foreground">{groupAt + 1} / {groupPages}</span>
+              <Button variant="outline" size="sm" disabled={groupAt >= groupPages - 1} onClick={() => setGroupPage(groupAt + 1)}>Next</Button>
+            </nav>}
             </div>
           )}
           {bestView !== "EVERY" && best.length > 0 && (
