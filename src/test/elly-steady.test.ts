@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { steadyBest, type Ripe } from "@/lib/elly/live";
+import { bestOf, steadyBest, type Ripe } from "@/lib/elly/live";
 
 const row = (symbol: string, price = 100): Ripe => ({ symbol, name: symbol, dir: "LONG", price, gapPct: 2, changePct: 4, status: "FRESH", gapper: true, live: null, pick: null });
 const ids = (rows: Ripe[]) => rows.map((r) => `${r.symbol}:${r.dir}`);
 
 describe("EllyD steady decision shortlist", () => {
+  it("retains every qualified match for the watchlist while the decision shortlist stays at six", () => {
+    const matches = Array.from({ length: 18 }, (_, i) => row(`T${i}`));
+    const confirmed = bestOf(matches, "UP", Infinity);
+    expect(confirmed).toHaveLength(18);
+    expect(steadyBest([], confirmed)).toHaveLength(6);
+  });
   it("keeps six qualified selections despite a newcomer ranking higher, with live prices", () => {
     const original = ["A", "B", "C", "D", "E", "F"].map((s) => row(s));
     const latest = steadyBest(ids(original), [row("NEW"), ...original.map((r) => ({ ...r, price: 105 }))]);

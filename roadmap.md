@@ -89,3 +89,6 @@
 - [x] EllyD: keep qualified shortlist tickers steady through live refreshes; replace invalid ones only and verify live prices continue.
 
 - [x] EllyD: replace the highlighted trade-card grid with a left watchlist alongside the selected chart.
+- [x] EllyD: show all qualifying confirmed ripe matches in the watchlist, separate from the six top callouts.
+
+- [x] EllyD: keep the live banner folded by default and allow folding What to trade today.

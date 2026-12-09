@@ -213,6 +213,7 @@ function EllyPage() {
   const [draft, setDraft] = useState("");
   const [chartDraft, setChartDraft] = useState("");
   const [chartError, setChartError] = useState("");
+  const [tradeFolded, setTradeFolded] = useState(false);
   const [note, setNote] = useState("");
   const [canNotify, setCanNotify] = useState(false);
   const [gaps, setGaps] = useState<Gap[]>(() => lastGaps);
@@ -450,6 +451,7 @@ function EllyPage() {
   }, [candidates, bySymbol, tone]);
   const topPick = topList.find((r) => strengthOf(r, tone).score >= (r.status === "PRE" ? ELLY_CONFIG.best.minScorePre : ELLY_CONFIG.best.minScore)) ?? null;
   const shortlistScope = `${epoch}:${clearedAt}:${boardActive}:${sessionOpen}:${bestSide}:${bestCap}:${bestSort === "GAPPED"}`;
+  const ripeWatchlist = useMemo(() => sortBest(topList.filter((r) => (bestSide === "ALL" || r.dir === bestSide) && (bestCap === "ALL" || capOf(r.symbol) === bestCap) && (bestSort !== "GAPPED" || r.gapper)), bestSort, momentum), [topList, bestSide, bestCap, bestSort, momentum]);
   const bestMatches = useMemo(() => {
     const ranked = bestOf(topList.filter((r) => (bestSide === "ALL" || r.dir === bestSide) && (bestCap === "ALL" || capOf(r.symbol) === bestCap) && (bestSort !== "GAPPED" || r.gapper)), tone, Infinity);
     return steadyBest(shortlist.scope === shortlistScope ? shortlist.keys : [], ranked);
@@ -618,8 +620,12 @@ function EllyPage() {
         <LiveCall fresh={fresh?.plan && topList.some((r) => r.symbol === fresh.symbol && strengthOf(r, tone).score >= ELLY_CONFIG.best.minScore) ? fresh : null} top={marketLive && topPick && (topPick.status === "FRESH" || topPick.status === "TAP") ? topPick : null} row={topPick ? table.get(topPick.symbol) ?? null : null} market={market} live={marketLive} onOpen={openChart} box={box} />
 
         <section aria-label="What to trade today" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="min-w-0 text-xl font-extrabold">What to trade today</h2>
+            <Button type="button" variant="ghost" size="icon" aria-label={tradeFolded ? "Expand What to trade today" : "Fold What to trade today"} title={tradeFolded ? "Expand What to trade today" : "Fold What to trade today"} aria-expanded={!tradeFolded} aria-controls="trade-today-details" onClick={() => setTradeFolded(!tradeFolded)} className="size-8 shrink-0">{tradeFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button>
+          </div>
+          <div id="trade-today-details" hidden={tradeFolded}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h2 className="min-w-0 flex-1 text-xl font-extrabold">What to trade today</h2>
             <div role="group" aria-label="Setup filters" className="grid w-full min-w-0 grid-cols-2 items-start gap-2 sm:ml-auto sm:w-auto sm:grid-cols-[150px_140px_130px_190px]">
             <Select value={bestView} onValueChange={(value) => {
               const option = VIEWS.find(([key]) => key === value);
@@ -701,30 +707,31 @@ function EllyPage() {
             </nav>}
             </div>
           )}
+          </div>
         </section>
-        {bestView === "EVERY" && allSetups}
+        {bestView === "EVERY" && !tradeFolded && allSetups}
 
         <div ref={detailRef} className="grid scroll-mt-3 items-start gap-4 md:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[240px_minmax(0,1fr)]">
           <aside aria-label="My watchlist" className="min-w-0 overflow-hidden rounded-lg border border-edge bg-card shadow-box">
             <div className="grid gap-3 border-b border-divider p-3">
-              <h2 className="text-base font-bold">Watchlist</h2>
+              <div className="flex items-center justify-between gap-2"><h2 className="text-base font-bold">Watchlist</h2><span className="text-xs font-semibold tabular-nums text-muted-foreground">{ripeWatchlist.length} ripe</span></div>
               <form onSubmit={(e) => { e.preventDefault(); viewCustomChart(); }}>
                 <Input value={chartDraft} onChange={(e) => { setChartDraft(e.target.value); setChartError(""); }} maxLength={15} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="Add ticker" aria-label="Add watchlist ticker" aria-invalid={Boolean(chartError)} className="h-9 w-full border-pill bg-background" />
                 {chartError && <p role="alert" className="mt-2 text-xs text-short">{chartError}</p>}
               </form>
             </div>
             <div className="max-h-[520px] overflow-y-auto p-2">
-              {[...new Set([...best.map((r) => r.symbol), ...extras])].map((symbol) => {
+              {[...new Set([...ripeWatchlist.map((r) => r.symbol), ...extras])].map((symbol) => {
                 const row = bySymbol.get(symbol);
                 const change = dayPct.get(symbol);
-                const setup = best.find((r) => r.symbol === symbol);
+                const setup = ripeWatchlist.find((r) => r.symbol === symbol);
                 const on = (picked || selected?.symbol) === symbol;
                 return <Button key={symbol} variant="ghost" aria-pressed={on} onClick={() => openChart(symbol)} className={`mb-1 flex h-auto min-h-14 w-full justify-between gap-2 rounded-md px-3 py-2 ${on ? "bg-brand text-on-brand hover:bg-brand hover:text-on-brand" : "bg-transparent"}`}>
                   <span className="grid min-w-0 gap-0.5 text-left"><span className="font-bold">{symbol}</span><span className={`text-xs ${on ? "text-on-brand" : "text-muted-foreground"}`}>{setup ? `${setup.dir === "LONG" ? "▲ Calls" : "▼ Puts"} · ${setup.status === "WAIT" ? "Wait" : setup.status === "PRE" ? "Premarket" : "At pullback"}` : row?.dir === "LONG" ? "▲ Calls" : row?.dir === "SHORT" ? "▼ Puts" : "Saved ticker"}</span></span>
                   <span className="grid shrink-0 gap-0.5 text-right tabular-nums"><span className="font-semibold">{row?.price != null ? money(row.price) : "—"}</span>{change != null && <span className={`text-xs ${on ? "text-on-brand" : change >= 0 ? "text-long" : "text-short"}`}>{change >= 0 ? "+" : ""}{change.toFixed(2)}%</span>}</span>
                 </Button>;
               })}
-              {!bestMatches.length && !extras.length && <p className="px-2 py-3 text-[13px] text-muted-foreground">No saved tickers.</p>}
+              {!ripeWatchlist.length && !extras.length && <p className="px-2 py-3 text-[13px] text-muted-foreground">No confirmed ripe tickers yet.</p>}
             </div>
           </aside>
           <div aria-label="Selected ticker chart" className="min-w-0">
@@ -901,7 +908,7 @@ function LiveCall({ fresh, top, row, market, onOpen, box }: {
   fresh: { symbol: string; dir: Dir | null; text: string; t: number; plan?: { stop: number | null; t1: number | null; t2: number | null } | null } | null;
   top: Ripe | null; row: Row | null; market: ReturnType<typeof marketRead>; live: boolean; onOpen: (symbol: string) => void; box: string;
 }) {
-  const [folded, setFolded] = useState(false);
+  const [folded, setFolded] = useState(true);
   const toneClass = market?.tone === "UP" ? "text-long" : market?.tone === "DOWN" ? "text-short" : "text-ready";
   const marketWhy = market && <><p className="text-[13.5px]"><span className="font-bold">Why </span>{market.why}</p><p className="text-[13.5px]"><span className="font-bold">How to handle </span>{market.how}</p></>;
   const symbol = fresh?.symbol ?? top?.symbol ?? "";
