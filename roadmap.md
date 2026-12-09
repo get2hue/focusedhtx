@@ -101,3 +101,7 @@
 
 - [x] EllyD: redesign session movers with full-width ranked chart rows, direction controls and folding.
 - [x] EllyD: selected ticker trade details fold independently and start folded.
+- [ ] EllyD: starred tickers show as a watchlist at the bottom of Session movers
+- [ ] EllyD: Session movers filters (Gaps / Levels / Breaks, sort, market cap, Bullish / Bearish) not working properly — check each and fix
+- [ ] EllyD Session movers: add a 15min line chart in front of 1hr
+- [ ] EllyD Session movers: colour each of 15min / 1hr / 4hr by its own trend (green bullish, red bearish, orange neither); all three agreeing moves the ticker up as a top setup within the filters

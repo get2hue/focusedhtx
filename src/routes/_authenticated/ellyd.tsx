@@ -1,12 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Star } from "lucide-react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag } from "@/components/PageChrome";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { customMarketSymbol } from "@/lib/market-symbol";
 import { WATCH_PAGE_SIZE, watchPage } from "@/lib/elly/watch-page";
-import { moverTimeframe } from "@/lib/elly/mover-timeframes";
+import { knownMoverHistory, loadMoverHistory, withLive } from "@/lib/elly/mover-timeframes";
 import { filterMovers, type MoverStage, type MoverSort } from "@/lib/elly/mover-filters";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BEST_SORTS, intradayMomentum, sortBest, type BestSort } from "@/lib/elly/best-sort";
@@ -562,6 +562,13 @@ function EllyPage() {
     openChart(result.data);
     void refresh([result.data], true);
   };
+  /** The star on a mover: saves it to the watchlist, or takes it off again. */
+  const toggleSaved = (symbol: string) => {
+    if (extras.includes(symbol)) { saveExtras(extras.filter((x) => x !== symbol)); return; }
+    if (extras.length >= MAX_EXTRA) { setNote("Your watchlist is full — remove a ticker first."); return; }
+    saveExtras([...extras, symbol]);
+    setNote(`${symbol} added to your watchlist`);
+  };
   const askNotify = async () => {
     if (typeof Notification === "undefined") { setNote("This browser has no notifications"); return; }
     setCanNotify((await Notification.requestPermission()) === "granted");
@@ -785,7 +792,27 @@ function EllyPage() {
             <Button size="sm" variant="ghost" onClick={() => setMoversSide("SHORT")} aria-pressed={moversSide === "SHORT"} className={moversSide === "SHORT" ? "bg-short text-on-brand hover:bg-short/90 hover:text-on-brand" : "text-short"}>▼ Bearish</Button>
           </div>
           <div id="session-movers-body" hidden={moversFolded} className="px-4 pb-4 sm:px-5">
-            <MoverList key={`${moversSide}:${moversStage}:${moversSort}:${moversCap}`} stage={moversStage} title={moversSide === "LONG" ? "Bullish" : "Bearish"} up={moversSide === "LONG"} list={moversRows} gaps={gaps} picked={selected?.symbol ?? ""} onOpen={openChart} />
+            <MoverList key={`${moversSide}:${moversStage}:${moversSort}:${moversCap}`} stage={moversStage} title={moversSide === "LONG" ? "Bullish" : "Bearish"} up={moversSide === "LONG"} list={moversRows} gaps={gaps} picked={selected?.symbol ?? ""} onOpen={openChart} saved={extras} onStar={toggleSaved} />
+            <section aria-label="Starred watchlist" className="mt-4 border-t border-divider pt-3">
+              <h3 className="flex items-center gap-2 text-sm font-bold"><Star aria-hidden className="size-4 text-brand" fill="currentColor" />Watchlist <span className="text-xs font-semibold tabular-nums text-muted-foreground">{extras.length}</span></h3>
+              {extras.length === 0 ? <p className="mt-1 text-[13px] text-muted-foreground">Tap a star on any ticker above to keep it here.</p> : (
+                <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                  {extras.map((symbol) => {
+                    const g = gaps.find((x) => x.symbol === symbol);
+                    const price = bySymbol.get(symbol)?.price ?? g?.price ?? null;
+                    const change = dayPct.get(symbol) ?? (g && g.prev > 0 ? (g.price / g.prev - 1) * 100 : null);
+                    const on = (picked || selected?.symbol) === symbol;
+                    return <li key={symbol} className={`flex items-center rounded-md border border-divider ${on ? "bg-muted" : "bg-background"}`}>
+                      <Button variant="ghost" onClick={() => openChart(symbol)} aria-pressed={on} aria-label={`${symbol} — open its chart`} className="flex h-auto min-w-0 flex-1 justify-between gap-2 px-3 py-2">
+                        <span className="font-bold">{symbol}</span>
+                        <span className="grid gap-0.5 text-right text-xs tabular-nums"><span className="font-semibold">{price != null ? `$${money(price)}` : "—"}</span>{change != null && <span className={change >= 0 ? "text-long" : "text-short"}>{pct(change)}</span>}</span>
+                      </Button>
+                      <Button variant="ghost" size="icon" onClick={() => toggleSaved(symbol)} aria-label={`Remove ${symbol} from watchlist`} title="Remove from watchlist" className="size-9 shrink-0 text-brand hover:text-brand"><Star aria-hidden className="size-5" fill="currentColor" /></Button>
+                    </li>;
+                  })}
+                </ul>
+              )}
+            </section>
           </div>
         </section>
 
@@ -900,30 +927,41 @@ function Detail({ a, box, levelSet, onRemove }: { a: Analysis; box: string; leve
 
 
 /** One side of the day's movers: each stock with its move, the levels it closed beyond and today's session as a line. */
-function MoverList({ title, up, list, gaps, picked, onOpen, stage }: { title: string; up: boolean; list: Mover[]; gaps: Gap[]; picked: string; onOpen: (symbol: string) => void; stage: MoverStage }) {
+function MoverList({ title, up, list, gaps, picked, onOpen, stage, saved, onStar }: { title: string; up: boolean; list: Mover[]; gaps: Gap[]; picked: string; onOpen: (symbol: string) => void; stage: MoverStage; saved: string[]; onStar: (symbol: string) => void }) {
   const [page, setPage] = useState(0);
   const per = ELLY_CONFIG.moversPerPage, pages = Math.max(1, Math.ceil(list.length / per)), at = Math.min(page, pages - 1);
+  // The rows on screen get their hourly history (weeks of it); the lines redraw when it arrives.
+  const shownKey = list.slice(at * per, at * per + per).map((m) => m.symbol).join(",");
+  const [, setHistoryTick] = useState(0);
+  useEffect(() => {
+    if (!shownKey) return;
+    let live = true;
+    void loadMoverHistory(shownKey.split(",")).then(() => { if (live) setHistoryTick((n) => n + 1); });
+    return () => { live = false; };
+  }, [shownKey]);
+  const COLS = "grid-cols-[1.5rem_minmax(5rem,0.8fr)_minmax(0,1fr)_minmax(0,1fr)] sm:grid-cols-[2rem_minmax(8rem,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(8rem,0.8fr)]";
   const tone = up ? "text-long" : "text-short";
   return (
     <div className="grid content-start gap-1" data-side={up ? "bull" : "bear"}>
-      <div className="grid grid-cols-[1.5rem_minmax(5rem,0.8fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 border-b border-divider px-1 py-2 text-xs font-semibold text-muted-foreground sm:grid-cols-[2rem_minmax(8rem,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(8rem,0.8fr)]"><span>#</span><span>Ticker</span><span className="text-center">1hr</span><span className="text-center">4hr</span><span className="hidden text-right sm:block">Levels</span></div>
+      <div className="flex items-center border-b border-divider text-xs font-semibold text-muted-foreground"><div className={`grid min-w-0 flex-1 items-center gap-3 px-1 py-2 ${COLS}`}><span>#</span><span>Ticker</span><span className="text-center">1hr</span><span className="text-center">4hr</span><span className="hidden text-right sm:block">Levels</span></div><span aria-hidden className="w-9 shrink-0" /></div>
       {list.length === 0 && <p className="py-2 text-[13.5px] text-muted-foreground">No matching {title.toLowerCase()} tickers.</p>}
       <ol className="divide-y divide-divider">
         {list.slice(at * per, at * per + per).map((m, index) => (
-          <li key={m.symbol}>
-            <Button variant="ghost" onClick={() => onOpen(m.symbol)} aria-pressed={picked === m.symbol} aria-label={`${m.symbol} ${pct(m.changePct)} — open its chart`} className={`grid h-auto min-h-28 w-full grid-cols-[1.5rem_minmax(5rem,0.8fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-3 rounded-none px-1 py-4 text-left whitespace-normal sm:grid-cols-[2rem_minmax(8rem,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(8rem,0.8fr)] ${picked === m.symbol ? "bg-muted" : ""}`}>
+          <li key={m.symbol} className={`flex items-center ${picked === m.symbol ? "bg-muted" : ""}`}>
+            <Button variant="ghost" onClick={() => onOpen(m.symbol)} aria-pressed={picked === m.symbol} aria-label={`${m.symbol} ${pct(m.changePct)} — open its chart`} className={`grid h-auto min-h-28 min-w-0 flex-1 items-center gap-x-3 rounded-none px-1 py-4 text-left whitespace-normal ${COLS}`}>
               <span className="text-xs tabular-nums text-muted-foreground">#{at * per + index + 1}</span>
               <span className="min-w-0">
                 <span className={`block text-lg font-bold ${tone}`}>{up ? "▲" : "▼"} {m.symbol}</span>
                 <span className="mt-1 block text-xs tabular-nums">${money(m.price)} <span className={tone}>{pct(m.changePct)}</span></span>
               </span>
               {([1, 4] as const).map((hours) => {
-                const source = gaps.find((g) => g.symbol === m.symbol);
-                const points = source ? moverTimeframe(m.line, source.lt.slice(source.pmCount), hours) : [];
+                const history = knownMoverHistory(m.symbol);
+                const points = history ? withLive(hours === 1 ? history.h1 : history.h4, m.price) : [];
                 return <span key={hours} className="block w-full min-w-0 py-1 [&_svg]:!h-24 [&_svg]:!w-full sm:[&_svg]:!h-28"><MoverLine m={m} points={points} hours={hours} /></span>;
               })}
               <span className="col-start-2 col-end-5 mt-1 min-w-0 sm:col-auto sm:mt-0 sm:text-right"><span className={`block text-xs font-bold ${tone}`}>{stage === "GAPS" ? `Gap ${pct(gaps.find((g) => g.symbol === m.symbol)?.gapPct ?? 0)}` : stage === "LEVELS" ? up ? "Above PDH" : "Below PDL" : up ? "Above PDH + PMH" : "Below PDL + PML"}</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">{stage === "BREAKS" ? "Since" : "Updated"} {clock(m.since)} ET</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">{up ? "PDH" : "PDL"} {money(m.pd)} · {up ? "PMH" : "PML"} {money(m.pm)}</span></span>
             </Button>
+            <Button variant="ghost" size="icon" onClick={() => onStar(m.symbol)} aria-pressed={saved.includes(m.symbol)} aria-label={saved.includes(m.symbol) ? `Remove ${m.symbol} from watchlist` : `Add ${m.symbol} to watchlist`} title={saved.includes(m.symbol) ? "Remove from watchlist" : "Add to watchlist"} className={`size-9 shrink-0 ${saved.includes(m.symbol) ? "text-brand hover:text-brand" : "text-muted-foreground"}`}><Star aria-hidden className="size-5" {...(saved.includes(m.symbol) ? { fill: "currentColor" } : {})} /></Button>
           </li>
         ))}
       </ol>
@@ -941,14 +979,14 @@ function MoverList({ title, up, list, gaps, picked, onOpen, stage }: { title: st
 /** Fit the session's own movement; distant breakout levels must not flatten the line. */
 function MoverLine({ m, points: pts, hours }: { m: Mover; points: number[]; hours: 1 | 4 }) {
   const W = 480, H = 112;
-  if (pts.length < 2) return <span />;
+  if (pts.length < 2) return <span className="block h-24 w-full animate-pulse rounded-md bg-muted sm:h-28" aria-label={`Loading ${m.symbol} ${hours}hr chart`} />;
   const lo = Math.min(...pts), hi = Math.max(...pts);
   const mid = (hi + lo) / 2;
   const range = Math.max(hi - lo, Math.abs(mid) * 0.0001, 0.0001);
   const x = (i: number) => 4 + (i / (pts.length - 1)) * (W - 8), y = (p: number) => H / 2 + ((mid - p) / range) * (H - 20);
   return (
     <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-24 w-full sm:h-28" role="img" aria-label={`${m.symbol} ${hours}hr line chart`}>
-      <title>{m.symbol} {hours}-hour closes from today's regular session, including the current candle; dashed line is the range midpoint.</title>
+      <title>{m.symbol} {hours === 1 ? "hourly closes over about the last two weeks" : "4-hour closes over the last month"}, regular sessions only, ending at the newest price; dashed line is the range midpoint.</title>
       <line x1={4} x2={W - 4} y1={H / 2} y2={H / 2} strokeDasharray="5 5" strokeWidth={1} vectorEffect="non-scaling-stroke" className="stroke-muted-foreground/50" />
       <path d={pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(" ")} fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" className={m.dir === "LONG" ? "stroke-long" : "stroke-short"} />
     </svg>
