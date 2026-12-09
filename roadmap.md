@@ -137,3 +137,4 @@
 - [x] Potter: main switch Long / Short / All, pick timeframes; All = Long on top, Short below, best first
 - [x] Potter: CDW 2H differs from the user's chart — fix phantom extended-hours prints and redraw box lines on the real bounce prices
 - [x] Potter: lines on the outer candle bodies (NU example); entry = hourly candle close outside the box on every timeframe
+- [x] Potter: enforce the 1H-close entry on every offered timeframe and rank Ready setups nearest to entry

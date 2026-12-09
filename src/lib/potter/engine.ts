@@ -319,6 +319,8 @@ export type Signal = {
   trigger: number; triggerTf: Tf; stop: number; stopText: string;
   targets: Target[]; spaceAbove: string; spaceBelow: string; rr1: number | null; rr2: number | null;
   strike: string; expiry: string; hedge: string; flags: string[]; reason: string; sameBoxOn: Tf[];
+  /** Newest price from the scan, not the last close of this (possibly monthly) candle. */
+  live: number;
   structuresInPath: number; bars: TfBar[]; box: Structure;
 };
 export type TfState = "BOX" | "RANGE" | "VOID" | "UNBOXABLE";
@@ -438,9 +440,9 @@ export function analyzeTf(ticker: string, tf: Tf, bars: TfBar[], live: number, c
     } else if (sweptTop) {
       d = { setup: "Top Rejection", status: "WATCH", dir: -1, trigger: cb, stop: top, reason: `Price was rejected at the top ${fmt(top)} and closed back under it; short only after a ${tfName} close below cost basis ${fmt(cb)}.` };
     } else if (top - live <= ready && live > cb) {
-      d = { setup: "Breakout", status: "READY", dir: 1, trigger: top, stop: top, reason: `Pressing the box top ${fmt(top)} (touch ${box.topTouches}); needs a ${tfName} close above it.` };
+      d = { setup: "Breakout", status: "READY", dir: 1, trigger: top, stop: top, reason: `Pressing the box top ${fmt(top)} (touch ${box.topTouches}); needs a ${cfg.hourlyConfirm ? "1H" : tfName} close above it.` };
     } else if (live - floor <= ready && live < cb) {
-      d = { setup: "Breakdown", status: "READY", dir: -1, trigger: floor, stop: floor, reason: `Pressing the box floor ${fmt(floor)} (touch ${box.floorTouches}); needs a ${tfName} close below it.` };
+      d = { setup: "Breakdown", status: "READY", dir: -1, trigger: floor, stop: floor, reason: `Pressing the box floor ${fmt(floor)} (touch ${box.floorTouches}); needs a ${cfg.hourlyConfirm ? "1H" : tfName} close below it.` };
     } else if (Math.abs(live - cb) <= ready) {
       const up = lastBar.c <= cb;
       d = { setup: "Cost Basis Break", status: "READY", dir: up ? 1 : -1, trigger: cb, stop: cb, reason: `Sitting at cost basis ${fmt(cb)}; needs a ${tfName} close ${up ? "above" : "below"} it.` };
@@ -449,12 +451,13 @@ export function analyzeTf(ticker: string, tf: Tf, bars: TfBar[], live: number, c
       d = { setup: "Cost Basis Break", status: "WATCH", dir: up ? 1 : -1, trigger: cb, stop: cb, reason: `Inside the box ${up ? "below" : "above"} cost basis ${fmt(cb)}; nothing to do until a ${tfName} candle closes through it.` };
     }
   }
-  return { ...base, state: "BOX", box, signal: d ? draftSignal(ticker, tf, box, structures, recent, d, tf, cfg) : null };
+  const confirmTf = cfg.hourlyConfirm && (d?.setup === "Breakout" || d?.setup === "Breakdown") ? "1H" : tf;
+  return { ...base, state: "BOX", box, signal: d ? draftSignal(ticker, tf, box, structures, recent, d, confirmTf, live, cfg) : null };
 }
 
 type Draft = { setup: Setup; status: Status; dir: 1 | -1; trigger: number; stop: number; reason: string };
 /** Turns a drafted setup on `box` into a full signal (targets, reward:risk, flags); null when it breaks straight into the next box. */
-function draftSignal(ticker: string, tf: Tf, box: Structure, structures: Structure[], recent: TfBar[], d: Draft, triggerTf: Tf, cfg: PotterConfig): Signal | null {
+function draftSignal(ticker: string, tf: Tf, box: Structure, structures: Structure[], recent: TfBar[], d: Draft, triggerTf: Tf, live: number, cfg: PotterConfig): Signal | null {
   const { top, floor, cb, atr } = box;
   const path = pathLevels(d.dir, d.trigger, box, structures, recent, cfg);
   const other = pathLevels(d.dir > 0 ? -1 : 1, d.trigger, box, structures, recent, cfg);
@@ -473,8 +476,41 @@ function draftSignal(ticker: string, tf: Tf, box: Structure, structures: Structu
     stopText: `Signal invalid if a ${TF_NAME[triggerTf]} candle closes ${d.dir > 0 ? "below" : "above"} ${fmt(d.stop)} (manual, close-based stop).`,
     targets: path.targets, spaceAbove: (d.dir > 0 ? path : other).space, spaceBelow: (d.dir > 0 ? other : path).space,
     rr1: rr(path.targets[0]), rr2: rr(path.targets[1]),
-    strike: "", expiry: "", hedge: "", flags, reason: d.reason, sameBoxOn: [], structuresInPath: path.structuresInPath, bars: recent, box,
+    strike: "", expiry: "", hedge: "", flags, reason: d.reason, sameBoxOn: [], live, structuresInPath: path.structuresInPath, bars: recent, box,
   };
+}
+
+/**
+ * Box breaks on every timeframe share one entry rule: a CLOSED 1H candle beyond the box, with the
+ * newest 1H close still outside. A higher-timeframe close cannot fire on its own, and an old break
+ * is not revived. Cost basis crosses and punchbacks keep their own timeframe's close.
+ */
+export function applyHourlyBoxEntries(ticker: string, byTf: TfAnalysis[], h1: TfBar[], live: number, cfg: PotterConfig = POTTER_CONFIG): void {
+  if (!cfg.hourlyConfirm) return;
+  const lc = h1[h1.length - 1];
+  if (!lc) return;
+  for (const an of byTf) {
+    const box = an.box, lastTf = an.bars[an.bars.length - 1];
+    if (!box || box.kind !== "BOX" || box.isVoid || box.phase === "back" || !lastTf) continue;
+    const nativeBreak = an.signal?.status === "TRIGGERED" && (an.signal.setup === "Breakout" || an.signal.setup === "Breakdown");
+    // Once the higher-timeframe break is no longer fresh there is no new entry to confirm.
+    if (box.phase === "out" && !nativeBreak) continue;
+    const buf = cfg.breakAtr * box.atr, side = (b: Bar) => (b.c > box.top + buf ? 1 : b.c < box.floor - buf ? -1 : 0);
+    // A break already seen on this timeframe is confirmed from that candle's first hour. A break in
+    // its still-open candle is read from the hours after the last closed candle.
+    const from = box.phase === "out" ? (an.bars[box.breakI]?.t ?? lastTf.t) : lastTf.end;
+    const hit = h1.find((b) => (box.phase === "out" ? b.t >= from : b.end > from) && side(b) !== 0);
+    // The close must hold outside. Otherwise even a higher-timeframe breakout is not an entry.
+    if (!hit || side(lc) !== side(hit)) {
+      if (nativeBreak) an.signal = null;
+      continue;
+    }
+    const up = side(hit) > 0, line = up ? box.top : box.floor;
+    an.signal = draftSignal(ticker, an.tf, box, an.structures, an.bars, {
+      setup: up ? "Breakout" : "Breakdown", status: "TRIGGERED", dir: up ? 1 : -1, trigger: hit.c, stop: line,
+      reason: `A 1H candle closed ${up ? "above" : "below"} the ${TF_NAME[an.tf]} box ${up ? "top" : "floor"} at ${fmt(line)} and the latest 1H close is still ${up ? "above" : "below"} it — the entry confirmation.`,
+    }, "1H", live, cfg);
+  }
 }
 
 export type Regime = "Uptrend" | "Downtrend" | "Range";
@@ -557,23 +593,9 @@ export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: num
   const durations = (byTf.find((x) => x.tf === "24H")?.structures ?? []).filter((s) => s.kind === "BOX" && s.phase !== "in").map((s) => s.endI - s.startI + 1);
   const avgDays = durations.length >= 2 ? mean(durations) : null;
   const signals: Signal[] = [];
-  // Entry confirmation: an hourly candle that closes outside a box is the entry on every timeframe's box,
-  // without waiting for that timeframe's own candle to close.
+  // One confirmation rule for every box, Monthly through 1H; cost basis entries are left alone.
   const h1 = closedOf["1H"] ?? aggregate(hourly, "1H").filter((b) => b.end <= nowSec);
-  for (const an of byTf) {
-    const box = an.box, lastTf = an.bars[an.bars.length - 1], lc = h1[h1.length - 1];
-    if (!cfg.hourlyConfirm || !box || box.kind !== "BOX" || box.isVoid || box.phase === "out" || !lastTf || !lc || TFS.indexOf(an.tf) >= TFS.indexOf("1H")) continue;
-    const buf = cfg.breakAtr * box.atr, side = (b: Bar) => (b.c > box.top + buf ? 1 : b.c < box.floor - buf ? -1 : 0);
-    const hit = h1.find((b) => b.end > lastTf.end && side(b) !== 0);
-    // ...and price has to hold outside: the newest hourly close is still beyond the same line.
-    if (!hit || side(lc) !== side(hit)) continue;
-    const up = side(hit) > 0, line = up ? box.top : box.floor;
-    const sig = draftSignal(ticker, an.tf, box, an.structures, an.bars, {
-      setup: up ? "Breakout" : "Breakdown", status: "TRIGGERED", dir: up ? 1 : -1, trigger: hit.c, stop: line,
-      reason: `A 1H candle closed ${up ? "above" : "below"} the ${TF_NAME[an.tf]} box ${up ? "top" : "floor"} at ${fmt(line)} and price is holding ${up ? "above" : "below"} it — the entry confirmation.`,
-    }, "1H", cfg);
-    if (sig) an.signal = sig;
-  }
+  applyHourlyBoxEntries(ticker, byTf, h1, live, cfg);
   byTf.forEach((an, idx) => {
     const s = an.signal;
     if (!s || !an.box) return;
@@ -585,7 +607,7 @@ export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: num
     }
     // Cleaner entry: price is already through the line but the higher candle has not closed. Step down
     // and take the lower close as the trigger, only while it is the same box at every step.
-    if (s.status === "READY" && HOURLY_TFS.includes(s.tf) && (s.dir === "Long" ? live > s.trigger : live < s.trigger)) {
+    if (s.status === "READY" && (!cfg.hourlyConfirm || (s.setup !== "Breakout" && s.setup !== "Breakdown")) && HOURLY_TFS.includes(s.tf) && (s.dir === "Long" ? live > s.trigger : live < s.trigger)) {
       for (let j = idx + 1; j < byTf.length; j++) {
         const low = byTf[j]!;
         // The 3 Day candle is not a step on the Weekly's way down: Weekly still reads the 24H first.
@@ -633,10 +655,17 @@ export function setupScore(s: Signal, cfg: PotterConfig = POTTER_CONFIG): number
     - (s.flags.some((f) => f.includes("exhausted")) ? w.exhausted : 0) - (s.flags.includes("SPECULATIVE") ? w.speculative : 0);
 }
 
-/** TRIGGERED first, then the best setup (`setupScore`), then the higher timeframe. */
+/** Absolute distance from the newest price to the entry; READY uses it to show what may fire next. */
+export function entryDistancePct(s: Signal): number {
+  const live = Number.isFinite(s.live) ? s.live : s.bars.at(-1)?.c;
+  return live == null || !(s.trigger > 0) ? Infinity : Math.abs(live - s.trigger) / s.trigger * 100;
+}
+
+/** Fired first by quality; Ready by closest entry; Watch by quality. Timeframe breaks ties. */
 export function rankSignals(list: Signal[]): Signal[] {
   return list.slice().sort((a, b) =>
     STATUS_RANK[a.status] - STATUS_RANK[b.status]
+    || (a.status === "READY" && b.status === "READY" ? entryDistancePct(a) - entryDistancePct(b) : 0)
     || setupScore(b) - setupScore(a)
     || TFS.indexOf(a.tf) - TFS.indexOf(b.tf));
 }

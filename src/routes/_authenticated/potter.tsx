@@ -45,8 +45,8 @@ const TICKER = /^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/;
 const price = (n: number) => n.toFixed(2);
 /** The three states a setup can be in, in the order a decision reads them. */
 const STATES: [Status, string, string][] = [
-  ["TRIGGERED", "Fired", "Entry happened: a candle closed through the line"],
-  ["READY", "Ready", "At the line: needs the candle to close through it"],
+  ["TRIGGERED", "Fired", "Box breaks confirmed by a 1H close; cost basis entries kept"],
+  ["READY", "Ready", "Closest to entry first: box breaks need a 1H close"],
   ["WATCH", "Watch", "Setup forming: nothing to do yet"],
 ];
 type Side = "ALL" | "Long" | "Short";
@@ -224,7 +224,7 @@ function PotterPage() {
                 <h2 className="text-lg font-bold">What to act on</h2>
                 <p className="text-[13.5px] text-muted-foreground" data-testid="board-summary">
                   {progress && !pool.length ? "Scanning…" : shown.length
-                    ? <><strong className="text-foreground">{shown.length} {stateWord.toLowerCase()}</strong> on {scopeWord}: <span className="text-long">{shown.filter((x) => x.dir === "Long").length} long</span>, <span className="text-short">{shown.filter((x) => x.dir === "Short").length} short</span>{best ? <>. Best: <strong className="text-foreground">{best.ticker} {TF_NAME[best.tf]}</strong> {best.setup}{best.rr1 == null ? "" : `, ${best.rr1} to 1`}.</> : "."}</>
+                    ? <><strong className="text-foreground">{shown.length} {stateWord.toLowerCase()}</strong> on {scopeWord}: <span className="text-long">{shown.filter((x) => x.dir === "Long").length} long</span>, <span className="text-short">{shown.filter((x) => x.dir === "Short").length} short</span>{best ? <>. {status === "READY" ? "Next" : "Best"}: <strong className="text-foreground">{best.ticker} {TF_NAME[best.tf]}</strong> {best.setup}{best.rr1 == null ? "" : `, ${best.rr1} to 1`}.</> : "."}</>
                     : `Nothing ${stateWord.toLowerCase()} on ${scopeWord} right now.`}
                 </p>
               </div>
@@ -281,7 +281,7 @@ function PotterPage() {
           </div>
           {sections.map(([name, list]) => (
             <div key={name} role="region" aria-label={`${name} setups`} className="grid gap-3">
-              <h3 className={`flex items-baseline gap-2 text-[15px] font-bold ${name === "Long" ? "text-long" : "text-short"}`}>{name === "Long" ? "▲ Long" : "▼ Short"} <span className="text-[13px] font-semibold text-muted-foreground">{list.length} {stateWord.toLowerCase()}, best first</span></h3>
+              <h3 className={`flex items-baseline gap-2 text-[15px] font-bold ${name === "Long" ? "text-long" : "text-short"}`}>{name === "Long" ? "▲ Long" : "▼ Short"} <span className="text-[13px] font-semibold text-muted-foreground">{list.length} {stateWord.toLowerCase()}, {status === "READY" ? "closest to entry first" : "best first"}</span></h3>
               {list.length === 0 && !progress && <p className="rounded-lg border border-edge bg-card p-4 text-[14px] text-muted-foreground shadow-box">No {name.toLowerCase()} setups {stateWord.toLowerCase()} on {scopeWord} right now.</p>}
               <div className="grid gap-4 md:grid-cols-2">
                 {list.slice(0, cardLimit).map((x) => <MemoSignalCard key={`${x.ticker}-${x.tf}`} s={x} colour={tfsOn.length !== 1} />)}
@@ -303,7 +303,7 @@ function PotterPage() {
             <section aria-label="Box map" className="grid gap-3">
               <div>
                 <h2 className="text-lg font-bold">Box map <span className="text-[13px] font-medium text-muted-foreground">· where every ticker sits in its {TF_NAME[tf]} box</span></h2>
-                <p className="max-w-[80ch] text-[13px] text-muted-foreground">Cost basis is the middle of the box: above it the top is the next stop, below it the floor. A candle close through a line is the trigger. Tap a ticker for its chart.</p>
+                <p className="max-w-[80ch] text-[13px] text-muted-foreground">Cost basis is the middle of the box: above it the top is the next stop, below it the floor. A 1H close through the top or floor is the box entry; cost basis entries keep their own timeframe. Tap a ticker for its chart.</p>
               </div>
               <div role="group" aria-label="Box map timeframe" className="flex flex-wrap items-center gap-1.5">
                 {TF_CHOICES.map((t) => (
@@ -411,8 +411,8 @@ function SignalCard({ s, colour = false }: { s: Signal; colour?: boolean }) {
         <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${statusClass}`}>{STATUS_WORD[s.status]}</span>
         <SideTag long={long} word={s.dir} />
         <span className={`text-[15px] font-bold ${tone}`}>{s.setup}</span>
-        <span className={`rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${colour ? `border border-white/30 text-white ${TF_TONE[s.tf] ?? "bg-foreground"}` : "bg-muted"}`}>{TF_NAME[s.tf]}{s.triggerTf !== s.tf ? ` (fired on ${TF_NAME[s.triggerTf]})` : ""}</span>
-        <NowTag now={s.bars.at(-1)?.c} trigger={s.trigger} long={long} fired={s.status === "TRIGGERED"} />
+        <span className={`rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${colour ? `border border-white/30 text-white ${TF_TONE[s.tf] ?? "bg-foreground"}` : "bg-muted"}`}>{TF_NAME[s.tf]}{s.triggerTf !== s.tf ? ` (${s.status === "TRIGGERED" ? `fired on ${TF_NAME[s.triggerTf]}` : `${TF_NAME[s.triggerTf]} close needed`})` : ""}</span>
+        <NowTag now={s.live} trigger={s.trigger} long={long} fired={s.status === "TRIGGERED"} />
       </div>
       <p className="text-[14.5px]">{s.reason}</p>
       <dl className="grid grid-cols-3 gap-x-3 gap-y-2 sm:grid-cols-6">

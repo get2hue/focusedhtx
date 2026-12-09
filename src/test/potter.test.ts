@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { aggregate, analyzeTf, dropThinPrints, withHalfHours, firedOn, signalsOn, type ScanResult, type Signal, findStructures, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
+import { aggregate, analyzeTf, applyHourlyBoxEntries, dropThinPrints, withHalfHours, firedOn, rankSignals, signalsOn, type ScanResult, type Signal, type Structure, type Tf, type TfAnalysis, findStructures, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
 import { POTTER_CONFIG } from "@/lib/potter/config";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
@@ -222,9 +222,53 @@ describe("PotterBox scanner", () => {
     expect(out.status).toBe("TRIGGERED");
     expect(out.triggerTf).toBe("1H");
     expect(out.stop).toBe(top);
-    // Closed out, then closed back inside: it did not hold, so it is no entry.
+    expect(out.stopText).toContain("1H candle closes");
+    // Closed out, then closed back inside: no box-break entry, including Cleaner Entry. Cost basis rules still apply.
     const failed = four(scan([next(top + 2), { ...next(top - 1), t: last.t + 7200 }])).signal;
-    expect(failed?.status === "TRIGGERED" && failed.setup === "Breakout").toBe(false);
+    expect(failed?.status === "TRIGGERED" && (failed.setup === "Breakout" || failed.setup === "Breakdown" || failed.setup === "Cleaner Entry")).toBe(false);
+  });
+  const OFFERED: Tf[] = ["M", "W", "3D", "24H", "12H", "8H", "4H", "2H", "1H"];
+  const fakeAnalysis = (tf: Tf): TfAnalysis => {
+    const box: Structure = {
+      kind: "BOX", top: 110, floor: 100, cb: 105, height: 10, topTouches: 3, floorTouches: 3,
+      contacts: [...[0, 2, 4].map((i) => ({ i, kind: "H" as const, price: 110 })), ...[1, 3, 5].map((i) => ({ i, kind: "L" as const, price: 100 }))],
+      quality: "CLEAN", startI: 0, lastContactI: 5, lastContact: "L", atr: 1,
+      phase: "in", brokeDir: 0, breakI: -1, reenterI: -1, isVoid: false, retested: false, extremeAfterBreak: NaN, endI: 5,
+    };
+    const bars: TfBar[] = [{ t: 0, end: 100, o: 104, h: 109, l: 101, c: 105 }];
+    return { tf, state: "BOX", box, structures: [box], signal: null, bars, live: 105 };
+  };
+  const hourlyClose = (c: number, t = 100): TfBar => ({ t, end: t + 100, o: 105, h: Math.max(105, c), l: Math.min(105, c), c });
+
+  it("uses a closed 1H entry on every offered timeframe, Monthly through 1H", () => {
+    const analyses = OFFERED.map(fakeAnalysis);
+    applyHourlyBoxEntries("TEST", analyses, [hourlyClose(112)], 112);
+    expect(analyses.map((a) => a.signal?.tf)).toEqual(OFFERED);
+    for (const a of analyses) {
+      expect(a.signal?.status).toBe("TRIGGERED");
+      expect(a.signal?.triggerTf).toBe("1H");
+      expect(a.signal?.trigger).toBe(112);
+      expect(a.signal?.live).toBe(112);
+    }
+  });
+  it("removes a higher-timeframe break when the newest 1H close is back inside", () => {
+    const a = fakeAnalysis("24H");
+    a.box!.phase = "out"; a.box!.breakI = 0; a.box!.brokeDir = 1;
+    a.signal = { setup: "Breakout", status: "TRIGGERED" } as Signal;
+    applyHourlyBoxEntries("TEST", [a], [hourlyClose(112), hourlyClose(105, 200)], 105);
+    expect(a.signal).toBeNull();
+  });
+  it("does not turn a cost basis entry into a box break while the 1H close is inside", () => {
+    const a = fakeAnalysis("4H");
+    const costBasis = { setup: "Cost Basis Break", status: "TRIGGERED" } as Signal;
+    a.signal = costBasis;
+    applyHourlyBoxEntries("TEST", [a], [hourlyClose(105)], 105);
+    expect(a.signal).toBe(costBasis);
+  });
+  it("puts Ready setups nearest their entry first, even on a lower timeframe", () => {
+    const sig = (ticker: string, tf: Tf, live: number, rr1: number) => ({ ticker, tf, live, status: "READY", trigger: 100, stop: 99, quality: "CLEAN", rr1, sameBoxOn: [], flags: [], bars: [], box: { atr: 1 } }) as unknown as Signal;
+    const ranked = rankSignals([sig("FAR", "W", 105, 5), sig("NEXT", "1H", 101, 1), sig("MID", "4H", 102, 3)]);
+    expect(ranked.map((s) => s.ticker)).toEqual(["NEXT", "MID", "FAR"]);
   });
   it("still needs three bounces on each line", () => {
     expect(POTTER_CONFIG.minContactsPerSide).toBe(3);
