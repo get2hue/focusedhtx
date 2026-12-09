@@ -80,6 +80,16 @@ export function aggregate(src: Bar[], tf: Tf): TfBar[] {
   return out;
 }
 
+/**
+ * The hourly feed starts its regular-session bars at :30 (09:30, 10:30…), so candles built from it are cut half
+ * an hour off a charting platform's (09:00, 10:00…). Where half-hour bars exist they replace the hourly ones;
+ * older history keeps the hourly bars.
+ */
+export function withHalfHours(hourly: Bar[], halfHours: Bar[]): Bar[] {
+  const from = halfHours[0]?.t;
+  return from == null ? hourly : [...hourly.filter((b) => b.t < from), ...halfHours];
+}
+
 const median = (a: number[]) => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)]! : NaN; };
 
 /**
@@ -198,7 +208,7 @@ export function findStructures(bars: Bar[], cfg: PotterConfig = POTTER_CONFIG): 
   let a = 0;
   while (a < swings.length) {
     const tops: Swing[] = [], floors: Swing[] = [];
-    let b = a;
+    let b = a, missRun = 0, misses = 0, missFrom = -1;
     for (; b < swings.length; b++) {
       const sw = swings[b]!;
       const side = sw.kind === "H" ? tops : floors;
@@ -206,11 +216,25 @@ export function findStructures(bars: Bar[], cfg: PotterConfig = POTTER_CONFIG): 
       const height = tops.length && floors.length ? mean(tops.map((s) => s.body)) - mean(floors.map((s) => s.body)) : 0;
       const tol = Math.max(cfg.contactAtr * atr[sw.i]!, cfg.contactHeightPct * height);
       const line = side.length ? mean(side.map((s) => s.body)) : NaN;
-      if (side.length && Math.abs(sw.body - line) > tol) break;
       // A wave still forming that has closed beyond the line is a break in progress, not a contact.
       if (side.length && sw.live && (sw.kind === "H" ? sw.body > line + cfg.breakAtr * atr[sw.i]! : sw.body < line - cfg.breakAtr * atr[sw.i]!)) break;
+      // Bodies first; a wick that reaches the same mark also counts.
+      const off = side.length ? Math.min(Math.abs(sw.body - line), cfg.wickContacts ? Math.abs(sw.wick - line) : Infinity) : 0;
+      if (off > tol) {
+        // A wave that turns in mid-box, short of the line, is sat through, not counted (a close out past the
+        // line is a break and ends the structure, so a punchback keeps its breakout),
+        // once both lines have two bounces and price comes back to bounce again; otherwise the structure ends there.
+        const outside = sw.kind === "H" ? sw.body > line : sw.body < line;
+        if (outside || tops.length < 2 || floors.length < 2 || sw.live || missRun >= cfg.maxMisses || misses >= cfg.maxMissesPerBox) break;
+        if (!missRun) missFrom = b;
+        missRun++; misses++;
+        continue;
+      }
+      missRun = 0;
       side.push(sw);
     }
+    // Misses with no bounce after them were the way out of the structure, not part of it.
+    if (missRun) b = missFrom;
     const isBox = tops.length >= cfg.minContactsPerSide && floors.length >= cfg.minContactsPerSide;
     const isRange = !isBox && tops.length >= 1 && floors.length >= 1 && tops.length + floors.length >= 3;
     if (!isBox && !isRange) { a += 1; continue; }
@@ -321,9 +345,17 @@ export function analyzeTf(ticker: string, tf: Tf, bars: TfBar[], live: number, c
   const recent = bars.slice(-cfg.lookbackBars);
   const structures = findStructures(recent, cfg);
   let box: Structure | null = null;
+  const reach = (s: Structure) => live <= s.top + s.height && live >= s.floor - s.height;
   for (let i = structures.length - 1; i >= 0 && !box; i--) {
     const s = structures[i]!;
-    if (live <= s.top + s.height && live >= s.floor - s.height) box = s;
+    if (reach(s)) box = s;
+  }
+  // A real box that price is still at outranks a newer range or void drawn over the same prices.
+  if (cfg.preferBox && box && (box.kind === "RANGE" || box.isVoid)) {
+    for (let i = structures.length - 1; i >= 0; i--) {
+      const s = structures[i]!;
+      if (s.kind === "BOX" && !s.isVoid && reach(s)) { box = s; break; }
+    }
   }
   const base = { tf, structures, bars: recent, live };
   if (!box) return { ...base, state: "UNBOXABLE", box: null, signal: null };

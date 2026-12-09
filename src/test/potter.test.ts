@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { aggregate, analyzeTf, firedOn, signalsOn, type ScanResult, type Signal, findStructures, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
+import { aggregate, analyzeTf, withHalfHours, firedOn, signalsOn, type ScanResult, type Signal, findStructures, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
+import { POTTER_CONFIG } from "@/lib/potter/config";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
 // Synthetic candles: price walks one point per candle through the given waypoints.
@@ -166,5 +167,37 @@ describe("PotterBox scanner", () => {
     expect(plan.strike).toContain("call (at Target 1)");
     expect(plan.expiry).toContain("4 structures + 1 buffer = 5 weeks");
     expect(optionsPlan({ ...s, structuresInPath: 1 }, "Downtrend", Date.UTC(2026, 0, 5) / 1000).expiry).toContain("raised to 4 weeks");
+  });
+
+  // Bounce finding (Dec 2026): real boxes were missed, so far fewer setups showed than Potter's rules give.
+  const WOBBLE = [80, 110, 100, 110, 100, 106, 100, 110, 103];
+  it("sits through a turn in mid-box and still counts three bounces a side", () => {
+    const box = findStructures(walk(WOBBLE)).find((x) => x.kind === "BOX");
+    expect(box?.topTouches).toBe(3);
+    expect(box?.floorTouches).toBe(3);
+    expect(findStructures(walk(WOBBLE), { ...POTTER_CONFIG, maxMisses: 0 }).some((x) => x.kind === "BOX")).toBe(false);
+  });
+  it("counts a wick that reaches the line as a bounce", () => {
+    const bars = walk(WOBBLE).map((b) => (b.c === 106 && b.o === 105 ? { ...b, h: 110 } : b));
+    expect(findStructures(bars).find((x) => x.kind === "BOX")?.topTouches).toBe(4);
+    expect(findStructures(bars, { ...POTTER_CONFIG, wickContacts: false }).find((x) => x.kind === "BOX")?.topTouches).toBe(3);
+  });
+  it("still needs three bounces on each line", () => {
+    expect(POTTER_CONFIG.minContactsPerSide).toBe(3);
+  });
+  it("reads the box price is still in, not a looser range drawn over it later", () => {
+    const points = [...BOX, 110, 100, 107, 103, 107, 104];
+    const bars = walk(points), live = bars[bars.length - 1]!.c;
+    expect(analyzeTf("TEST", "1H", bars, live).state).toBe("BOX");
+  });
+  it("builds hourly candles on the hour from half-hour bars, like a charting platform", () => {
+    // 2026-12-07 ET: the hourly feed cuts 09:30-10:30; the chart the user reads cuts 09:00-10:00.
+    const at = (h: number, m: number) => Date.UTC(2026, 11, 7, h + 5, m) / 1000;
+    const bar = (t: number, o: number, h: number, l: number, c: number): Bar => ({ t, o, h, l, c });
+    const hourly = [bar(at(9, 0), 323.27, 324.34, 323.27, 324.34), bar(at(9, 30), 324.34, 327.22, 323.71, 323.91)];
+    const halves = [bar(at(9, 0), 323.27, 324.34, 323.27, 324.34), bar(at(9, 30), 324.34, 327.22, 324.34, 326.39), bar(at(10, 0), 326.07, 326.07, 323.71, 323.91), bar(at(10, 30), 323.9, 323.9, 321.74, 321.74)];
+    const older = bar(at(9, 0) - 86400 * 3, 320, 321, 319, 320.5);
+    const out = aggregate(withHalfHours([older, ...hourly], halves), "1H");
+    expect(out.map((b) => [b.o, b.c])).toEqual([[320, 320.5], [323.27, 326.39], [326.07, 321.74]]);
   });
 });

@@ -35,11 +35,13 @@ const ALLOWED_SYMBOLS = new Set([
 // "daily" returns the exchange's official daily bars instead of minute bars.
 // "potter-h" / "potter-m" feed the Potter page: a year of hourly bars and a month of 5-minute bars,
 // both with premarket and after-hours included.
-const ALLOWED_RANGES = new Set(["5d", "1d", "daily", "potter-h", "potter-m", "potter-mo", "matty-d", "elly-m", "elly-d", "elly-1", "elly-h", "elly-15"]);
-const SLOW_RANGES = new Set(["potter-h", "potter-m", "potter-mo", "matty-d", "elly-d", "elly-h", "elly-15"]);
+const ALLOWED_RANGES = new Set(["5d", "1d", "daily", "potter-h", "potter-30", "potter-m", "potter-mo", "matty-d", "elly-m", "elly-d", "elly-1", "elly-h", "elly-15"]);
+const SLOW_RANGES = new Set(["potter-h", "potter-30", "potter-m", "potter-mo", "matty-d", "elly-d", "elly-h", "elly-15"]);
 const RANGE_QUERY: Record<string, string> = {
   daily: "range=10d&interval=1d",
   "potter-h": "range=1y&interval=1h&includePrePost=true",
+  // Half-hour bars, so hourly candles can start on the hour like a charting platform draws them (the hourly feed starts them at :30).
+  "potter-30": "range=60d&interval=30m&includePrePost=true",
   "potter-m": "range=1mo&interval=5m&includePrePost=true",
   "potter-mo": "range=20y&interval=1mo",
   // The Matty page: two years of exchange daily bars (weekly candles are built from them).

@@ -2,8 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dataDate, type DataDate } from "@/lib/data-date";
 import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme, useCrispBox } from "@/components/PageChrome";
-import { BATCH, loadHourly, loadMonthly, preload } from "@/lib/potter/data";
-import { aggregate, firedOn, HOURLY_TFS, regimeOf, scanTicker, signalsOn, signalsToCsv, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
+import { BATCH, loadHalfHour, loadHourly, loadMonthly, preload } from "@/lib/potter/data";
+import { aggregate, HOURLY_TFS, rankSignals, regimeOf, scanTicker, signalsToCsv, withHalfHours, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
 import { boxMap, MAP_GROUPS, type BoxRead, type Lean, type MapGroup } from "@/lib/potter/box-map";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
@@ -31,12 +31,8 @@ const MAX_EXTRA = 40;
 /** Cards and rows drawn before "Show more", so a long list stays quick on a phone. */
 const CARDS_STEP = 12;
 const ROWS_STEP = 8;
-/** The timeframes the user can switch between, in two groups picked with the Short / Long buttons. */
-const TF_GROUPS = { short: ["1H", "2H", "4H", "8H", "12H", "24H"], long: ["3D", "W", "M"] } as const satisfies Record<string, readonly Tf[]>;
-type Group = keyof typeof TF_GROUPS;
-const GROUP_NAME: Record<Group, string> = { short: "Short timeframes", long: "Long timeframes" };
-const TF_CHOICES: Tf[] = [...TF_GROUPS.short, ...TF_GROUPS.long];
-const groupOf = (tf: Tf): Group => (TF_GROUPS.long as readonly Tf[]).includes(tf) ? "long" : "short";
+/** The timeframes the user can pick, longest first. */
+const TF_CHOICES: Tf[] = ["M", "W", "3D", "24H", "12H", "8H", "4H", "2H", "1H"];
 /** What a scan reads: Monthly from the monthly feed, the rest (hidden 8H and 1H included) from the hourly feed. */
 const SCAN_TFS: Tf[] = ["M", ...HOURLY_TFS];
 /** Each timeframe has its own colour wherever fired signals are listed. */
@@ -47,16 +43,13 @@ const ALL_SET = new Set(POTTER_ALL);
 const SCAN_WORKERS = 6;
 const TICKER = /^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/;
 const price = (n: number) => n.toFixed(2);
-// FIRED covers every timeframe at once; the others cover only the timeframe picked in the switch.
-type Filter = "FIRED" | Status | "All";
-const FILTERS: Filter[] = ["FIRED", "TRIGGERED", "READY", "WATCH", "All"];
-const filterName = (f: Filter, tfName: string, group: Group) => f === "FIRED" ? `Fired · all ${group} timeframes` : `${f === "TRIGGERED" ? "Fired" : f === "READY" ? "Ready" : f === "WATCH" ? "Watch" : "All"} · ${tfName}`;
-const filterHelp = (f: Filter, tfName: string, group: Group) =>
-  f === "FIRED" ? `Fired: the entry has happened — a candle closed through the line. Shown for every ${group} timeframe at once (${TF_GROUPS[group].map((t) => TF_NAME[t]).join(", ")}), best setup first.`
-  : f === "TRIGGERED" ? `Fired on the ${tfName} only: the same entries as "Fired · all ${group} timeframes", narrowed to the timeframe picked above.`
-  : f === "READY" ? `Ready: not fired yet. Price is sitting at the line and needs a ${tfName} candle to close through it.`
-  : f === "WATCH" ? `Watch: not fired and not at the line yet. A ${tfName} setup is forming — nothing to do.`
-  : `Every ${tfName} setup together: fired, ready and watch.`;
+/** The three states a setup can be in, in the order a decision reads them. */
+const STATES: [Status, string, string][] = [
+  ["TRIGGERED", "Fired", "Entry happened: a candle closed through the line"],
+  ["READY", "Ready", "At the line: needs the candle to close through it"],
+  ["WATCH", "Watch", "Setup forming: nothing to do yet"],
+];
+type Side = "ALL" | "Long" | "Short";
 /** The last finished scan, kept while the tab is open so coming back to this page shows it at once. */
 let lastScan: { results: ScanResult[]; failed: string[]; regime: Regime; scannedAt: string; dated: DataDate | null } | null = null;
 /** A short pause that lets the page stay responsive while a long list is worked through. */
@@ -67,7 +60,6 @@ const STATUS_WORD: Record<Status, string> = { TRIGGERED: "Fired", READY: "Ready"
 function PotterPage() {
   const [extras, setExtras] = useState<string[]>([]);
   const [tf, setTf] = useState<Tf>("24H");
-  const group = groupOf(tf);
   const [ready, setReady] = useState(false);
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState("");
@@ -78,14 +70,16 @@ function PotterPage() {
   const [mapOpen, setMapOpen] = useState("");
   const [results, setResults] = useState<ScanResult[]>(() => lastScan?.results ?? []);
   const watchlist = useMemo(() => [...POTTER_ALL, ...extras], [extras]);
-  const signals = useMemo(() => signalsOn(results, tf), [results, tf]);
-  const map = useMemo(() => boxMap(results, tf, TF_GROUPS[group]), [results, tf, group]);
+  const map = useMemo(() => boxMap(results, tf, TF_CHOICES), [results, tf]);
   const [failed, setFailed] = useState<string[]>(() => lastScan?.failed ?? []);
   const [regime, setRegime] = useState<Regime | null>(() => lastScan?.regime ?? null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [scannedAt, setScannedAt] = useState<string>(() => lastScan?.scannedAt ?? "");
   const [dated, setDated] = useState<DataDate | null>(() => lastScan?.dated ?? null);
-  const [filter, setFilter] = useState<Filter>("FIRED");
+  const [status, setStatus] = useState<Status>("TRIGGERED");
+  /** The timeframes picked on the board; none picked = every timeframe. */
+  const [tfsOn, setTfsOn] = useState<Tf[]>([]);
+  const [side, setSide] = useState<Side>("ALL");
   const runId = useRef(0);
 
   useEffect(() => {
@@ -121,13 +115,15 @@ function PotterPage() {
       while (next < list.length && id === runId.current) {
         // Several stocks' history arrives in one request; each is then read from what came back.
         const chunk = list.slice(next, (next += BATCH));
-        await preload(chunk, ["potter-h", "potter-mo"]);
+        await preload(chunk, ["potter-h", "potter-30", "potter-mo"]);
         for (const sym of chunk) {
         if (id !== runId.current) return;
         try {
           // Every offered timeframe is built from the hourly feed, so one download per ticker is enough.
           // Monthly candles are optional: a ticker without them is still scanned on the other timeframes.
-          const [hourly, monthly] = await Promise.all([loadHourly(sym), loadMonthly(sym).catch(() => [])]);
+          const [coarse, fine, monthly] = await Promise.all([loadHourly(sym), loadHalfHour(sym).catch(() => []), loadMonthly(sym).catch(() => [])]);
+          // Recent candles are built from half-hour bars so they start on the hour, as on a charting platform.
+          const hourly = withHalfHours(coarse, fine);
           found.push(scanTicker(sym, hourly, [], now, reg, undefined, SCAN_TFS, monthly));
           stamps.push(hourly[hourly.length - 1]?.t ?? 0);
         } catch { bad.push(sym); }
@@ -184,18 +180,24 @@ function PotterPage() {
     setDraft("");
   };
   const downloadCsv = () => {
-    const url = URL.createObjectURL(new Blob([signalsToCsv(signals)], { type: "text/csv" }));
+    const url = URL.createObjectURL(new Blob([signalsToCsv(shown)], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url; a.download = "potterbox-signals.csv"; a.click();
     URL.revokeObjectURL(url);
   };
 
-  // "Fired" ignores the single-timeframe switch: every fired signal in the picked group, best setup first.
-  const fired = useMemo(() => firedOn(results, TF_GROUPS[group]), [results, group]);
-  const firedCount = fired.length;
-  const isFired = filter === "FIRED";
-  const shown = isFired ? [] : signals.filter((s) => filter === "All" || s.status === filter);
-  const count = (f: Filter) => f === "FIRED" ? firedCount : signals.filter((s) => f === "All" || s.status === f).length;
+  // Every setup, best first; the board narrows it by direction, timeframe and state.
+  const pool = useMemo(() => rankSignals(results.flatMap((r) => r.signals.filter((x) => TF_CHOICES.includes(x.tf)))), [results]);
+  const sided = useMemo(() => pool.filter((x) => side === "ALL" || x.dir === side), [pool, side]);
+  const scoped = sided.filter((x) => !tfsOn.length || tfsOn.includes(x.tf));
+  const shown = scoped.filter((x) => x.status === status);
+  const inState = sided.filter((x) => x.status === status);
+  const stateWord = STATES.find(([v]) => v === status)?.[1] ?? "";
+  const scopeWord = !tfsOn.length ? "all timeframes" : `the ${TF_CHOICES.filter((t) => tfsOn.includes(t)).map((t) => TF_NAME[t]).join(", ")}`;
+  const toggleTf = (t: Tf) => { setTfsOn(tfsOn.includes(t) ? tfsOn.filter((x) => x !== t) : [...tfsOn, t]); setCardLimit(CARDS_STEP); };
+  // "All" lists the long setups first and the short ones under them, each best first.
+  const sections: [string, Signal[]][] = side === "ALL" ? [["Long", shown.filter((x) => x.dir === "Long")], ["Short", shown.filter((x) => x.dir === "Short")]] : [[side, shown]];
+  const best = sections.find(([, list]) => list.length)?.[1][0];
   const regimeTone = regime === "Uptrend" ? "text-long" : regime === "Downtrend" ? "text-short" : "text-muted-foreground";
 
   return (
@@ -210,78 +212,85 @@ function PotterPage() {
               <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <ThemeBulb dark={dark} onToggle={toggleTheme} />
           <button type="button" onClick={() => void scan(watchlist)} disabled={Boolean(progress)} className="rounded-full border border-pill bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Scan again</button>
-          <button type="button" onClick={downloadCsv} disabled={!signals.length} className="rounded-full border border-pill bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Download CSV</button>
+          <button type="button" onClick={downloadCsv} disabled={!shown.length} className="rounded-full border border-pill bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Download CSV</button>
         </div>
       </header>
 
       <main className="mx-auto grid max-w-[1200px] gap-5 px-3 py-4 sm:gap-7 sm:px-6 sm:py-6">
-        <section aria-label="Watchlist" className="grid gap-2">
-          <h2 className="text-[13px] font-bold text-muted-foreground">Watchlist</h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-brand bg-brand shadow-box px-3 py-1.5 text-[13px] font-semibold sm:py-1 text-on-brand">All · {POTTER_ALL.length} stocks</span>
-            {extras.map((sym) => (
-              <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-pill bg-card shadow-box py-1 pl-3 pr-1 text-[13px] font-semibold">
-                {sym}
-                <button type="button" aria-label={`Remove ${sym}`} onClick={() => save(extras.filter((s) => s !== sym))} className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-muted">×</button>
-              </span>
-            ))}
-            <form onSubmit={(e) => { e.preventDefault(); add(); }} className="flex gap-2">
-              <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add ticker" aria-label="Add ticker" className="w-28 rounded-full border border-pill bg-card shadow-box px-3 py-1 text-[13px]" />
-              <button type="submit" className="rounded-full bg-foreground shadow-box px-3 py-1.5 text-[13px] font-semibold sm:py-1 text-background">Add</button>
-            </form>
-          </div>
-        </section>
-
         <section aria-label="Signals" className="grid gap-4">
-          <div role="group" aria-label="Timeframe group" className="flex flex-wrap items-center gap-2">
-            {(Object.keys(TF_GROUPS) as Group[]).map((g) => (
-              <button key={g} type="button" aria-pressed={group === g} onClick={() => { if (g !== group) pickTf(g === "short" ? "24H" : "W"); }}
-                className={`rounded-full border shadow-box px-4 py-1.5 text-[13.5px] font-bold ${group === g ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>
-                {GROUP_NAME[g]}
-              </button>
-            ))}
-          </div>
-          <div role="group" aria-label="Timeframe" className={`flex flex-wrap items-center gap-2 ${isFired ? "opacity-50" : ""}`}>
-            <span className="mr-2 text-[13px] font-bold text-muted-foreground">Timeframe</span>
-            {TF_GROUPS[group].map((t) => (
-              <button key={t} type="button" aria-pressed={tf === t} onClick={() => pickTf(t)}
-                className={`rounded-full border shadow-box px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${tf === t ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>
-                {TF_NAME[t]}
-              </button>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="mr-2 text-lg font-bold">Signals</h2>
-            {FILTERS.map((f) => (
-              <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); setCardLimit(CARDS_STEP); }}
-                className={`rounded-full border shadow-box px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${filter === f ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>
-                {filterName(f, TF_NAME[tf], group)} ({count(f)})
-              </button>
-            ))}
-          </div>
-          <p className="text-[13px] text-muted-foreground" data-testid="filter-help">{filterHelp(filter, TF_NAME[tf], group)}</p>
-          {isFired && !progress && fired.length === 0 && <p className="rounded-lg border border-edge bg-card shadow-box p-5 text-[15px]">Nothing has fired on the {group} timeframes right now.</p>}
-          {isFired && (
-            <div className="grid gap-4 md:grid-cols-2">
-              {fired.slice(0, cardLimit).map((s) => <MemoSignalCard key={`${s.ticker}-${s.tf}`} s={s} colour />)}
+          <div className="grid gap-4 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box sm:p-4">
+            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+              <div>
+                <h2 className="text-lg font-bold">What to act on</h2>
+                <p className="text-[13.5px] text-muted-foreground" data-testid="board-summary">
+                  {progress && !pool.length ? "Scanning…" : shown.length
+                    ? <><strong className="text-foreground">{shown.length} {stateWord.toLowerCase()}</strong> on {scopeWord}: <span className="text-long">{shown.filter((x) => x.dir === "Long").length} long</span>, <span className="text-short">{shown.filter((x) => x.dir === "Short").length} short</span>{best ? <>. Best: <strong className="text-foreground">{best.ticker} {TF_NAME[best.tf]}</strong> {best.setup}{best.rr1 == null ? "" : `, ${best.rr1} to 1`}.</> : "."}</>
+                    : `Nothing ${stateWord.toLowerCase()} on ${scopeWord} right now.`}
+                </p>
+              </div>
+              <div role="group" aria-label="Direction" className="flex rounded-full border border-pill p-0.5">
+                {(["Long", "Short", "ALL"] as const).map((v) => (
+                  <button key={v} type="button" aria-pressed={side === v} onClick={() => { setSide(v); setCardLimit(CARDS_STEP); }}
+                    className={`rounded-full px-4 py-1.5 text-[14px] font-bold ${side === v ? (v === "Long" ? "bg-long text-background" : v === "Short" ? "bg-short text-background" : "bg-brand text-on-brand") : v === "Long" ? "text-long" : v === "Short" ? "text-short" : "text-muted-foreground"}`}>
+                    {v === "ALL" ? "All" : v === "Long" ? "▲ Long" : "▼ Short"}
+                  </button>
+                ))}
+              </div>
             </div>
-          )}
-          {isFired && fired.length > cardLimit && (
-            <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-pill bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
-              Show more ({fired.length - cardLimit} left)
-            </button>
-          )}
-          {!isFired && !progress && shown.length === 0 && (
-            <p className="rounded-lg border border-edge bg-card shadow-box p-5 text-[15px]">
-              {signals.length ? "Nothing here right now. Pick another filter to see the rest." : `No ${TF_NAME[tf]} setups on this watchlist right now. The summary below shows where each ticker sits.`}
-            </p>
-          )}
-          <div className="grid gap-4 md:grid-cols-2">
-            {shown.slice(0, cardLimit).map((s) => <MemoSignalCard key={`${s.ticker}-${s.tf}`} s={s} />)}
+            <div role="group" aria-label="Setup state" className="grid gap-2 sm:grid-cols-3">
+              {STATES.map(([v, label, hint]) => (
+                <button key={v} type="button" aria-pressed={status === v} onClick={() => { setStatus(v); setCardLimit(CARDS_STEP); }}
+                  className={`grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 rounded-lg border-[1.5px] p-3 text-left ${status === v ? "border-brand bg-brand text-on-brand" : "border-edge bg-background"}`}>
+                  <span className="row-span-2 text-3xl font-bold tabular-nums">{scoped.filter((x) => x.status === v).length}</span>
+                  <span className="text-[15px] font-bold">{label}</span>
+                  <span className={`text-[12.5px] ${status === v ? "text-on-brand" : "text-muted-foreground"}`}>{hint}</span>
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[12.5px] font-bold text-muted-foreground">Timeframes</span>
+              <div role="group" aria-label="Timeframes" className="flex flex-wrap items-center gap-1.5">
+                <button type="button" aria-pressed={!tfsOn.length} onClick={() => { setTfsOn([]); setCardLimit(CARDS_STEP); }}
+                  className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${!tfsOn.length ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>
+                  All <span className="tabular-nums opacity-80">{inState.length}</span>
+                </button>
+                {TF_CHOICES.map((t) => {
+                  const n = inState.filter((x) => x.tf === t).length, on = tfsOn.includes(t);
+                  return (
+                    <button key={t} type="button" aria-pressed={on} onClick={() => toggleTf(t)}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${on ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"} ${n || on ? "" : "opacity-60"}`}>
+                      <span aria-hidden className={`size-2 rounded-full ${TF_TONE[t] ?? "bg-foreground"}`} />{TF_NAME[t]} <span className="tabular-nums opacity-80">{n}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 border-t border-divider pt-3 text-[13px] text-muted-foreground">
+              <span>Scanning <strong className="text-foreground">{watchlist.length} stocks</strong></span>
+              {extras.map((sym) => (
+                <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-pill bg-background py-0.5 pl-2.5 pr-1 font-semibold text-foreground">
+                  {sym}
+                  <button type="button" aria-label={`Remove ${sym}`} onClick={() => save(extras.filter((x) => x !== sym))} className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-muted">×</button>
+                </span>
+              ))}
+              <form onSubmit={(e) => { e.preventDefault(); add(); }} className="ml-auto flex gap-1.5">
+                <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add ticker" aria-label="Add ticker" className="w-28 rounded-full border border-pill bg-background px-3 py-1 text-[13px] text-foreground" />
+                <button type="submit" className="rounded-full bg-foreground px-3 py-1 text-[13px] font-semibold text-background">Add</button>
+              </form>
+            </div>
           </div>
-          {shown.length > cardLimit && (
+          {sections.map(([name, list]) => (
+            <div key={name} role="region" aria-label={`${name} setups`} className="grid gap-3">
+              <h3 className={`flex items-baseline gap-2 text-[15px] font-bold ${name === "Long" ? "text-long" : "text-short"}`}>{name === "Long" ? "▲ Long" : "▼ Short"} <span className="text-[13px] font-semibold text-muted-foreground">{list.length} {stateWord.toLowerCase()}, best first</span></h3>
+              {list.length === 0 && !progress && <p className="rounded-lg border border-edge bg-card p-4 text-[14px] text-muted-foreground shadow-box">No {name.toLowerCase()} setups {stateWord.toLowerCase()} on {scopeWord} right now.</p>}
+              <div className="grid gap-4 md:grid-cols-2">
+                {list.slice(0, cardLimit).map((x) => <MemoSignalCard key={`${x.ticker}-${x.tf}`} s={x} colour={tfsOn.length !== 1} />)}
+              </div>
+            </div>
+          ))}
+          {sections.some(([, list]) => list.length > cardLimit) && (
             <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-pill bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
-              Show more ({shown.length - cardLimit} left)
+              Show more
             </button>
           )}
         </section>
@@ -295,6 +304,14 @@ function PotterPage() {
               <div>
                 <h2 className="text-lg font-bold">Box map <span className="text-[13px] font-medium text-muted-foreground">· where every ticker sits in its {TF_NAME[tf]} box</span></h2>
                 <p className="max-w-[80ch] text-[13px] text-muted-foreground">Cost basis is the middle of the box: above it the top is the next stop, below it the floor. A candle close through a line is the trigger. Tap a ticker for its chart.</p>
+              </div>
+              <div role="group" aria-label="Box map timeframe" className="flex flex-wrap items-center gap-1.5">
+                {TF_CHOICES.map((t) => (
+                  <button key={t} type="button" aria-pressed={tf === t} onClick={() => { pickTf(t); setMapRows(ROWS_STEP); setMapOpen(""); }}
+                    className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${tf === t ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>
+                    {TF_NAME[t]}
+                  </button>
+                ))}
               </div>
               <div role="group" aria-label="Box map groups" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
                 {MAP_GROUPS.map(([g, label, hint]) => (

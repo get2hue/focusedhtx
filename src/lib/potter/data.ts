@@ -24,7 +24,7 @@ export function parseChart(json: unknown): Bar[] {
 
 /** A download that does not answer is given up on, so one stuck request cannot hold a whole scan. */
 const TIMEOUT_MS = 15_000;
-export type Range = "potter-h" | "potter-m" | "potter-mo" | "matty-d";
+export type Range = "potter-h" | "potter-30" | "potter-m" | "potter-mo" | "matty-d";
 /** Feeds that arrived in a batch and are waiting for the scan to read them. */
 const waiting = new Map<string, unknown>();
 /** Takes a feed that came in a batch (once); undefined when it has to be downloaded by itself. */
@@ -49,7 +49,7 @@ export async function preload(symbols: readonly string[], ranges: readonly Range
 }
 const isFresh = (key: string) => { const hit = cache.get(key); return Boolean(hit && Date.now() - hit.at < KEEP_MS); };
 
-async function load(symbol: string, range: "potter-h" | "potter-m" | "potter-mo"): Promise<Bar[]> {
+async function load(symbol: string, range: "potter-h" | "potter-30" | "potter-m" | "potter-mo"): Promise<Bar[]> {
   const key = `${symbol}:${range}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < KEEP_MS) return hit.bars;
@@ -67,6 +67,8 @@ async function load(symbol: string, range: "potter-h" | "potter-m" | "potter-mo"
 }
 
 export const loadHourly = (symbol: string) => load(symbol, "potter-h");
+/** Sixty days of half-hour bars: with them the recent candles start on the hour, as on a charting platform. */
+export const loadHalfHour = (symbol: string) => load(symbol, "potter-30");
 export const loadFiveMinute = (symbol: string) => load(symbol, "potter-m");
 /** Twenty years of the exchange's monthly bars, for the Monthly timeframe. */
 export const loadMonthly = (symbol: string) => load(symbol, "potter-mo");

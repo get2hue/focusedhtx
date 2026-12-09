@@ -131,3 +131,7 @@
 - [x] EllyD: changing Session movers filters opens its first visible matching stock
 - [x] EllyD: watchlist keeps a steady order through refreshes; new or changed setups take their sorted place
 - [x] Potter: Watchlist summary table rebuilt as the Box map
+- [x] Potter: reread the playbook, fix touch/box logic, surface more setups across timeframes
+- [x] Potter: redesign the page section marked in annotation 70 so it supports decisions
+- [x] Potter: ADP 1H chart differs from the user's chart — correct, and present ripe setups
+- [x] Potter: main switch Long / Short / All, pick timeframes; All = Long on top, Short below, best first
