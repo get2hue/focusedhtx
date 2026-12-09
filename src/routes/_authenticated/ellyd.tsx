@@ -418,6 +418,8 @@ function EllyPage() {
   }, [bySymbol]);
   const momentum = useMemo(() => new Map(gaps.map((g) => [g.symbol, intradayMomentum(g)])), [gaps]);
   const tone = market?.tone ?? null;
+  // The single best setup right now, whatever the list's filters show: it feeds the live banner.
+  const topPick = useMemo(() => bestOf(ripe, tone)[0] ?? null, [ripe, tone]);
   const best = useMemo(() => sortBest(bestOf(ripe, tone).filter((r) => (bestSide === "ALL" || r.dir === bestSide) && (bestCap === "ALL" || capOf(r.symbol) === bestCap)), bestSort, momentum), [ripe, tone, bestSort, momentum, bestSide, bestCap]);
   const bestPerPage = ELLY_CONFIG.best.rows * cardCols;
   const bestPages = Math.max(1, Math.ceil(best.length / bestPerPage)), bestAt = Math.min(bestPage, bestPages - 1);
@@ -453,7 +455,7 @@ function EllyPage() {
   const dated = useMemo(() => dataDate(gaps.map((g) => g.at), pulledAt), [gaps, pulledAt]);
   const lastSession = scanAt > 0 && et(scanAt).day !== et(Date.now() / 1000).day;
   // The tickers in view are the ones refreshed every few seconds.
-  onScreen.current = [...new Set([...visibleBest.map((r) => r.symbol), ...listed.slice(listAt * LIST_PER_PAGE, (listAt + 1) * LIST_PER_PAGE).map((r) => r.symbol), ...PINNED])];
+  onScreen.current = [...new Set([...visibleBest.map((r) => r.symbol), ...listed.slice(listAt * LIST_PER_PAGE, (listAt + 1) * LIST_PER_PAGE).map((r) => r.symbol), ...PINNED, ...(topPick ? [topPick.symbol] : [])])];
   pickedRef.current = selected?.symbol ?? "";
   // The newest entry is announced while it is fresh (its 5-minute bar plus the freshness window).
   const nowSec = Date.now() / 1000;
@@ -473,6 +475,16 @@ function EllyPage() {
       if (canNotify) { try { new Notification(a.text, { body: a.plan ? `Stop ${money(a.plan.stop)} · Target 1 ${money(a.plan.t1)}` : "" }); } catch { /* notifications are optional */ } }
     }
   }, [triggers, rows.length, sound, canNotify]);
+
+  // The live banner chimes when a different stock becomes the best setup sitting at its pullback.
+  const callKey = marketLive && topPick && (topPick.status === "FRESH" || topPick.status === "TAP") ? `${topPick.symbol}-${topPick.dir}` : "";
+  const lastCall = useRef<string | null>(null);
+  useEffect(() => {
+    const first = lastCall.current == null;
+    if (lastCall.current === callKey) return;
+    lastCall.current = callKey;
+    if (callKey && !first && sound) beep(false);
+  }, [callKey, sound]);
 
   const add = () => {
     const typed = [...new Set(draft.toUpperCase().split(/[\s,]+/).filter((s) => TICKER.test(s)))];
@@ -546,19 +558,7 @@ function EllyPage() {
 
       <main className="mx-auto grid max-w-[1360px] gap-4 px-3 py-4 sm:gap-5 sm:px-6 sm:py-5">
         {!boardActive ? <p role="status" className="py-8 text-center text-muted-foreground">New Day — page cleared. The new day's stocks arrive when premarket starts at 04:00 ET; switch New Day off to bring the last session back.</p> : <>
-        {market && (
-          <details aria-label="Market read" className={`grid gap-0.5 border-l-[6px] p-3 sm:px-4 ${box} ${market.tone === "UP" ? "border-l-long" : market.tone === "DOWN" ? "border-l-short" : "border-l-ready"}`}>
-            <summary className={`cursor-pointer text-[17px] font-extrabold uppercase tracking-[0.18em] ${market.tone === "UP" ? "text-long" : market.tone === "DOWN" ? "text-short" : "text-ready"}`}>{market.title}</summary>
-            <p className="text-[13.5px]"><span className="font-bold">Why </span>{market.why}</p>
-            <p className="text-[13.5px]"><span className="font-bold">How to handle </span>{market.how}</p>
-          </details>
-        )}
-        {fresh?.plan && (
-          <button type="button" onClick={() => openChart(fresh.symbol)} className={`rounded-lg p-3 text-left text-background shadow-box sm:p-4 ${fresh.dir === "SHORT" ? "bg-short" : "bg-long"}`}>
-            <span className="block text-[17px] font-bold sm:text-xl">{fresh.text}</span>
-            <span className="block text-[13.5px] font-semibold">{clock(fresh.t)} ET · Stop {money(fresh.plan.stop)} · Target 1 {money(fresh.plan.t1)} · Runner target {money(fresh.plan.t2)}</span>
-          </button>
-        )}
+        <LiveCall fresh={fresh?.plan ? fresh : null} top={topPick} row={topPick ? table.get(topPick.symbol) ?? null : null} market={market} live={marketLive} onOpen={openChart} box={box} />
 
         <section aria-label="What to trade today" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -787,6 +787,56 @@ function MoverLine({ m }: { m: Mover }) {
       <line x1={0} x2={W} y1={y(m.level)} y2={y(m.level)} strokeDasharray="3 4" strokeWidth={1} vectorEffect="non-scaling-stroke" className="stroke-muted-foreground" />
       <path d={pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(" ")} fill="none" strokeWidth={1.8} vectorEffect="non-scaling-stroke" className={m.dir === "LONG" ? "stroke-long" : "stroke-short"} />
     </svg>
+  );
+}
+
+/** The live call at the top of the page: the entry that just fired, else the best setup now and what to watch on it, with the market read folded in. */
+function LiveCall({ fresh, top, row, market, live, onOpen, box }: {
+  fresh: { symbol: string; dir: Dir | null; text: string; t: number; plan?: { stop: number | null; t1: number | null; t2: number | null } | null } | null;
+  top: Ripe | null; row: Row | null; market: ReturnType<typeof marketRead>; live: boolean; onOpen: (symbol: string) => void; box: string;
+}) {
+  const toneWord = market?.title ?? "";
+  const toneClass = market?.tone === "UP" ? "text-long" : market?.tone === "DOWN" ? "text-short" : "text-ready";
+  const symbol = fresh?.symbol ?? top?.symbol ?? "";
+  const long = (fresh?.dir ?? top?.dir) !== "SHORT";
+  const l = top?.live ?? null;
+  // What to look at, from where the price is against the pullback.
+  const call = fresh
+    ? { head: fresh.text, watch: `Entry ${clock(fresh.t)} ET · Stop ${money(fresh.plan?.stop)} · Target 1 ${money(fresh.plan?.t1)} · Runner target ${money(fresh.plan?.t2)}`, hot: true }
+    : !top ? null
+    : top.status === "FRESH" ? { head: `${top.symbol} — at the pullback`, watch: l ? `Watch ${l.setup === "L" ? `the ${l.triggerName} retest` : "the 8 EMA tap"} at $${money(l.trigger)}: in on the ${long ? (l.setup === "L" ? "retest holding" : "first higher low") : (l.setup === "L" ? "retest rejecting" : "rejection wick")}${l.stop != null ? ` · Stop ≈ $${money(l.stop)}` : ""}${l.target != null ? ` · Target 1 ≈ $${money(l.target)}` : ""}` : row?.detail ?? "", hot: true }
+    : top.status === "TAP" ? { head: `${top.symbol} — tapping the 8 EMA`, watch: `Watch for the ${long ? "first higher low" : "rejection wick"} at the 8 EMA $${money(l?.ema8)} — that candle is the entry, not the tap itself`, hot: true }
+    : top.status === "WAIT" ? { head: `${top.symbol} — extended, wait`, watch: l ? `${Math.abs(l.fromPct).toFixed(1)}% past the entry: let it come back to ${l.setup === "L" ? `the ${l.triggerName} retest` : "the 8 EMA"} at $${money(l.trigger)}. Never chase the ${long ? "high" : "low"} of day` : row?.detail ?? "", hot: false }
+    : { head: `${top.symbol} — best gapper before the open`, watch: `${row?.detail ?? ""}${row?.detail ? " · " : ""}Wait for the open, the 10-minute break and the pullback`, hot: false };
+  const solid = call?.hot && (live || fresh);
+  const edge = !call ? "border-l-divider" : long ? "border-l-long" : "border-l-short";
+  return (
+    <section aria-label="Live call" aria-live="polite" data-call={call ? (fresh ? "entry" : top?.status) : "none"}
+      className={`grid gap-1.5 border-l-[6px] p-3 sm:px-4 ${solid ? `rounded-lg shadow-box ${long ? "bg-long" : "bg-short"} text-background border-l-transparent` : `${box} ${edge}`}`}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className={`text-[11.5px] font-extrabold uppercase tracking-[0.14em] ${solid ? "opacity-90" : "text-muted-foreground"}`}>
+          {fresh ? "Enter now" : !call ? "Live call" : live ? "Best setup now" : "Market closed · last session's best"}
+        </span>
+        {toneWord && <span className={`ml-auto text-[12.5px] font-extrabold uppercase tracking-[0.16em] ${solid ? "" : toneClass}`}>{toneWord}</span>}
+      </div>
+      {call ? (
+        <button type="button" onClick={() => onOpen(symbol)} className="grid gap-1 text-left" aria-label={`${call.head}. Open its chart`}>
+          <span className="flex flex-wrap items-center gap-2">
+            {!fresh && (solid ? <span className="rounded-full bg-background px-2.5 py-0.5 text-[12.5px] font-extrabold uppercase tracking-wide text-foreground">{long ? "▲ Calls" : "▼ Puts"}</span> : <SideTag long={long} word={long ? "Calls" : "Puts"} />)}
+            <span className="text-[19px] font-extrabold leading-tight sm:text-[23px]">{call.head}</span>
+            {!fresh && top && <span className="text-[15px] font-bold tabular-nums">${money(top.price)} <span className="text-[12.5px]">{pct(top.changePct)}</span></span>}
+          </span>
+          <span className="text-[14px] font-semibold">{call.watch}</span>
+        </button>
+      ) : <p className="text-[15px] font-semibold">No setup passes the gates right now — nothing to enter. The banner updates as prices move.</p>}
+      {market && (
+        <details className={`text-[13px] ${solid ? "opacity-95" : ""}`}>
+          <summary className="cursor-pointer font-semibold">Market: {market.title.toLowerCase()} — why and how to handle</summary>
+          <p><span className="font-bold">Why </span>{market.why}</p>
+          <p><span className="font-bold">How to handle </span>{market.how}</p>
+        </details>
+      )}
+    </section>
   );
 }
 
