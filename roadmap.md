@@ -92,3 +92,9 @@
 - [x] EllyD: show all qualifying confirmed ripe matches in the watchlist, separate from the six top callouts.
 
 - [x] EllyD: keep the live banner folded by default and allow folding What to trade today.
+- [x] EllyD: separate Calls and Puts watchlists and keep filters visible while folded.
+- [x] EllyD: show the best ticker names in the folded What to trade today header.
+
+- [x] EllyD: move setup filters into the watchlist card, not What to trade today.
+
+- [x] EllyD: paginate Calls and Puts independently, five tickers per page.
