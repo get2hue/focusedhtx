@@ -112,3 +112,4 @@
 - [x] EllyD: 4 gate bubbles on each ticker suggestion card (the callout tiles)
 - [x] EllyD, Potter, Matty: status text on the same line as the navbar when there is room
 - [x] EllyD: legend naming what each gate bubble is
+- [x] EllyD Session movers: mixed-colour tickers stay listed; top = all three timeframes the same colour (bullish or bearish)

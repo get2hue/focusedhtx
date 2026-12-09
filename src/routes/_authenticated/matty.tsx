@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dataDate, type DataDate } from "@/lib/data-date";
-import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme } from "@/components/PageChrome";
+import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme, useBoxWidth } from "@/components/PageChrome";
 import { contractTerm } from "@/lib/matty/contract";
 import { MATTY_CONFIG } from "@/lib/matty/config";
 import { BATCH, loadDaily, loadFiveMinute, loadHourly, preloadScan } from "@/lib/matty/data";
@@ -388,7 +388,8 @@ function SignalCard({ s }: { s: Signal }) {
 const MemoSignalCard = memo(SignalCard);
 
 function LevelChart({ s }: { s: Signal }) {
-  const W = 600, H = 240, padR = 92, padY = 12;
+  const [holder, W] = useBoxWidth<HTMLDivElement>(600);
+  const H = 240, padR = 92, padY = 12;
   const bars = s.bars;
   if (bars.length < 2) return null;
   const sameStop = Math.abs(s.stop - s.trigger) < 1e-9;
@@ -407,17 +408,19 @@ function LevelChart({ s }: { s: Signal }) {
   const labels = lines.map((l) => ({ text: `${l.label} ${price(l.p)}`, at: y(l.p), cls: l.cls })).sort((a, b) => a.at - b.at);
   for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 12) labels[i]!.at = labels[i - 1]!.at + 12;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-md border border-border bg-chart-surface" role="img" aria-label={`${s.ticker} ${TF_NAME[s.chartTf]} candles with the level zone, trigger, stop and targets`}>
+    <div ref={holder} className="min-w-0 overflow-hidden">
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block rounded-md bg-chart-surface ring-1 ring-inset ring-border" role="img" aria-label={`${s.ticker} ${TF_NAME[s.chartTf]} candles with the level zone, trigger, stop and targets`}>
       <rect x={zoneX} y={y(s.zoneHigh)} width={W - padR - zoneX} height={Math.max(2, y(s.zoneLow) - y(s.zoneHigh))} className="fill-foreground/10 stroke-foreground/50" strokeWidth={1} />
       {bars.map((b, i) => (
         <g key={b.t} className={b.c >= b.o ? "stroke-long fill-long" : "stroke-short fill-short"}>
-          <line x1={x(i)} x2={x(i)} y1={y(b.h)} y2={y(b.l)} strokeWidth={1} />
-          <rect x={x(i) - step * 0.32} y={y(Math.max(b.o, b.c))} width={step * 0.64} height={Math.max(1, Math.abs(y(b.o) - y(b.c)))} stroke="none" />
+          <line x1={Math.round(x(i)) + 0.5} x2={Math.round(x(i)) + 0.5} y1={Math.round(y(b.h))} y2={Math.round(y(b.l))} strokeWidth={1} shapeRendering="crispEdges" />
+          <rect x={Math.round(x(i)) + 0.5 - Math.max(1, Math.round(step * 0.32)) - 0.5} y={Math.round(y(Math.max(b.o, b.c)))} width={Math.max(1, Math.round(step * 0.32)) * 2 + 1} height={Math.max(1, Math.round(Math.abs(y(b.o) - y(b.c))))} stroke="none" shapeRendering="crispEdges" />
         </g>
       ))}
       {lines.map((l) => <line key={l.label} x1={0} x2={W - padR} y1={y(l.p)} y2={y(l.p)} strokeWidth={1} strokeDasharray="2 3" className={l.cls} />)}
       {labels.map((l) => <text key={l.text} x={W - padR + 4} y={l.at + 3} stroke="none" className={`text-[10px] font-semibold ${l.cls.replace(/stroke-\S+\s*/, "")}`}>{l.text}</text>)}
       <text x={4} y={H - 4} className="fill-muted-foreground text-[10px] font-semibold">{TF_NAME[s.chartTf]} candles</text>
     </svg>
+    </div>
   );
 }

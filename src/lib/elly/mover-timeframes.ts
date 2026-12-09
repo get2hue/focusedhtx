@@ -56,11 +56,11 @@ export function alignedDir(t: Trends | null): "LONG" | "SHORT" | null {
 }
 
 /**
- * Top setups first: among the first `rankCount` rows, those whose three timeframes all agree with the row's own
- * side move to the front; everything else keeps the order the filters and sort gave it.
+ * Top setups first: among the first `rankCount` rows, those whose three timeframes are all bullish or all bearish
+ * move to the front. Nothing is removed: every other row stays listed in the order the filters and sort gave it.
  */
-export function liftAligned<T extends { symbol: string; dir: "LONG" | "SHORT" }>(rows: readonly T[], trends: (symbol: string) => Trends | null): T[] {
-  const head = rows.slice(0, MOVER_HISTORY.rankCount), top = (r: T) => alignedDir(trends(r.symbol)) === r.dir;
+export function liftAligned<T extends { symbol: string }>(rows: readonly T[], trends: (symbol: string) => Trends | null): T[] {
+  const head = rows.slice(0, MOVER_HISTORY.rankCount), top = (r: T) => alignedDir(trends(r.symbol)) !== null;
   return [...head.filter(top), ...head.filter((r) => !top(r)), ...rows.slice(MOVER_HISTORY.rankCount)];
 }
 

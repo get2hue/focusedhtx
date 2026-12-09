@@ -43,7 +43,7 @@ it("15-minute closes are kept beside the hourly ones", () => {
   expect(moverHistory(bars, m15).m15.at(-1)).toBe(99);
 });
 
-it("only three matching timeframes make a top setup, and it must match the ticker's side", () => {
+it("all three timeframes the same colour, bullish or bearish, makes a top setup; mixed rows stay listed below", () => {
   expect(alignedDir({ m15: "UP", h1: "UP", h4: "UP" })).toBe("LONG");
   expect(alignedDir({ m15: "DOWN", h1: "DOWN", h4: "DOWN" })).toBe("SHORT");
   expect(alignedDir({ m15: "FLAT", h1: "UP", h4: "UP" })).toBeNull();
@@ -51,5 +51,5 @@ it("only three matching timeframes make a top setup, and it must match the ticke
   const rows = [{ symbol: "A", dir: "LONG" as const }, { symbol: "B", dir: "LONG" as const }, { symbol: "C", dir: "SHORT" as const }, { symbol: "D", dir: "LONG" as const }];
   const all = (t: "UP" | "DOWN") => ({ m15: t, h1: t, h4: t });
   const trends = { A: { m15: "FLAT" as const, h1: "UP" as const, h4: "UP" as const }, B: all("DOWN"), C: all("DOWN"), D: all("UP") };
-  expect(liftAligned(rows, (s) => trends[s as keyof typeof trends]).map((r) => r.symbol)).toEqual(["C", "D", "A", "B"]);
+  expect(liftAligned(rows, (s) => trends[s as keyof typeof trends]).map((r) => r.symbol)).toEqual(["B", "C", "D", "A"]);
 });

@@ -971,11 +971,11 @@ function MoverList({ title, list: filtered, gaps, picked, onOpen, stage, saved, 
   return (
     <div className="grid content-start gap-1">
       <div className="flex items-center border-b border-divider text-xs font-semibold text-muted-foreground"><div className={`grid min-w-0 flex-1 items-center gap-3 px-1 py-2 ${COLS}`}><span>#</span><span>Ticker</span><span className="text-center">15min</span><span className="text-center">1hr</span><span className="text-center">4hr</span><span className="hidden text-right sm:block">Levels</span></div><span aria-hidden className="w-9 shrink-0" /></div>
-      <p className="pt-1 text-xs text-muted-foreground"><span className="font-semibold text-long">Green</span> bullish · <span className="font-semibold text-short">Red</span> bearish · <span className="font-semibold text-brand">Orange</span> neither. All three agreeing moves a ticker to the top.</p>
+      <p className="pt-1 text-xs text-muted-foreground"><span className="font-semibold text-long">Green</span> bullish · <span className="font-semibold text-short">Red</span> bearish · <span className="font-semibold text-brand">Orange</span> neither. All three the same colour moves a ticker to the top; mixed ones stay listed below.</p>
       {list.length === 0 && <p className="py-2 text-[13.5px] text-muted-foreground">No matching {title.toLowerCase()} tickers.</p>}
       <ol className="divide-y divide-divider">
         {list.slice(at * per, at * per + per).map((m, index) => {
-          const up = m.dir === "LONG", tone = up ? "text-long" : "text-short", history = knownMoverHistory(m.symbol), t = trends(m), top = alignedDir(t) === m.dir;
+          const up = m.dir === "LONG", tone = up ? "text-long" : "text-short", history = knownMoverHistory(m.symbol), t = trends(m), agreed = alignedDir(t), top = agreed !== null;
           return (
           <li key={m.symbol} data-side={up ? "bull" : "bear"} data-top={top} className={`flex items-center ${picked === m.symbol ? "bg-muted" : ""}`}>
             <Button variant="ghost" onClick={() => onOpen(m.symbol)} aria-pressed={picked === m.symbol} aria-label={`${m.symbol} ${pct(m.changePct)} — open its chart`} className={`grid h-auto min-h-28 min-w-0 flex-1 items-center gap-x-3 rounded-none px-1 py-4 text-left whitespace-normal ${COLS}`}>
@@ -983,7 +983,7 @@ function MoverList({ title, list: filtered, gaps, picked, onOpen, stage, saved, 
               <span className="min-w-0">
                 <span className={`block text-lg font-bold ${tone}`}>{up ? "▲" : "▼"} {m.symbol}</span>
                 <span className="mt-1 block text-xs tabular-nums">${money(m.price)} <span className={tone}>{pct(m.changePct)}</span></span>
-                {top && <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold text-on-brand ${up ? "bg-long" : "bg-short"}`}>Top setup</span>}
+                {top && <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold text-on-brand ${agreed === "LONG" ? "bg-long" : "bg-short"}`}>Top setup · all {agreed === "LONG" ? "bullish" : "bearish"}</span>}
               </span>
               {(["m15", "h1", "h4"] as const).map((frame) => (
                 <span key={frame} className="block w-full min-w-0 py-1 [&_svg]:!h-24 [&_svg]:!w-full sm:[&_svg]:!h-28"><MoverLine m={m} points={history ? withLive(history[frame], m.price) : []} frame={frame} trend={t?.[frame] ?? "FLAT"} /></span>

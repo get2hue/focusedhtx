@@ -2,7 +2,7 @@
 // light/dark bulb and the back-to-top arrow.
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { ArrowUp, ChevronDown, Lightbulb, LightbulbOff } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 /** The Focused dashboard's saved settings; its `theme` is shared so every page switches together. */
 const SETTINGS_KEY = "t2t_settings_v1";
@@ -130,4 +130,23 @@ export function NowTag({ now, trigger, long, fired }: { now: number | undefined;
       <span className={`block text-[12px] font-semibold ${fired ? (move >= 0 ? "text-long" : "text-short") : "text-muted-foreground"}`}>{text}</span>
     </span>
   );
+}
+
+/**
+ * A chart box's real width in whole pixels, so a chart is drawn at the size it is shown instead of being
+ * stretched from a fixed drawing (stretching lands candles between pixels and blurs them).
+ */
+export function useBoxWidth<T extends HTMLElement>(fallback: number): [RefObject<T | null>, number] {
+  const holder = useRef<T>(null);
+  const [width, setWidth] = useState(fallback);
+  useEffect(() => {
+    const el = holder.current;
+    if (!el) return;
+    const fit = () => setWidth(Math.max(280, Math.round(el.clientWidth)));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [holder, width];
 }
