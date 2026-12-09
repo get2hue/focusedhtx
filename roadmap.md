@@ -78,3 +78,5 @@
 - [x] EllyD: cap "What to trade today" at the 40 strongest qualifying setups (intraday setups and gap ups/downs that meet the criteria).
 - [x] EllyD: picking a setup-type tile opens its strongest ticker's chart below; a picked ticker shows "Loading…" instead of another chart while its prices arrive.
 - [x] EllyD: list only setups the chart's own rules confirm (drops no-break gaps, two-stop-out tickers, lost 8 EMA); card wording follows the chart.
+- [x] EllyD: Enter saves custom ticker to bottom watchlist; remove View chart and align filters.
+- [x] EllyD: consolidate the marked shortlist heading and live status text.

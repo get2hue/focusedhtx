@@ -523,8 +523,10 @@ function EllyPage() {
   const viewCustomChart = () => {
     const result = customMarketSymbol.safeParse(chartDraft.trim().toUpperCase());
     if (!result.success) { setChartError("Enter a valid ticker, like AAPL or BRK-B."); return; }
+    if (!extras.includes(result.data) && extras.length >= MAX_EXTRA) { setChartError("Your watchlist is full — remove a ticker first."); return; }
+    saveExtras([...new Set([...extras, result.data])]);
     setChartError("");
-    setChartDraft(result.data);
+    setChartDraft("");
     openChart(result.data);
     void refresh([result.data], true);
   };
@@ -597,9 +599,9 @@ function EllyPage() {
         <LiveCall fresh={fresh?.plan && topList.some((r) => r.symbol === fresh.symbol && strengthOf(r, tone).score >= ELLY_CONFIG.best.minScore) ? fresh : null} top={marketLive && topPick && (topPick.status === "FRESH" || topPick.status === "TAP") ? topPick : null} row={topPick ? table.get(topPick.symbol) ?? null : null} market={market} live={marketLive} onOpen={openChart} box={box} />
 
         <section aria-label="What to trade today" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h2 className="text-xl font-extrabold">What to trade today</h2>
-            <p className="text-[12.5px] text-muted-foreground"><LiveClock at={pulledAt} live={marketLive} /></p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h2 className="min-w-0 flex-1 text-xl font-extrabold">What to trade today</h2>
+            <div role="group" aria-label="Setup filters" className="grid w-full min-w-0 grid-cols-2 items-start gap-2 sm:ml-auto sm:w-auto sm:grid-cols-[150px_140px_130px_190px]">
             <Select value={bestView} onValueChange={(value) => {
               const option = VIEWS.find(([key]) => key === value);
               if (!option) return;
@@ -607,7 +609,7 @@ function EllyPage() {
               if (option[0] !== "EVERY") setBestSide(option[0]);
               setBestPage(0);
             }}>
-              <SelectTrigger aria-label="Show which tickers" className="w-[150px] max-w-full rounded-full border-brand bg-brand font-semibold text-on-brand shadow-box">
+              <SelectTrigger aria-label="Show which tickers" className="h-9 w-full rounded-full border-brand bg-brand font-semibold text-on-brand shadow-box">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>{VIEWS.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
@@ -618,14 +620,13 @@ function EllyPage() {
               setBestCap(option[0]);
               setBestPage(0);
             }}>
-              <SelectTrigger aria-label="Company size" className="w-[140px] max-w-full rounded-full border-pill bg-card font-semibold shadow-box">
+              <SelectTrigger aria-label="Company size" className="h-9 w-full rounded-full border-pill bg-card font-semibold shadow-box">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>{CAPS.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
             </Select>
-            <form onSubmit={(e) => { e.preventDefault(); viewCustomChart(); }} className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
-              <Input value={chartDraft} onChange={(e) => { setChartDraft(e.target.value); setChartError(""); }} maxLength={15} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="Custom ticker" aria-label="Custom ticker" aria-invalid={Boolean(chartError)} aria-describedby={chartError ? "custom-chart-error" : undefined} className="w-[130px] rounded-full border-pill bg-card shadow-box" />
-              <Button type="submit" variant="outline" size="sm" className="rounded-full border-pill shadow-box">View chart</Button>
+            <form onSubmit={(e) => { e.preventDefault(); viewCustomChart(); }} className="grid min-w-0 gap-1.5">
+              <Input value={chartDraft} onChange={(e) => { setChartDraft(e.target.value); setChartError(""); }} maxLength={15} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="Custom ticker" aria-label="Custom ticker" aria-invalid={Boolean(chartError)} aria-describedby={chartError ? "custom-chart-error" : undefined} className="h-9 w-full rounded-full border-pill bg-card shadow-box" />
               {chartError && <p id="custom-chart-error" role="alert" className="basis-full text-[12px] text-short">{chartError}</p>}
             </form>
             <Select value={bestSort} onValueChange={(value) => {
@@ -634,15 +635,19 @@ function EllyPage() {
               setBestSort(option[0]);
               setBestPage(0);
             }}>
-              <SelectTrigger aria-label="Sort qualifying tickers" className="w-[190px] max-w-full rounded-full border-pill bg-card shadow-box sm:ml-auto">
+              <SelectTrigger aria-label="Sort qualifying tickers" className="h-9 w-full rounded-full border-pill bg-card shadow-box">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>{BEST_SORTS.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
             </Select>
-            <p className="basis-full text-[13px] text-muted-foreground">
+            </div>
+            <div className="flex basis-full flex-wrap items-center gap-x-1.5 gap-y-1 text-[12.5px] text-muted-foreground">
+              <LiveClock at={pulledAt} live={marketLive} />
+              <span>
               {gaps.length === 0 ? (scanFailed ? "The scan did not load — trying again shortly" : `Scanning all ${SCAN_UNIVERSE.length}…`)
-                : `${lastSession ? `Last session (${et(scanAt).day}) · ` : ""}${best.length} ${sessionOpen ? "confirmed" : "top-quality"} ${best.length === 1 ? "setup" : "setups"}${sessionOpen ? `${dropped ? ` · ${dropped} dropped by the chart's rules` : ""}${unchecked ? ` · checking ${unchecked} more` : ""} · strongest first` : " · gapped and holding"}${sessionOpen ? "" : " · wait for the open, the break and the pullback"}`}
-            </p>
+                : `· ${lastSession ? `${et(scanAt).day} · ` : ""}${best.length} ${sessionOpen ? "confirmed" : "premarket"}${dropped ? ` · ${dropped} excluded` : ""}${unchecked ? ` · ${unchecked} checking` : ""}`}
+              </span>
+            </div>
           </div>
           {bestView !== "EVERY" && gaps.length > 0 && best.length === 0 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : unchecked ? `Checking ${unchecked} setups against their charts…` : "No confirmed setup right now — nothing to trade. The list fills in as prices move; All setups in the dropdown shows every ticker."}</p>}
           {bestView !== "EVERY" && bestGroups.length > 0 && (
@@ -686,7 +691,7 @@ function EllyPage() {
         {bestView === "EVERY" && allSetups}
 
         <div ref={detailRef} className="scroll-mt-3">
-          {selected ? <Detail a={selected} box={box} levelSet={CORE.levelSet} {...(extras.includes(selected.symbol) ? { onRemove: () => saveExtras(extras.filter((x) => x !== selected.symbol)) } : {})} /> : <div role="status" className={`p-5 text-[15px] text-muted-foreground ${box}`}>{picked && failed.includes(picked) ? `No prices for ${picked}. Check the ticker or press View chart to try again.` : pickedLoading ? `Loading ${picked}'s chart…` : picked && feeds[picked] ? `No current-session prices for ${picked}.` : busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</div>}
+          {selected ? <Detail a={selected} box={box} levelSet={CORE.levelSet} {...(extras.includes(selected.symbol) ? { onRemove: () => saveExtras(extras.filter((x) => x !== selected.symbol)) } : {})} /> : <div role="status" className={`p-5 text-[15px] text-muted-foreground ${box}`}>{picked && failed.includes(picked) ? `No prices for ${picked}. Check the ticker and press Enter to try again.` : pickedLoading ? `Loading ${picked}'s chart…` : picked && feeds[picked] ? `No current-session prices for ${picked}.` : busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</div>}
         </div>
 
         <section aria-label="Bullish and bearish today" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
@@ -702,6 +707,11 @@ function EllyPage() {
             <MoverList title="Bullish" up list={movers.bull} picked={selected?.symbol ?? ""} onOpen={openChart} />
             <MoverList title="Bearish" up={false} list={movers.bear} picked={selected?.symbol ?? ""} onOpen={openChart} />
           </div>
+        </section>
+
+        <section aria-label="My watchlist" className="grid gap-2 border-t border-divider pt-4">
+          <h2 className="text-lg font-bold">My watchlist</h2>
+          {extras.length ? <div className="flex flex-wrap gap-2">{extras.map((symbol) => <Button key={symbol} variant="outline" size="sm" aria-pressed={picked === symbol} onClick={() => openChart(symbol)} className={`rounded-full border-pill shadow-box ${picked === symbol ? "border-brand bg-brand text-on-brand" : "bg-card"}`}>{symbol}</Button>)}</div> : <p className="text-[13px] text-muted-foreground">No saved tickers.</p>}
         </section>
 
         </>}
@@ -730,8 +740,8 @@ function LiveClock({ at, live }: { at: number; live: boolean }) {
     <span className="inline-flex flex-wrap items-center gap-x-1.5 tabular-nums" role="status">
       <span aria-hidden="true" className={`inline-block size-2 rounded-full ${live ? "animate-pulse bg-long" : "bg-muted-foreground"}`} />
       <span className="font-bold text-foreground">{live ? "Live" : "Market closed"}</span>
-      {at > 0 && <span>· prices updated {ago < 60 ? `${ago}s` : mmss(ago)} ago</span>}
-      {open && <span>· 10-minute candle closes in {mmss(600 - (into % 600))}</span>}
+      {at > 0 && <span>· updated {ago < 60 ? `${ago}s` : mmss(ago)} ago</span>}
+      {open && <span>· 10m close {mmss(600 - (into % 600))}</span>}
     </span>
   );
 }
