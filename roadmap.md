@@ -117,3 +117,6 @@
 - [x] Focused: zoom and pan controls on the 2m and 15m charts with a reset; charts start locked at the default view
 - [x] EllyD: chart background in the colour of the attached picture
 - [x] EllyD: same zoom, pan and reset controls on the main chart (starts locked)
+- [x] EllyD: the selected ticker must stay selected when the watchlist updates or new tickers arrive
+- [x] EllyD: 15min, 1hr and 4hr line charts for the selected watchlist ticker, in the marked space, in the trend colours
+- [x] EllyD: chart keeps a fixed height and width so everything stays in place
