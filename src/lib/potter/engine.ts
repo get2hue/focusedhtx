@@ -4,12 +4,12 @@ import { POTTER_CONFIG, type PotterConfig } from "./config";
 
 export type Bar = { t: number; o: number; h: number; l: number; c: number };
 export type TfBar = Bar & { end: number };
-export const TFS = ["M", "W", "24H", "12H", "8H", "4H", "2H", "1H", "30m", "15m", "5m"] as const;
+export const TFS = ["M", "W", "3D", "24H", "12H", "8H", "4H", "2H", "1H", "30m", "15m", "5m"] as const;
 export type Tf = (typeof TFS)[number];
-export const TF_NAME: Record<Tf, string> = { M: "Monthly", W: "Weekly", "24H": "24H", "12H": "12H", "8H": "8H", "4H": "4H", "2H": "2H", "1H": "1H", "30m": "30m", "15m": "15m", "5m": "5m" };
-const TF_SEC: Record<Tf, number> = { M: 2678400, W: 604800, "24H": 86400, "12H": 43200, "8H": 28800, "4H": 14400, "2H": 7200, "1H": 3600, "30m": 1800, "15m": 900, "5m": 300 };
+export const TF_NAME: Record<Tf, string> = { M: "Monthly", W: "Weekly", "3D": "3 Day", "24H": "24H", "12H": "12H", "8H": "8H", "4H": "4H", "2H": "2H", "1H": "1H", "30m": "30m", "15m": "15m", "5m": "5m" };
+const TF_SEC: Record<Tf, number> = { M: 2678400, W: 604800, "3D": 259200, "24H": 86400, "12H": 43200, "8H": 28800, "4H": 14400, "2H": 7200, "1H": 3600, "30m": 1800, "15m": 900, "5m": 300 };
 /** Timeframes built from the hourly feed; the rest come from the 5-minute feed. */
-export const HOURLY_TFS: Tf[] = ["W", "24H", "12H", "8H", "4H", "2H", "1H"];
+export const HOURLY_TFS: Tf[] = ["W", "3D", "24H", "12H", "8H", "4H", "2H", "1H"];
 
 /** US Eastern offset from UTC in seconds (daylight time: 2nd Sunday of March to 1st Sunday of November). */
 export function etOffsetSec(t: number): number {
@@ -41,6 +41,12 @@ function bucket(t: number, tf: Tf): { key: number; end: number } {
   if (tf === "W") {
     const k = Math.floor((Math.floor(local / 86400) + 3) / 7); // Monday to Sunday
     return { key: k, end: ((k + 1) * 7 - 3) * 86400 - 2 * 86400 - 4 * 3600 - off }; // Friday 20:00 ET
+  }
+  if (tf === "3D") {
+    // Three trading days per candle, counted in weekdays from a fixed start so a candle never regroups as days pass.
+    const day = Math.floor(local / 86400), week = Math.floor((day + 3) / 7);
+    const k = Math.floor((week * 5 + Math.min(day + 3 - week * 7, 4)) / 3), lastWd = k * 3 + 2;
+    return { key: k, end: (Math.floor(lastWd / 5) * 7 + (lastWd % 5) - 3) * 86400 + 20 * 3600 - off }; // its third day, 20:00 ET
   }
   if (tf === "24H") {
     const day = Math.floor(local / 86400); // anchored to midnight ET
@@ -494,6 +500,8 @@ export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: num
     if (s.status === "READY" && HOURLY_TFS.includes(s.tf) && (s.dir === "Long" ? live > s.trigger : live < s.trigger)) {
       for (let j = idx + 1; j < byTf.length; j++) {
         const low = byTf[j]!;
+        // The 3 Day candle is not a step on the Weekly's way down: Weekly still reads the 24H first.
+        if (low.tf === "3D") continue;
         if (!low.box || low.box.kind !== "BOX" || !sameBox(low.box, an.box, cfg)) break;
         const lc = (closedOf[low.tf] ?? [])[(closedOf[low.tf] ?? []).length - 1];
         if (lc && (s.dir === "Long" ? lc.c > s.trigger : lc.c < s.trigger)) {
@@ -517,26 +525,31 @@ export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: num
 }
 
 const STATUS_RANK: Record<Status, number> = { TRIGGERED: 0, READY: 1, WATCH: 2 };
-/** TRIGGERED first, then higher timeframe, then box quality, then reward:risk. */
+/**
+ * How good a setup is, for ordering only: a clean box, reward:risk to Target 1 (counted up to 5),
+ * the same box on other timeframes (up to 3), less for an exhausted line or a speculative plan.
+ */
+export function setupScore(s: Signal): number {
+  return (s.quality === "CLEAN" ? 2 : 0) + Math.min(Math.max(s.rr1 ?? 0, 0), 5) + Math.min(s.sameBoxOn.length, 3)
+    - (s.flags.some((f) => f.includes("exhausted")) ? 2 : 0) - (s.flags.includes("SPECULATIVE") ? 2 : 0);
+}
+
+/** TRIGGERED first, then the best setup (`setupScore`), then the higher timeframe. */
 export function rankSignals(list: Signal[]): Signal[] {
   return list.slice().sort((a, b) =>
     STATUS_RANK[a.status] - STATUS_RANK[b.status]
-    || TFS.indexOf(a.tf) - TFS.indexOf(b.tf)
-    || (a.quality === b.quality ? 0 : a.quality === "CLEAN" ? -1 : 1)
-    || (b.rr1 ?? 0) - (a.rr1 ?? 0));
+    || setupScore(b) - setupScore(a)
+    || TFS.indexOf(a.tf) - TFS.indexOf(b.tf));
+}
+
+/** Every fired (TRIGGERED) signal on the given timeframes as one list, best setup first. */
+export function firedOn(results: ScanResult[], tfs: readonly Tf[]): Signal[] {
+  return rankSignals(results.flatMap((r) => r.signals.filter((s) => s.status === "TRIGGERED" && tfs.includes(s.tf))));
 }
 
 /** One timeframe's signals, ranked; with `status`, only the signals in that state. The three states never overlap. */
 export function signalsOn(results: ScanResult[], tf: Tf, status?: Status): Signal[] {
   return rankSignals(results.flatMap((r) => r.signals.filter((s) => s.tf === tf && (!status || s.status === status))));
-}
-
-/** Every fired (TRIGGERED) signal on the given timeframes, one group per ticker, best signal first. */
-export function firedByTicker(results: ScanResult[], tfs: readonly Tf[]): { ticker: string; signals: Signal[] }[] {
-  const fired = rankSignals(results.flatMap((r) => r.signals.filter((s) => s.status === "TRIGGERED" && tfs.includes(s.tf))));
-  const groups = new Map<string, Signal[]>();
-  for (const s of fired) groups.set(s.ticker, [...(groups.get(s.ticker) ?? []), s]);
-  return [...groups].map(([ticker, signals]) => ({ ticker, signals }));
 }
 
 const csvCell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;

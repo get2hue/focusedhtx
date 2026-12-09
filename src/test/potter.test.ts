@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { aggregate, analyzeTf, firedByTicker, signalsOn, type ScanResult, type Signal, findStructures, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
+import { aggregate, analyzeTf, firedOn, signalsOn, type ScanResult, type Signal, findStructures, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
 // Synthetic candles: price walks one point per candle through the given waypoints.
@@ -113,19 +113,30 @@ describe("PotterBox scanner", () => {
     expect(res.byTf.map((x) => x.tf)).toEqual(["12H", "4H", "2H"]);
   });
 
-  it("groups fired signals by ticker across the offered timeframes and leaves out the rest", () => {
-    const sig = (ticker: string, tf: Signal["tf"], status: Signal["status"]) => ({ ticker, tf, status, quality: "CLEAN", rr1: 2 }) as Signal;
+  it("lists fired signals for the picked timeframes only, best setup first", () => {
+    const sig = (ticker: string, tf: Signal["tf"], status: Signal["status"], more: Partial<Signal> = {}) => ({ ticker, tf, status, quality: "CLEAN", rr1: 2, sameBoxOn: [], flags: [], ...more }) as unknown as Signal;
     const res = (signals: Signal[]) => ({ signals, byTf: [] }) as unknown as ScanResult;
-    const groups = firedByTicker([
-      res([sig("AAA", "2H", "TRIGGERED"), sig("AAA", "W", "TRIGGERED"), sig("AAA", "4H", "READY"), sig("AAA", "1H", "TRIGGERED")]),
+    const list = firedOn([
+      res([sig("AAA", "2H", "TRIGGERED"), sig("AAA", "W", "TRIGGERED"), sig("AAA", "4H", "READY")]),
       res([sig("BBB", "24H", "WATCH")]),
-      res([sig("CCC", "24H", "TRIGGERED")]),
-    ], ["W", "24H", "12H", "4H", "2H"]);
-    expect(groups.map((g) => [g.ticker, g.signals.map((s) => s.tf)])).toEqual([["AAA", ["W", "2H"]], ["CCC", ["24H"]]]);
+      res([sig("CCC", "24H", "TRIGGERED", { rr1: 4 }), sig("CCC", "1H", "TRIGGERED", { flags: ["Top touched 5x — exhausted"] })]),
+    ], ["1H", "2H", "4H", "8H", "12H", "24H"]);
+    // CCC 24H: clean, R/R 4. AAA 2H: clean, R/R 2. CCC 1H: the same but exhausted. Weekly is a long timeframe, left out.
+    expect(list.map((s) => `${s.ticker} ${s.tf}`)).toEqual(["CCC 24H", "AAA 2H", "CCC 1H"]);
+  });
+
+  it("builds 3 Day candles from three trading days, closing 20:00 ET on the third", () => {
+    // Mon Jun 1 to Fri Jun 12 2026, one bar a day at 10:00 ET (14:00 UTC).
+    const days = [1, 2, 3, 4, 5, 8, 9, 10, 11, 12].map((d, i) => ({ t: Date.UTC(2026, 5, d, 14) / 1000, o: i, h: i + 1, l: i - 1, c: i + 0.5 }));
+    const out = aggregate(days, "3D");
+    const sizes = out.map((c) => days.filter((d) => d.t >= c.t && d.t < c.end).length);
+    expect(sizes.slice(1, -1).every((n) => n === 3)).toBe(true);
+    expect(sizes.reduce((a, b) => a + b, 0)).toBe(10);
+    for (const c of out) expect(new Date(c.end * 1000).toISOString().slice(11, 16)).toBe("00:00"); // 20:00 EDT
   });
 
   it("keeps the filters distinct: fired, ready and watch never overlap and add up to All; Fired-all covers every timeframe", () => {
-    const sig = (ticker: string, tf: Signal["tf"], status: Signal["status"]) => ({ ticker, tf, status, quality: "CLEAN", rr1: 2 }) as Signal;
+    const sig = (ticker: string, tf: Signal["tf"], status: Signal["status"]) => ({ ticker, tf, status, quality: "CLEAN", rr1: 2, sameBoxOn: [], flags: [] }) as unknown as Signal;
     const res = (signals: Signal[]) => ({ signals, byTf: [] }) as unknown as ScanResult;
     const results = [
       res([sig("AAA", "24H", "TRIGGERED"), sig("AAA", "W", "TRIGGERED"), sig("AAA", "4H", "READY")]),
@@ -137,7 +148,7 @@ describe("PotterBox scanner", () => {
     expect(ready).toEqual(["BBB 24H"]);
     expect(watch).toEqual(["CCC 24H", "DDD 24H"]);
     expect(names(signalsOn(results, "24H"))).toEqual([...fired, ...ready, ...watch].sort());
-    const everywhere = names(firedByTicker(results, ["W", "24H", "12H", "4H", "2H"]).flatMap((g) => g.signals));
+    const everywhere = names(firedOn(results, ["W", "24H", "12H", "4H", "2H"]));
     expect(everywhere).toEqual(["AAA 24H", "AAA W", "DDD 2H"]);
   });
 

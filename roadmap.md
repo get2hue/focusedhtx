@@ -47,5 +47,8 @@
 - [x] Focused and other pages: entries are shown late — find the cause and fix the logic.
 - [x] EllyD: the earlier layout (screenshot image-21) gave more tickers to enter on — find why the current one shows fewer and fix.
 - [x] All pages: show the date the tickers' prices are from, verified against the prices themselves.
-- [ ] EllyD: put Both / Calls / Puts / All in a dropdown at the top (screenshot annotation 25).
-- [ ] All pages: sound off by default; one sound setting shared by every page.
+- [x] EllyD: put Both / Calls / Puts / All in a dropdown at the top (screenshot annotation 25).
+- [x] All pages: sound off by default; one sound setting shared by every page.
+
+- [x] Potter: two charts per row, best setups first, Short / Long timeframe buttons (1H–24H; 3 Day, Weekly, Monthly).
+- [x] EllyD: taller main chart; All setups only in the dropdown, not at the bottom.

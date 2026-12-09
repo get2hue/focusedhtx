@@ -601,8 +601,6 @@ function EllyPage() {
           {selected ? <Detail a={selected} box={box} levelSet={CORE.levelSet} {...(extras.includes(selected.symbol) ? { onRemove: () => saveExtras(extras.filter((x) => x !== selected.symbol)) } : {})} /> : <div className={`p-5 text-[15px] text-muted-foreground ${box}`}>{busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</div>}
         </div>
 
-        {bestView !== "EVERY" && allSetups}
-
         <section aria-label="Bullish and bearish today" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
           <div>
             <h2 className="text-lg font-bold">Bullish and bearish today</h2>
@@ -820,7 +818,7 @@ function LevelsChart({ a }: { a: Analysis }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const H = W < 640 ? 380 : 500, padR = 78, padY = 22;
+  const H = W < 640 ? 440 : 600, padR = 78, padY = 22;
   const bars = a.candles;
   const lines = [
     { p: a.levels.PDH, label: "PDH", cls: "stroke-ema-21 fill-ema-21", dash: "" },

@@ -3,7 +3,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dataDate } from "@/lib/data-date";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { BATCH, loadHourly, loadMonthly, preload } from "@/lib/potter/data";
-import { aggregate, firedByTicker, HOURLY_TFS, regimeOf, scanTicker, signalsOn, signalsToCsv, summarize, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
+import { aggregate, firedOn, HOURLY_TFS, regimeOf, scanTicker, signalsOn, signalsToCsv, summarize, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
 const TITLE = "Potter — PotterBox scanner";
@@ -30,13 +30,17 @@ const MAX_EXTRA = 40;
 /** Cards and rows drawn before "Show more", so a long list stays quick on a phone. */
 const CARDS_STEP = 12;
 const ROWS_STEP = 25;
-/** The timeframes the user can switch between. */
-const TF_CHOICES: Tf[] = ["M", "W", "24H", "12H", "4H", "2H"];
+/** The timeframes the user can switch between, in two groups picked with the Short / Long buttons. */
+const TF_GROUPS = { short: ["1H", "2H", "4H", "8H", "12H", "24H"], long: ["3D", "W", "M"] } as const satisfies Record<string, readonly Tf[]>;
+type Group = keyof typeof TF_GROUPS;
+const GROUP_NAME: Record<Group, string> = { short: "Short timeframes", long: "Long timeframes" };
+const TF_CHOICES: Tf[] = [...TF_GROUPS.short, ...TF_GROUPS.long];
+const groupOf = (tf: Tf): Group => (TF_GROUPS.long as readonly Tf[]).includes(tf) ? "long" : "short";
 /** What a scan reads: Monthly from the monthly feed, the rest (hidden 8H and 1H included) from the hourly feed. */
 const SCAN_TFS: Tf[] = ["M", ...HOURLY_TFS];
 /** Each timeframe has its own colour wherever fired signals are listed. */
-const TF_TONE: Partial<Record<Tf, string>> = { M: "bg-tf-m", W: "bg-tf-w", "24H": "bg-tf-24", "12H": "bg-tf-12", "4H": "bg-tf-4", "2H": "bg-tf-2" };
-const TF_EDGE: Partial<Record<Tf, string>> = { M: "border-t-tf-m", W: "border-t-tf-w", "24H": "border-t-tf-24", "12H": "border-t-tf-12", "4H": "border-t-tf-4", "2H": "border-t-tf-2" };
+const TF_TONE: Partial<Record<Tf, string>> = { M: "bg-tf-m", W: "bg-tf-w", "3D": "bg-tf-3d", "8H": "bg-tf-8", "1H": "bg-tf-1", "24H": "bg-tf-24", "12H": "bg-tf-12", "4H": "bg-tf-4", "2H": "bg-tf-2" };
+const TF_EDGE: Partial<Record<Tf, string>> = { M: "border-t-tf-m", W: "border-t-tf-w", "3D": "border-t-tf-3d", "8H": "border-t-tf-8", "1H": "border-t-tf-1", "24H": "border-t-tf-24", "12H": "border-t-tf-12", "4H": "border-t-tf-4", "2H": "border-t-tf-2" };
 const ALL_SET = new Set(POTTER_ALL);
 /** Price downloads running at once. */
 const SCAN_WORKERS = 6;
@@ -45,10 +49,10 @@ const price = (n: number) => n.toFixed(2);
 // FIRED covers every timeframe at once; the others cover only the timeframe picked in the switch.
 type Filter = "FIRED" | Status | "All";
 const FILTERS: Filter[] = ["FIRED", "TRIGGERED", "READY", "WATCH", "All"];
-const filterName = (f: Filter, tfName: string) => f === "FIRED" ? "Fired · all timeframes" : `${f === "TRIGGERED" ? "Fired" : f === "READY" ? "Ready" : f === "WATCH" ? "Watch" : "All"} · ${tfName}`;
-const filterHelp = (f: Filter, tfName: string) =>
-  f === "FIRED" ? "Fired: the entry has happened — a candle closed through the line. Shown for every timeframe at once (Monthly, Weekly, 24H, 12H, 4H, 2H), with a chart for each one a ticker fired on."
-  : f === "TRIGGERED" ? `Fired on the ${tfName} only: the same entries as "Fired · all timeframes", narrowed to the timeframe picked above.`
+const filterName = (f: Filter, tfName: string, group: Group) => f === "FIRED" ? `Fired · all ${group} timeframes` : `${f === "TRIGGERED" ? "Fired" : f === "READY" ? "Ready" : f === "WATCH" ? "Watch" : "All"} · ${tfName}`;
+const filterHelp = (f: Filter, tfName: string, group: Group) =>
+  f === "FIRED" ? `Fired: the entry has happened — a candle closed through the line. Shown for every ${group} timeframe at once (${TF_GROUPS[group].map((t) => TF_NAME[t]).join(", ")}), best setup first.`
+  : f === "TRIGGERED" ? `Fired on the ${tfName} only: the same entries as "Fired · all ${group} timeframes", narrowed to the timeframe picked above.`
   : f === "READY" ? `Ready: not fired yet. Price is sitting at the line and needs a ${tfName} candle to close through it.`
   : f === "WATCH" ? `Watch: not fired and not at the line yet. A ${tfName} setup is forming — nothing to do.`
   : `Every ${tfName} setup together: fired, ready and watch.`;
@@ -62,6 +66,7 @@ const STATUS_WORD: Record<Status, string> = { TRIGGERED: "Fired", READY: "Ready"
 function PotterPage() {
   const [extras, setExtras] = useState<string[]>([]);
   const [tf, setTf] = useState<Tf>("24H");
+  const group = groupOf(tf);
   const [ready, setReady] = useState(false);
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState("");
@@ -182,9 +187,9 @@ function PotterPage() {
     URL.revokeObjectURL(url);
   };
 
-  // "Fired" ignores the timeframe switch: every ticker that fired, with each timeframe it fired on.
-  const firedGroups = useMemo(() => firedByTicker(results, TF_CHOICES), [results]);
-  const firedCount = firedGroups.reduce((n, g) => n + g.signals.length, 0);
+  // "Fired" ignores the single-timeframe switch: every fired signal in the picked group, best setup first.
+  const fired = useMemo(() => firedOn(results, TF_GROUPS[group]), [results, group]);
+  const firedCount = fired.length;
   const isFired = filter === "FIRED";
   const shown = isFired ? [] : signals.filter((s) => filter === "All" || s.status === filter);
   const count = (f: Filter) => f === "FIRED" ? firedCount : signals.filter((s) => f === "All" || s.status === f).length;
@@ -224,9 +229,17 @@ function PotterPage() {
         </section>
 
         <section aria-label="Signals" className="grid gap-4">
+          <div role="group" aria-label="Timeframe group" className="flex flex-wrap items-center gap-2">
+            {(Object.keys(TF_GROUPS) as Group[]).map((g) => (
+              <button key={g} type="button" aria-pressed={group === g} onClick={() => { if (g !== group) pickTf(g === "short" ? "24H" : "W"); }}
+                className={`rounded-full border shadow-box px-4 py-1.5 text-[13.5px] font-bold ${group === g ? "border-brand bg-brand text-background" : "border-pill bg-card text-muted-foreground"}`}>
+                {GROUP_NAME[g]}
+              </button>
+            ))}
+          </div>
           <div role="group" aria-label="Timeframe" className={`flex flex-wrap items-center gap-2 ${isFired ? "opacity-50" : ""}`}>
             <span className="mr-2 text-[13px] font-bold text-muted-foreground">Timeframe</span>
-            {TF_CHOICES.map((t) => (
+            {TF_GROUPS[group].map((t) => (
               <button key={t} type="button" aria-pressed={tf === t} onClick={() => pickTf(t)}
                 className={`rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${tf === t ? "border-brand bg-brand text-background" : "border-pill bg-card text-muted-foreground"}`}>
                 {TF_NAME[t]}
@@ -238,28 +251,20 @@ function PotterPage() {
             {FILTERS.map((f) => (
               <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); setCardLimit(CARDS_STEP); }}
                 className={`rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${filter === f ? "border-brand bg-brand text-background" : "border-pill bg-card text-muted-foreground"}`}>
-                {filterName(f, TF_NAME[tf])} ({count(f)})
+                {filterName(f, TF_NAME[tf], group)} ({count(f)})
               </button>
             ))}
           </div>
-          <p className="text-[13px] text-muted-foreground" data-testid="filter-help">{filterHelp(filter, TF_NAME[tf])}</p>
-          {isFired && !progress && firedGroups.length === 0 && <p className="rounded-lg border border-edge bg-card shadow-box p-5 text-[15px]">Nothing has fired on this watchlist right now.</p>}
-          {isFired && firedGroups.slice(0, cardLimit).map((g) => (
-            <section key={g.ticker} aria-label={`${g.ticker} fired signals`} className="grid gap-3 border-t border-divider pt-4">
-              <h3 className="text-[15px] font-bold">
-                {g.ticker} <span className="font-medium text-muted-foreground">· fired on</span>{" "}
-                {g.signals.map((s) => (
-                  <span key={s.tf} className={`mr-1.5 inline-block rounded-full border border-white/30 px-2.5 py-0.5 text-[12px] font-bold text-white ${TF_TONE[s.tf] ?? "bg-foreground"}`}>{TF_NAME[s.tf]} {s.dir === "Long" ? "▲ Long" : "▼ Short"}</span>
-                ))}
-              </h3>
-              <div className="grid gap-4 lg:grid-cols-2">
-                {g.signals.map((s) => <MemoSignalCard key={s.tf} s={s} colour />)}
-              </div>
-            </section>
-          ))}
-          {isFired && firedGroups.length > cardLimit && (
+          <p className="text-[13px] text-muted-foreground" data-testid="filter-help">{filterHelp(filter, TF_NAME[tf], group)}</p>
+          {isFired && !progress && fired.length === 0 && <p className="rounded-lg border border-edge bg-card shadow-box p-5 text-[15px]">Nothing has fired on the {group} timeframes right now.</p>}
+          {isFired && (
+            <div className="grid gap-4 md:grid-cols-2">
+              {fired.slice(0, cardLimit).map((s) => <MemoSignalCard key={`${s.ticker}-${s.tf}`} s={s} colour />)}
+            </div>
+          )}
+          {isFired && fired.length > cardLimit && (
             <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-pill bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
-              Show more ({firedGroups.length - cardLimit} tickers left)
+              Show more ({fired.length - cardLimit} left)
             </button>
           )}
           {!isFired && !progress && shown.length === 0 && (
@@ -267,7 +272,7 @@ function PotterPage() {
               {signals.length ? "Nothing here right now. Pick another filter to see the rest." : `No ${TF_NAME[tf]} setups on this watchlist right now. The summary below shows where each ticker sits.`}
             </p>
           )}
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-2">
             {shown.slice(0, cardLimit).map((s) => <MemoSignalCard key={`${s.ticker}-${s.tf}`} s={s} />)}
           </div>
           {shown.length > cardLimit && (
@@ -306,7 +311,7 @@ function PotterPage() {
         </section>
 
         <p className="max-w-[80ch] text-[13px] text-muted-foreground">
-          Scanner only: it finds and ranks setups and never places a trade. Position size is your decision. Not checked here: earnings dates, FOMC/CPI dates, live option prices (so no "cheap contract" flag) and timeframes under 2H.
+          Scanner only: it finds and ranks setups and never places a trade. Position size is your decision. Not checked here: earnings dates, FOMC/CPI dates, live option prices (so no "cheap contract" flag) and timeframes under 1H.
         </p>
       </main>
       <BriefNotice text={note || (failed.length ? `No prices for ${failed.slice(0, 3).join(", ")}${failed.length > 3 ? ` +${failed.length - 3}` : ""} — skipped` : "")} />
