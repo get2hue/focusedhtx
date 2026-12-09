@@ -643,6 +643,12 @@ function EllyPage() {
           <div className="flex flex-wrap items-center gap-3">
             <h2 className="min-w-0 text-xl font-extrabold">What to trade today</h2>
             {tradeFolded && <div role="group" aria-label="Best tickers summary" className="order-3 flex w-full flex-wrap items-center gap-1.5 md:order-none md:w-auto md:flex-1">{best.map((r) => <Button key={r.symbol} variant="ghost" size="sm" onClick={() => openChart(r.symbol)} title={`${r.symbol} · ${r.dir === "LONG" ? "Calls" : "Puts"} · ${r.status === "WAIT" ? "Wait for pullback" : "At the pullback"}`} className={`h-7 rounded-md px-2 text-xs font-bold ${r.dir === "LONG" ? "bg-long/10 text-long" : "bg-short/10 text-short"}`}><span aria-hidden>{r.dir === "LONG" ? "▲" : "▼"}</span>{r.symbol}</Button>)}{!best.length && <span className="text-xs text-muted-foreground">No confirmed top setup yet</span>}</div>}
+              {!tradeFolded && <span role="note" aria-label="Bubble legend" data-testid="gate-legend" className="order-3 flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted-foreground lg:order-none lg:w-auto lg:flex-1 lg:justify-end" title="One bubble per gate, in this order. Filled = passed, hollow = not yet.">
+                {(sessionOpen ? ["Outside yesterday's range", "Out of the premarket range", "8 EMA agrees", "Still moving its way"] : ["Premarket beyond yesterday's range", "Gapped or holding its side"]).map((label, i) => (
+                  <span key={label} className="inline-flex items-center gap-1"><span aria-hidden className="grid size-3.5 place-items-center rounded-full bg-muted-foreground text-[9px] font-bold leading-none text-background">{i + 1}</span>{label}</span>
+                ))}
+                <span className="inline-flex items-center gap-1"><span aria-hidden className="size-2.5 rounded-full bg-muted-foreground" />pass<span aria-hidden className="ml-1 size-2.5 rounded-full border border-muted-foreground" />not yet</span>
+              </span>}
             <Button type="button" variant="ghost" size="icon" aria-label={tradeFolded ? "Expand What to trade today" : "Fold What to trade today"} title={tradeFolded ? "Expand What to trade today" : "Fold What to trade today"} aria-expanded={!tradeFolded} aria-controls="trade-today-details" onClick={() => setTradeFolded(!tradeFolded)} className="ml-auto size-8 shrink-0">{tradeFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button>
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -651,12 +657,6 @@ function EllyPage() {
               <span>
               {gaps.length === 0 ? (scanFailed ? "The scan did not load — trying again shortly" : `Scanning all ${SCAN_UNIVERSE.length}…`)
                 : `· ${lastSession ? `${et(scanAt).day} · ` : ""}${best.length} best ${sessionOpen ? "confirmed setups" : "premarket picks"}${unchecked ? ` · ${unchecked} checking` : ""}`}
-              </span>
-              <span role="note" aria-label="Bubble legend" data-testid="gate-legend" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] md:ml-auto" title="One bubble per gate, in this order. Filled = passed, hollow = not yet.">
-                {(sessionOpen ? ["Outside yesterday's range", "Out of the premarket range", "8 EMA agrees", "Still moving its way"] : ["Premarket beyond yesterday's range", "Gapped or holding its side"]).map((label, i) => (
-                  <span key={label} className="inline-flex items-center gap-1"><span aria-hidden className="grid size-3.5 place-items-center rounded-full bg-muted-foreground text-[9px] font-bold leading-none text-background">{i + 1}</span>{label}</span>
-                ))}
-                <span className="inline-flex items-center gap-1"><span aria-hidden className="size-2.5 rounded-full bg-muted-foreground" />pass<span aria-hidden className="ml-1 size-2.5 rounded-full border border-muted-foreground" />not yet</span>
               </span>
             </div>
           </div>
