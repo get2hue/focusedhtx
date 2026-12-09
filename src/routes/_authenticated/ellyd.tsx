@@ -259,6 +259,7 @@ function EllyPage() {
   const [bestView, setBestView] = useState<"ALL" | Dir | "EVERY">("ALL");
   const [bestSort, setBestSort] = useState<BestSort>("STRENGTH");
   const [bestCap, setBestCap] = useState<(typeof CAPS)[number][0]>("ALL");
+  const [watchFiltersFolded, setWatchFiltersFolded] = useState(true);
   const [shortlist, setShortlist] = useState<{ scope: string; keys: string[] }>({ scope: "", keys: [] });
   const [bestGroup, setBestGroup] = useState<"ALL" | SetupType>("ALL");
   const [groupPage, setGroupPage] = useState(0);
@@ -676,8 +677,10 @@ function EllyPage() {
 
         <div ref={detailRef} className="grid scroll-mt-3 items-stretch gap-4 md:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[240px_minmax(0,1fr)]">
           <aside aria-label="My watchlist" className="min-w-0 overflow-hidden rounded-lg border border-edge bg-card shadow-box">
-            <div className="grid gap-3 border-b border-divider p-3">
-              <div className="flex items-center justify-between gap-2"><h2 className="text-base font-bold">Watchlist</h2><span className="text-xs font-semibold tabular-nums text-muted-foreground">{ripeWatchlist.length} ripe</span></div>
+            <div className="grid gap-2 border-b border-divider p-3">
+              <div className="flex items-center justify-between gap-2"><h2 className="text-base font-bold">Watchlist</h2><div className="flex items-center gap-1"><span className="text-xs font-semibold tabular-nums text-muted-foreground">{ripeWatchlist.length} ripe</span><Button variant="ghost" size="icon" className="size-7 shrink-0 text-brand" aria-label={watchFiltersFolded ? "Show watchlist filters" : "Hide watchlist filters"} aria-expanded={!watchFiltersFolded} aria-controls="watchlist-controls" onClick={() => setWatchFiltersFolded((value) => !value)}>{watchFiltersFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button></div></div>
+              {watchFiltersFolded && <p className="text-xs leading-relaxed text-muted-foreground">{VIEWS.find(([value]) => value === bestView)?.[1]} · {CAPS.find(([value]) => value === bestCap)?.[1]}<br />{BEST_SORTS.find(([value]) => value === bestSort)?.[1]}</p>}
+              <div id="watchlist-controls" hidden={watchFiltersFolded}>
             <div role="group" aria-label="Setup filters" className="grid w-full min-w-0 grid-cols-1 gap-2">
             <Select value={bestView} onValueChange={(value) => {
               const option = VIEWS.find(([key]) => key === value);
@@ -686,7 +689,7 @@ function EllyPage() {
               if (option[0] !== "EVERY") setBestSide(option[0]);
               setBestPage(0);
             }}>
-              <SelectTrigger aria-label="Show which tickers" className="h-9 w-full rounded-full border-brand bg-brand font-semibold text-on-brand shadow-box">
+              <SelectTrigger aria-label="Show which tickers" className="h-8 w-full rounded-md border-brand bg-brand text-xs font-semibold text-on-brand">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>{VIEWS.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
@@ -697,7 +700,7 @@ function EllyPage() {
               setBestCap(option[0]);
               setBestPage(0);
             }}>
-              <SelectTrigger aria-label="Company size" className="h-9 w-full rounded-full border-pill bg-card font-semibold shadow-box">
+              <SelectTrigger aria-label="Company size" className="h-8 w-full rounded-md border-pill bg-card text-xs font-semibold">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>{CAPS.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
@@ -708,16 +711,17 @@ function EllyPage() {
               setBestSort(option[0]);
               setBestPage(0);
             }}>
-              <SelectTrigger aria-label="Sort qualifying tickers" className="h-9 w-full rounded-full border-pill bg-card shadow-box">
+              <SelectTrigger aria-label="Sort qualifying tickers" className="h-8 w-full rounded-md border-pill bg-card text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>{BEST_SORTS.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
             </Select>
             </div>
-              <form onSubmit={(e) => { e.preventDefault(); viewCustomChart(); }}>
-                <Input value={chartDraft} onChange={(e) => { setChartDraft(e.target.value); setChartError(""); }} maxLength={15} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="Add ticker" aria-label="Add watchlist ticker" aria-invalid={Boolean(chartError)} className="h-9 w-full border-pill bg-background" />
+              <form className="mt-2" onSubmit={(e) => { e.preventDefault(); viewCustomChart(); }}>
+                <Input value={chartDraft} onChange={(e) => { setChartDraft(e.target.value); setChartError(""); }} maxLength={15} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="Add ticker" aria-label="Add watchlist ticker" aria-invalid={Boolean(chartError)} className="h-8 w-full rounded-md border-pill bg-background text-xs shadow-none" />
                 {chartError && <p role="alert" className="mt-2 text-xs text-short">{chartError}</p>}
               </form>
+              </div>
             </div>
             <div className="p-2">
               {([ ["LONG", "Calls"], ["SHORT", "Puts"], ["SAVED", "Saved tickers"] ] as const).map(([direction, label]) => {
