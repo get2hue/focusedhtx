@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ChartView, clampView, followView, isDefaultView, panView, zoomView, MIN_VIEW_BARS } from "@/lib/chart-view";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Star } from "lucide-react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag } from "@/components/PageChrome";
 import { Button } from "@/components/ui/button";
@@ -1196,6 +1197,12 @@ function LevelsChart({ a }: { a: Analysis }) {
   }, []);
   const H = W < 640 ? 440 : 600, padR = 78, padY = 22, padL = W < 640 ? 10 : 20;
   const bars = a.candles;
+  // The chart starts locked on the whole day; unlocking allows zoom and pan inside today's candles only.
+  const [zoomOn, setZoomOn] = useState(false);
+  const [zoom, setZoom] = useState<{ vp: ChartView; def: ChartView } | null>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const drag = useRef<{ x: number; vp: ChartView } | null>(null);
+  useEffect(() => { setZoom(null); }, [a.symbol]);
   const lines = [
     { p: a.levels.PDH, label: "PDH", cls: "stroke-ema-21 fill-ema-21", dash: "" },
     { p: a.levels.PDL, label: "PDL", cls: "stroke-ema-21 fill-ema-21", dash: "" },
@@ -1203,7 +1210,15 @@ function LevelsChart({ a }: { a: Analysis }) {
     { p: a.levels.PML, label: "PML", cls: "stroke-short fill-short", dash: "" },
     ...(a.plan ? [{ p: a.plan.stop, label: "Stop", cls: "stroke-short fill-short", dash: "6 4" }] : []),
   ].filter((l): l is { p: number; label: string; cls: string; dash: string } => l.p != null);
-  const hod = bars.length ? Math.max(...bars.map((b) => b.h)) : 0, lod = bars.length ? Math.min(...bars.map((b) => b.l)) : 0;
+  // Candles share the full width: wide early in the day, narrowing as the session fills in.
+  const slots = Math.max(14, bars.length + 1);
+  const def: ChartView = { startIndex: 0, endIndex: slots - 1 };
+  const view = zoomOn && zoom ? followView(zoom.vp, zoom.def, def) : def;
+  const zoomed = !isDefaultView(view, def);
+  const seen = zoomed ? bars.filter((_, i) => i >= Math.floor(view.startIndex) && i <= Math.ceil(view.endIndex)) : bars;
+  const dayHigh = bars.length ? Math.max(...bars.map((b) => b.h)) : 0, dayLow = bars.length ? Math.min(...bars.map((b) => b.l)) : 0;
+  // The price scale follows the candles in view, so a zoomed stretch fills the height too.
+  const hod = seen.length ? Math.max(...seen.map((b) => b.h)) : dayHigh, lod = seen.length ? Math.min(...seen.map((b) => b.l)) : dayLow;
   // The price scale hugs the candles so they fill the height; only a level right beside today's range
   // widens it. Far-off levels do not widen the scale, and the moving lines are clipped at the edge.
   const reach = (hod - lod) * 0.2 || hod * 0.001 || 1;
@@ -1211,11 +1226,10 @@ function LevelsChart({ a }: { a: Analysis }) {
   const all = [hod, lod, ...near.map((l) => l.p)];
   const lo = Math.min(...all), hi = Math.max(...all);
   const y = (p: number) => padY + ((hi - p) / (hi - lo || 1)) * (H - 2 * padY);
-  // Candles share the full width: wide early in the day, narrowing as the session fills in.
-  const slots = Math.max(14, bars.length + 1), step = (W - padR - padL) / slots, body = Math.min(26, Math.max(3, step * 0.72));
+  const step = (W - padR - padL) / (view.endIndex - view.startIndex + 1), body = Math.min(26, Math.max(3, step * 0.72));
   // `padL` keeps the first candle off the box edge. Bodies are an odd number of pixels wide so the 1px wick sits dead centre.
   const half = Math.max(1, Math.round((body - 1) / 2));
-  const x = (i: number) => padL + (i + 0.5) * step;
+  const x = (i: number) => padL + (i - view.startIndex + 0.5) * step;
   const path = (value: (b: Analysis["candles"][number]) => number | null) => {
     let d = "", pen = false;
     bars.forEach((b, i) => { const v = value(b); if (v == null) { pen = false; return; } d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)} `; pen = true; });
@@ -1224,7 +1238,7 @@ function LevelsChart({ a }: { a: Analysis }) {
   const last = bars[bars.length - 1];
   const labels = near.map((l) => ({ text: `${l.label} ${money(l.p)}`, at: y(l.p), cls: l.cls })).sort((p, q) => p.at - q.at);
   for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 13) labels[i]!.at = labels[i - 1]!.at + 13;
-  const hi_i = bars.findIndex((b) => b.h === hod), lo_i = bars.findIndex((b) => b.l === lod);
+  const hi_i = bars.findIndex((b) => b.h === dayHigh), lo_i = bars.findIndex((b) => b.l === dayLow);
   // Today's entries, each on the 10-minute candle it fired in.
   const entries = a.alerts.flatMap((al) => {
     const i = al.kind === "TRIGGER" && al.plan ? bars.findIndex((b) => b.t === Math.floor(al.t / 600) * 600) : -1;
@@ -1239,13 +1253,41 @@ function LevelsChart({ a }: { a: Analysis }) {
     for (const m of marks) if (Math.abs(m.cx - cx) < 130 && Math.abs(m.ly - ly) < 14) ly = m.ly + s * 14;
     marks.push({ id: e.id, up, s, cx, tip, ly, entry: e.plan.entry, at: clock(e.t), anchor: cx < 70 ? "start" : cx > W - padR - 70 ? "end" : "middle" });
   }
+  const move = (next: ChartView) => { const vp = clampView(next, def); setZoom(isDefaultView(vp, def) ? null : { vp, def }); };
+  const span = view.endIndex - view.startIndex;
+  // Wheel zoom needs a non-passive listener (React's onWheel cannot stop the page scrolling).
+  const onWheel = useRef<(e: WheelEvent) => void>(() => {});
+  onWheel.current = (e) => {
+    if (!zoomOn || !svgRef.current) return;
+    e.preventDefault();
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { move(panView(view, def, (e.deltaX * unit) / step)); return; }
+    const anchor = view.startIndex + (e.clientX - svgRef.current.getBoundingClientRect().left - padL) / step - 0.5;
+    move(zoomView(view, def, Math.exp(-e.deltaY * unit * 0.0015), anchor));
+  };
+  const drawn = bars.length >= 2;
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const h = (e: WheelEvent) => onWheel.current(e);
+    el.addEventListener("wheel", h, { passive: false });
+    return () => el.removeEventListener("wheel", h);
+  }, [drawn]);
+  // The newest price tag stays on the chart even when a zoomed stretch does not reach that price.
+  const tagY = last ? Math.max(11, Math.min(H - 11, y(last.c))) : 0;
+  const tool = "h-8 min-w-8 rounded-full border border-border bg-muted px-3 text-[13px] font-semibold text-muted-foreground hover:text-foreground disabled:opacity-40";
   const clip = `elly-clip-${a.symbol.replace(/[^A-Z0-9]/g, "")}`;
   return (
     <div ref={holder} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 pb-2">
       {bars.length < 2 || !last ? <p className="rounded-md border border-border bg-chart-surface p-6 text-center text-[13.5px] text-muted-foreground">The chart starts once the 09:30 ET session has two 10-minute candles.</p> : (
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: "relative", left: nudge.x, top: nudge.y }} className="block rounded-md bg-chart-warm shadow-box ring-1 ring-inset ring-border" role="img" aria-label={`${a.symbol} 10-minute candles for today's regular session with PDH, PDL, PMH, PML, the 8 EMA, the 21 EMA, VWAP and today's entries`}>
+      <svg ref={svgRef} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: "relative", left: nudge.x, top: nudge.y, touchAction: zoomOn ? "pan-y" : undefined }}
+        onPointerDown={(e) => { if (!zoomOn || e.button > 0) return; drag.current = { x: e.clientX, vp: view }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
+        onPointerMove={(e) => { if (zoomOn && drag.current) move(panView(drag.current.vp, def, -(e.clientX - drag.current.x) / step)); }}
+        onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
+        className={`block select-none rounded-md ${zoomOn ? "cursor-grab active:cursor-grabbing" : ""} bg-chart-warm shadow-box ring-1 ring-inset ring-border`} role="img" aria-label={`${a.symbol} 10-minute candles for today's regular session with PDH, PDL, PMH, PML, the 8 EMA, the 21 EMA, VWAP and today's entries`}>
         <defs><clipPath id={clip}><rect x={0} y={0} width={W - padR} height={H} /></clipPath></defs>
         {near.map((l) => <line key={l.label} x1={0} x2={W - padR} y1={Math.round(y(l.p))} y2={Math.round(y(l.p))} strokeWidth={2} strokeDasharray={l.dash} shapeRendering="crispEdges" className={l.cls} />)}
+        <g clipPath={`url(#${clip})`}>
         {bars.map((b, i) => (
           <g key={b.t} shapeRendering="crispEdges" className={b.c >= b.o ? "stroke-long fill-long" : "stroke-short fill-short"}>
             <rect x={Math.round(x(i))} y={Math.round(y(b.h))} width={1} height={Math.max(1, Math.round(y(b.l)) - Math.round(y(b.h)))} stroke="none" />
@@ -1257,8 +1299,8 @@ function LevelsChart({ a }: { a: Analysis }) {
           <path d={path((b) => b.e21)} strokeWidth={1.5} className="stroke-ema-21" />
           <path d={path((b) => b.e8)} strokeWidth={2} className="stroke-ema-8" />
         </g>
-        <text x={x(hi_i)} y={Math.max(10, y(hod) - 5)} textAnchor="middle" className="fill-muted-foreground text-[10px] font-bold">HOD</text>
-        <text x={x(lo_i)} y={Math.min(H - 2, y(lod) + 13)} textAnchor="middle" className="fill-muted-foreground text-[10px] font-bold">LOD</text>
+        <text x={x(hi_i)} y={Math.max(10, y(dayHigh) - 5)} textAnchor="middle" className="fill-muted-foreground text-[10px] font-bold">HOD</text>
+        <text x={x(lo_i)} y={Math.min(H - 2, y(dayLow) + 13)} textAnchor="middle" className="fill-muted-foreground text-[10px] font-bold">LOD</text>
         {marks.map((m) => (
           <g key={m.id} data-entry={m.up ? "LONG" : "SHORT"} className={m.up ? "fill-long stroke-long" : "fill-short stroke-short"}>
             <circle cx={m.cx} cy={y(m.entry)} r={4.5} strokeWidth={2} className="fill-chart-warm" />
@@ -1266,11 +1308,24 @@ function LevelsChart({ a }: { a: Analysis }) {
             <text x={m.cx} y={m.ly} textAnchor={m.anchor} strokeWidth={5} strokeLinejoin="round" paintOrder="stroke" className="stroke-chart-warm text-[11px] font-bold tabular-nums">{m.up ? "Calls" : "Puts"} {money(m.entry)} · {m.at}</text>
           </g>
         ))}
+        </g>
         {labels.map((l) => <text key={l.text} x={W - padR + 5} y={l.at + 3} className={`text-[10.5px] font-semibold ${l.cls.replace(/stroke-\S+\s*/, "")}`}>{l.text}</text>)}
-        <line x1={x(bars.length - 1)} x2={W - padR} y1={y(last.c)} y2={y(last.c)} strokeWidth={1} strokeDasharray="1 3" className="stroke-foreground" />
-        <rect x={W - padR + 2} y={y(last.c) - 9} width={padR - 6} height={18} rx={9} className="fill-foreground" />
-        <text x={W - padR / 2 - 1} y={y(last.c) + 4} textAnchor="middle" className="fill-background text-[11px] font-bold tabular-nums">{money(last.c)}</text>
+        {x(bars.length - 1) < W - padR && y(last.c) === tagY && <line x1={Math.max(0, x(bars.length - 1))} x2={W - padR} y1={tagY} y2={tagY} strokeWidth={1} strokeDasharray="1 3" className="stroke-foreground" />}
+        <rect x={W - padR + 2} y={tagY - 9} width={padR - 6} height={18} rx={9} className="fill-foreground" />
+        <text x={W - padR / 2 - 1} y={tagY + 4} textAnchor="middle" className="fill-background text-[11px] font-bold tabular-nums">{money(last.c)}</text>
       </svg>
+      )}
+      {drawn && (
+        <div role="group" aria-label={`${a.symbol} chart zoom and pan`} className="flex flex-wrap items-center gap-1">
+          <button type="button" aria-pressed={zoomOn} title={zoomOn ? "Lock the chart back on the whole day" : "Unlock to zoom and pan this chart"} onClick={() => { setZoomOn((on) => !on); setZoom(null); }} className={`${tool} ${zoomOn ? "border-brand bg-brand text-on-brand hover:text-on-brand" : ""}`}>{zoomOn ? "Zoom on" : "Zoom locked"}</button>
+          {zoomOn && <>
+            <button type="button" className={tool} aria-label="Move chart earlier" title="Earlier" disabled={!zoomed || view.startIndex <= def.startIndex + 1e-6} onClick={() => move(panView(view, def, -Math.max(1, span * 0.25)))}>‹</button>
+            <button type="button" className={tool} aria-label="Zoom chart out" title="Zoom out" disabled={!zoomed} onClick={() => move(zoomView(view, def, 1 / 1.5))}>−</button>
+            <button type="button" className={tool} aria-label="Zoom chart in" title="Zoom in" disabled={span <= Math.min(def.endIndex, MIN_VIEW_BARS - 1) + 1e-6} onClick={() => move(zoomView(view, def, 1.5))}>+</button>
+            <button type="button" className={tool} aria-label="Move chart later" title="Later" disabled={!zoomed || view.endIndex >= def.endIndex - 1e-6} onClick={() => move(panView(view, def, Math.max(1, span * 0.25)))}>›</button>
+            <button type="button" className={tool} aria-label="Reset chart to the whole day" title="Back to the whole day" disabled={!zoomed} onClick={() => setZoom(null)}>Reset</button>
+          </>}
+        </div>
       )}
       <p className="flex flex-wrap gap-x-4 text-[12px] font-semibold text-muted-foreground">
         <span><span className="text-ema-8">▬</span> 8 EMA</span><span><span className="text-ema-21">▬</span> 21 EMA</span><span><span className="text-vwap">┅</span> VWAP</span><span><span className="text-ema-21">━</span> PDH / PDL</span><span><span className="text-long">━</span> PMH</span><span><span className="text-short">━</span> PML</span><span><span className="text-long">▲</span> calls entry</span><span><span className="text-short">▼</span> puts entry</span><span>10-minute candles · 09:30–16:00 ET</span>

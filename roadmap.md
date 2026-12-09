@@ -116,3 +116,4 @@
 - [x] EllyD: main chart still blurry — make it crisp; floating shadow outside the chart box
 - [x] Focused: zoom and pan controls on the 2m and 15m charts with a reset; charts start locked at the default view
 - [x] EllyD: chart background in the colour of the attached picture
+- [x] EllyD: same zoom, pan and reset controls on the main chart (starts locked)
