@@ -197,7 +197,7 @@ function PotterPage() {
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-divider px-3 py-2.5 shadow-box sm:px-6 sm:py-3 relative z-10">
+      <header className="page-topbar flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 sm:px-6 sm:py-3 relative z-10">
         <PageSelect page="potter" />
         <p className="order-last min-w-0 basis-full text-[12.5px] text-muted-foreground sm:order-none sm:basis-auto sm:text-[13px]" role="status">
           {progress ? `Scanning ${progress.done} of ${progress.total}…` : scannedAt ? `${dated ? `${dated} · ` : ""}Scanned ${scannedAt} ET · closed candles only · premarket and after-hours included` : "Starting…"}
@@ -214,7 +214,7 @@ function PotterPage() {
         <section aria-label="Watchlist" className="grid gap-2">
           <h2 className="text-[13px] font-bold text-muted-foreground">Watchlist</h2>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-brand bg-brand shadow-box px-3 py-1 text-[13px] font-semibold text-background">All · {POTTER_ALL.length} stocks</span>
+            <span className="rounded-full border border-brand bg-brand shadow-box px-3 py-1 text-[13px] font-semibold text-on-brand">All · {POTTER_ALL.length} stocks</span>
             {extras.map((sym) => (
               <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-pill bg-card shadow-box py-1 pl-3 pr-1 text-[13px] font-semibold">
                 {sym}
@@ -232,7 +232,7 @@ function PotterPage() {
           <div role="group" aria-label="Timeframe group" className="flex flex-wrap items-center gap-2">
             {(Object.keys(TF_GROUPS) as Group[]).map((g) => (
               <button key={g} type="button" aria-pressed={group === g} onClick={() => { if (g !== group) pickTf(g === "short" ? "24H" : "W"); }}
-                className={`rounded-full border shadow-box px-4 py-1.5 text-[13.5px] font-bold ${group === g ? "border-brand bg-brand text-background" : "border-pill bg-card text-muted-foreground"}`}>
+                className={`rounded-full border shadow-box px-4 py-1.5 text-[13.5px] font-bold ${group === g ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>
                 {GROUP_NAME[g]}
               </button>
             ))}
@@ -241,7 +241,7 @@ function PotterPage() {
             <span className="mr-2 text-[13px] font-bold text-muted-foreground">Timeframe</span>
             {TF_GROUPS[group].map((t) => (
               <button key={t} type="button" aria-pressed={tf === t} onClick={() => pickTf(t)}
-                className={`rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${tf === t ? "border-brand bg-brand text-background" : "border-pill bg-card text-muted-foreground"}`}>
+                className={`rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${tf === t ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>
                 {TF_NAME[t]}
               </button>
             ))}
@@ -250,7 +250,7 @@ function PotterPage() {
             <h2 className="mr-2 text-lg font-bold">Signals</h2>
             {FILTERS.map((f) => (
               <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); setCardLimit(CARDS_STEP); }}
-                className={`rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${filter === f ? "border-brand bg-brand text-background" : "border-pill bg-card text-muted-foreground"}`}>
+                className={`rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${filter === f ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>
                 {filterName(f, TF_NAME[tf], group)} ({count(f)})
               </button>
             ))}
@@ -400,7 +400,7 @@ function BoxChart({ s }: { s: Signal }) {
   const labels = [...visibleLines.map((l) => ({ text: `${l.label} ${price(l.p)}`, at: y(l.p), cls: l.cls })), ...(stopIsCb ? [] : [{ text: `CB ${price(s.cb)}`, at: y(s.cb), cls: "fill-foreground" }])].sort((a, b) => a.at - b.at);
   for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 12) labels[i]!.at = labels[i - 1]!.at + 12;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-md bg-background" role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with ${s.topTouches} bounces on the top and ${s.floorTouches} on the floor, cost basis, trigger, stop and targets`}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-md border border-border bg-chart-surface" role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with ${s.topTouches} bounces on the top and ${s.floorTouches} on the floor, cost basis, trigger, stop and targets`}>
       <rect x={boxX} y={y(s.top)} width={W - padR - boxX} height={y(s.floor) - y(s.top)} className="fill-foreground/5 stroke-foreground/60" strokeWidth={1} />
       <line x1={boxX} x2={W - padR} y1={y(s.cb)} y2={y(s.cb)} className="stroke-foreground" strokeWidth={1} strokeDasharray="5 4" />
       {bars.map((b, i) => {

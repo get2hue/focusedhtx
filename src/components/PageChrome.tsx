@@ -47,7 +47,7 @@ export function PageSelect({ page }: { page: PageName }) {
   const warmPages = () => { for (const next of PAGES) if (next.value !== page && next.value !== "account") void router.preloadRoute({ to: next.to }).catch(() => undefined); };
   return (
     <div className="flex items-center gap-2">
-      <span className="grid size-[26px] place-items-center rounded-lg bg-foreground text-[11px] font-extrabold text-background">{page.charAt(0).toUpperCase()}</span>
+      <span className="grid size-[26px] place-items-center rounded-lg bg-foreground text-[11px] font-extrabold text-[var(--topbar)]">{page.charAt(0).toUpperCase()}</span>
       <span className="relative inline-flex rounded-full border border-pill bg-muted p-[3px] shadow-box">
       <select
         aria-label="Page"
@@ -55,7 +55,7 @@ export function PageSelect({ page }: { page: PageName }) {
         onPointerEnter={warmPages}
         value={page}
         onChange={(e) => { const next = PAGES.find((p) => p.value === e.target.value); if (next && next.value !== page) void navigate({ to: next.to }); }}
-        className="cursor-pointer appearance-none rounded-full bg-brand py-[5px] pl-3.5 pr-8 text-[13px] font-semibold text-background [&>option]:bg-card [&>option]:text-foreground"
+        className="cursor-pointer appearance-none rounded-full bg-brand py-[5px] pl-3.5 pr-8 text-[13px] font-semibold text-on-brand [&>option]:bg-card [&>option]:text-foreground"
       >
         {PAGES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
       </select>
@@ -87,7 +87,7 @@ export function BackToTop() {
   return (
     <button type="button" aria-label="Back to top"
       onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}
-      className="fixed bottom-4 right-4 z-50 grid size-10 place-items-center rounded-full bg-brand text-background shadow-lg">
+      className="fixed bottom-4 right-4 z-50 grid size-10 place-items-center rounded-full bg-brand text-on-brand shadow-lg">
       <ArrowUp className="size-5" aria-hidden />
     </button>
   );

@@ -60,3 +60,7 @@
 - [x] Matty: recheck entry logic against the MattyDayTrades sheet; better entries.
 - [x] Focused home page: calmer, colour-separated reading layout — show preview pictures first, change nothing until the user picks.
 - [x] Focused: apply look B (Sage and slate) for light and C (Dusk) for dark.
+- [x] Focused: charts look blurry — fixed (chart size measured inside its border) (Dec 9)
+- [x] Focused's look applied to Calculator, EllyD, Potter, Matty, Account (Dec 9)
+- [x] Focused status text cut to two lines, aligned with the bottom of the top-row pills (Dec 9)
+- [ ] Focused entry replay was inconclusive (harness bugs); candidates to validate: exact 13 EMA touch instead of 0.1% near miss, fill at the EMA rather than a better open, drop earlier after-hours bars from EMAs

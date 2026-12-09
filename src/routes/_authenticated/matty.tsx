@@ -177,11 +177,11 @@ function MattyPage() {
     a.href = url; a.download = "matty-signals.csv"; a.click();
     URL.revokeObjectURL(url);
   };
-  const pill = (on: boolean) => `rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${on ? "border-brand bg-brand text-background" : "border-pill bg-card text-muted-foreground"}`;
+  const pill = (on: boolean) => `rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${on ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`;
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-divider px-3 py-2.5 shadow-box sm:px-6 sm:py-3 relative z-10">
+      <header className="page-topbar flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 sm:px-6 sm:py-3 relative z-10">
         <PageSelect page="matty" />
         <p className="order-last min-w-0 basis-full text-[12.5px] text-muted-foreground sm:order-none sm:basis-auto sm:text-[13px]" role="status">
           {progress ? `Scanning ${progress.done} of ${progress.total}…` : scannedAt ? `${dated ? `${dated} · ` : ""}Scanned ${scannedAt} ET · closed candles only · regular session` : "Starting…"}
@@ -197,7 +197,7 @@ function MattyPage() {
         <section aria-label="Watchlist" className="grid gap-2">
           <h2 className="text-[13px] font-bold text-muted-foreground">Watchlist</h2>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-brand bg-brand shadow-box px-3 py-1 text-[13px] font-semibold text-background">All · {POTTER_ALL.length} stocks</span>
+            <span className="rounded-full border border-brand bg-brand shadow-box px-3 py-1 text-[13px] font-semibold text-on-brand">All · {POTTER_ALL.length} stocks</span>
             {extras.map((sym) => (
               <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-pill bg-card shadow-box py-1 pl-3 pr-1 text-[13px] font-semibold">
                 {sym}
@@ -214,7 +214,7 @@ function MattyPage() {
         <section aria-label="Signals" className="grid gap-4">
           <div className="grid gap-2">
             <button type="button" aria-expanded={helpOpen} aria-controls="matty-filter-help" onClick={() => setHelpOpen(!helpOpen)} className="inline-flex items-center gap-2 justify-self-start rounded-full border border-pill bg-card shadow-box px-3 py-1 text-[13px] font-semibold">
-              <span aria-hidden="true" className="grid size-4 place-items-center rounded-full bg-brand text-[11px] font-bold text-background">?</span>
+              <span aria-hidden="true" className="grid size-4 place-items-center rounded-full bg-brand text-[11px] font-bold text-on-brand">?</span>
               What the filters mean
               <span aria-hidden="true" className={`text-[10px] text-muted-foreground transition-transform ${helpOpen ? "rotate-180" : ""}`}>▼</span>
             </button>
@@ -376,7 +376,7 @@ function LevelChart({ s }: { s: Signal }) {
   const labels = lines.map((l) => ({ text: `${l.label} ${price(l.p)}`, at: y(l.p), cls: l.cls })).sort((a, b) => a.at - b.at);
   for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 12) labels[i]!.at = labels[i - 1]!.at + 12;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-md bg-background" role="img" aria-label={`${s.ticker} ${TF_NAME[s.chartTf]} candles with the level zone, trigger, stop and targets`}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-md border border-border bg-chart-surface" role="img" aria-label={`${s.ticker} ${TF_NAME[s.chartTf]} candles with the level zone, trigger, stop and targets`}>
       <rect x={zoneX} y={y(s.zoneHigh)} width={W - padR - zoneX} height={Math.max(2, y(s.zoneLow) - y(s.zoneHigh))} className="fill-foreground/10 stroke-foreground/50" strokeWidth={1} />
       {bars.map((b, i) => (
         <g key={b.t} className={b.c >= b.o ? "stroke-long fill-long" : "stroke-short fill-short"}>

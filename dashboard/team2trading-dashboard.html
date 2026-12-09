@@ -166,7 +166,7 @@
     .topbar-tools .rate-select { font-size: 12.5px; }
     .status { font-size: 11px; }
     .status .heartbeat { width: 22px; }
-    #delayBadge, #delayBadge + span { display: none; }
+    .delay-note { display: none; }
   }
   /* Phones: a tighter header so the first card is on screen sooner. */
   @media (max-width: 600px) {
@@ -526,6 +526,15 @@
     :root[data-theme="dark"] .ticker-panel { padding-top: 0; }
     :root[data-theme="dark"] .ticker-panel .p-head { margin: 0 -12px; padding: 12px; }
   }
+  /* Status: exactly two short lines; on wide screens they sit on the bottom edge of the top-row pills. */
+  .status { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 1px; }
+  .status-line { max-width: 100%; line-height: 1.35; }
+  .status-line .heartbeat, .status-line .conn-dot { display: inline-block; vertical-align: middle; margin-right: 3px; }
+  .status-line .conn-dot[hidden] { display: none; }
+  @media (min-width: 900px) {
+    .status { align-self: flex-end; gap: 0; }
+    .status-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
 </style>
 </head>
 <body>
@@ -576,16 +585,20 @@
       <button type="button" id="themeBtn" class="btn icon-btn" aria-label="Switch to dark mode" title="Switch to dark mode"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="bulb-glass" d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></button>
       </div>
     <div class="status" id="connStatus" role="status">
-      <svg id="heartbeat" class="heartbeat flat" viewBox="0 0 64 20" width="64" height="20" aria-hidden="true">
-        <polyline class="hb-flat" points="0,10 64,10" />
-        <polyline class="hb-line" points="0,10 14,10 19,10 23,3 28,17 32,7 35,10 64,10" />
-      </svg>
-      <span class="conn-dot" id="connDot" hidden></span><span id="connText">Connecting…</span>
-      <span aria-hidden="true">·</span><span id="refreshInfo" class="verify" title="When prices were last pulled successfully, and when the next pull is due.">No successful refresh yet</span>
-      <span aria-hidden="true">·</span><span id="dataDate">No data yet</span>
-      <span aria-hidden="true">·</span><span id="verifyText" class="verify" title="Every price on screen is compared with the exchange's own figures and fixed automatically if it is off."></span>
-      <span aria-hidden="true">·</span><span id="delayBadge">Prices delayed ~15 min</span>
-      <span aria-hidden="true">·</span><span id="healText" class="verify" title="The dashboard checks itself every 30 minutes and repairs anything it finds.">Health check soon</span>
+      <div class="status-line">
+        <svg id="heartbeat" class="heartbeat flat" viewBox="0 0 64 20" width="64" height="20" aria-hidden="true">
+          <polyline class="hb-flat" points="0,10 64,10" />
+          <polyline class="hb-line" points="0,10 14,10 19,10 23,3 28,17 32,7 35,10 64,10" />
+        </svg>
+        <span class="conn-dot" id="connDot" hidden></span><span id="connText">Connecting…</span>
+        <span aria-hidden="true">·</span> <span id="dataDate" title="The trading day these prices are from, how many tickers carry that day, and the time of the newest price.">No data yet</span>
+      </div>
+      <div class="status-line">
+        <span id="refreshInfo" class="verify" title="When prices were last pulled successfully, and when the next pull is due.">Not refreshed yet</span>
+        <span aria-hidden="true">·</span> <span id="verifyText" class="verify" title="Every price on screen is compared with the exchange's own figures and fixed automatically if it is off."></span>
+        <span aria-hidden="true">·</span> <span id="healText" class="verify" title="The dashboard checks itself every 30 minutes and repairs anything it finds.">health check soon</span>
+        <span class="delay-note"><span aria-hidden="true">·</span> <span id="delayBadge">delayed ~15 min</span></span>
+      </div>
     </div>
     <div class="topbar-actions">
       <div class="seg seg-main" role="group" aria-label="Layout">
@@ -3112,7 +3125,8 @@
     // Draw at the screen's own pixel density (up to 3x) and at its exact pixel size, so nothing is stretched.
     const screenDpr = window.devicePixelRatio || 1;
     const dpr = Math.min(screenDpr, 3);
-    const boxRect = box.getBoundingClientRect();
+    // Measured inside the box's border: the canvas fills the content area, so the border must not count.
+    const boxRect = { width: box.clientWidth, height: box.clientHeight };
     // The browser's own pixel count is used only when it agrees with the measured size.
     const exact = t.devPx && dpr === screenDpr && Math.abs(t.devPx.w - boxRect.width * dpr) <= 2 && Math.abs(t.devPx.h - boxRect.height * dpr) <= 2;
     const pw = exact ? t.devPx.w : Math.round(boxRect.width * dpr);
@@ -3629,12 +3643,12 @@
     const onDay = syms.filter((sym) => getEtParts(state.tickers[sym].analysis.lastTs).dateKey === priceDay).length;
     const [y, mo, d] = priceDay.split("-").map(Number);
     const dayText = new Date(Date.UTC(y, mo - 1, d, 12)).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-    dateEl.textContent = `Prices from ${dayText} · ${onDay === syms.length ? `all ${onDay} tickers verified on that date` : `${onDay} of ${syms.length} tickers on that date, ${syms.length - onDay} older`} · last price ${getEtParts(latest.lastTs).label} ET`;
+    dateEl.textContent = `${dayText} · ${onDay === syms.length ? `all ${onDay} tickers` : `${onDay} of ${syms.length} tickers, ${syms.length - onDay} older`} · last price ${getEtParts(latest.lastTs).label} ET`;
     const bad = syms.filter((sym) => (state.tickers[sym].issues || []).length);
     const now = nowEtInfo();
     verifyEl.textContent = bad.length
-      ? `Fixing ${bad.length} of ${syms.length} prices`
-      : `Prices checked ${now.timeStr.slice(0, 5)} ET`;
+      ? `fixing ${bad.length} of ${syms.length} prices`
+      : `checked ${now.timeStr.slice(0, 5)}`;
     verifyEl.className = bad.length ? "verify warn" : "verify ok";
     beat.classList.toggle("flat", state.stale || state.paused);
     if (bad.length) showNotice(`Fixing prices for ${bad.slice(0, 3).join(", ")}${bad.length > 3 ? ` +${bad.length - 3}` : ""} automatically`);
@@ -4020,7 +4034,7 @@
   function showHealResult(summary) {
     const el = document.getElementById("healText");
     const time = getEtParts(Math.floor(Date.now() / 1000)).timeStr.slice(0, 5);
-    el.textContent = `Health check ${time} ET · ${summary.short}`;
+    el.textContent = summary.short;
     el.className = summary.state === "working" ? "verify warn" : "verify ok";
     el.title = summary.text || "The dashboard checks itself every 30 minutes and repairs anything it finds.";
     if (summary.state !== "clear") showNotice(summary.state === "working" ? `Still fixing ${summary.short.replace("fixing ", "")} — retrying by itself` : `Fixed ${summary.short.replace("fixed ", "")} automatically`);
@@ -4032,7 +4046,7 @@
     nextHealAt = Date.now() + HEAL_EVERY_MS;
     let summary = null;
     try {
-      document.getElementById("healText").textContent = "Health check running…";
+      document.getElementById("healText").textContent = "health check running…";
       // Let an update that is already on its way finish, unless it has been stuck for minutes.
       while (refreshInFlight && Date.now() - refreshStartedAt <= HEAL_STUCK_MS) await new Promise((r) => setTimeout(r, 500));
       const found = diagnoseSite(healSnapshot());
@@ -4065,9 +4079,9 @@
 
   function updateRefreshInfo() {
     const el = document.getElementById("refreshInfo");
-    const hm = (ms) => `${getEtParts(Math.floor(ms / 1000)).timeStr.slice(0, 5)} ET`;
-    const last = state.lastGoodPullAt ? `Last refresh ${hm(state.lastGoodPullAt)}` : "No successful refresh yet";
-    const next = refreshInFlight ? "refreshing now" : state.paused ? "next: paused" : `next ${hm(nextPullAt())}`;
+    const hm = (ms) => getEtParts(Math.floor(ms / 1000)).timeStr.slice(0, 5);
+    const last = state.lastGoodPullAt ? `Refreshed ${hm(state.lastGoodPullAt)} ET` : "Not refreshed yet";
+    const next = refreshInFlight ? "refreshing now" : state.paused ? "paused" : `next ${hm(nextPullAt())}`;
     // Amber once the last good pull is older than two update intervals, or the latest pull failed.
     const late = state.stale || !state.lastGoodPullAt || Date.now() - state.lastGoodPullAt > settings.liveSec * 2000 + 20000;
     const text = `${last} · ${next}`;

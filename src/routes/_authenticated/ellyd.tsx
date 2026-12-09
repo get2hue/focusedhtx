@@ -468,7 +468,7 @@ function EllyPage() {
     if (typeof Notification === "undefined") { setNote("This browser has no notifications"); return; }
     setCanNotify((await Notification.requestPermission()) === "granted");
   };
-  const pill = (on: boolean) => `rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${on ? "border-brand bg-brand text-background" : "border-pill bg-card text-muted-foreground"}`;
+  const pill = (on: boolean) => `rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${on ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`;
   const top = "rounded-full border border-pill bg-card px-3 py-1.5 text-[13px] font-semibold shadow-box";
   const box = "rounded-lg border-[1.5px] border-edge bg-card shadow-box";
 
@@ -506,7 +506,7 @@ function EllyPage() {
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
-      <header className="relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-divider px-3 py-2.5 shadow-box sm:px-6 sm:py-3">
+      <header className="page-topbar relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 sm:px-6 sm:py-3">
         <PageSelect page="ellyd" />
         <p className="order-last min-w-0 basis-full text-[12.5px] text-muted-foreground sm:order-none sm:basis-auto sm:text-[13px]" role="status">
           {!boardActive ? "New Day · page cleared until the 04:00 ET premarket" : updatedAt ? `Chart updated ${updatedAt} ET · 10-minute chart · updates every 15 seconds while the market is open` : "Loading prices…"}
@@ -554,7 +554,7 @@ function EllyPage() {
               if (option[0] !== "EVERY") setBestSide(option[0]);
               setBestPage(0);
             }}>
-              <SelectTrigger aria-label="Show which tickers" className="w-[150px] max-w-full rounded-full border-brand bg-brand font-semibold text-background shadow-box">
+              <SelectTrigger aria-label="Show which tickers" className="w-[150px] max-w-full rounded-full border-brand bg-brand font-semibold text-on-brand shadow-box">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>{VIEWS.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
@@ -864,8 +864,8 @@ function LevelsChart({ a }: { a: Analysis }) {
   const clip = `elly-clip-${a.symbol.replace(/[^A-Z0-9]/g, "")}`;
   return (
     <div ref={holder} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 overflow-hidden">
-      {bars.length < 2 || !last ? <p className="rounded-md bg-background p-6 text-center text-[13.5px] text-muted-foreground">The chart starts once the 09:30 ET session has two 10-minute candles.</p> : (
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block rounded-md bg-background" role="img" aria-label={`${a.symbol} 10-minute candles for today's regular session with PDH, PDL, PMH, PML, the 8 EMA, the 21 EMA, VWAP and today's entries`}>
+      {bars.length < 2 || !last ? <p className="rounded-md border border-border bg-chart-surface p-6 text-center text-[13.5px] text-muted-foreground">The chart starts once the 09:30 ET session has two 10-minute candles.</p> : (
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block rounded-md border border-border bg-chart-surface" role="img" aria-label={`${a.symbol} 10-minute candles for today's regular session with PDH, PDL, PMH, PML, the 8 EMA, the 21 EMA, VWAP and today's entries`}>
         <defs><clipPath id={clip}><rect x={0} y={0} width={W - padR} height={H} /></clipPath></defs>
         {near.map((l) => <line key={l.label} x1={0} x2={W - padR} y1={y(l.p)} y2={y(l.p)} strokeWidth={l.dash ? 1.5 : 1.2} strokeDasharray={l.dash} className={l.cls} />)}
         {bars.map((b, i) => (

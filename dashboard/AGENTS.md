@@ -9,3 +9,6 @@
 - Focused desktop: the last `@media (min-width: 900px)` block centres `body` at a capped `max-width`. Why: full width too wide.
 - All-list ties: tickers that broke on the same 15m candle are ordered by `lead` (the day's move the way they broke), never by list position. Why: list order put the Mag 7 on top every day.
 - The look lives in the last block of the `<style>`: page, card, chart-inset and top-bar colours are variables (`--card`, `--chart-bg`, `--topbar-bg`, ...), the light top bar re-points the shared variables inside `.topbar`, and the canvas backgrounds in `CHART_COLORS` / `DARK_CHART_COLORS` must equal `--chart-bg`. Why: the user picked "Sage and slate" (light) and "Dusk" (dark); cards replaced the divider lines.
+
+- The top-bar status is two `.status-line` rows of short phrases (ellipsis on wide screens, bottom-aligned with the pills). Why: user's rule — two lines, no verbiage.
+- `redrawChartCanvas` sizes the canvas from the chart box's inner size (`clientWidth`/`clientHeight`), never its bordered rect. Why: a border made the bitmap larger than its frame and the chart blurry.
