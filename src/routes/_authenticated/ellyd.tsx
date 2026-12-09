@@ -8,7 +8,7 @@ import { DEFAULT_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/l
 import { knownDayRanges, loadDaily, loadDayRanges, loadFiveMinute, loadGapFeeds } from "@/lib/elly/data";
 import { gapOf, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type Pick } from "@/lib/elly/gaps";
 import { bestOf, boardOf, marketRead, rankLive, rankRipe, type Live, type Ripe } from "@/lib/elly/live";
-import { belongsToBoard, isNewDay, lastOpen } from "@/lib/elly/session";
+import { belongsToBoard, isNewDay, lastOpen, lastStart } from "@/lib/elly/session";
 import { Switch } from "@/components/ui/switch";
 import { SCAN_UNIVERSE } from "@/lib/elly/universe";
 import { analyze, clock, et, rankBoard, type Analysis, type Dir, type EBar, type State } from "@/lib/elly/engine";
@@ -83,6 +83,10 @@ function chipWord(a: Analysis): string {
   return a.state === "DONE" ? "Done" : "No trade";
 }
 
+/** Today's newest entry on a ticker whose trade is over, and how it ended. */
+const enteredAt = (a: Analysis) => a.state === "TRIGGERED" ? undefined : a.alerts.filter((x) => x.kind === "TRIGGER").at(-1);
+const lastOutcome = (a: Analysis) => a.alerts.filter((x) => x.kind !== "STATE").at(-1)?.text ?? a.reason;
+
 /** One line of the list: a ticker, what to do with it now and where. */
 type Row = {
   symbol: string; name: string; dir: Dir | null; price: number | null; changePct: number | null; gapPct: number | null;
@@ -99,7 +103,8 @@ function rowOf(symbol: string, base: number, mine: boolean, a: Analysis | undefi
     return { ...head, dir: a.plan.dir, rank: 0, kind: "BUY", word: `Buy ${a.plan.dir === "LONG" ? "calls" : "puts"}`, detail: `In at $${money(a.plan.entry)} · Stop $${money(a.plan.stop)} · Target 1 $${money(a.plan.t1)}` };
   }
   if (r) {
-    const long = r.dir === "LONG", lv = r.live;
+    const long = r.dir === "LONG", lv = r.live, was = a ? enteredAt(a) : undefined;
+    if (was) head.name = `Entered ${clock(was.t)} ET earlier${head.name ? ` · ${head.name}` : ""}`;
     const guide = lv ? `${lv.stop != null ? ` · Stop ≈ $${money(lv.stop)}` : ""}${lv.target != null ? ` · Target 1 ≈ $${money(lv.target)}` : ""}` : "";
     const at = lv ? `${lv.setup === "L" ? `${lv.triggerName} retest` : "8 EMA tap"} $${money(lv.trigger)}` : "";
     if (r.status === "FRESH") return { ...head, dir: r.dir, rank: 1, kind: "NOW", word: "At the pullback", detail: `${at}${guide}` };
@@ -114,6 +119,8 @@ function rowOf(symbol: string, base: number, mine: boolean, a: Analysis | undefi
     return { ...head, dir: p.dir, rank: 4, kind: "ALMOST", word: "Close to a break", detail: `${Math.abs(p.thruPct).toFixed(1)}% ${long ? "under" : "over"} yesterday's ${long ? "high" : "low"} $${money(p.level)}` };
   }
   if (!a) return null;
+  const entered = enteredAt(a);
+  if (entered) return { ...head, dir: entered.dir, rank: 5, kind: "NONE", word: `Entered ${clock(entered.t)}`, detail: lastOutcome(a) };
   return { ...head, dir: a.dir ?? preSide(a), rank: 5, kind: "NONE", word: chipWord(a), detail: a.reason };
 }
 
@@ -169,7 +176,8 @@ function EllyPage() {
   const [epoch, setEpoch] = useState(() => lastOpen(Date.now() / 1000));
   // New Day: the time the page was cleared by hand; it stays empty until the next open.
   const [clearedAt, setClearedAt] = useState(0);
-  const boardActive = !isNewDay(clearedAt, Math.max(epoch, Date.now() / 1000));
+  const [, setDayStart] = useState(() => lastStart(Date.now() / 1000, ELLY_CONFIG.pmStart));
+  const boardActive = !isNewDay(clearedAt, Date.now() / 1000);
   const shown = useRef(boardActive), epochRef = useRef(epoch);
   shown.current = boardActive; epochRef.current = epoch;
   const [extras, setExtras] = useState<string[]>([]);
@@ -216,7 +224,7 @@ function EllyPage() {
   const watchlist = useMemo(() => boardActive ? [...new Set([...PINNED, ...(pickKey ? pickKey.split(",") : []), ...extras, ...peek])] : [], [pickKey, extras, peek, boardActive]);
 
   useEffect(() => {
-    const sync = () => setEpoch(lastOpen(Date.now() / 1000));
+    const sync = () => { const now = Date.now() / 1000; setEpoch(lastOpen(now)); setDayStart(lastStart(now, ELLY_CONFIG.pmStart)); };
     const timer = window.setInterval(sync, 1000);
     window.addEventListener("focus", sync);
     document.addEventListener("visibilitychange", sync);
@@ -227,12 +235,14 @@ function EllyPage() {
   useEffect(() => {
     const same = lastEpoch === 0 || lastEpoch === epoch;
     lastEpoch = epoch;
-    if (same) return;
+    if (!same) wipe();
+  }, [epoch]);
+  const wipe = () => {
     lastFeeds = {}; lastGaps = []; lastPicks = []; lastLive = []; lastMovers = { bull: [], bear: [] };
     found.current.clear(); settled.current = false; seen.current = null;
     setFeeds({}); setGaps([]); setPicks([]); setLive([]); setMovers(lastMovers);
     setPicked(""); setPeek([]); setListPage(0); setBestPage(0); setPulledAt(0); setUpdatedAt(""); setFailed([]);
-  }, [epoch]);
+  };
 
   useEffect(() => {
     try {
@@ -278,7 +288,8 @@ function EllyPage() {
   useEffect(() => {
     if (!ready) return;
     void refresh(watchlist.filter((s) => { const f = lastFeeds[s]; return !f || Date.now() - f.at > REFRESH_MS / 2; }), true);
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void refresh(watchlist, false); }, REFRESH_MS);
+    // While the market is open the board keeps refreshing in a background tab too, so an entry still chimes.
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible" || isMarketLive()) void refresh(watchlist, false); }, REFRESH_MS);
     return () => window.clearInterval(timer);
   }, [ready, watchlist, refresh]);
 
@@ -341,8 +352,8 @@ function EllyPage() {
     let ticks = 0;
     const timer = window.setInterval(() => {
       ticks++;
-      if (document.visibilityState !== "visible") return;
       const open = isMarketLive();
+      if (document.visibilityState !== "visible" && !open) return;
       setMarketLive(open);
       if (ticks % (open ? FULL_EVERY : FULL_EVERY_CLOSED) === 0) { void fullScan(); return; }
       if (!open || scanning.current) return;
@@ -397,7 +408,9 @@ function EllyPage() {
     const almost = sessionOpen ? live.filter((l) => l.tier === "WATCH").map((l) => l.symbol) : watch.map((p) => p.symbol);
     const open = rows.filter((a) => a.state === "TRIGGERED" || a.state === "READY").map((a) => a.symbol);
     const out = new Map<string, Row>();
-    [...new Set([...ripe.map((r) => r.symbol), ...open, ...mine, ...almost])].forEach((sym, base) => {
+    // Every board ticker the rules give a side to (calls only, puts only) or already entered today is listed too.
+    const sided = rows.filter((a) => a.state === "WATCH" || enteredAt(a)).map((a) => a.symbol);
+    [...new Set([...ripe.map((r) => r.symbol), ...open, ...mine, ...almost, ...sided])].forEach((sym, base) => {
       const row = rowOf(sym, base, mine.has(sym), bySymbol.get(sym), ripeBy.get(sym), liveBy.get(sym), pickBy.get(sym), gapBy.get(sym), dayPct.get(sym));
       if (row) out.set(sym, row);
     });
@@ -457,12 +470,16 @@ function EllyPage() {
       <header className="relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-divider px-3 py-2.5 shadow-box sm:px-6 sm:py-3">
         <PageSelect page="ellyd" />
         <p className="order-last min-w-0 basis-full text-[12.5px] text-muted-foreground sm:order-none sm:basis-auto sm:text-[13px]" role="status">
-          {!boardActive ? "New Day · page cleared until the 09:30 ET open" : updatedAt ? `Chart updated ${updatedAt} ET · 10-minute chart · updates every 15 seconds while the market is open` : "Loading prices…"}
+          {!boardActive ? "New Day · page cleared until the 04:00 ET premarket" : updatedAt ? `Chart updated ${updatedAt} ET · 10-minute chart · updates every 15 seconds while the market is open` : "Loading prices…"}
         </p>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <label className={`flex cursor-pointer items-center gap-2 ${top}`}>
             New Day
-            <Switch checked={!boardActive} aria-label="New Day" onCheckedChange={(on) => { const at = on ? Math.floor(Date.now() / 1000) : 0; setClearedAt(at); store(NEW_DAY_KEY, String(at)); }} />
+            <Switch checked={!boardActive} aria-label="New Day" onCheckedChange={(on) => {
+              // With the market closed the page empties until the next premarket; while it is trading, New Day starts the lists again from live prices.
+              if (on && isMarketLive()) { wipe(); setNote("New Day — lists restarted from live prices"); void fullScan(); return; }
+              const at = on ? Math.floor(Date.now() / 1000) : 0; setClearedAt(at); store(NEW_DAY_KEY, String(at));
+            }} />
           </label>
           <button type="button" aria-pressed={sound} onClick={() => { setSound(!sound); store(SOUND_KEY, sound ? "off" : "on"); }} className={top}>Sound {sound ? "on" : "off"}</button>
           {!canNotify && <button type="button" onClick={() => void askNotify()} className={`hidden sm:block ${top}`}>Notify me</button>}
@@ -472,7 +489,7 @@ function EllyPage() {
       </header>
 
       <main className="mx-auto grid max-w-[1360px] gap-4 px-3 py-4 sm:gap-5 sm:px-6 sm:py-5">
-        {!boardActive ? <p role="status" className="py-8 text-center text-muted-foreground">New Day — page cleared. Fresh setups arrive at the 09:30 ET open; switch New Day off to bring the last session back.</p> : <>
+        {!boardActive ? <p role="status" className="py-8 text-center text-muted-foreground">New Day — page cleared. The new day's stocks arrive when premarket starts at 04:00 ET; switch New Day off to bring the last session back.</p> : <>
         {market && (
           <details aria-label="Market read" className={`grid gap-0.5 border-l-[6px] p-3 sm:px-4 ${box} ${market.tone === "UP" ? "border-l-long" : market.tone === "DOWN" ? "border-l-short" : "border-l-ready"}`}>
             <summary className={`cursor-pointer text-[17px] font-extrabold uppercase tracking-[0.18em] ${market.tone === "UP" ? "text-long" : market.tone === "DOWN" ? "text-short" : "text-ready"}`}>{market.title}</summary>

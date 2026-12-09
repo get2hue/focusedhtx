@@ -1380,11 +1380,17 @@
 
   function analyzeTicker(symbol, bars1m, fanPct, daily, sessionDate) {
     const nowEt = getEtParts(Math.floor(Date.now() / 1000));
+    // After-hours trading (an earnings move after the bell) is never the price or the state of a
+    // ticker: the newest bar is the last premarket or regular-session one.
+    let lastIn = bars1m.length - 1;
+    while (lastIn > 0 && bars1m[lastIn].session === "afterhours") lastIn--;
+    const afterHoursCut = lastIn < bars1m.length - 1;
+    if (afterHoursCut) bars1m = bars1m.slice(0, lastIn + 1);
     const latest1m = bars1m[bars1m.length - 1];
     const isWeekend = nowEt.weekday === "Sat" || nowEt.weekday === "Sun";
     const isAfterClose = nowEt.minOfDay >= 16 * 60 || nowEt.minOfDay < 4 * 60;
     const dataIsOldDay = latest1m.dateKey !== nowEt.dateKey;
-    const dataPastRegular = latest1m.minOfDay >= 16 * 60;
+    const dataPastRegular = afterHoursCut || latest1m.minOfDay >= 16 * 60;
     const sessionClosed = isWeekend || dataIsOldDay || (isAfterClose && dataPastRegular);
 
     const bars15m = resampleBars(bars1m, 15, sessionClosed);
@@ -3664,9 +3670,24 @@
 
   // The tickers whose charts are on screen: the whole tab on the short tabs, and in the long lists
   // (All, ETFs) only the cards in view, so hundreds of tickers are never pulled every minute.
+  // In the long lists the tickers that already broke a level on a 15m close are pulled too, card on
+  // screen or not: they are the only ones an entry can fire on, and waiting for the next 15m pull
+  // showed their entries up to fifteen minutes late. At most ARMED_LIVE_MAX per pull, taking turns.
+  const ARMED_LIVE_MAX = 40;
+  let armedTurn = 0;
+  function isArmed(t) {
+    const a = t && t.analysis;
+    return Boolean(a && !a.sessionClosed && a.levels && Object.values(a.levels).some((lv) => lv && lv.armedDir));
+  }
   function liveSymbols() {
     if (!isBigView()) return activeSymbols();
-    return activeSymbols().filter((sym) => { const t = state.tickers[sym]; return t.dom && t.visible && !t.dom.panel.classList.contains("off"); });
+    const all = activeSymbols();
+    const shown = all.filter((sym) => { const t = state.tickers[sym]; return t.dom && t.visible && !t.dom.panel.classList.contains("off"); });
+    const armed = all.filter((sym) => !shown.includes(sym) && isArmed(state.tickers[sym]));
+    if (armed.length <= ARMED_LIVE_MAX) return shown.concat(armed);
+    const from = armedTurn % armed.length;
+    armedTurn = from + ARMED_LIVE_MAX;
+    return shown.concat(armed.concat(armed).slice(from, from + ARMED_LIVE_MAX));
   }
 
   // onlyDue === "live" is the every-minute pull of the charts on screen.
@@ -3993,8 +4014,13 @@
   function startTimer() {
     setInterval(() => {
       updateRefreshInfo();
-      if (document.hidden) return;
-      for (const sym of SYMBOLS) {
+      // In a background tab the cards are left alone, but while the market is open prices keep
+      // coming so an entry still chimes.
+      if (document.hidden) {
+        const n = getEtParts(Math.floor(Date.now() / 1000));
+        if (n.weekday === "Sat" || n.weekday === "Sun" || n.minOfDay < 9 * 60 + 30 || n.minOfDay >= 16 * 60) return;
+      }
+      if (!document.hidden) for (const sym of SYMBOLS) {
         const t = state.tickers[sym];
         if (!t.dom || t.dom.panel.classList.contains("off") || (isBigView() && !t.visible)) continue;
         updateCandleTimer(sym); updateFreshness(sym);

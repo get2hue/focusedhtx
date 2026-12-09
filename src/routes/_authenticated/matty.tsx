@@ -137,6 +137,17 @@ function MattyPage() {
   }, []);
 
   useEffect(() => { if (ready) void scan(watchlist); return () => { runId.current++; }; }, [ready, watchlist, scan]);
+  // The scan runs again by itself every ten minutes of the regular session (prices are kept that long), so a setup is not waiting on a manual rescan.
+  useEffect(() => {
+    if (!ready) return;
+    const timer = window.setInterval(() => {
+      const p: Record<string, string> = {};
+      for (const part of new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date())) p[part.type] = part.value;
+      const min = Number(p["hour"]) * 60 + Number(p["minute"]);
+      if (document.visibilityState === "visible" && p["weekday"] !== "Sat" && p["weekday"] !== "Sun" && min >= 570 && min < 965) void scan(watchlist);
+    }, 10 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [ready, watchlist, scan]);
 
   const save = (list: string[]) => {
     setExtras(list);

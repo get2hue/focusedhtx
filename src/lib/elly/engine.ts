@@ -122,7 +122,11 @@ export function analyze({ symbol, fiveMin, daily, oneMin, index, settings: S, do
     ema8: null, ema20: null, ema21: null, vwap: null, nearest: null, dayType: null, rr: null, aPlus: false, plan: null, hod: null, lod: null, stopOuts: 0, premarket: false,
     alerts: [], candles: [], sides: [], updated: null,
   };
-  const lastBar = fiveMin[fiveMin.length - 1];
+  // The newest price is the last premarket or regular-session bar: after-hours trading (an earnings
+  // move after the bell) is never the price, the day or the state of a ticker.
+  let lastAt = fiveMin.length - 1;
+  while (lastAt >= 0) { const m = et(fiveMin[lastAt]!.t).min; if (m >= C.pmStart && m < C.close) break; lastAt--; }
+  const lastBar = fiveMin[lastAt];
   if (!lastBar) return empty;
   const today = et(lastBar.t).day;
 
@@ -183,7 +187,7 @@ export function analyze({ symbol, fiveMin, daily, oneMin, index, settings: S, do
     }
   };
 
-  for (let i = 0; i < fiveMin.length; i++) {
+  for (let i = 0; i <= lastAt; i++) {
     const b = fiveMin[i]!;
     const { day, min } = et(b.t);
     if (min < C.pmStart || min >= 1200) continue;

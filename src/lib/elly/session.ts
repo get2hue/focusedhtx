@@ -12,17 +12,19 @@ export function belongsToBoard(timestamp: number, now: number): boolean {
   const day = boardSession(now);
   return day === null || et(timestamp).day === day;
 }
-/** The newest weekday 09:30 ET open at or before `now`: every open starts a fresh board. */
-export function lastOpen(now: number): number {
+/** The newest weekday moment at `minute` (minutes after midnight, New York) at or before `now`. */
+export function lastStart(now: number, minute: number): number {
   let t = Math.floor(now / 60) * 60;
   for (let i = 0; i < 10; i++) {
     const local = et(t);
-    if (local.dow >= 1 && local.dow <= 5 && local.min >= ELLY_CONFIG.open) return t - (local.min - ELLY_CONFIG.open) * 60;
+    if (local.dow >= 1 && local.dow <= 5 && local.min >= minute) return t - (local.min - minute) * 60;
     t -= (local.min + 1) * 60;
   }
   return t;
 }
-/** New Day: a page cleared by hand stays empty until the next open. */
+/** The newest weekday 09:30 ET open at or before `now`: every open starts a fresh board. */
+export const lastOpen = (now: number) => lastStart(now, ELLY_CONFIG.open);
+/** New Day: a page cleared by hand after the close stays empty until the next premarket starts (04:00 ET), when the new day's stocks come in. */
 export function isNewDay(clearedAt: number, now: number): boolean {
-  return clearedAt > 0 && clearedAt <= now && lastOpen(now) <= clearedAt;
+  return clearedAt > 0 && clearedAt <= now && lastStart(now, ELLY_CONFIG.pmStart) <= clearedAt;
 }
