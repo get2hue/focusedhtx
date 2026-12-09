@@ -501,7 +501,7 @@ function EllyPage() {
   const dated = useMemo(() => dataDate(gaps.map((g) => g.at), pulledAt), [gaps, pulledAt]);
   const lastSession = scanAt > 0 && et(scanAt).day !== et(Date.now() / 1000).day;
   // The tickers in view are the ones refreshed every few seconds.
-  onScreen.current = [...new Set([...visibleBest.map((r) => r.symbol), ...listed.slice(listAt * LIST_PER_PAGE, (listAt + 1) * LIST_PER_PAGE).map((r) => r.symbol), ...PINNED, ...(topPick ? [topPick.symbol] : [])])];
+  onScreen.current = [...new Set([...best.map((r) => r.symbol), ...listed.slice(listAt * LIST_PER_PAGE, (listAt + 1) * LIST_PER_PAGE).map((r) => r.symbol), ...PINNED, ...(topPick ? [topPick.symbol] : [])])];
   pickedRef.current = selected?.symbol ?? "";
   // The newest entry is announced while it is fresh (its 5-minute bar plus the freshness window).
   const nowSec = Date.now() / 1000;
@@ -701,26 +701,35 @@ function EllyPage() {
             </nav>}
             </div>
           )}
-          {bestView !== "EVERY" && best.length > 0 && (
-            <ol className="mt-1 grid items-stretch gap-2.5 border-t border-divider/50 pt-3 sm:grid-cols-2 md:grid-cols-3">
-              {visibleBest.map((r, i) => {
-                const row = table.get(r.symbol);
-                return row ? <BestCard key={r.symbol} n={bestAt * bestPerPage + i + 1} row={row} r={r} why={whyOf(r, tone)} chart={r.status === "PRE" ? "" : bySymbol.get(r.symbol)?.reason ?? ""} sinceOpen={momentum.get(r.symbol) ?? null} on={selected?.symbol === r.symbol} onOpen={() => openChart(r.symbol)} /> : null;
-              })}
-            </ol>
-          )}
-          {bestView !== "EVERY" && bestPages > 1 && (
-            <nav aria-label="What to trade today pages" className="flex items-center justify-center gap-3 text-[13px] font-semibold">
-              <button type="button" aria-label="Previous" className={ARROW} disabled={bestAt === 0} onClick={() => setBestPage(bestAt - 1)}><ChevronLeft aria-hidden className="size-5" strokeWidth={3} /></button>
-              <span className="tabular-nums text-muted-foreground">{bestAt * bestPerPage + 1}–{Math.min((bestAt + 1) * bestPerPage, best.length)} of {best.length}</span>
-              <button type="button" aria-label="Next" className={ARROW} disabled={bestAt >= bestPages - 1} onClick={() => setBestPage(bestAt + 1)}><ChevronRight aria-hidden className="size-5" strokeWidth={3} /></button>
-            </nav>
-          )}
         </section>
         {bestView === "EVERY" && allSetups}
 
-        <div ref={detailRef} className="scroll-mt-3">
+        <div ref={detailRef} className="grid scroll-mt-3 items-start gap-4 md:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[240px_minmax(0,1fr)]">
+          <aside aria-label="My watchlist" className="min-w-0 overflow-hidden rounded-lg border border-edge bg-card shadow-box">
+            <div className="grid gap-3 border-b border-divider p-3">
+              <h2 className="text-base font-bold">Watchlist</h2>
+              <form onSubmit={(e) => { e.preventDefault(); viewCustomChart(); }}>
+                <Input value={chartDraft} onChange={(e) => { setChartDraft(e.target.value); setChartError(""); }} maxLength={15} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="Add ticker" aria-label="Add watchlist ticker" aria-invalid={Boolean(chartError)} className="h-9 w-full border-pill bg-background" />
+                {chartError && <p role="alert" className="mt-2 text-xs text-short">{chartError}</p>}
+              </form>
+            </div>
+            <div className="max-h-[520px] overflow-y-auto p-2">
+              {[...new Set([...best.map((r) => r.symbol), ...extras])].map((symbol) => {
+                const row = bySymbol.get(symbol);
+                const change = dayPct.get(symbol);
+                const setup = best.find((r) => r.symbol === symbol);
+                const on = (picked || selected?.symbol) === symbol;
+                return <Button key={symbol} variant="ghost" aria-pressed={on} onClick={() => openChart(symbol)} className={`mb-1 flex h-auto min-h-14 w-full justify-between gap-2 rounded-md px-3 py-2 ${on ? "bg-brand text-on-brand hover:bg-brand hover:text-on-brand" : "bg-transparent"}`}>
+                  <span className="grid min-w-0 gap-0.5 text-left"><span className="font-bold">{symbol}</span><span className={`text-xs ${on ? "text-on-brand" : "text-muted-foreground"}`}>{setup ? `${setup.dir === "LONG" ? "▲ Calls" : "▼ Puts"} · ${setup.status === "WAIT" ? "Wait" : setup.status === "PRE" ? "Premarket" : "At pullback"}` : row?.dir === "LONG" ? "▲ Calls" : row?.dir === "SHORT" ? "▼ Puts" : "Saved ticker"}</span></span>
+                  <span className="grid shrink-0 gap-0.5 text-right tabular-nums"><span className="font-semibold">{row?.price != null ? money(row.price) : "—"}</span>{change != null && <span className={`text-xs ${on ? "text-on-brand" : change >= 0 ? "text-long" : "text-short"}`}>{change >= 0 ? "+" : ""}{change.toFixed(2)}%</span>}</span>
+                </Button>;
+              })}
+              {!bestMatches.length && !extras.length && <p className="px-2 py-3 text-[13px] text-muted-foreground">No saved tickers.</p>}
+            </div>
+          </aside>
+          <div aria-label="Selected ticker chart" className="min-w-0">
           {selected ? <Detail a={selected} box={box} levelSet={CORE.levelSet} {...(extras.includes(selected.symbol) ? { onRemove: () => saveExtras(extras.filter((x) => x !== selected.symbol)) } : {})} /> : <div role="status" className={`p-5 text-[15px] text-muted-foreground ${box}`}>{picked && failed.includes(picked) ? `No prices for ${picked}. Check the ticker and press Enter to try again.` : pickedLoading ? `Loading ${picked}'s chart…` : picked && feeds[picked] ? `No current-session prices for ${picked}.` : busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</div>}
+          </div>
         </div>
 
         <section aria-label="Bullish and bearish today" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
@@ -736,11 +745,6 @@ function EllyPage() {
             <MoverList title="Bullish" up list={movers.bull} picked={selected?.symbol ?? ""} onOpen={openChart} />
             <MoverList title="Bearish" up={false} list={movers.bear} picked={selected?.symbol ?? ""} onOpen={openChart} />
           </div>
-        </section>
-
-        <section aria-label="My watchlist" className="grid gap-2 border-t border-divider pt-4">
-          <h2 className="text-lg font-bold">My watchlist</h2>
-          {extras.length ? <div className="flex flex-wrap gap-2">{extras.map((symbol) => <Button key={symbol} variant="outline" size="sm" aria-pressed={picked === symbol} onClick={() => openChart(symbol)} className={`rounded-full border-pill shadow-box ${picked === symbol ? "border-brand bg-brand text-on-brand" : "bg-card"}`}>{symbol}</Button>)}</div> : <p className="text-[13px] text-muted-foreground">No saved tickers.</p>}
         </section>
 
         </>}

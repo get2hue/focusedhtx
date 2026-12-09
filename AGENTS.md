@@ -51,6 +51,7 @@ use the editor.
 - Page `<select>` order Focused, Calculator, EllyD, Potter, Matty, Account; React pages share `PageChrome.tsx`. Why: iframe; one look.
 - A 2m card gets `tf-2m` (full row, tall chart, whole day); one open outside Focus, on top. Why: readability.
 - Borders: `--box-border` / `--divider`; selected: `--accent`.
+- EllyD's watchlist shares the selected chart's grid; stack on mobile. Why: ticker picks keep their chart beside them.
 - `chartSeries`: `+pm` candles only while the PM gappers filter is on.
 - More dashboard-file rules: `dashboard/AGENTS.md`.
 - EllyD confirms uncapped `bestOf` candidates, then ranks and caps after side, size and gap filters; fast refresh follows the visible page. Why: a small shortlist must retain the strongest matches for each filter.
