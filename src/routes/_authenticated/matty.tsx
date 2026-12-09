@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { dataDate } from "@/lib/data-date";
+import { dataDate, type DataDate } from "@/lib/data-date";
 import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { contractTerm } from "@/lib/matty/contract";
 import { MATTY_CONFIG } from "@/lib/matty/config";
@@ -27,7 +27,7 @@ export const Route = createFileRoute("/_authenticated/matty")({
 
 const EXTRA_KEY = "matty.extra";
 /** The last finished scan, kept while the tab is open so coming back to this page shows it at once. */
-let lastScan: { results: ScanResult[]; failed: string[]; scannedAt: string; dated: string } | null = null;
+let lastScan: { results: ScanResult[]; failed: string[]; scannedAt: string; dated: DataDate | null } | null = null;
 /** A short pause that lets the page stay responsive while a long list is worked through. */
 const breathe = () => new Promise<void>((r) => window.setTimeout(r, 0));
 const MAX_EXTRA = 40;
@@ -79,7 +79,7 @@ function MattyPage() {
   const [failed, setFailed] = useState<string[]>(() => lastScan?.failed ?? []);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [scannedAt, setScannedAt] = useState(() => lastScan?.scannedAt ?? "");
-  const [dated, setDated] = useState(() => lastScan?.dated ?? "");
+  const [dated, setDated] = useState<DataDate | null>(() => lastScan?.dated ?? null);
   const [status, setStatus] = useState<StatusFilter>("TRIGGERED");
   const [setup, setSetup] = useState<Setup | "All">("All");
   const [cardLimit, setCardLimit] = useState(CARDS_STEP);
@@ -136,7 +136,7 @@ function MattyPage() {
     setFailed(bad);
     const at = new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York" });
     setScannedAt(at);
-    const dated = dataDate(stamps, Date.now())?.text ?? "";
+    const dated = dataDate(stamps, Date.now());
     setDated(dated);
     setProgress(null);
     lastScan = { results: sorted, failed: bad, scannedAt: at, dated };
@@ -194,16 +194,17 @@ function MattyPage() {
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
-      <header className="page-topbar flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 sm:px-6 sm:py-3 relative z-10">
+      <header className="page-topbar relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 sm:px-6 sm:py-3">
         <PageSelect page="matty" />
-        <p className="order-last min-w-0 basis-full text-[12.5px] text-muted-foreground sm:order-none sm:basis-auto sm:text-[13px]" role="status">
-          {progress ? `Scanning ${progress.done} of ${progress.total}…` : scannedAt ? `${dated ? `${dated} · ` : ""}Scanned ${scannedAt} ET · closed candles only · regular session` : "Starting…"}
-        </p>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <ThemeBulb dark={dark} onToggle={toggleTheme} />
           <button type="button" onClick={() => void scan(watchlist)} disabled={Boolean(progress)} className="rounded-full border border-pill bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Scan again</button>
           <button type="button" onClick={downloadCsv} disabled={!signals.length} className="rounded-full border border-pill bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Download CSV</button>
         </div>
+        <p className="min-w-0 basis-full text-[12px] text-muted-foreground sm:text-[12.5px]" role="status">
+          {progress ? `Scanning ${progress.done}/${progress.total}…` : scannedAt ? `Updated ${scannedAt} ET · every 10m when open` : "Loading prices…"}
+          {dated && <span data-testid="data-date" className="font-semibold text-foreground"> · Prices {dated.label} · {dated.onDay === dated.total ? `all ${dated.total} tickers` : `${dated.onDay}/${dated.total} on date`}</span>}
+        </p>
       </header>
 
       <main className="mx-auto grid max-w-[1200px] gap-5 px-3 py-4 sm:gap-7 sm:px-6 sm:py-6">

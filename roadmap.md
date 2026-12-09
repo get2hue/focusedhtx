@@ -71,3 +71,4 @@
 - [x] EllyD top bar: buttons on the dropdown's line, short status + price date underneath (Dec 9)
 
 - [x] Matty: live alert banner naming the best setup to take and the contract length (days to expiry) for it.
+- [x] Potter and Matty: shorten the top-bar scan text and match EllyD's button/status layout (Dec 9)
