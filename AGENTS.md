@@ -62,4 +62,3 @@ use the editor.
 - Every page states the date its prices carry, read from price timestamps and counted per ticker (`src/lib/data-date.ts`; Focused `updateHeartbeat`). Why: the user verifies the data's day, not the clock's.
 - React pages take Focused's look from `src/styles.css` tokens; headers use `.page-topbar` (re-points tokens in light), selected pills `bg-brand text-on-brand`, charts `bg-chart-surface`. Why: one look on every page.
 - Scanner cards show direction with a 5px `border-l-long/short` edge and `SideTag`, and price vs trigger with `NowTag` (both in `PageChrome.tsx`, display only). Why: direction readable at first glance on every page.
-- React-page charts draw at their measured width (`useBoxWidth` in `PageChrome.tsx`; EllyD `LevelsChart` its own), whole-pixel candles, `ring-inset` not `border`. Why: stretched or bordered SVGs blur.

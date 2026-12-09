@@ -1,0 +1,1 @@
+- React-page charts draw at their measured width (`useBoxWidth` in `PageChrome.tsx`; EllyD `LevelsChart` its own), whole-pixel candles, `ring-inset` not `border`. Why: stretched or bordered SVGs blur.
