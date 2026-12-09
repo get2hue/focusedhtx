@@ -1194,7 +1194,7 @@ function LevelsChart({ a }: { a: Analysis }) {
     window.addEventListener("resize", fit);
     return () => { ro.disconnect(); window.removeEventListener("resize", fit); };
   }, []);
-  const H = W < 640 ? 440 : 600, padR = 78, padY = 22;
+  const H = W < 640 ? 440 : 600, padR = 78, padY = 22, padL = W < 640 ? 10 : 20;
   const bars = a.candles;
   const lines = [
     { p: a.levels.PDH, label: "PDH", cls: "stroke-ema-21 fill-ema-21", dash: "" },
@@ -1212,8 +1212,10 @@ function LevelsChart({ a }: { a: Analysis }) {
   const lo = Math.min(...all), hi = Math.max(...all);
   const y = (p: number) => padY + ((hi - p) / (hi - lo || 1)) * (H - 2 * padY);
   // Candles share the full width: wide early in the day, narrowing as the session fills in.
-  const slots = Math.max(14, bars.length + 1), step = (W - padR) / slots, body = Math.min(26, Math.max(3, step * 0.72));
-  const x = (i: number) => (i + 0.5) * step;
+  const slots = Math.max(14, bars.length + 1), step = (W - padR - padL) / slots, body = Math.min(26, Math.max(3, step * 0.72));
+  // `padL` keeps the first candle off the box edge. Bodies are an odd number of pixels wide so the 1px wick sits dead centre.
+  const half = Math.max(1, Math.round((body - 1) / 2));
+  const x = (i: number) => padL + (i + 0.5) * step;
   const path = (value: (b: Analysis["candles"][number]) => number | null) => {
     let d = "", pen = false;
     bars.forEach((b, i) => { const v = value(b); if (v == null) { pen = false; return; } d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)} `; pen = true; });
@@ -1246,14 +1248,14 @@ function LevelsChart({ a }: { a: Analysis }) {
         {near.map((l) => <line key={l.label} x1={0} x2={W - padR} y1={Math.round(y(l.p))} y2={Math.round(y(l.p))} strokeWidth={2} strokeDasharray={l.dash} shapeRendering="crispEdges" className={l.cls} />)}
         {bars.map((b, i) => (
           <g key={b.t} shapeRendering="crispEdges" className={b.c >= b.o ? "stroke-long fill-long" : "stroke-short fill-short"}>
-            <line x1={Math.round(x(i))} x2={Math.round(x(i))} y1={Math.round(y(b.h))} y2={Math.round(y(b.l))} strokeWidth={2} />
-            <rect x={Math.round(x(i)) - Math.round(body / 2)} y={Math.round(y(Math.max(b.o, b.c)))} width={Math.round(body / 2) * 2} height={Math.max(2, Math.round(Math.abs(y(b.o) - y(b.c))))} stroke="none" />
+            <rect x={Math.round(x(i))} y={Math.round(y(b.h))} width={1} height={Math.max(1, Math.round(y(b.l)) - Math.round(y(b.h)))} stroke="none" />
+            <rect x={Math.round(x(i)) - half} y={Math.round(y(Math.max(b.o, b.c)))} width={half * 2 + 1} height={Math.max(2, Math.round(Math.abs(y(b.o) - y(b.c))))} stroke="none" />
           </g>
         ))}
-        <g clipPath={`url(#${clip})`} fill="none">
-          <path d={path((b) => b.vwap)} strokeWidth={2} strokeDasharray="7 5" className="stroke-vwap" />
-          <path d={path((b) => b.e21)} strokeWidth={2} className="stroke-ema-21" />
-          <path d={path((b) => b.e8)} strokeWidth={2.4} className="stroke-ema-8" />
+        <g clipPath={`url(#${clip})`} fill="none" strokeLinejoin="round" strokeLinecap="round" shapeRendering="geometricPrecision">
+          <path d={path((b) => b.vwap)} strokeWidth={1.5} strokeDasharray="7 5" className="stroke-vwap" />
+          <path d={path((b) => b.e21)} strokeWidth={1.5} className="stroke-ema-21" />
+          <path d={path((b) => b.e8)} strokeWidth={2} className="stroke-ema-8" />
         </g>
         <text x={x(hi_i)} y={Math.max(10, y(hod) - 5)} textAnchor="middle" className="fill-muted-foreground text-[10px] font-bold">HOD</text>
         <text x={x(lo_i)} y={Math.min(H - 2, y(lod) + 13)} textAnchor="middle" className="fill-muted-foreground text-[10px] font-bold">LOD</text>
