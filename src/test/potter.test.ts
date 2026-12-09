@@ -77,7 +77,8 @@ describe("PotterBox scanner", () => {
   });
 
   it("triggers a breakout only on a close outside the box", () => {
-    expect(read([...BOX, 110]).signal?.status).toBe("READY");
+    // At the top without a close through it: Watch, to be armed.
+    expect(read([...BOX, 110]).signal?.status).toBe("WATCH");
     const s = read([...BOX, 111]).signal;
     expect(s?.setup).toBe("Breakout");
     expect(s?.status).toBe("TRIGGERED");
@@ -115,7 +116,7 @@ describe("PotterBox scanner", () => {
   });
 
   it("lists fired signals for the picked timeframes only, best setup first", () => {
-    const sig = (ticker: string, tf: Signal["tf"], status: Signal["status"], more: Partial<Signal> = {}) => ({ ticker, tf, status, quality: "CLEAN", rr1: 2, sameBoxOn: [], flags: [], trigger: 11, stop: 10, box: { atr: 1 }, ...more }) as unknown as Signal;
+    const sig = (ticker: string, tf: Signal["tf"], status: Signal["status"], more: Partial<Signal> = {}) => ({ ticker, tf, status, quality: "CLEAN", rr1: 2, sameBoxOn: [], flags: [], bars: [], trigger: 11, stop: 10, box: { atr: 1 }, ...more }) as unknown as Signal;
     const res = (signals: Signal[]) => ({ signals, byTf: [] }) as unknown as ScanResult;
     const list = firedOn([
       res([sig("AAA", "2H", "TRIGGERED"), sig("AAA", "W", "TRIGGERED"), sig("AAA", "4H", "READY")]),
@@ -139,7 +140,7 @@ describe("PotterBox scanner", () => {
   });
 
   it("keeps the filters distinct: fired, ready and watch never overlap and add up to All; Fired-all covers every timeframe", () => {
-    const sig = (ticker: string, tf: Signal["tf"], status: Signal["status"]) => ({ ticker, tf, status, quality: "CLEAN", rr1: 2, sameBoxOn: [], flags: [], trigger: 11, stop: 10, box: { atr: 1 } }) as unknown as Signal;
+    const sig = (ticker: string, tf: Signal["tf"], status: Signal["status"]) => ({ ticker, tf, status, quality: "CLEAN", rr1: 2, sameBoxOn: [], flags: [], bars: [], trigger: 11, stop: 10, box: { atr: 1 } }) as unknown as Signal;
     const res = (signals: Signal[]) => ({ signals, byTf: [] }) as unknown as ScanResult;
     const results = [
       res([sig("AAA", "24H", "TRIGGERED"), sig("AAA", "W", "TRIGGERED"), sig("AAA", "4H", "READY")]),
@@ -233,7 +234,7 @@ describe("PotterBox scanner", () => {
       kind: "BOX", top: 110, floor: 100, cb: 105, height: 10, topTouches: 3, floorTouches: 3,
       contacts: [...[0, 2, 4].map((i) => ({ i, kind: "H" as const, price: 110 })), ...[1, 3, 5].map((i) => ({ i, kind: "L" as const, price: 100 }))],
       quality: "CLEAN", startI: 0, lastContactI: 5, lastContact: "L", atr: 1,
-      phase: "in", brokeDir: 0, breakI: -1, reenterI: -1, isVoid: false, retested: false, extremeAfterBreak: NaN, endI: 5,
+      phase: "in", brokeDir: 0, breakI: -1, reenterI: -1, isVoid: false, retested: false, extremeAfterBreak: NaN, endI: 5, impulse: null,
     };
     const bars: TfBar[] = [{ t: 0, end: 100, o: 104, h: 109, l: 101, c: 105 }];
     return { tf, state: "BOX", box, structures: [box], signal: null, bars, live: 105 };
@@ -302,10 +303,37 @@ describe("PotterBox scanner", () => {
     applyHourlyEntries("TEST", [a], hours(105, 112, 113, 114, 115), 115);
     expect(a.signal).toBeNull();
   });
+  it("shows Watch at the top or floor of the box, Ready once price is through the line, nothing in mid-box", () => {
+    const at = (live: number, lastClose = live) => { const a = fakeAnalysis("4H"); applyHourlyEntries("TEST", [a], hours(lastClose > 105 ? 107 : 103, lastClose), live); return a.signal; };
+    const top = at(109.8);
+    expect([top?.status, top?.setup, top?.dir, top?.trigger]).toEqual(["WATCH", "Breakout", "Long", 110]);
+    const floor = at(100.2);
+    expect([floor?.status, floor?.setup, floor?.dir, floor?.trigger]).toEqual(["WATCH", "Breakdown", "Short", 100]);
+    // Price is above the top while the hourly candle is still open (last close inside): Ready.
+    expect(at(110.5, 109.8)?.status).toBe("READY");
+    expect(at(99.5, 100.2)?.status).toBe("READY");
+    // Mid-box, away from every line: no card.
+    expect(at(107.5)).toBeNull();
+    expect(at(102.5)).toBeNull();
+  });
   it("puts Ready setups nearest their entry first, even on a lower timeframe", () => {
     const sig = (ticker: string, tf: Tf, live: number, rr1: number) => ({ ticker, tf, live, status: "READY", trigger: 100, stop: 99, quality: "CLEAN", rr1, sameBoxOn: [], flags: [], bars: [], box: { atr: 1 } }) as unknown as Signal;
     const ranked = rankSignals([sig("FAR", "W", 105, 5), sig("NEXT", "1H", 101, 1), sig("MID", "4H", 102, 3)]);
     expect(ranked.map((s) => s.ticker)).toEqual(["NEXT", "MID", "FAR"]);
+  });
+  it("calls bounces a box only after an impulse move left empty space in front of them", () => {
+    // One calm candle a point at a time, then a 20-point drop in two candles, then six bounces between 100 and 110.
+    const closes = [130, 129, 130, 129, 130, 129, 130, 129, 130, 129, 130, 129, 130, 129, 130, 129, 130, 120, 110, ...walk([110, 100, 110, 100, 110, 100, 110, 105]).map((b) => b.c).slice(1)];
+    const bars: TfBar[] = closes.map((c, i) => { const o = i ? closes[i - 1]! : c; return { t: i * 3600, end: (i + 1) * 3600, o, c, h: Math.max(o, c) + 0.1, l: Math.min(o, c) - 0.1 }; });
+    const box = findStructures(bars).find((x) => x.kind === "BOX")!;
+    expect(box.impulse?.dir).toBe(-1);
+    expect(box.impulse?.from).toBe(130);
+    expect(box.impulse?.to).toBeLessThanOrEqual(110);
+    // The same bounces with no move that size leading in (the bar is set out of reach) are only a range: no box, no entry.
+    const calm = { ...POTTER_CONFIG, impulseAtr: 50 };
+    expect(findStructures(bars, calm).some((x) => x.kind === "BOX")).toBe(false);
+    expect(analyzeTf("TEST", "1H", bars, 105, calm).signal).toBeNull();
+    expect(POTTER_CONFIG.impulseAtr).toBeGreaterThan(0);
   });
   it("still needs three bounces on each line", () => {
     expect(POTTER_CONFIG.minContactsPerSide).toBe(3);

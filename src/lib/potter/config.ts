@@ -23,6 +23,12 @@ export const POTTER_CONFIG = {
   maxMissesPerBox: 3,
   /** A box that price is still at is read before a newer, looser range drawn over the same prices. */
   preferBox: true,
+  /** A box needs an impulse leading into it: a move of at least this many ATRs (0 = rule off)... */
+  impulseAtr: 2.5,
+  /** ...made in at most this many candles... */
+  impulseBars: 3,
+  /** ...and ending within this many candles before the first bounce. */
+  impulseLookback: 12,
   standardContacts: 3,
   exhaustedContacts: 4,
   /** A close must clear a line by this many ATRs to count as through it. */

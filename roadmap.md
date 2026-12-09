@@ -139,3 +139,5 @@
 - [x] Potter: lines on the outer candle bodies (NU example); entry = hourly candle close outside the box on every timeframe
 - [x] Potter: enforce the 1H-close entry on every offered timeframe and rank Ready setups nearest to entry
 - [x] Potter: Fired only on a fresh 1H close above/below the box or through cost basis, on every timeframe; stale breaks leave Fired
+- [x] Potter: Watch = at the top or bottom of the box (to arm), nearest first
+- [x] Potter: a box counts only after an impulse candle that left empty space, followed by the bouncing consolidation (all timeframes)

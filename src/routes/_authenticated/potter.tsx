@@ -46,8 +46,8 @@ const price = (n: number) => n.toFixed(2);
 /** The three states a setup can be in, in the order a decision reads them. */
 const STATES: [Status, string, string][] = [
   ["TRIGGERED", "Fired", "The latest 1H close above the box, below it or through cost basis"],
-  ["READY", "Ready", "Closest to entry first: each needs a 1H close"],
-  ["WATCH", "Watch", "Setup forming: nothing to do yet"],
+  ["READY", "Ready", "Through a line now, or at cost basis: needs the 1H close"],
+  ["WATCH", "Watch", "At the top or bottom of a box: arm it"],
 ];
 type Side = "ALL" | "Long" | "Short";
 /** The last finished scan, kept while the tab is open so coming back to this page shows it at once. */
@@ -224,7 +224,7 @@ function PotterPage() {
                 <h2 className="text-lg font-bold">What to act on</h2>
                 <p className="text-[13.5px] text-muted-foreground" data-testid="board-summary">
                   {progress && !pool.length ? "Scanning…" : shown.length
-                    ? <><strong className="text-foreground">{shown.length} {stateWord.toLowerCase()}</strong> on {scopeWord}: <span className="text-long">{shown.filter((x) => x.dir === "Long").length} long</span>, <span className="text-short">{shown.filter((x) => x.dir === "Short").length} short</span>{best ? <>. {status === "READY" ? "Next" : "Best"}: <strong className="text-foreground">{best.ticker} {TF_NAME[best.tf]}</strong> {best.setup}{best.rr1 == null ? "" : `, ${best.rr1} to 1`}.</> : "."}</>
+                    ? <><strong className="text-foreground">{shown.length} {stateWord.toLowerCase()}</strong> on {scopeWord}: <span className="text-long">{shown.filter((x) => x.dir === "Long").length} long</span>, <span className="text-short">{shown.filter((x) => x.dir === "Short").length} short</span>{best ? <>. {status !== "TRIGGERED" ? "Next" : "Best"}: <strong className="text-foreground">{best.ticker} {TF_NAME[best.tf]}</strong> {best.setup}{best.rr1 == null ? "" : `, ${best.rr1} to 1`}.</> : "."}</>
                     : `Nothing ${stateWord.toLowerCase()} on ${scopeWord} right now.`}
                 </p>
               </div>
@@ -281,7 +281,7 @@ function PotterPage() {
           </div>
           {sections.map(([name, list]) => (
             <div key={name} role="region" aria-label={`${name} setups`} className="grid gap-3">
-              <h3 className={`flex items-baseline gap-2 text-[15px] font-bold ${name === "Long" ? "text-long" : "text-short"}`}>{name === "Long" ? "▲ Long" : "▼ Short"} <span className="text-[13px] font-semibold text-muted-foreground">{list.length} {stateWord.toLowerCase()}, {status === "READY" ? "closest to entry first" : "best first"}</span></h3>
+              <h3 className={`flex items-baseline gap-2 text-[15px] font-bold ${name === "Long" ? "text-long" : "text-short"}`}>{name === "Long" ? "▲ Long" : "▼ Short"} <span className="text-[13px] font-semibold text-muted-foreground">{list.length} {stateWord.toLowerCase()}, {status !== "TRIGGERED" ? "closest to the line first" : "best first"}</span></h3>
               {list.length === 0 && !progress && <p className="rounded-lg border border-edge bg-card p-4 text-[14px] text-muted-foreground shadow-box">No {name.toLowerCase()} setups {stateWord.toLowerCase()} on {scopeWord} right now.</p>}
               <div className="grid gap-4 md:grid-cols-2">
                 {list.slice(0, cardLimit).map((x) => <MemoSignalCard key={`${x.ticker}-${x.tf}`} s={x} colour={tfsOn.length !== 1} />)}
@@ -425,6 +425,7 @@ function SignalCard({ s, colour = false }: { s: Signal; colour?: boolean }) {
       </dl>
       <p className="text-[13px] text-muted-foreground">
         Box: top <strong className="text-foreground">{price(s.top)}</strong> · cost basis <strong className="text-foreground">{price(s.cb)}</strong> · floor <strong className="text-foreground">{price(s.floor)}</strong> · bounces {s.topTouches} top / {s.floorTouches} floor · {s.quality === "CLEAN" ? "clean" : "dirty"}
+        {s.box.impulse && <> · impulse into it <strong className="text-foreground">{price(s.box.impulse.from)} → {price(s.box.impulse.to)}</strong> in {s.box.impulse.toI - s.box.impulse.fromI + 1} candle{s.box.impulse.toI === s.box.impulse.fromI ? "" : "s"}</>}
       </p>
       {s.flags.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
@@ -455,7 +456,8 @@ const MemoSignalCard = memo(SignalCard);
 function BoxChart({ s }: { s: Signal }) {
   const [holder, W, snap] = useCrispBox<HTMLDivElement>(600);
   const H = s.tf === "M" ? 330 : 240, padR = 92, padY = 24;
-  const start = Math.max(0, Math.min(s.box.startI - 4, s.bars.length - 40));
+  const imp = s.box.impulse;
+  const start = Math.max(0, Math.min((imp ? Math.min(imp.fromI, s.box.startI) : s.box.startI) - 4, s.bars.length - 40));
   const bars = s.bars.slice(start);
   const stopIsCb = Math.abs(s.stop - s.cb) < 1e-9;
   const lines = [
@@ -490,6 +492,13 @@ function BoxChart({ s }: { s: Signal }) {
           </g>
         );
       })}
+      {/* The impulse move that left the empty space the box formed after. */}
+      {imp && imp.fromI >= start && (
+        <g className="fill-brand">
+          <rect x={Math.round(x(imp.fromI - start) - step / 2)} y={Math.round(Math.min(y(imp.from), y(imp.to)))} width={Math.max(2, Math.round((imp.toI - imp.fromI + 1) * step))} height={Math.max(1, Math.round(Math.abs(y(imp.from) - y(imp.to))))} className="fill-brand/15 stroke-brand" strokeWidth={1} strokeDasharray="3 3" />
+          <text x={Math.min(Math.round(x(imp.fromI - start) - step / 2), W - padR - 130)} y={Math.min(y(imp.from), y(imp.to)) > 16 ? Math.min(y(imp.from), y(imp.to)) - 5 : Math.max(y(imp.from), y(imp.to)) + 13} className="text-[11px] font-bold">Impulse · empty space</text>
+        </g>
+      )}
       {/* Each bounce that made the box, numbered per line. */}
       {(["H", "L"] as const).flatMap((kind) => s.box.contacts.filter((c) => c.kind === kind).map((c, n) => ({ ...c, n: n + 1 }))).filter((c) => c.i >= start).map((c) => (
         <g key={`${c.kind}${c.n}`} className="fill-brand stroke-background">

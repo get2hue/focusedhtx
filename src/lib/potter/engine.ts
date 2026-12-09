@@ -209,7 +209,26 @@ export type Structure = {
   retested: boolean;
   extremeAfterBreak: number;
   endI: number;
+  /** The fast move that led into the consolidation and left empty space behind it; a box always has one. */
+  impulse: Impulse | null;
 };
+export type Impulse = { fromI: number; toI: number; dir: 1 | -1; from: number; to: number; /** Size of the move in ATRs (measured before it began). */ atrs: number };
+
+/**
+ * The impulse that led into a consolidation starting at `startI`: the largest open-to-close move of at
+ * most `impulseBars` candles ending within `impulseLookback` candles before it, at least `impulseAtr` ATRs.
+ */
+export function findImpulse(bars: Bar[], atr: number[], startI: number, cfg: PotterConfig = POTTER_CONFIG): Impulse | null {
+  let best: Impulse | null = null;
+  for (let j = Math.min(startI, bars.length - 1); j >= Math.max(1, startI - cfg.impulseLookback); j--) {
+    for (let i = j; i > j - cfg.impulseBars && i >= 1; i--) {
+      const from = bars[i]!.o, to = bars[j]!.c, base = atr[i - 1]!;
+      const atrs = base > 0 ? Math.abs(to - from) / base : 0;
+      if (atrs >= cfg.impulseAtr && (!best || atrs > best.atrs)) best = { fromI: i, toI: j, dir: to > from ? 1 : -1, from, to, atrs };
+    }
+  }
+  return best;
+}
 
 const mean = (a: number[]) => a.reduce((s, v) => s + v, 0) / a.length;
 
@@ -280,14 +299,17 @@ export function findStructures(bars: Bar[], cfg: PotterConfig = POTTER_CONFIG): 
     const lastC = contacts[contacts.length - 1]!;
     const boxAtr = atr[lastC.i]!;
     const wickiness = mean(contacts.map((s) => Math.abs(s.wick - s.body))) / (boxAtr || 1);
+    // A box is an impulse move, the empty space it left, then the bouncing consolidation. Bounces with
+    // no impulse leading into them are only a range.
+    const impulse = findImpulse(bars, atr, contacts[0]!.i, cfg);
     const st: Structure = {
-      kind: isBox ? "BOX" : "RANGE", top, floor, cb: (top + floor) / 2, height: top - floor,
+      kind: isBox && (impulse || cfg.impulseAtr <= 0) ? "BOX" : "RANGE", top, floor, cb: (top + floor) / 2, height: top - floor,
       topTouches: tops.length, floorTouches: floors.length,
       contacts: contacts.map((s) => ({ i: s.i, kind: s.kind, price: s.at })),
       quality: wickiness > cfg.cleanWickAtr ? "DIRTY" : "CLEAN",
       startI: contacts[0]!.i, lastContactI: lastC.i, lastContact: lastC.kind, atr: boxAtr,
       phase: "in", brokeDir: 0, breakI: -1, reenterI: -1, isVoid: false, retested: false,
-      extremeAfterBreak: NaN, endI: lastC.i,
+      extremeAfterBreak: NaN, endI: lastC.i, impulse,
     };
     const buf = cfg.breakAtr * boxAtr;
     for (let i = lastC.i + 1; i < bars.length && !st.isVoid; i++) {
@@ -443,20 +465,27 @@ export function analyzeTf(ticker: string, tf: Tf, bars: TfBar[], live: number, c
 }
 
 type Draft = { setup: Setup; status: Status; dir: 1 | -1; trigger: number; stop: number; reason: string };
-/** The waiting read of a box price is still inside: what it presses and which close (`name`) would be the entry. Never an entry itself. */
-function insideDraft(box: Structure, lastBar: Bar, live: number, cfg: PotterConfig, name: string): Draft {
+/**
+ * The waiting read of a box price is still inside, never an entry itself. WATCH = price is at the top
+ * or floor (arm it); READY = price is through that line in the still-open candle, or sitting at cost
+ * basis, and only the `name` close is missing. Mid-box, away from every line, there is nothing to show.
+ */
+function insideDraft(box: Structure, lastBar: Bar, live: number, cfg: PotterConfig, name: string): Draft | null {
   const { top, floor, cb, atr } = box;
   const buf = cfg.breakAtr * atr, ready = cfg.readyAtr * atr;
   if (lastBar.l < floor - buf && lastBar.c > floor) return { setup: "Floor Reclaim", status: "WATCH", dir: 1, trigger: cb, stop: floor, reason: `Price dipped under the floor ${fmt(floor)} and closed back above it; long only after a ${name} close above cost basis ${fmt(cb)}.` };
   if (lastBar.h > top + buf && lastBar.c < top) return { setup: "Top Rejection", status: "WATCH", dir: -1, trigger: cb, stop: top, reason: `Price was rejected at the top ${fmt(top)} and closed back under it; short only after a ${name} close below cost basis ${fmt(cb)}.` };
-  if (top - live <= ready && live > cb) return { setup: "Breakout", status: "READY", dir: 1, trigger: top, stop: top, reason: `Pressing the box top ${fmt(top)} (touch ${box.topTouches}); needs a ${name} close above it.` };
-  if (live - floor <= ready && live < cb) return { setup: "Breakdown", status: "READY", dir: -1, trigger: floor, stop: floor, reason: `Pressing the box floor ${fmt(floor)} (touch ${box.floorTouches}); needs a ${name} close below it.` };
+  if (top - live <= ready && live > cb) return live > top + buf
+    ? { setup: "Breakout", status: "READY", dir: 1, trigger: top, stop: top, reason: `Price is above the box top ${fmt(top)} right now; it fires if this ${name} candle closes above it.` }
+    : { setup: "Breakout", status: "WATCH", dir: 1, trigger: top, stop: top, reason: `At the box top ${fmt(top)} (touch ${box.topTouches}) — arm it: the entry is a ${name} close above it.` };
+  if (live - floor <= ready && live < cb) return live < floor - buf
+    ? { setup: "Breakdown", status: "READY", dir: -1, trigger: floor, stop: floor, reason: `Price is below the box floor ${fmt(floor)} right now; it fires if this ${name} candle closes below it.` }
+    : { setup: "Breakdown", status: "WATCH", dir: -1, trigger: floor, stop: floor, reason: `At the box floor ${fmt(floor)} (touch ${box.floorTouches}) — arm it: the entry is a ${name} close below it.` };
   if (Math.abs(live - cb) <= ready) {
     const up = lastBar.c <= cb;
     return { setup: "Cost Basis Break", status: "READY", dir: up ? 1 : -1, trigger: cb, stop: cb, reason: `Sitting at cost basis ${fmt(cb)}; needs a ${name} close ${up ? "above" : "below"} it.` };
   }
-  const up = lastBar.c < cb;
-  return { setup: "Cost Basis Break", status: "WATCH", dir: up ? 1 : -1, trigger: cb, stop: cb, reason: `Inside the box ${up ? "below" : "above"} cost basis ${fmt(cb)}; nothing to do until a ${name} candle closes through it.` };
+  return null;
 }
 /** Turns a drafted setup on `box` into a full signal (targets, reward:risk, flags); null when it breaks straight into the next box. */
 function draftSignal(ticker: string, tf: Tf, box: Structure, structures: Structure[], recent: TfBar[], d: Draft, triggerTf: Tf, live: number, cfg: PotterConfig): Signal | null {
@@ -534,7 +563,11 @@ export function applyHourlyEntries(ticker: string, byTf: TfAnalysis[], h1: TfBar
       an.signal = null;
     } else if (box.phase === "in" || nativeFired) {
       // Still inside with no fresh hourly cross: only the waiting read, never Fired.
-      an.signal = draftSignal(ticker, an.tf, box, an.structures, an.bars, insideDraft(box, lc, live, cfg, "1H"), "1H", live, cfg);
+      const w = insideDraft(box, lc, live, cfg, "1H");
+      an.signal = w ? draftSignal(ticker, an.tf, box, an.structures, an.bars, w, "1H", live, cfg) : null;
+    } else if (an.signal?.status === "WATCH") {
+      // Back inside after a break and away from cost basis: not at a line, so nothing to arm.
+      an.signal = null;
     }
   }
 }
@@ -681,17 +714,17 @@ export function setupScore(s: Signal, cfg: PotterConfig = POTTER_CONFIG): number
     - (s.flags.some((f) => f.includes("exhausted")) ? w.exhausted : 0) - (s.flags.includes("SPECULATIVE") ? w.speculative : 0);
 }
 
-/** Absolute distance from the newest price to the entry; READY uses it to show what may fire next. */
+/** Absolute distance from the newest price to the entry; READY and WATCH use it to show what may fire next. */
 export function entryDistancePct(s: Signal): number {
   const live = Number.isFinite(s.live) ? s.live : s.bars.at(-1)?.c;
   return live == null || !(s.trigger > 0) ? Infinity : Math.abs(live - s.trigger) / s.trigger * 100;
 }
 
-/** Fired first by quality; Ready by closest entry; Watch by quality. Timeframe breaks ties. */
+/** Fired first by quality; Ready, then Watch, each by closest entry. Timeframe breaks ties. */
 export function rankSignals(list: Signal[]): Signal[] {
   return list.slice().sort((a, b) =>
     STATUS_RANK[a.status] - STATUS_RANK[b.status]
-    || (a.status === "READY" && b.status === "READY" ? entryDistancePct(a) - entryDistancePct(b) : 0)
+    || (a.status !== "TRIGGERED" && b.status !== "TRIGGERED" ? entryDistancePct(a) - entryDistancePct(b) : 0)
     || setupScore(b) - setupScore(a)
     || TFS.indexOf(a.tf) - TFS.indexOf(b.tf));
 }
