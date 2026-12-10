@@ -69,6 +69,8 @@ describe("Focused group read", () => {
     expect(read.map((sec) => sec.name)).toEqual(["Semiconductors", "Energy", "Transports"]);
     expect(read[0]).toMatchObject({ avgChg: 1, longs: 1, shorts: 0, loaded: 2, total: 2 });
     expect(read[1]).toMatchObject({ avgChg: -1.5, shorts: 2, on: 1 });
+    expect((read[1] as unknown as { worst: Row }).worst.sym).toBe("A");
+    expect((read[0] as unknown as { best: Row }).best.sym).toBe("C");
   });
 
   it("puts every stock of the All tab in exactly one sector", () => {

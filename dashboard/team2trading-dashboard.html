@@ -478,7 +478,7 @@
   .gr-bar .long { background: var(--up); } .gr-bar .short { background: var(--down); }
   .gr-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px 20px; }
   @container (min-width: 700px) {
-    .gr-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr) minmax(0, 1.1fr); }
+    .gr-cols { grid-template-columns: minmax(0, 1.4fr) minmax(0, 2fr) minmax(0, 1fr); }
     .gr-cols.wide-on { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1.1fr); }
   }
   .gr-col h3 { margin: 0 0 6px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
@@ -497,18 +497,32 @@
   .gr-line b { color: var(--text); } .gr-line .up { color: var(--up-strong); font-weight: 700; } .gr-line .dn { color: var(--down-strong); font-weight: 700; }
   .gr-sec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 6px; }
   .gr-sec-head h3, .gr-scope { margin: 0; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
-  .gr-sectors { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 12px; }
-  .gr-sector { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: baseline; text-align: left; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); border-left: 4px solid var(--border); }
-  .gr-sector.up { border-left-color: var(--up); } .gr-sector.dn { border-left-color: var(--down); }
-  .gr-sector:hover { border-color: var(--text-muted); }
-  .gr-sector[aria-pressed="true"] { outline: 2px solid var(--accent, #e8590c); outline-offset: 1px; }
-  .gr-sec-name { font-size: 12.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .gr-sec-chg { font-size: 13.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
-  .gr-sector.up .gr-sec-chg { color: var(--up-strong); } .gr-sector.dn .gr-sec-chg { color: var(--down-strong); }
-  .gr-sector .gr-bar { grid-column: 1 / -1; height: 5px; margin: 3px 0 2px; }
-  .gr-sec-note { grid-column: 1 / -1; font-size: 11px; font-weight: 500; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gr-verdict { margin: 0 0 10px; font-size: 14px; font-weight: 500; line-height: 1.4; }
+  .gr-verdict .up { color: var(--up-strong); } .gr-verdict .dn { color: var(--down-strong); }
+  .gr-sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px 28px; margin-bottom: 8px; }
+  @container (min-width: 860px) { .gr-sides { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .gr-sides h3 { margin: 0 0 4px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+  .gr-srow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; border-top: 1px solid var(--border); }
+  .gr-srow[data-picked="true"] { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent, #e8590c); }
+  .gr-sbtn { display: grid; grid-template-columns: 18px minmax(0, 1.5fr) minmax(40px, 1fr) 62px; grid-template-areas: "rank name meter chg" ". breadth breadth breadth"; align-items: center; gap: 0 8px; padding: 5px 4px; text-align: left; min-width: 0; }
+  .gr-sbtn:hover .gr-sname { text-decoration: underline; }
+  .gr-srank { grid-area: rank; font-size: 11.5px; font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .gr-sname { grid-area: name; font-size: 13.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gr-smeter { grid-area: meter; height: 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
+  .gr-smeter i { display: block; height: 100%; background: var(--text-muted); }
+  .gr-srow.up .gr-smeter i { background: var(--up); } .gr-srow.dn .gr-smeter i { background: var(--down); }
+  .gr-schg { grid-area: chg; text-align: right; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .gr-srow.up .gr-schg { color: var(--up-strong); } .gr-srow.dn .gr-schg { color: var(--down-strong); }
+  .gr-sbreadth { grid-area: breadth; font-size: 11.5px; font-weight: 500; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .gr-sbreadth b { color: var(--text); }
+  .gr-slead { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .gr-srow.up .gr-slead { color: var(--up-strong); } .gr-srow.dn .gr-slead { color: var(--down-strong); }
+  .gr-slead:hover { border-color: var(--text-muted); }
+  .gr-chip { max-width: 100%; overflow: hidden; }
+  .gr-chip .gr-note { overflow: hidden; text-overflow: ellipsis; }
+  .gr-scope .link-btn { margin-left: 10px; text-transform: none; letter-spacing: 0; }
   .gr-scope { margin-bottom: 8px; color: var(--text); font-size: 13px; }
-  .activity.folded :is(.gr-sec-head, .gr-sectors, .gr-scope) { display: none; }
+  .activity.folded :is(.gr-sec-head, .gr-sides, .gr-verdict, .gr-scope) { display: none; }
   .act-fold { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
   .act-fold summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
   .act-fold summary::-webkit-details-marker { display: none; }
@@ -2752,12 +2766,14 @@
     const by = new Map();
     for (const r of rows) {
       const name = r.sector || "Other";
-      if (!by.has(name)) by.set(name, { name, total: 0, loaded: 0, longs: 0, shorts: 0, on: 0, sum: 0 });
+      if (!by.has(name)) by.set(name, { name, total: 0, loaded: 0, longs: 0, shorts: 0, on: 0, sum: 0, best: null, worst: null });
       const sec = by.get(name);
       sec.total += 1;
       if (!r.hasData) continue;
       sec.loaded += 1;
       sec.sum += r.chg || 0;
+      if (!sec.best || (r.chg || 0) > (sec.best.chg || 0)) sec.best = r;
+      if (!sec.worst || (r.chg || 0) < (sec.worst.chg || 0)) sec.worst = r;
       if (r.leanDir === "LONG") sec.longs += 1;
       if (r.leanDir === "SHORT") sec.shorts += 1;
       if (r.kind === "live") sec.on += 1;
@@ -2796,6 +2812,10 @@
   for (const [name, list] of Object.entries(SECTORS)) for (const sym of list.split(" ")) SECTOR_OF[sym] = name;
   /*SECTORS_END*/
   let groupSector = "";
+  let groupSectorsAll = false;
+  const SECTOR_TOP = 5;        // sectors shown on each side before "Show all"
+  const SECTOR_FLAT_PCT = 0.05; // an average move inside this is neither up nor down
+  const SECTOR_BROAD = 0.75;   // share of sectors moving one way that makes the day one-sided
 
   const GROUP_NAMES = { focus: "Your list", grid: "The 3 indexes", mag7: "Mag 7", all: "All stocks", etf: "ETFs" };
   const GROUP_CHIPS_MAX = 8;
@@ -2868,22 +2888,43 @@
     const doneParts = [d.target && `<b>${d.target}</b> hit target`, d.gain && `<b>${d.gain}</b> out with a gain`, d.flat && `<b>${d.flat}</b> break-even`, d.failed && `<b>${d.failed}</b> failed`].filter(Boolean);
     const mover = (r) => `<button type="button" class="link-btn" data-ticker="${r.sym}"><b>${r.sym}</b> <span class="${r.chg >= 0 ? "up" : "dn"}">${pct(r.chg)}</span></button>`;
     const total = g.longs + g.shorts + g.none;
-    const sectorTile = (sec) => {
-      const tone = !sec.loaded ? "" : sec.avgChg > 0.05 ? "up" : sec.avgChg < -0.05 ? "dn" : "";
-      const held = sec.longs + sec.shorts;
-      const flat = Math.max(0, sec.loaded - held);
-      const notes = [sec.longs && `${sec.longs} above`, sec.shorts && `${sec.shorts} below`, sec.on && `${sec.on} on`].filter(Boolean);
-      return `<button type="button" class="gr-sector ${tone}" data-sector="${sec.name.replace(/&/g, "&amp;")}" aria-pressed="${sec.name === groupSector}">
-        <span class="gr-sec-name">${sec.name.replace(/&/g, "&amp;")}</span>
-        <span class="gr-sec-chg">${sec.loaded ? pct(sec.avgChg) : "…"}</span>
-        <span class="gr-bar"><i class="long" style="width:${sec.loaded ? (sec.longs / sec.loaded) * 100 : 0}%"></i><i style="width:${sec.loaded ? (flat / sec.loaded) * 100 : 100}%"></i><i class="short" style="width:${sec.loaded ? (sec.shorts / sec.loaded) * 100 : 0}%"></i></span>
-        <span class="gr-sec-note">${sec.loaded ? (notes.join(" · ") || "no break") : "loading"} · ${sec.total} stocks</span>
-      </button>`;
+    const esc = (t) => t.replace(/&/g, "&amp;");
+    const ranked = sectors.filter((sec) => sec.loaded);
+    const maxAbs = Math.max(0.01, ...ranked.map((sec) => Math.abs(sec.avgChg)));
+    const sectorRow = (sec, rank) => {
+      const up = sec.avgChg >= 0;
+      const tone = Math.abs(sec.avgChg) <= SECTOR_FLAT_PCT ? "" : up ? "up" : "dn";
+      const breadth = up ? `${sec.longs} of ${sec.loaded} holding above` : `${sec.shorts} of ${sec.loaded} holding below`;
+      const lead = up ? sec.best : sec.worst;
+      return `<div class="gr-srow ${tone}" data-picked="${sec.name === groupSector}">
+        <button type="button" class="gr-sbtn" data-sector="${esc(sec.name)}" aria-pressed="${sec.name === groupSector}" title="List this sector's stocks">
+          <span class="gr-srank">${rank}</span>
+          <span class="gr-sname">${esc(sec.name)}</span>
+          <span class="gr-smeter"><i style="width:${(Math.abs(sec.avgChg) / maxAbs) * 100}%"></i></span>
+          <span class="gr-schg">${pct(sec.avgChg)}</span>
+          <span class="gr-sbreadth">${breadth}${sec.on ? ` · <b>${sec.on} on</b>` : ""}</span>
+        </button>
+        ${lead ? `<button type="button" class="gr-slead" data-ticker="${lead.sym}" title="Go to ${lead.sym}">${lead.sym} ${pct(lead.chg)}</button>` : ""}
+      </div>`;
     };
-    const sectorHtml = !bySector ? "" : `
-      <div class="gr-sec-head"><h3>Sectors · leading first, declining last</h3>${groupSector ? '<button type="button" class="link-btn" data-sector="">Show all sectors</button>' : '<span class="gr-sub">Tap a sector to list its stocks</span>'}</div>
-      <div class="gr-sectors">${sectors.map(sectorTile).join("")}</div>
-      ${groupSector ? `<div class="gr-scope">${groupSector.replace(/&/g, "&amp;")}</div>` : ""}`;
+    const upN = ranked.filter((sec) => sec.avgChg > SECTOR_FLAT_PCT).length;
+    const downN = ranked.filter((sec) => sec.avgChg < -SECTOR_FLAT_PCT).length;
+    const verdict = !ranked.length ? ""
+      : downN >= ranked.length * SECTOR_BROAD ? `<b class="dn">Selling is broad:</b> ${downN} of ${ranked.length} sectors are down. Shorts have the market behind them; a long needs one of the few strong sectors.`
+      : upN >= ranked.length * SECTOR_BROAD ? `<b class="up">Buying is broad:</b> ${upN} of ${ranked.length} sectors are up. Longs have the market behind them; a short needs one of the few weak sectors.`
+      : `<b>Mixed market:</b> ${upN} sectors up, ${downN} down. Look for longs in the strong sectors and shorts in the weak ones.`;
+    const half = groupSectorsAll ? Math.ceil(ranked.length / 2) : Math.min(SECTOR_TOP, Math.ceil(ranked.length / 2));
+    const strong = ranked.slice(0, half);
+    const weak = groupSectorsAll ? ranked.slice(half) : ranked.slice(Math.max(half, ranked.length - SECTOR_TOP));
+    const weakStart = ranked.length - weak.length;
+    const sectorHtml = !bySector || !ranked.length ? "" : `
+      <p class="gr-verdict">${verdict}</p>
+      <div class="gr-sides">
+        <div><h3>Strongest sectors</h3>${strong.map((sec, i) => sectorRow(sec, i + 1)).join("")}</div>
+        <div><h3>Weakest sectors</h3>${weak.slice().reverse().map((sec, i) => sectorRow(sec, ranked.length - i)).join("")}</div>
+      </div>
+      <div class="gr-sec-head"><span class="gr-sub">Tap a sector to list its stocks below · tap a ticker to open its card</span><button type="button" class="link-btn" data-sectors-all>${groupSectorsAll ? `Show top ${SECTOR_TOP} only` : `Show all ${ranked.length} sectors`}</button></div>
+      ${groupSector ? `<div class="gr-scope">${esc(groupSector)} <button type="button" class="link-btn" data-sector="">Back to all stocks</button></div>` : ""}`;
     box.innerHTML = `
       <div class="gr-head"><span class="gr-lean ${g.lean}">${name} ${leanText}</span><span class="gr-sub">${sub.join(" · ")}</span></div>
       <div class="gr-bar" role="img" aria-label="${g.longs} holding above, ${g.none} no break, ${g.shorts} holding below"><i class="long" style="width:${(g.longs / total) * 100}%"></i><i style="width:${(g.none / total) * 100}%"></i><i class="short" style="width:${(g.shorts / total) * 100}%"></i></div>
@@ -4754,6 +4795,11 @@
       applyGroupFold();
     });
     document.getElementById("groupRead").addEventListener("click", (e) => {
+      if (e.target.closest("[data-sectors-all]")) {
+        groupSectorsAll = !groupSectorsAll;
+        renderGroupRead();
+        return;
+      }
       const tile = e.target.closest("[data-sector]");
       if (tile) {
         groupSector = tile.dataset.sector === groupSector ? "" : tile.dataset.sector;
