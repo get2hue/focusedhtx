@@ -504,6 +504,12 @@
     --topbar-bg: #1c242e; --head-bg: #2b3542; --head-long: #183a33; --head-short: #402630;
   }
   body { background: var(--bg); }
+  :root[data-theme="light"][data-warm-cards="true"] {
+    --card: #f9efdd; --chart-bg: #f9efdd; --chart-border: #ded5c3; --card-border: #d8ceba;
+    --decision-bg: #f2e7d3; --decision-border: #c7bda8;
+  }
+  .card-light { display: inline-grid; place-items: center; width: 32px; height: 28px; padding: 4px; }
+  :root[data-theme="dark"] .card-light { display: none; }
   /* Light: a dark slate top bar; everything inside it reads from these re-pointed colours. */
   :root:not([data-theme="dark"]) .topbar {
     --bg: #24313a; --surface: #33434e; --surface-2: #33434e; --text: #eef2f1; --text-muted: #b9c6c6; --text-soft: #dfe6e6;
@@ -2447,6 +2453,7 @@
     watchlist: [...CORE_SYMBOLS],
     chartType: "candle",
     theme: "light",
+    warmCards: false,
     sort: "break",
     filters: { long: false, short: false, gap: false },
   };
@@ -3052,6 +3059,7 @@
           <div class="chart-extras">
           <div class="zoom-tools" role="group" aria-label="${sym} chart zoom and pan">
             <button type="button" class="zoom-btn" data-el="zoomLock" aria-pressed="false" title="Unlock to zoom and pan this chart">Zoom locked</button>
+            <button type="button" class="zoom-btn card-light" data-el="cardLight" aria-label="Warm background for all cards" aria-pressed="${Boolean(settings.warmCards)}" title="Warm background for all cards"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 22h4M15 14c.2-1 .7-1.7 1.5-2.5a6 6 0 1 0-9 0c.8.8 1.3 1.5 1.5 2.5"/></svg></button>
             <span class="zoom-set" data-el="zoomSet" hidden>
               <button type="button" class="zoom-btn" data-el="zoomLeft" aria-label="Move ${sym} chart earlier" title="Earlier">‹</button>
               <button type="button" class="zoom-btn" data-el="zoomOut" aria-label="Zoom ${sym} chart out" title="Zoom out">−</button>
@@ -3082,7 +3090,7 @@
         fresh: q("fresh"),
         freshText: q("freshText"),
         freshRetry: q("freshRetry"),
-        zoomLock: q("zoomLock"), zoomSet: q("zoomSet"), zoomLeft: q("zoomLeft"), zoomOut: q("zoomOut"), zoomIn: q("zoomIn"), zoomRight: q("zoomRight"), zoomReset: q("zoomReset"),
+        zoomLock: q("zoomLock"), cardLight: q("cardLight"), zoomSet: q("zoomSet"), zoomLeft: q("zoomLeft"), zoomOut: q("zoomOut"), zoomIn: q("zoomIn"), zoomRight: q("zoomRight"), zoomReset: q("zoomReset"),
         livePin: q("livePin"),
         sessionBadge: q("sessionBadge"),
         decision: q("decision"),
@@ -3122,6 +3130,11 @@
       // The chart starts locked on the whole day. Unlocking it turns on the zoom and pan buttons, the scroll wheel and dragging.
       const canvas = tState.dom.canvas;
       const span = () => tState.viewport.endIndex - tState.viewport.startIndex;
+      tState.dom.cardLight.addEventListener("click", () => {
+        settings.warmCards = !settings.warmCards;
+        saveJsonStorage(STORAGE_KEYS.settings, settings);
+        applyAppearance();
+      });
       tState.dom.zoomLock.addEventListener("click", () => {
         tState.zoomOn = !tState.zoomOn;
         resetView(tState);
@@ -4304,7 +4317,10 @@
   function applyAppearance() {
     const dark = settings.theme === "dark";
     document.documentElement.dataset.theme = dark ? "dark" : "light";
+    document.documentElement.dataset.warmCards = String(Boolean(settings.warmCards));
     Object.assign(CHART_COLORS, LIGHT_CHART_COLORS, dark ? DARK_CHART_COLORS : {});
+    if (!dark && settings.warmCards) Object.assign(CHART_COLORS, { bg: "#f9efdd", sessionRegular: "#f9efdd", axisBg: "#f9efdd", axisRule: "#ded5c3" });
+    document.querySelectorAll('[data-el="cardLight"]').forEach((button) => button.setAttribute("aria-pressed", String(Boolean(settings.warmCards))));
     const line = settings.chartType === "line";
     document.getElementById("chartCandleBtn").setAttribute("aria-pressed", String(!line));
     document.getElementById("chartLineBtn").setAttribute("aria-pressed", String(line));

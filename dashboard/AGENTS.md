@@ -17,3 +17,4 @@
 - A card's decision box carries `data-pending` (a reserved height) until its first decision is written. Why: cards jumped while prices loaded.
 - Decision boxes show state, short context, and one price row without repeating prices in prose; use compact spacing within the five shared subgrid rows. Why: shorten every card while keeping chart alignment and entry/exit details.
 - Keep the timeframe switch visible and fold zoom tools and the EMA legend into the levels/setup drawer; 2m charts remain taller and full-row. Why: reduce card height without removing chart controls.
+- The light-only bulb beside each zoom lock toggles one saved warm-card preference; synchronize all bulbs and canvas backgrounds in applyAppearance. Why: all current and lazily created Focused cards must share the same appearance.
