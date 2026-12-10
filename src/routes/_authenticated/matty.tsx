@@ -416,25 +416,27 @@ function SignalCard({ s }: { s: Signal }) {
     ["Stop (level)", price(s.stop)],
     ["Target 1 (trim)", price(s.t1)],
     ["Target 2 (runner)", price(s.t2)],
-    ["Premium stop", s.premiumStop],
+    ["Premium stop", s.premiumStop.replace("% to", " to")],
   ];
   return (
-    <article id={`sig-${s.ticker}-${s.setup}-${s.tf}`.replace(/\s/g, "")} data-status={STATUS_WORD[s.status]} data-setup={s.setup} className={`grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4 border-l-[5px] ${calls ? "border-l-long" : "border-l-short"}`}>
-      <div className="flex flex-wrap items-center gap-2">
+    <article id={`sig-${s.ticker}-${s.setup}-${s.tf}`.replace(/\s/g, "")} data-status={STATUS_WORD[s.status]} data-setup={s.setup} className={`flex min-w-0 flex-col gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4 border-l-[5px] ${calls ? "border-l-long" : "border-l-short"}`}>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
         <h3 className="text-xl font-bold">{s.ticker}</h3>
         <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${statusClass}`}>{STATUS_WORD[s.status]}</span>
         <SideTag long={calls} word={s.side} />
         <span className={`text-[15px] font-bold ${tone}`}>{s.setup}</span>
         <span className="rounded-full bg-muted px-2.5 py-0.5 text-[12px] font-semibold">{TF_NAME[s.tf]}</span>
+        </div>
         <NowTag now={s.bars.at(-1)?.c} trigger={s.trigger} long={calls} fired={fired} />
       </div>
       <p className="text-[13.5px]"><span className={`mr-2 rounded-full px-2.5 py-0.5 text-[11.5px] font-extrabold uppercase tracking-wide ${URGENCY_TONE[brief.urgency]}`}>{brief.word}</span>{brief.horizon} · {brief.why}</p>
       <p className="text-[14.5px]">{s.reason}</p>
-      <dl className="grid grid-cols-3 gap-x-3 gap-y-2 sm:grid-cols-5">
+      <dl className="grid grid-cols-3 gap-x-3 gap-y-2 sm:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.15fr)]">
         {stats.map(([label, value]) => (
           <div key={label}>
             <dt className="text-[11.5px] font-semibold text-muted-foreground">{label}</dt>
-            <dd className={`text-[16px] font-bold tabular-nums ${tone}`}>{value}</dd>
+            <dd className={`whitespace-nowrap text-[16px] font-bold tabular-nums ${tone}`}>{value}</dd>
           </div>
         ))}
       </dl>
@@ -443,7 +445,7 @@ function SignalCard({ s }: { s: Signal }) {
         {s.touches > 0 && <> · {s.touches} {s.touches === 1 ? "touch" : "touches"}</>} · {s.thin ? "thin price action on the way to target" : "no thin zone in the path"} · options flow: unavailable
       </p>
       <p className="text-[13px] text-muted-foreground">{s.detail}</p>
-      {s.bars.length > 1 && <LevelChart s={s} />}
+      {s.bars.length > 1 && <div className="mt-auto min-w-0"><LevelChart s={s} /></div>}
       {fired && <p className="text-[13px] font-semibold">Do not chase a missed entry. Do not exit a valid trade early — trim at target 1, let runners work.</p>}
     </article>
   );

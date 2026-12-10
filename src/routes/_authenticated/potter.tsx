@@ -401,17 +401,19 @@ function SignalCard({ s, colour = false }: { s: Signal; colour?: boolean }) {
   const stats: [string, string][] = [
     [s.status === "TRIGGERED" ? "Fired at" : "Trigger", price(s.trigger)],
     ["Stop (close)", price(s.stop)],
-    ...s.targets.map((t, i): [string, string] => [`Target ${i + 1}`, price(t.price)]),
+    ...[0, 1, 2].map((i): [string, string] => [`Target ${i + 1}`, s.targets[i] ? price(s.targets[i].price) : "—"]),
     ["R/R to T1", s.rr1 == null ? "—" : String(s.rr1)],
   ];
   return (
-    <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className={`grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4 border-l-[5px] ${long ? "border-l-long" : "border-l-short"} ${colour ? `border-t-[5px] ${TF_EDGE[s.tf] ?? ""}` : ""}`}>
-      <div className="flex flex-wrap items-center gap-2">
+    <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className={`flex min-w-0 flex-col gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4 border-l-[5px] ${long ? "border-l-long" : "border-l-short"} ${colour ? `border-t-[5px] ${TF_EDGE[s.tf] ?? ""}` : ""}`}>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
         <h3 className="text-xl font-bold">{s.ticker}</h3>
         <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${statusClass}`}>{STATUS_WORD[s.status]}</span>
         <SideTag long={long} word={s.dir} />
         <span className={`text-[15px] font-bold ${tone}`}>{s.setup}</span>
         <span className={`rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${colour ? `border border-white/30 text-white ${TF_TONE[s.tf] ?? "bg-foreground"}` : "bg-muted"}`}>{TF_NAME[s.tf]}{s.triggerTf !== s.tf ? ` (${s.status === "TRIGGERED" ? `fired on ${TF_NAME[s.triggerTf]}` : `${TF_NAME[s.triggerTf]} close needed`})` : ""}</span>
+        </div>
         <NowTag now={s.live} trigger={s.trigger} long={long} fired={s.status === "TRIGGERED"} />
       </div>
       <p className="text-[14.5px]">{s.reason}</p>
@@ -432,7 +434,7 @@ function SignalCard({ s, colour = false }: { s: Signal; colour?: boolean }) {
           {s.flags.map((f) => <span key={f} className="rounded-full bg-muted px-2 py-0.5 text-[12px] font-semibold">{f}</span>)}
         </div>
       )}
-      {s.bars.length > 1 && <BoxChart s={s} />}
+      {s.bars.length > 1 && <div className="mt-auto min-w-0"><BoxChart s={s} /></div>}
       <details className="text-[13.5px]">
         <summary className="cursor-pointer font-semibold text-muted-foreground">Stop, targets and options plan</summary>
         <ul className="mt-2 grid gap-1.5">
