@@ -491,14 +491,15 @@
     --topbar-bg: #24313a;
   }
   :root[data-theme="dark"] {
-    --bg: #1c222c; --surface: #2a323f; --surface-2: #343d4c; --border: #3e4857; --divider: #566173; --box-border: #6f7b8d;
-    --text: #e9ecf1; --text-muted: #a3adba; --pill-border: #66728a; --overlay: rgba(28,34,44,0.94); --raise: #3a4453;
+    --bg: #151a22; --surface: #242c37; --surface-2: #303b49; --border: #526174; --divider: #617186; --box-border: #718298;
+    --text: #f4f6f9; --text-muted: #c0cad7; --text-soft: #dce3ec; --pill-border: #718298; --overlay: #242c37; --raise: #303b49;
     --shadow: 0 1px 2px rgba(0,0,0,0.30), 0 10px 24px rgba(0,0,0,0.28); --shadow-pill: 0 4px 12px rgba(0,0,0,0.35);
-    --up-bg: rgba(31,199,168,0.16); --down-bg: rgba(255,89,103,0.16); --on-accent: #1c222c; --on-text: #1c222c;
-    --card: #2a323f; --card-border: #3e4857; --card-shadow: var(--shadow);
-    --chart-bg: #262e3a; --chart-border: #3e4857;
-    --decision-bg: #313a48; --decision-border: #4b5667; --long-fill: var(--up-bg); --long-border: #2f8f7d; --short-fill: var(--down-bg); --short-border: #a8525b;
-    --topbar-bg: #242b37; --head-bg: #313a48; --head-long: linear-gradient(180deg, #27473f, #2c3d40); --head-short: linear-gradient(180deg, #4a2f38, #3d323d);
+    --up: #2ed6b2; --up-strong: #65ebcc; --down: #ff6578; --down-strong: #ff95a2;
+    --up-bg: #173e36; --down-bg: #442730; --on-accent: #151a22; --on-text: #151a22;
+    --card: #242c37; --card-border: #526174; --card-shadow: var(--shadow);
+    --chart-bg: #1b222c; --chart-border: #526174;
+    --decision-bg: #303b49; --decision-border: #63758b; --long-fill: var(--up-bg); --long-border: #339a80; --short-fill: var(--down-bg); --short-border: #ba5768;
+    --topbar-bg: #1c242e; --head-bg: #2b3542; --head-long: #183a33; --head-short: #402630;
   }
   body { background: var(--bg); }
   /* Light: a dark slate top bar; everything inside it reads from these re-pointed colours. */
@@ -539,6 +540,7 @@
   :root[data-theme="dark"] .ticker-panel:has(.break-pill.short) .p-head { background: var(--head-short); }
   :root[data-theme="dark"] .break-pill.long { background: var(--up); color: var(--on-text); }
   :root[data-theme="dark"] .break-pill.short { background: var(--down); color: var(--on-text); }
+  :root[data-theme="dark"] .alert-banner:is(.bull, .bear), :root[data-theme="dark"] .alert-banner:is(.bull, .bear) .alert-banner-close { color: var(--on-text); }
   @media (max-width: 599px) {
     .ticker-panel, .view-grid .ticker-panel { padding: 12px; }
     :root[data-theme="dark"] .ticker-panel { padding-top: 0; }
@@ -810,21 +812,22 @@
   };
   const LIGHT_CHART_COLORS = { ...CHART_COLORS };
   const DARK_CHART_COLORS = {
-    bg: "#262e3a",
-    sessionRegular: "#262e3a",
-    sessionPremarket: "#2f3846",
+    bg: "#1b222c",
+    sessionRegular: "#1b222c",
+    sessionPremarket: "#293440",
     openDivider: "rgba(203, 213, 225, 0.4)",
-    axisBg: "#262e3a",
-    axisText: "#98a2b0",
-    axisRule: "#39424f",
+    axisBg: "#1b222c",
+    axisText: "#c0cad7",
+    axisRule: "#526174",
     entryLong: "#1fc7a8",
     entryShort: "#ff5967",
-    candleUp: "#1fc7a8",
-    candleDown: "#ff5967",
-    ema48: "#ce6bdc",
-    pdLevel: "#ce6bdc",
-    pmLevel: "#ff6b6b",
-    ema200: "#ff6b6b",
+    candleUp: "#2ed6b2",
+    candleDown: "#ff6578",
+    ema13: "#ffb74d",
+    ema48: "#dd87ef",
+    pdLevel: "#dd87ef",
+    pmLevel: "#ff8592",
+    ema200: "#ff8592",
     flagBullStroke: "#1fc7a8",
     flagBearStroke: "#ff5967",
     currentPrice: "#f2f3f5",
@@ -2159,7 +2162,7 @@
       ctx.save();
       ctx.strokeStyle = lv.color;
       ctx.lineWidth = 2;
-      ctx.globalAlpha = 0.5;
+      ctx.globalAlpha = settings.theme === "dark" ? 0.85 : 0.5;
       ctx.setLineDash([]);
       const y = Math.round(rawY); // a 2px line sits sharp on a whole pixel
       ctx.beginPath();
@@ -2170,9 +2173,10 @@
     }
 
     // 1g. Solid EMAs (200 red, 48 purple, 13 orange)
-    drawEma(ctx, series.emas.ema200, CHART_COLORS.ema200, vp, m, quiet ? 0.3 : 0.6);
-    drawEma(ctx, series.emas.ema48, CHART_COLORS.ema48, vp, m, quiet ? 0.3 : 0.6);
-    drawEma(ctx, series.emas.ema13, CHART_COLORS.ema13, vp, m, quiet ? 0.95 : 0.6);
+    const emaOpacity = settings.theme === "dark" ? 0.9 : 0.6;
+    drawEma(ctx, series.emas.ema200, CHART_COLORS.ema200, vp, m, quiet ? 0.3 : emaOpacity);
+    drawEma(ctx, series.emas.ema48, CHART_COLORS.ema48, vp, m, quiet ? 0.3 : emaOpacity);
+    drawEma(ctx, series.emas.ema13, CHART_COLORS.ema13, vp, m, quiet ? 0.95 : emaOpacity);
 
     // 1h. Thick TradingView-style candlesticks with full-length wicks
     // Candles never overlap: when they are packed tightly the body narrows and the wick fades.
@@ -2337,8 +2341,8 @@
         else ctx.rect(plotRight + 2, yT, axisWidth - 6, 17);
         // Drop shadow under the pill, then a thin contrasting outline around it.
         ctx.save();
-        ctx.shadowColor = settings.theme === "dark" ? "rgba(223,227,232,0.45)" : "rgba(44,49,56,0.45)";
-        ctx.shadowBlur = 8;
+        ctx.shadowColor = settings.theme === "dark" ? "rgba(0,0,0,0.4)" : "rgba(44,49,56,0.45)";
+        ctx.shadowBlur = settings.theme === "dark" ? 2 : 8;
         ctx.shadowOffsetY = 3;
         ctx.fill();
         ctx.restore();

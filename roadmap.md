@@ -144,3 +144,4 @@
 - [x] Matty: top of the page rebuilt as an urgent trade ticket plus one decision board
 - [x] Focused: shorten every card, fold secondary chart tools, and correct fractional-density canvas sizing.
 - [x] Focused: reduce all cards a little further and verify charts stay crisp at the user's screen density.
+- [x] Dark mode: stronger contrast across pages, less chart haze, and sharp rendering verified.

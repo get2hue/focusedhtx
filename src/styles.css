@@ -182,34 +182,34 @@
 
 .dark {
   color-scheme: dark;
-  --box-border: oklch(0.399 0.029 258);
-  --pill-border: oklch(0.551 0.040 264);
+  --box-border: oklch(0.49 0.035 258);
+  --pill-border: oklch(0.58 0.035 258);
   --divider: oklch(0.490 0.032 260);
   --box-shadow: 0 1px 2px oklch(0 0 0 / 0.3), 0 10px 24px oklch(0 0 0 / 0.28);
-  --long: oklch(0.743 0.135 176);
-  --short: oklch(0.690 0.201 19);
+  --long: oklch(0.79 0.155 173);
+  --short: oklch(0.735 0.195 15);
   --ready: oklch(0.8 0.14 75);
   --brand: oklch(0.644 0.192 42);
   --ema-8: oklch(0.5623718049 0.2403822948 264.4043521); /* #2962ff */
   --ema-21: oklch(0.72 0.17 305);
   --vwap: oklch(0.76 0.19 350);
-  --background: oklch(0.251 0.021 261);
-  --foreground: oklch(0.942 0.007 261);
-  --card: oklch(0.315 0.026 260);
-  --card-foreground: oklch(0.942 0.007 261);
-  --popover: oklch(0.315 0.026 260);
-  --popover-foreground: oklch(0.942 0.007 261);
+  --background: oklch(0.217 0.018 258);
+  --foreground: oklch(0.974 0.004 258);
+  --card: oklch(0.29 0.025 258);
+  --card-foreground: oklch(0.974 0.004 258);
+  --popover: oklch(0.29 0.025 258);
+  --popover-foreground: oklch(0.974 0.004 258);
   --primary: oklch(0.929 0.013 255.508);
   --primary-foreground: oklch(0.208 0.042 265.755);
   --secondary: oklch(0.358 0.029 261);
   --secondary-foreground: oklch(0.984 0.003 247.858);
   --muted: oklch(0.358 0.029 261);
-  --muted-foreground: oklch(0.744 0.022 255);
+  --muted-foreground: oklch(0.83 0.019 255);
   --accent: oklch(0.358 0.029 261);
   --accent-foreground: oklch(0.984 0.003 247.858);
   --destructive: oklch(0.704 0.191 22.216);
   --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(0.399 0.029 258);
+  --border: oklch(0.49 0.035 258);
   --input: oklch(0.450 0.031 259);
   --ring: oklch(0.551 0.027 264.364);
   --chart-1: oklch(0.488 0.243 264.376);
@@ -227,7 +227,14 @@
   --sidebar-ring: oklch(0.551 0.027 264.364);
   --on-brand: oklch(0.251 0.021 261);
   --topbar: oklch(0.288 0.024 261);
-  --chart-surface: oklch(0.299 0.025 258);
+  --chart-surface: oklch(0.251 0.023 258);
+  --candle-up: var(--long);
+  --candle-down: var(--short);
+  --ema-13: oklch(0.83 0.15 74);
+  --ema-48: oklch(0.77 0.17 316);
+  --ema-200: oklch(0.76 0.17 20);
+  --level-pm: oklch(0.76 0.17 20);
+  --level-pd: oklch(0.77 0.17 316);
   --chart-warm: var(--chart-surface);
 }
 
