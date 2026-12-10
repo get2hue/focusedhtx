@@ -564,7 +564,15 @@
   /* Loading steadiness: the decision box and the phone status keep their loaded height while prices arrive,
      so cards and buttons do not jump under a finger. */
   .decision[data-pending] { min-height: 132px; }
+  /* Shorter cards retain the full session; secondary chart tools stay folded. */
+  .chart-box, .view-grid .chart-box, .view-compact .chart-box { height: 320px; }
+  .ticker-panel.tf-2m .chart-box, .view-grid .ticker-panel.tf-2m .chart-box { height: 500px; }
+  .ticker-panel, .view-grid .ticker-panel { gap: 8px; padding-bottom: 12px; }
+  .chart-foot { margin-top: 0; gap: 6px; }
+  .tf-tab { padding: 5px 10px; font-size: 12px; }
+  .setups .chart-extras { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 0; }
   @media (max-width: 600px) {
+    .ticker-panel.tf-2m .chart-box, .view-grid .ticker-panel.tf-2m .chart-box { height: 420px; }
     .decision[data-pending] { min-height: 132px; }
     .status-line { min-height: 2.7em; }
     /* Phone tap targets: small controls get a finger-sized height. */
@@ -2172,6 +2180,7 @@
     const bodyWidth = Math.max(quiet ? 2 : 1, Math.min(26, Math.floor(slotWidth * (quiet ? 0.84 : 0.74))));
     // Screen pixels per drawing unit, used to snap candles to the pixel grid.
     const snapPx = (ctx.getTransform && ctx.getTransform().a) || 1;
+    const snapY = (ctx.getTransform && ctx.getTransform().d) || 1;
     const lineMode = settings.chartType === "line";
     if (lineMode && candles.length) {
       const first = candles[0], last = candles[candles.length - 1];
@@ -2205,15 +2214,15 @@
       let bodyPx = Math.max(wickPx, Math.round(bodyWidth * snapPx));
       if ((bodyPx - wickPx) % 2) bodyPx += 1; // keeps the wick exactly in the middle
       const bodyLeft = Math.round(indexToX(i, vp, m) * snapPx - bodyPx / 2);
-      const wickTop = Math.round(yH * snapPx), wickBot = Math.max(wickTop + 1, Math.round(yL * snapPx));
+      const wickTop = Math.round(yH * snapY), wickBot = Math.max(wickTop + 1, Math.round(yL * snapY));
       ctx.fillStyle = col;
       ctx.globalAlpha = tight ? 0.45 : 1;
-      ctx.fillRect((bodyLeft + (bodyPx - wickPx) / 2) / snapPx, wickTop / snapPx, wickPx / snapPx, (wickBot - wickTop) / snapPx);
+      ctx.fillRect((bodyLeft + (bodyPx - wickPx) / 2) / snapPx, wickTop / snapY, wickPx / snapPx, (wickBot - wickTop) / snapY);
       ctx.globalAlpha = 1;
 
-      const topPx = Math.round(Math.min(yO, yCl) * snapPx);
-      const hPx = Math.max(Math.round(1.5 * snapPx), Math.round(Math.abs(yCl - yO) * snapPx));
-      ctx.fillRect(bodyLeft / snapPx, topPx / snapPx, bodyPx / snapPx, hPx / snapPx);
+      const topPx = Math.round(Math.min(yO, yCl) * snapY);
+      const hPx = Math.max(Math.round(1.5 * snapY), Math.round(Math.abs(yCl - yO) * snapY));
+      ctx.fillRect(bodyLeft / snapPx, topPx / snapY, bodyPx / snapPx, hPx / snapY);
     }
 
     // 1i. Entries are not drawn on the chart at all; the card and the alert banner spell them out.
@@ -3023,6 +3032,11 @@
             <button type="button" class="tf-tab" data-tf="5m" role="tab" aria-selected="false">5m · Entries</button>
             <button type="button" class="tf-tab" data-tf="2m" role="tab" aria-selected="false">2m · Entries</button>
           </div>
+        </div>
+
+        <details class="setups">
+          <summary><span>Chart tools · Levels & setups (<span data-el="entryCount">0</span>)</span></summary>
+          <div class="chart-extras">
           <div class="zoom-tools" role="group" aria-label="${sym} chart zoom and pan">
             <button type="button" class="zoom-btn" data-el="zoomLock" aria-pressed="false" title="Unlock to zoom and pan this chart">Zoom locked</button>
             <span class="zoom-set" data-el="zoomSet" hidden>
@@ -3038,10 +3052,7 @@
             <span><i style="background:var(--ema48)"></i>48</span>
             <span><i style="background:var(--ema200)"></i>200 EMA</span>
           </div>
-        </div>
-
-        <details class="setups">
-          <summary><span>Key levels and today's setups (<span data-el="entryCount">0</span>)</span></summary>
+          </div>
           <div data-el="levelsGrid"></div>
           <div class="sub-title">Today's setups</div>
           <div data-el="entriesList"><span class="entry-empty">No setups have fired today.</span></div>
@@ -3166,8 +3177,8 @@
         tState.devPx = px ? { w: px.inlineSize, h: px.blockSize } : null;
         redrawChartCanvas(sym);
       });
-      try { ro.observe(tState.dom.chartBox, { box: "device-pixel-content-box" }); }
-      catch (e) { ro.observe(tState.dom.chartBox); }
+      try { ro.observe(canvas, { box: "device-pixel-content-box" }); }
+      catch (e) { ro.observe(canvas); }
       visObserver.observe(tState.dom.chartBox);
       tState.dom.name.textContent = tState.name;
       if (tState.analysis) tState.dirty = true;
@@ -3200,25 +3211,25 @@
     }
     t.dom.empty.classList.add("hidden");
     if (!t.visible) return;
-    const box = t.dom.chartBox;
-    // Draw at the screen's own pixel density (up to 3x) and at its exact pixel size, so nothing is stretched.
+    const canvas = t.dom.canvas;
+    // Measure the canvas itself: fractional CSS sizes matter at non-integer screen densities.
     const screenDpr = window.devicePixelRatio || 1;
-    const dpr = Math.min(screenDpr, 3);
-    // Measured inside the box's border: the canvas fills the content area, so the border must not count.
-    const boxRect = { width: box.clientWidth, height: box.clientHeight };
+    const dpr = screenDpr;
+    const boxRect = canvas.getBoundingClientRect();
+    if (!boxRect.width || !boxRect.height) return;
     // The browser's own pixel count is used only when it agrees with the measured size.
     const exact = t.devPx && dpr === screenDpr && Math.abs(t.devPx.w - boxRect.width * dpr) <= 2 && Math.abs(t.devPx.h - boxRect.height * dpr) <= 2;
     const pw = exact ? t.devPx.w : Math.round(boxRect.width * dpr);
     const ph = exact ? t.devPx.h : Math.round(boxRect.height * dpr);
-    const w = Math.max(240, pw / dpr);
-    const h = Math.max(260, ph / dpr);
-    const canvas = t.dom.canvas;
+    const w = boxRect.width;
+    const h = boxRect.height;
     if (canvas.width !== Math.max(1, pw) || canvas.height !== Math.max(1, ph)) {
       canvas.width = Math.max(1, pw);
       canvas.height = Math.max(1, ph);
     }
     const ctx = canvas.getContext("2d");
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!ctx) return;
+    ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
 
     const series = chartSeries(t.analysis, t.tf);
     if (!t.viewport || !t.viewDef) resetView(t);

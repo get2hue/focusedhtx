@@ -11,8 +11,9 @@
 - The look lives in the last block of the `<style>`: page, card, chart-inset and top-bar colours are variables (`--card`, `--chart-bg`, `--topbar-bg`, ...), the light top bar re-points the shared variables inside `.topbar`, and the canvas backgrounds in `CHART_COLORS` / `DARK_CHART_COLORS` must equal `--chart-bg`. Why: the user picked "Sage and slate" (light) and "Dusk" (dark); cards replaced the divider lines.
 
 - The top-bar status is two `.status-line` rows of short phrases (ellipsis on wide screens, bottom-aligned with the pills). Why: user's rule — two lines, no verbiage.
-- `redrawChartCanvas` sizes the canvas from the chart box's inner size (`clientWidth`/`clientHeight`), never its bordered rect. Why: a border made the bitmap larger than its frame and the chart blurry.
+- `redrawChartCanvas` measures the canvas's fractional CSS rect, observes its device-pixel content box, and scales each axis to its bitmap size at uncapped screen density. Why: integer box measurements stretch charts at fractional densities.
 - Focus tab: `--side-top` (set by `alignSideColumn` from the sort bar's height) starts the side column level with the ticker cards; watchlist rows share the add form's columns. Why: user asked for aligned edges.
 - Chart zoom/pan: per-ticker `zoomOn` (starts off = locked on the default view); `clampView` / `zoomView` / `panView` / `followView` (CHART_VIEW block, `src/test/chart-view.test.ts`) only narrow the default range; every default-view reset goes through `resetView`. Why: user wants zoom on request while charts never leave today's candles.
 - A card's decision box carries `data-pending` (a reserved height) until its first decision is written. Why: cards jumped while prices loaded.
 - Decision boxes show state, short context, and one price row without repeating prices in prose; use compact spacing within the five shared subgrid rows. Why: shorten every card while keeping chart alignment and entry/exit details.
+- Keep the timeframe switch visible and fold zoom tools and the EMA legend into the levels/setup drawer; 2m charts remain taller and full-row. Why: reduce card height without removing chart controls.
