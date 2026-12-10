@@ -81,4 +81,26 @@ describe("Focused group read", () => {
     expect(listed.filter((sym, i) => listed.indexOf(sym) !== i)).toEqual([]);
     expect(listed.filter((sym) => !stocks.includes(sym))).toEqual([]);
   });
+
+  it("lists every selected-sector ticker that passes the top filters in the chosen order", () => {
+    const sortSource = html.split("/*ALL_SORT_START*/")[1]?.split("/*ALL_SORT_END*/")[0] ?? "";
+    type Key = { sym: string; sector: string; hasData: boolean; firstBreakDir: string; pmGap: number; chg: number };
+    type Filters = { sector: string; long: boolean; short: boolean; gap: boolean; gapMin: number };
+    const { passesFilters, compareCards } = new Function(`${sortSource}; return { passesFilters, compareCards };`)() as {
+      passesFilters: (key: Key, filters: Filters) => boolean;
+      compareCards: (mode: string, a: Key, b: Key) => number;
+    };
+    const keys: Key[] = [
+      { sym: "F", sector: "EVs & Autos", hasData: true, firstBreakDir: "SHORT", pmGap: -2, chg: -3 },
+      { sym: "XPEV", sector: "EVs & Autos", hasData: true, firstBreakDir: "LONG", pmGap: 3, chg: 6 },
+      { sym: "NVDA", sector: "Semiconductors", hasData: true, firstBreakDir: "LONG", pmGap: 4, chg: 8 },
+      { sym: "TSLA", sector: "EVs & Autos", hasData: true, firstBreakDir: "LONG", pmGap: 0.5, chg: 2 },
+      { sym: "LCID", sector: "EVs & Autos", hasData: true, firstBreakDir: "LONG", pmGap: 2, chg: 10 },
+    ];
+    const filters: Filters = { sector: "EVs & Autos", long: true, short: false, gap: true, gapMin: 1 };
+    const match = (f: Filters) => keys.filter((key) => passesFilters(key, f)).sort((a, b) => compareCards("change", a, b)).map((key) => key.sym);
+    expect(match(filters)).toEqual(["LCID", "XPEV"]);
+    expect(match({ ...filters, long: false, gap: false })).toEqual(["LCID", "XPEV", "TSLA", "F"]);
+    expect(match({ ...filters, sector: "" })).toEqual(["LCID", "NVDA", "XPEV"]);
+  });
 });

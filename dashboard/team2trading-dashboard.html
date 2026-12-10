@@ -967,6 +967,7 @@
 
   // Which tickers stay in the list for the filters that are switched on.
   function passesFilters(k, f) {
+    if (f.sector && k.sector !== f.sector) return false;
     if (f.noEtf && k.isEtf) return false;
     if (f.gap && !(Math.abs(k.pmGap) >= (f.gapMin > 0 ? f.gapMin : 1))) return false;
     if (f.long || f.short) {
@@ -2936,7 +2937,7 @@
         <div><h3>Strongest sectors</h3>${strong.map((sec, i) => sectorRow(sec, i + 1)).join("")}</div>
         <div><h3>Weakest sectors</h3>${weak.slice().reverse().map((sec, i) => sectorRow(sec, ranked.length - i)).join("")}</div>
       </div>
-      <div class="gr-sec-head"><span class="gr-sub">Tap a sector to list its stocks below · tap a ticker to open its card</span><button type="button" class="link-btn" data-sectors-all>${groupSectorsAll ? `Show top ${SECTOR_TOP} only` : `Show all ${ranked.length} sectors`}</button></div>
+      <div class="gr-sec-head"><span class="gr-sub"></span><button type="button" class="link-btn" data-sectors-all>${groupSectorsAll ? `Show top ${SECTOR_TOP} only` : `Show all ${ranked.length} sectors`}</button></div>
       ${legendHtml}
       ${groupSector ? `<div class="gr-scope">${esc(groupSector)} <button type="button" class="link-btn" data-sector="">Back to all stocks</button></div>` : ""}`;
     box.innerHTML = `
@@ -3225,6 +3226,7 @@
           <button type="button" class="chip-btn" data-filter="long" aria-pressed="false">Long breaks</button>
           <button type="button" class="chip-btn" data-filter="short" aria-pressed="false">Short breaks</button>
           <button type="button" class="chip-btn" data-filter="gap" aria-pressed="false">PM gappers</button>
+          <button type="button" class="chip-btn" id="sectorClear" hidden>All sectors</button>
           <input type="search" id="allSearch" class="all-search" placeholder="Find a ticker" aria-label="Find a ticker in this list" autocomplete="off" />
         </div>
       </div>
@@ -3244,6 +3246,7 @@
       allShown = ALL_PAGE; allPageIdx = 0;
       layoutAll();
     });
+    document.getElementById("sectorClear").addEventListener("click", () => selectGroupSector(""));
     const sortSelect = document.getElementById("sortSelect");
     if (!["break", "gap", "gapUp", "gapDown", "change", "az"].includes(settings.sort)) settings.sort = "break";
     sortSelect.value = settings.sort;
@@ -3987,11 +3990,11 @@
   // Filters and sorts the open tab's cards and shows the first of them; more are added while scrolling.
   function layoutAll() {
     const base = viewSymbols();
-    const keys = new Map(base.map((sym, idx) => [sym, cardKey(sym, idx)]));
+    const keys = new Map(base.map((sym, idx) => [sym, { ...cardKey(sym, idx), sector: SECTOR_OF[sym] }]));
     // PM gappers: 1% or more on the long lists, less on the short ones, biggest gap first.
-    const f = { ...settings.filters, gapMin: isBigView() ? GAP_MIN_BIG : GAP_MIN_SMALL };
+    const f = { ...settings.filters, sector: settings.view === "all" ? groupSector : "", gapMin: isBigView() ? GAP_MIN_BIG : GAP_MIN_SMALL };
     const sortMode = settings.sort;
-    const filtering = f.long || f.short || f.gap;
+    const filtering = f.sector || f.long || f.short || f.gap;
     const search = isBigView() ? allFilter : "";
     allOrder = base
       .filter((sym) => !state.tickers[sym].noSource)
@@ -4027,9 +4030,21 @@
     const loaded = base.filter((sym) => state.tickers[sym].analysis).length;
     const title = document.getElementById("allTitle");
     const count = allOrder.length === base.length ? `${base.length} tickers` : `${allOrder.length} of ${base.length} tickers`;
+    const sectorClear = document.getElementById("sectorClear");
+    sectorClear.hidden = !f.sector;
+    sectorClear.textContent = f.sector ? `${f.sector} ×` : "All sectors";
+    sectorClear.setAttribute("aria-label", "Clear sector filter");
     title.textContent = allProgress !== null && loaded < base.length
       ? `Loading prices… ${allProgress} of ${base.length}`
-      : `${count} · ${SORT_TEXT[sortMode]}`;
+      : `${f.sector ? f.sector + " · " : ""}${count} · ${SORT_TEXT[sortMode]}`;
+  }
+
+  function selectGroupSector(sector) {
+    groupSector = sector === groupSector ? "" : sector;
+    allPageIdx = 0;
+    allShown = ALL_PAGE;
+    layoutAll();
+    document.getElementById("allTitle").scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function applyView() {
@@ -4091,7 +4106,7 @@
 
   function setView(view) {
     const needsMore = settings.view !== view;
-    if (settings.view !== view) { allFilter = ""; document.getElementById("allSearch").value = ""; }
+    if (settings.view !== view) { groupSector = ""; allFilter = ""; document.getElementById("allSearch").value = ""; }
     settings.view = view;
     saveJsonStorage(STORAGE_KEYS.settings, settings);
     applyView();
@@ -4816,8 +4831,7 @@
       }
       const tile = e.target.closest("[data-sector]");
       if (tile) {
-        groupSector = tile.dataset.sector === groupSector ? "" : tile.dataset.sector;
-        renderGroupRead();
+        selectGroupSector(tile.dataset.sector);
         return;
       }
       const row = e.target.closest("[data-ticker]");
