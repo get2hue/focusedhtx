@@ -2453,11 +2453,19 @@
     watchlist: [...CORE_SYMBOLS],
     chartType: "candle",
     theme: "light",
-    warmCards: false,
+    warmCards: true,
+    warmCardsVersion: 1,
     sort: "break",
     filters: { long: false, short: false, gap: false },
   };
-  const settings = Object.assign({}, DEFAULT_SETTINGS, loadJsonStorage(STORAGE_KEYS.settings, {}));
+  const savedSettings = loadJsonStorage(STORAGE_KEYS.settings, {});
+  const settings = Object.assign({}, DEFAULT_SETTINGS, savedSettings);
+  // Adopt the cream default once; subsequent bulb choices remain remembered.
+  if (savedSettings.warmCardsVersion !== DEFAULT_SETTINGS.warmCardsVersion) {
+    settings.warmCards = true;
+    settings.warmCardsVersion = DEFAULT_SETTINGS.warmCardsVersion;
+    saveJsonStorage(STORAGE_KEYS.settings, settings);
+  }
   // Only whole multiples of a 15-minute candle are allowed, so every pull lands on a candle close.
   if (![900, 1800, 3600].includes(settings.refreshSec)) settings.refreshSec = MIN_REFRESH_SEC;
   if (!LIVE_CHOICES.includes(settings.liveSec)) settings.liveSec = 60;
