@@ -508,8 +508,12 @@
     --card: #f9efdd; --chart-bg: #f9efdd; --chart-border: #ded5c3; --card-border: #d8ceba;
     --decision-bg: #f2e7d3; --decision-border: #c7bda8;
   }
+  :root[data-theme="dark"][data-frosty-cards="true"] {
+    --card: #374354; --card-border: #8799af;
+    --card-frost: linear-gradient(145deg, rgba(231,241,255,0.16), rgba(231,241,255,0.045));
+    --card-shadow: inset 0 1px 0 rgba(235,243,255,0.24), inset 0 0 24px rgba(211,228,249,0.07), 0 10px 24px rgba(0,0,0,0.28);
+  }
   .card-light { display: inline-grid; place-items: center; width: 32px; height: 28px; padding: 4px; }
-  :root[data-theme="dark"] .card-light { display: none; }
   /* Light: a dark slate top bar; everything inside it reads from these re-pointed colours. */
   :root:not([data-theme="dark"]) .topbar {
     --bg: #24313a; --surface: #33434e; --surface-2: #33434e; --text: #eef2f1; --text-muted: #b9c6c6; --text-soft: #dfe6e6;
@@ -2455,6 +2459,7 @@
     theme: "light",
     warmCards: true,
     warmCardsVersion: 1,
+    frostyCards: false,
     sort: "break",
     filters: { long: false, short: false, gap: false },
   };
@@ -3060,6 +3065,7 @@
             <button type="button" class="tf-tab" data-tf="5m" role="tab" aria-selected="false">5m · Entries</button>
             <button type="button" class="tf-tab" data-tf="2m" role="tab" aria-selected="false">2m · Entries</button>
           </div>
+          <button type="button" class="zoom-btn card-light" data-el="cardLight" aria-label="${settings.theme === 'dark' ? 'Frostier background for all cards' : 'Warm background for all cards'}" aria-pressed="${Boolean(settings.theme === 'dark' ? settings.frostyCards : settings.warmCards)}" title="${settings.theme === 'dark' ? 'Frostier background for all cards' : 'Warm background for all cards'}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 22h4M15 14c.2-1 .7-1.7 1.5-2.5a6 6 0 1 0-9 0c.8.8 1.3 1.5 1.5 2.5"/></svg></button>
         </div>
 
         <details class="setups">
@@ -3067,7 +3073,6 @@
           <div class="chart-extras">
           <div class="zoom-tools" role="group" aria-label="${sym} chart zoom and pan">
             <button type="button" class="zoom-btn" data-el="zoomLock" aria-pressed="false" title="Unlock to zoom and pan this chart">Zoom locked</button>
-            <button type="button" class="zoom-btn card-light" data-el="cardLight" aria-label="Warm background for all cards" aria-pressed="${Boolean(settings.warmCards)}" title="Warm background for all cards"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 22h4M15 14c.2-1 .7-1.7 1.5-2.5a6 6 0 1 0-9 0c.8.8 1.3 1.5 1.5 2.5"/></svg></button>
             <span class="zoom-set" data-el="zoomSet" hidden>
               <button type="button" class="zoom-btn" data-el="zoomLeft" aria-label="Move ${sym} chart earlier" title="Earlier">‹</button>
               <button type="button" class="zoom-btn" data-el="zoomOut" aria-label="Zoom ${sym} chart out" title="Zoom out">−</button>
@@ -3139,7 +3144,8 @@
       const canvas = tState.dom.canvas;
       const span = () => tState.viewport.endIndex - tState.viewport.startIndex;
       tState.dom.cardLight.addEventListener("click", () => {
-        settings.warmCards = !settings.warmCards;
+        if (settings.theme === "dark") settings.frostyCards = !settings.frostyCards;
+        else settings.warmCards = !settings.warmCards;
         saveJsonStorage(STORAGE_KEYS.settings, settings);
         applyAppearance();
       });
@@ -4326,9 +4332,15 @@
     const dark = settings.theme === "dark";
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     document.documentElement.dataset.warmCards = String(Boolean(settings.warmCards));
+    document.documentElement.dataset.frostyCards = String(Boolean(settings.frostyCards));
     Object.assign(CHART_COLORS, LIGHT_CHART_COLORS, dark ? DARK_CHART_COLORS : {});
     if (!dark && settings.warmCards) Object.assign(CHART_COLORS, { bg: "#f9efdd", sessionRegular: "#f9efdd", axisBg: "#f9efdd", axisRule: "#ded5c3" });
-    document.querySelectorAll('[data-el="cardLight"]').forEach((button) => button.setAttribute("aria-pressed", String(Boolean(settings.warmCards))));
+    document.querySelectorAll('[data-el="cardLight"]').forEach((button) => {
+      const label = dark ? "Frostier background for all cards" : "Warm background for all cards";
+      button.setAttribute("aria-pressed", String(Boolean(dark ? settings.frostyCards : settings.warmCards)));
+      button.setAttribute("aria-label", label);
+      button.title = label;
+    });
     const line = settings.chartType === "line";
     document.getElementById("chartCandleBtn").setAttribute("aria-pressed", String(!line));
     document.getElementById("chartLineBtn").setAttribute("aria-pressed", String(line));
