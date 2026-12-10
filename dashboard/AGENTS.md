@@ -15,3 +15,4 @@
 - Focus tab: `--side-top` (set by `alignSideColumn` from the sort bar's height) starts the side column level with the ticker cards; watchlist rows share the add form's columns. Why: user asked for aligned edges.
 - Chart zoom/pan: per-ticker `zoomOn` (starts off = locked on the default view); `clampView` / `zoomView` / `panView` / `followView` (CHART_VIEW block, `src/test/chart-view.test.ts`) only narrow the default range; every default-view reset goes through `resetView`. Why: user wants zoom on request while charts never leave today's candles.
 - A card's decision box carries `data-pending` (a reserved height) until its first decision is written. Why: cards jumped while prices loaded.
+- Decision boxes show state, short context, and one price row without repeating prices in prose; use compact spacing within the five shared subgrid rows. Why: shorten every card while keeping chart alignment and entry/exit details.

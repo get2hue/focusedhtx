@@ -515,6 +515,15 @@
   .view-grid .charts-grid { --cg: 20px; gap: 20px var(--cg); }
   .chart-box { box-shadow: none; border: 1px solid var(--chart-border); border-radius: 10px; background: var(--chart-bg); }
   .decision { box-shadow: none; border-width: 1px; border-color: var(--decision-border); background: var(--decision-bg); }
+  /* One compact read: state, context, then prices; shared rows keep charts aligned. */
+  .decision, .view-grid .decision, .view-compact .decision { padding: 10px 12px; gap: 6px; }
+  .decision .d-title { font-size: 18px; line-height: 1.2; }
+  .decision .d-text { min-height: 0; margin: 0; font-size: 13px; line-height: 1.35; }
+  .decision .d-stats { margin-top: 2px; gap: 8px; }
+  .decision .d-stat { padding: 0; }
+  .decision .d-stat-value { font-size: 17px; letter-spacing: 0; }
+  .decision .d-stat-sub { font-size: 11px; line-height: 1.3; }
+  .view-grid .ticker-panel { row-gap: 10px; }
   .decision.long { background: var(--long-fill); border-color: var(--long-border); }
   .decision.short, .decision.failed { background: var(--short-fill); border-color: var(--short-border); }
   .activity, .watch { background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 16px 18px; box-shadow: var(--card-shadow); }
@@ -554,9 +563,9 @@
   .watch-row { margin: 0 0 0 -10px; width: calc(100% + 10px); padding: 9px 0 9px 10px; border-bottom: 0; }
   /* Loading steadiness: the decision box and the phone status keep their loaded height while prices arrive,
      so cards and buttons do not jump under a finger. */
-  .decision[data-pending] { min-height: 184px; }
+  .decision[data-pending] { min-height: 132px; }
   @media (max-width: 600px) {
-    .decision[data-pending] { min-height: 225px; }
+    .decision[data-pending] { min-height: 132px; }
     .status-line { min-height: 2.7em; }
     /* Phone tap targets: small controls get a finger-sized height. */
     .topbar-tools .seg-btn { padding: 7px 12px; }
@@ -3246,7 +3255,7 @@
     if (!entry) {
       return {
         kind: a.sessionClosed ? "closed" : "wait", tone: "wait", chip: "No entry", chipTone: "",
-        title: a.sessionClosed ? "No entry today" : "No entry yet", text: a.sessionClosed ? "Market closed." : "Nothing to do. Waiting for a 15min break, then a pullback.", stats: [],
+        title: a.sessionClosed ? "No entry today" : "No entry yet", text: a.sessionClosed ? "Market closed." : "Wait for a 15min break + pullback.", stats: [],
       };
     }
     const isLong = entry.dir === "LONG";
@@ -3256,8 +3265,7 @@
     const closed = a.sessionClosed;
     const side = isLong ? "Long" : "Short";
     const levelNames = { PDH: "yesterday's high", PDL: "yesterday's low", PMH: "the premarket high", PML: "the premarket low" };
-    const reason = levelNames[entry.level] ? ` Reason: 15min close ${isLong ? "above" : "below"} ${levelNames[entry.level]}.` : "";
-    const inAt = `In at ${fmtPrice(entry.entryPrice)} (${entry.entryLabel} ET).`;
+    const reason = levelNames[entry.level] ? `15min close ${isLong ? "above" : "below"} ${levelNames[entry.level]}.` : "";
     const exitLabel = entry.riskLabel || entry.entryLabel;
     const stats = [
       { label: "In at", value: fmtPrice(entry.entryPrice), sub: `${entry.entryLabel} ET` },
@@ -3268,7 +3276,7 @@
       if (kind === "gain") { chip = `${side} out, gain`; title = `${side} out with a gain`; }
       else if (kind === "flat") { chip = `${side} out, even`; title = `${side} out at break-even`; }
       else { chip = `${side} failed`; title = `${side} failed — out`; }
-      text = `${inAt} Out at ${Number.isFinite(entry.riskPrice) ? fmtPrice(entry.riskPrice) : "the exit"} (${exitLabel} ET). ${closed ? "Market closed." : "No trade right now."}`;
+      text = closed ? "Market closed." : "No trade right now.";
       if (Number.isFinite(entry.riskPrice)) stats.push({ label: "Out at", value: fmtPrice(entry.riskPrice), sub: `${exitLabel} ET` });
     } else {
       const target = Number.isFinite(entry.targetPrice) ? fmtPrice(entry.targetPrice) : "";
@@ -3277,16 +3285,16 @@
       if (hit) {
         kind = "target"; chip = `${side} hit target`;
         title = `${side} hit its target`;
-        text = `${inAt} Target ${target || "zone"} reached. ${closed ? "Market closed." : "No trade right now."}`;
+        text = closed ? "Market closed." : "Target reached. No trade right now.";
       } else if (closed) {
         kind = "closed"; chip = `${side} ended`;
         title = `${side} ended at the close`;
-        text = `${inAt} Still open when the market closed.`;
+        text = "Still open at the market close.";
       } else {
         kind = "live"; chip = `${side} is on`;
         title = `${side} is ON`;
         const exitAt = Number.isFinite(a.curEmas.ema13) ? fmtPrice(a.curEmas.ema13) : "";
-        text = `${inAt}${exitAt ? ` Get out if a 2min candle closes ${isLong ? "below" : "above"} ${exitAt}.` : ""}${reason}`;
+        text = reason;
         if (exitAt) stats.push({ label: `Out if ${isLong ? "below" : "above"}`, value: exitAt, sub: "2min close" });
       }
     }

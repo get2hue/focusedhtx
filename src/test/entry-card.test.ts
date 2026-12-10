@@ -26,14 +26,6 @@ describe("single-direction entry card", () => {
     expect(result.kind).toBe("failed");
     expect(result.stats.map((s) => s.value)).toEqual(["734.59", "733.00"]);
   });
-  it("says in plain words whether the trade is on or over", () => {
-    const live = deriveDecision(analysis([entry]));
-    expect(live.title).toBe("Long is ON");
-    expect(live.text).toBe("In at 734.59 (13:08 ET). Get out if a 2min candle closes below 734.00.");
-    const failed = deriveDecision(analysis([{ ...entry, status: "INVALIDATED" }]));
-    expect(failed.title).toBe("Long failed — out");
-    expect(failed.text).toBe("In at 734.59 (13:08 ET). Out at 733.00 (13:10 ET). No trade right now.");
-  });
   it("calls an exit a failure only when it lost money", () => {
     // Long in at 734.59: out at 733.00 is a loss, at 736.50 a gain, at 734.70 (within 0.05%) break-even.
     const out = (riskPrice: number, dir = "LONG") => deriveDecision(analysis([{ ...entry, dir, status: "INVALIDATED", riskPrice }]));
