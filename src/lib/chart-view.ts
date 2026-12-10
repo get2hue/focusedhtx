@@ -36,3 +36,14 @@ export function followView(vp: ChartView | null, oldDef: ChartView | null, newDe
   const shift = vp.endIndex >= oldDef.endIndex - 1e-6 ? newDef.endIndex - vp.endIndex : 0;
   return clampView({ startIndex: vp.startIndex + shift, endIndex: vp.endIndex + shift }, newDef);
 }
+
+/** How far the price scale may be stretched (taller candles) or squeezed (flatter candles) by dragging it. */
+export const MIN_STRETCH = 0.25, MAX_STRETCH = 8;
+export function clampStretch(factor: number): number {
+  return Number.isFinite(factor) ? Math.max(MIN_STRETCH, Math.min(MAX_STRETCH, factor)) : 1;
+}
+/** The price range to draw: factor 1 is the range as given, 2 shows half of it around its middle (candles twice as tall). */
+export function stretchRange(lo: number, hi: number, factor: number): [number, number] {
+  const mid = (lo + hi) / 2, half = (hi - lo) / 2 / clampStretch(factor);
+  return [mid - half, mid + half];
+}

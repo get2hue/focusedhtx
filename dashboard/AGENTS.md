@@ -23,3 +23,4 @@
 - Light-mode entry boxes re-point `--up-strong` / `--down-strong` inside `.decision` to dark green / maroon. Why: user's colour choice, light mode only.
 - Group read layout: sector rows use fixed columns (fixed-width lead pill), and the legend, "Trade is on" and "Armed" share the two sector columns, with "Today so far" as one full-width line. Why: the user wants every column edge lined up.
 - Usage events (`project.sector_selected`, `sector_cleared`, `card_filter_changed`, `card_sort_changed`; catalog in `.lovable/events.json`) are sent from the existing handlers through `window.parent.__lovableEvents`, inside `try`. Why: the tracker is injected into the host page, not the blob iframe; never send search text.
+- `refitCharts` (1s timer, scroll, resize) re-runs `chartFit` for on-screen charts and redraws any whose place changed. Why: a card can shift by a fraction of a pixel without resizing, which no resize observer reports, and the canvas went blurry.

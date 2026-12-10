@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type ChartView, clampView, followView, isDefaultView, panView, zoomView, MIN_VIEW_BARS } from "@/lib/chart-view";
+import { type ChartView, clampStretch, clampView, followView, isDefaultView, panView, stretchRange, zoomView, MIN_VIEW_BARS } from "@/lib/chart-view";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Star } from "lucide-react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag, useCrispBox } from "@/components/PageChrome";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ import { gapOf, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type
 import { bestOf, boardOf, confirmRipe, groupBest, marketRead, rankLive, rankRipe, SETUP_TYPES, steadyBest, strengthOf, whyOf, type Live, type Ripe, type SetupType, type Why } from "@/lib/elly/live";
 import { belongsToBoard, isNewDay, lastOpen, lastStart } from "@/lib/elly/session";
 import { Switch } from "@/components/ui/switch";
-import { SCAN_UNIVERSE, capOf } from "@/lib/elly/universe";
+import { MAG7_BOARD, SCAN_UNIVERSE, capOf } from "@/lib/elly/universe";
 import { dataDate } from "@/lib/data-date";
 import { analyze, clock, et, rankBoard, type Analysis, type Dir, type EBar, type State } from "@/lib/elly/engine";
 
@@ -48,7 +48,7 @@ type Show = (typeof SHOWS)[number][0];
 const PINNED = ["SPY", "QQQ"];
 const LIST_PER_PAGE = 15;
 /** The dropdown at the top of the page: the curated list by side, or every setup. */
-const VIEWS = [["ALL", "Both"], ["LONG", "Calls"], ["SHORT", "Puts"], ["EVERY", "All setups"]] as const;
+const VIEWS = [["ALL", "Both"], ["MAG7", "Mag 7 + AVGO"], ["LONG", "Calls"], ["SHORT", "Puts"], ["EVERY", "All setups"]] as const;
 const CAPS = [["ALL", "All sizes"], ["LARGE", "Large cap"], ["SMALL", "Small cap"]] as const;
 /** How many cards sit in one row of "What to trade today" at this screen width (matches its grid classes). */
 function useCardCols(): number {
@@ -261,7 +261,7 @@ function EllyPage() {
   const [bestPage, setBestPage] = useState(0);
   const [bestSide, setBestSide] = useState<"ALL" | Dir>("ALL");
   // The top dropdown: the curated list (both sides, calls or puts) or the whole "All setups" list moved up here.
-  const [bestView, setBestView] = useState<"ALL" | Dir | "EVERY">("ALL");
+  const [bestView, setBestView] = useState<(typeof VIEWS)[number][0]>("ALL");
   const [bestSort, setBestSort] = useState<BestSort>("STRENGTH");
   const [bestCap, setBestCap] = useState<(typeof CAPS)[number][0]>("ALL");
   const [watchFiltersFolded, setWatchFiltersFolded] = useState(true);
@@ -280,9 +280,10 @@ function EllyPage() {
   const [marketLive, setMarketLive] = useState(isMarketLive);
   const found = useRef(new Map(lastGaps.map((g) => [g.symbol, g])));
   const settled = useRef(lastGaps.length > 0), scanning = useRef(false);
-  const onScreen = useRef<string[]>([]), pickedRef = useRef("");
+  const onScreen = useRef<string[]>([]), pickedRef = useRef(""), mag7Ref = useRef(false);
+  mag7Ref.current = bestView === "MAG7";
   const detailRef = useRef<HTMLDivElement>(null);
-  const watchlist = useMemo(() => boardActive ? [...new Set([...PINNED, ...(pickKey ? pickKey.split(",") : []), ...extras, ...peek, ...(picked ? [picked] : [])])] : [], [pickKey, extras, peek, picked, boardActive]);
+  const watchlist = useMemo(() => boardActive ? [...new Set([...PINNED, ...(pickKey ? pickKey.split(",") : []), ...extras, ...peek, ...(picked ? [picked] : []), ...(bestView === "MAG7" ? MAG7_BOARD : [])])] : [], [pickKey, extras, peek, picked, boardActive, bestView]);
 
   useEffect(() => {
     const sync = () => { const now = Date.now() / 1000; setEpoch(lastOpen(now)); setDayStart(lastStart(now, ELLY_CONFIG.pmStart)); };
@@ -418,7 +419,8 @@ function EllyPage() {
       setMarketLive(open);
       if (ticks % (open ? FULL_EVERY : FULL_EVERY_CLOSED) === 0) { void fullScan(); return; }
       if (!open || scanning.current) return;
-      if (pickedRef.current) void refresh([pickedRef.current], false);
+      if (mag7Ref.current) void refresh(MAG7_BOARD, false);
+      else if (pickedRef.current) void refresh([pickedRef.current], false);
       if (onScreen.current.length) void pull(onScreen.current.slice(0, FAST_MAX)).then(() => { if (!scanning.current) publish(settled.current); }).catch(() => { /* the next pull tries again */ });
     }, FAST_MS);
     return () => window.clearInterval(timer);
@@ -741,7 +743,7 @@ function EllyPage() {
               const option = VIEWS.find(([key]) => key === value);
               if (!option) return;
               setBestView(option[0]);
-              if (option[0] !== "EVERY") setBestSide(option[0]);
+              if (option[0] === "MAG7") setBestSide("ALL"); else if (option[0] !== "EVERY") setBestSide(option[0]);
               setBestPage(0);
             }}>
               <SelectTrigger aria-label="Show which tickers" className="h-8 w-full rounded-md border-brand bg-brand text-xs font-semibold text-on-brand">
@@ -810,7 +812,15 @@ function EllyPage() {
             </div>
           </aside>
           <div aria-label="Selected ticker chart" className="grid min-w-0 [&>div]:h-full">
-          {selected ? <Detail a={selected} box={box} levelSet={CORE.levelSet} {...(extras.includes(selected.symbol) ? { onRemove: () => { saveExtras(extras.filter((x) => x !== selected.symbol)); setPicked(""); } } : {})} /> : <div role="status" className={`min-h-[40rem] p-5 text-[15px] text-muted-foreground lg:min-h-[62rem] ${box}`}>{picked && failed.includes(picked) ? `No prices for ${picked}. Check the ticker and press Enter to try again.` : pickedLoading ? `Loading ${picked}'s chart…` : picked && feeds[picked] ? `No current-session prices for ${picked}.` : busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</div>}
+          {bestView === "MAG7" ? (
+            <div aria-label="Mag 7 and AVGO charts" className="grid min-w-0 content-start gap-3 min-[1100px]:grid-cols-2">
+              {MAG7_BOARD.map((sym) => {
+                const a = bySymbol.get(sym);
+                return a ? <Detail key={sym} a={a} box={box} levelSet={CORE.levelSet} frames={false} />
+                  : <div key={sym} role="status" className={`grid min-h-[20rem] place-items-center p-5 text-[15px] text-muted-foreground ${box}`}>{failed.includes(sym) ? `No prices for ${sym}.` : feeds[sym] ? `No current-session prices for ${sym}.` : `Loading ${sym}'s chart…`}</div>;
+              })}
+            </div>
+          ) : selected ? <Detail a={selected} box={box} levelSet={CORE.levelSet} {...(extras.includes(selected.symbol) ? { onRemove: () => { saveExtras(extras.filter((x) => x !== selected.symbol)); setPicked(""); } } : {})} /> : <div role="status" className={`min-h-[40rem] p-5 text-[15px] text-muted-foreground lg:min-h-[62rem] ${box}`}>{picked && failed.includes(picked) ? `No prices for ${picked}. Check the ticker and press Enter to try again.` : pickedLoading ? `Loading ${picked}'s chart…` : picked && feeds[picked] ? `No current-session prices for ${picked}.` : busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</div>}
           </div>
         </div>
 
@@ -891,7 +901,7 @@ function LiveClock({ at, live }: { at: number; live: boolean }) {
   );
 }
 
-function Detail({ a, box, levelSet, onRemove }: { a: Analysis; box: string; levelSet: LevelSet; onRemove?: () => void }) {
+function Detail({ a, box, levelSet, onRemove, frames = true }: { a: Analysis; box: string; levelSet: LevelSet; onRemove?: () => void; frames?: boolean }) {
   const [detailsFolded, setDetailsFolded] = useState(true);
   const pre = preSide(a), side0 = a.dir ?? pre;
   const calls = side0 !== "SHORT", side = calls ? "calls" : "puts";
@@ -920,9 +930,9 @@ function Detail({ a, box, levelSet, onRemove }: { a: Analysis; box: string; leve
 
       <div className="flex items-center justify-between gap-3 border-y border-divider py-2">
         <p className="min-w-0 text-sm font-semibold">{head}</p>
-        <Button variant="ghost" size="icon" className="shrink-0 text-brand" aria-label={detailsFolded ? "Expand trade details" : "Fold trade details"} aria-expanded={!detailsFolded} aria-controls="selected-trade-details" onClick={() => setDetailsFolded((value) => !value)}>{detailsFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button>
+        <Button variant="ghost" size="icon" className="shrink-0 text-brand" aria-label={detailsFolded ? "Expand trade details" : "Fold trade details"} aria-expanded={!detailsFolded} aria-controls={`trade-details-${a.symbol}`} onClick={() => setDetailsFolded((value) => !value)}>{detailsFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button>
       </div>
-      <div id="selected-trade-details" hidden={detailsFolded}>
+      <div id={`trade-details-${a.symbol}`} hidden={detailsFolded}>
       <div className="grid gap-4">
       <div role="status" className={`rounded-lg px-4 py-3 shadow-box ${banner}`}>
         <p className="text-[22px] font-bold leading-tight sm:text-[26px]">{head}</p>
@@ -964,7 +974,7 @@ function Detail({ a, box, levelSet, onRemove }: { a: Analysis; box: string; leve
       </div>
 
       <LevelsChart a={a} />
-      <FrameCharts symbol={a.symbol} price={a.price} />
+      {frames && <FrameCharts symbol={a.symbol} price={a.price} />}
     </section>
   );
 }
@@ -1281,8 +1291,10 @@ function LevelsChart({ a }: { a: Analysis }) {
   const [zoomOn, setZoomOn] = useState(false);
   const [zoom, setZoom] = useState<{ vp: ChartView; def: ChartView } | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const drag = useRef<{ x: number; vp: ChartView } | null>(null);
-  useEffect(() => { setZoom(null); }, [a.symbol]);
+  const drag = useRef<{ x: number; y: number; vp: ChartView; stretch: number | null } | null>(null);
+  // Unlocked, the price scale on the right stretches or squeezes the candles' height (drag it up or down).
+  const [stretch, setStretch] = useState(1);
+  useEffect(() => { setZoom(null); setStretch(1); }, [a.symbol]);
   const lines = [
     { p: a.levels.PDH, label: "PDH", cls: "stroke-ema-21 fill-ema-21", dash: "" },
     { p: a.levels.PDL, label: "PDL", cls: "stroke-ema-21 fill-ema-21", dash: "" },
@@ -1304,7 +1316,7 @@ function LevelsChart({ a }: { a: Analysis }) {
   const reach = (hod - lod) * 0.2 || hod * 0.001 || 1;
   const near = lines.filter((l) => l.p <= hod + reach && l.p >= lod - reach);
   const all = [hod, lod, ...near.map((l) => l.p)];
-  const lo = Math.min(...all), hi = Math.max(...all);
+  const [lo, hi] = stretchRange(Math.min(...all), Math.max(...all), zoomOn ? stretch : 1);
   const y = (p: number) => padY + ((hi - p) / (hi - lo || 1)) * (H - 2 * padY);
   const step = (W - padR - padL) / (view.endIndex - view.startIndex + 1), body = Math.min(26, Math.max(3, step * 0.72));
   // `padL` keeps the first candle off the box edge. Bodies are an odd number of pixels wide so the 1px wick sits dead centre.
@@ -1341,6 +1353,8 @@ function LevelsChart({ a }: { a: Analysis }) {
     if (!zoomOn || !svgRef.current) return;
     e.preventDefault();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1;
+    const px = e.clientX - svgRef.current.getBoundingClientRect().left;
+    if (px >= W - padR) { setStretch((f) => clampStretch(f * Math.exp(-e.deltaY * unit * 0.0015))); return; }
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { move(panView(view, def, (e.deltaX * unit) / step)); return; }
     const anchor = view.startIndex + (e.clientX - svgRef.current.getBoundingClientRect().left - padL) / step - 0.5;
     move(zoomView(view, def, Math.exp(-e.deltaY * unit * 0.0015), anchor));
@@ -1361,8 +1375,8 @@ function LevelsChart({ a }: { a: Analysis }) {
     <div ref={holder} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 pb-2">
       {bars.length < 2 || !last ? <p style={{ height: H }} className="grid place-items-center rounded-md bg-chart-warm p-6 text-center shadow-box ring-1 ring-inset ring-border text-[13.5px] text-muted-foreground">The chart starts once the 09:30 ET session has two 10-minute candles.</p> : (
       <svg ref={svgRef} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: "relative", left: nudge.x, top: nudge.y, touchAction: zoomOn ? "pan-y" : undefined }}
-        onPointerDown={(e) => { if (!zoomOn || e.button > 0) return; drag.current = { x: e.clientX, vp: view }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
-        onPointerMove={(e) => { if (zoomOn && drag.current) move(panView(drag.current.vp, def, -(e.clientX - drag.current.x) / step)); }}
+        onPointerDown={(e) => { if (!zoomOn || e.button > 0) return; const onScale = e.clientX - e.currentTarget.getBoundingClientRect().left >= W - padR; drag.current = { x: e.clientX, y: e.clientY, vp: view, stretch: onScale ? stretch : null }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
+        onPointerMove={(e) => { const d = drag.current; if (!zoomOn || !d) return; if (d.stretch != null) setStretch(clampStretch(d.stretch * Math.exp((d.y - e.clientY) * 0.006))); else move(panView(d.vp, def, -(e.clientX - d.x) / step)); }}
         onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
         className={`block select-none rounded-md ${zoomOn ? "cursor-grab active:cursor-grabbing" : ""} bg-chart-warm shadow-box ring-1 ring-inset ring-border`} role="img" aria-label={`${a.symbol} 10-minute candles for today's regular session with PDH, PDL, PMH, PML, the 8 EMA, the 21 EMA, VWAP and today's entries`}>
         <defs><clipPath id={clip}><rect x={0} y={0} width={W - padR} height={H} /></clipPath></defs>
@@ -1393,17 +1407,19 @@ function LevelsChart({ a }: { a: Analysis }) {
         {x(bars.length - 1) < W - padR && y(last.c) === tagY && <line x1={Math.max(0, x(bars.length - 1))} x2={W - padR} y1={tagY} y2={tagY} strokeWidth={1} strokeDasharray="1 3" className="stroke-foreground" />}
         <rect x={W - padR + 2} y={tagY - 9} width={padR - 6} height={18} rx={9} className="fill-foreground" />
         <text x={W - padR / 2 - 1} y={tagY + 4} textAnchor="middle" className="fill-background text-[11px] font-bold tabular-nums">{money(last.c)}</text>
+        {zoomOn && <rect data-testid="price-scale" x={W - padR} y={0} width={padR} height={H} fill="transparent" style={{ touchAction: "none" }} className="cursor-ns-resize" onDoubleClick={() => setStretch(1)}><title>Drag up or down to change the chart's height · double-click to reset</title></rect>}
       </svg>
       )}
       {(
         <div role="group" aria-label={`${a.symbol} chart zoom and pan`} className="flex flex-wrap items-center gap-1">
-          <button type="button" disabled={!drawn} aria-pressed={zoomOn} title={zoomOn ? "Lock the chart back on the whole day" : "Unlock to zoom and pan this chart"} onClick={() => { setZoomOn((on) => !on); setZoom(null); }} className={`${tool} ${zoomOn ? "border-brand bg-brand text-on-brand hover:text-on-brand" : ""}`}>{zoomOn ? "Zoom on" : "Zoom locked"}</button>
+          <button type="button" disabled={!drawn} aria-pressed={zoomOn} title={zoomOn ? "Lock the chart back on the whole day" : "Unlock to zoom and pan this chart"} onClick={() => { setZoomOn((on) => !on); setZoom(null); setStretch(1); }} className={`${tool} ${zoomOn ? "border-brand bg-brand text-on-brand hover:text-on-brand" : ""}`}>{zoomOn ? "Zoom on" : "Zoom locked"}</button>
           {zoomOn && <>
             <button type="button" className={tool} aria-label="Move chart earlier" title="Earlier" disabled={!zoomed || view.startIndex <= def.startIndex + 1e-6} onClick={() => move(panView(view, def, -Math.max(1, span * 0.25)))}>‹</button>
             <button type="button" className={tool} aria-label="Zoom chart out" title="Zoom out" disabled={!zoomed} onClick={() => move(zoomView(view, def, 1 / 1.5))}>−</button>
             <button type="button" className={tool} aria-label="Zoom chart in" title="Zoom in" disabled={span <= Math.min(def.endIndex, MIN_VIEW_BARS - 1) + 1e-6} onClick={() => move(zoomView(view, def, 1.5))}>+</button>
             <button type="button" className={tool} aria-label="Move chart later" title="Later" disabled={!zoomed || view.endIndex >= def.endIndex - 1e-6} onClick={() => move(panView(view, def, Math.max(1, span * 0.25)))}>›</button>
-            <button type="button" className={tool} aria-label="Reset chart to the whole day" title="Back to the whole day" disabled={!zoomed} onClick={() => setZoom(null)}>Reset</button>
+            <button type="button" className={tool} aria-label="Reset chart to the whole day" title="Back to the whole day" disabled={!zoomed && stretch === 1} onClick={() => { setZoom(null); setStretch(1); }}>Reset</button>
+            <span className="ml-1 text-[12px] font-semibold text-muted-foreground">Drag the price scale ↕ for height</span>
           </>}
         </div>
       )}

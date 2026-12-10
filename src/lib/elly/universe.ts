@@ -24,3 +24,6 @@ export const SMALL_CAPS: ReadonlySet<string> = new Set([
 const FUNDS: ReadonlySet<string> = new Set(ELLY_ETFS);
 export type Cap = "SMALL" | "LARGE" | "FUND";
 export const capOf = (symbol: string): Cap => (FUNDS.has(symbol) ? "FUND" : SMALL_CAPS.has(symbol) ? "SMALL" : "LARGE");
+
+/** The "Mag 7 + AVGO" view: the Focused dashboard's Mag 7 tab, in its order (kept equal by a test). */
+export const MAG7_BOARD: string[] = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO"];

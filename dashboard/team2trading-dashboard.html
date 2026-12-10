@@ -3548,6 +3548,38 @@
   }
   /*PIXEL_SNAP_END*/
 
+  // Where a chart's canvas must sit to land on whole screen pixels right now.
+  function chartFit(t) {
+    const dpr = window.devicePixelRatio || 1;
+    const box = t.dom.chartBox;
+    const boxRect = box.getBoundingClientRect();
+    if (!boxRect.width || !boxRect.height) return null;
+    const sx = pixelSnap(boxRect.left + box.clientLeft + window.scrollX, boxRect.width - box.clientLeft * 2, dpr);
+    const sy = pixelSnap(boxRect.top + box.clientTop + window.scrollY, boxRect.height - box.clientTop * 2, dpr);
+    const w = sx.px / dpr;
+    const h = sy.px / dpr;
+    return { sx, sy, w, h, css: `left:${sx.shift.toFixed(3)}px;top:${sy.shift.toFixed(3)}px;width:${w}px;height:${h}px` };
+  }
+
+  // A card can move by a fraction of a pixel without changing size (text above it re-wraps, a scrollbar appears),
+  // which no resize observer reports: charts on screen are re-checked and re-fitted when their place changed.
+  let refitQueued = false;
+  function refitCharts() {
+    refitQueued = false;
+    for (const [sym, t] of Object.entries(state.tickers)) {
+      if (!t || !t.dom || !t.visible || !t.dom.canvas.dataset.fit) continue;
+      const fit = chartFit(t);
+      if (fit && fit.css !== t.dom.canvas.dataset.fit) redrawChartCanvas(sym);
+    }
+  }
+  function queueRefit() {
+    if (refitQueued) return;
+    refitQueued = true;
+    requestAnimationFrame(refitCharts);
+  }
+  window.addEventListener("resize", queueRefit);
+  window.addEventListener("scroll", queueRefit, { passive: true });
+
   function redrawChartCanvas(sym) {
     const t = state.tickers[sym];
     if (!t || !t.dom) return;
@@ -3569,14 +3601,9 @@
     // A canvas that starts between two screen pixels is smeared by the browser, so it is moved onto
     // whole pixels inside its box and given exactly one bitmap pixel per screen pixel.
     const dpr = window.devicePixelRatio || 1;
-    const box = t.dom.chartBox;
-    const boxRect = box.getBoundingClientRect();
-    if (!boxRect.width || !boxRect.height) return;
-    const sx = pixelSnap(boxRect.left + box.clientLeft + window.scrollX, boxRect.width - box.clientLeft * 2, dpr);
-    const sy = pixelSnap(boxRect.top + box.clientTop + window.scrollY, boxRect.height - box.clientTop * 2, dpr);
-    const w = sx.px / dpr;
-    const h = sy.px / dpr;
-    const css = `left:${sx.shift}px;top:${sy.shift}px;width:${w}px;height:${h}px`;
+    const fit = chartFit(t);
+    if (!fit) return;
+    const { sx, sy, w, h, css } = fit;
     if (canvas.dataset.fit !== css) {
       canvas.dataset.fit = css;
       Object.assign(canvas.style, { left: `${sx.shift}px`, top: `${sy.shift}px`, width: `${w}px`, height: `${h}px` });
@@ -4629,6 +4656,7 @@
 
   function startTimer() {
     setInterval(() => {
+      queueRefit();
       updateRefreshInfo();
       // In a background tab the cards are left alone, but while the market is open prices keep
       // coming so an entry still chimes.
