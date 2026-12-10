@@ -496,7 +496,9 @@
     --shadow: 0 1px 2px rgba(0,0,0,0.30), 0 10px 24px rgba(0,0,0,0.28); --shadow-pill: 0 4px 12px rgba(0,0,0,0.35);
     --up: #2ed6b2; --up-strong: #65ebcc; --down: #ff6578; --down-strong: #ff95a2;
     --up-bg: #173e36; --down-bg: #442730; --on-accent: #151a22; --on-text: #151a22;
-    --card: #242c37; --card-border: #526174; --card-shadow: var(--shadow);
+    --card: #2b3441; --card-border: #68798f; --card-shadow: inset 0 1px 0 rgba(235,243,255,0.12), inset 0 0 24px rgba(211,228,249,0.035), 0 10px 24px rgba(0,0,0,0.28);
+    --card-frost: linear-gradient(145deg, rgba(222,235,252,0.075), rgba(222,235,252,0.015));
+    --banner-long: #245248; --banner-short: #603640; --banner-risk: #604b2c; --banner-text: #f4f6f9;
     --chart-bg: #1b222c; --chart-border: #526174;
     --decision-bg: #303b49; --decision-border: #63758b; --long-fill: var(--up-bg); --long-border: #339a80; --short-fill: var(--down-bg); --short-border: #ba5768;
     --topbar-bg: #1c242e; --head-bg: #2b3542; --head-long: #183a33; --head-short: #402630;
@@ -540,7 +542,14 @@
   :root[data-theme="dark"] .ticker-panel:has(.break-pill.short) .p-head { background: var(--head-short); }
   :root[data-theme="dark"] .break-pill.long { background: var(--up); color: var(--on-text); }
   :root[data-theme="dark"] .break-pill.short { background: var(--down); color: var(--on-text); }
-  :root[data-theme="dark"] .alert-banner:is(.bull, .bear), :root[data-theme="dark"] .alert-banner:is(.bull, .bear) .alert-banner-close { color: var(--on-text); }
+  :root[data-theme="dark"] :is(.ticker-panel, .watch, .activity) { background-image: var(--card-frost); }
+  :root[data-theme="dark"] .alert-banner.bull { background: var(--banner-long); }
+  :root[data-theme="dark"] .alert-banner.bear { background: var(--banner-short); }
+  :root[data-theme="dark"] .alert-banner.risk { background: var(--banner-risk); }
+  :root[data-theme="dark"] .alert-banner, :root[data-theme="dark"] .alert-banner .alert-banner-close { color: var(--banner-text); }
+  :root[data-theme="dark"] .alert-banner.flashing { animation: none; }
+  :root[data-theme="dark"], :root[data-theme="dark"] body { -webkit-font-smoothing: auto; }
+  :root[data-theme="dark"] :is(.d-text, .d-stat-sub, .legend, .p-fresh, .p-name) { font-weight: 500; }
   @media (max-width: 599px) {
     .ticker-panel, .view-grid .ticker-panel { padding: 12px; }
     :root[data-theme="dark"] .ticker-panel { padding-top: 0; }
