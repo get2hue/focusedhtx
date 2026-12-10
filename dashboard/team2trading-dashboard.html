@@ -495,6 +495,20 @@
   .gr-empty, .gr-line { font-size: 12.5px; font-weight: 500; color: var(--text-muted); font-variant-numeric: tabular-nums; }
   .gr-line + .gr-line { margin-top: 4px; }
   .gr-line b { color: var(--text); } .gr-line .up { color: var(--up-strong); font-weight: 700; } .gr-line .dn { color: var(--down-strong); font-weight: 700; }
+  .gr-sec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 6px; }
+  .gr-sec-head h3, .gr-scope { margin: 0; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+  .gr-sectors { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .gr-sector { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: baseline; text-align: left; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); border-left: 4px solid var(--border); }
+  .gr-sector.up { border-left-color: var(--up); } .gr-sector.dn { border-left-color: var(--down); }
+  .gr-sector:hover { border-color: var(--text-muted); }
+  .gr-sector[aria-pressed="true"] { outline: 2px solid var(--accent, #e8590c); outline-offset: 1px; }
+  .gr-sec-name { font-size: 12.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gr-sec-chg { font-size: 13.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .gr-sector.up .gr-sec-chg { color: var(--up-strong); } .gr-sector.dn .gr-sec-chg { color: var(--down-strong); }
+  .gr-sector .gr-bar { grid-column: 1 / -1; height: 5px; margin: 3px 0 2px; }
+  .gr-sec-note { grid-column: 1 / -1; font-size: 11px; font-weight: 500; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gr-scope { margin-bottom: 8px; color: var(--text); font-size: 13px; }
+  .activity.folded :is(.gr-sec-head, .gr-sectors, .gr-scope) { display: none; }
   .act-fold { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
   .act-fold summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
   .act-fold summary::-webkit-details-marker { display: none; }
@@ -581,6 +595,10 @@
   .view-grid .ticker-panel { row-gap: 10px; }
   .decision.long { background: var(--long-fill); border-color: var(--long-border); }
   .decision.short, .decision.failed { background: var(--short-fill); border-color: var(--short-border); }
+  /* Light only: entry boxes read dark green (long) and maroon (short); dark mode keeps its bright tones. */
+  :root:not([data-theme="dark"]) .decision { --up-strong: #0f5132; --down-strong: #7b1e2b; }
+  :root:not([data-theme="dark"]) .decision.long { border-color: #2f7d5b; }
+  :root:not([data-theme="dark"]) .decision:is(.short, .failed) { border-color: #a04452; }
   .activity, .watch { background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 16px 18px; box-shadow: var(--card-shadow); }
   /* Light: the break direction is a coloured edge on the card. */
   :root:not([data-theme="dark"]) .ticker-panel:has(.break-pill.long) { border-left: 5px solid var(--up); }
@@ -2728,7 +2746,56 @@
       on, ready, done,
     };
   }
+  // The All tab by sector: each sector's average move and held breaks, strongest first.
+  // Sectors still waiting for prices go last.
+  function sectorRead(rows) {
+    const by = new Map();
+    for (const r of rows) {
+      const name = r.sector || "Other";
+      if (!by.has(name)) by.set(name, { name, total: 0, loaded: 0, longs: 0, shorts: 0, on: 0, sum: 0 });
+      const sec = by.get(name);
+      sec.total += 1;
+      if (!r.hasData) continue;
+      sec.loaded += 1;
+      sec.sum += r.chg || 0;
+      if (r.leanDir === "LONG") sec.longs += 1;
+      if (r.leanDir === "SHORT") sec.shorts += 1;
+      if (r.kind === "live") sec.on += 1;
+    }
+    return [...by.values()]
+      .map((sec) => ({ ...sec, avgChg: sec.loaded ? sec.sum / sec.loaded : 0 }))
+      .sort((a, b) => Number(b.loaded > 0) - Number(a.loaded > 0) || b.avgChg - a.avgChg || a.name.localeCompare(b.name));
+  }
   /*GROUP_READ_END*/
+
+  /*SECTORS_START*/
+  // Hand-kept sectors for the All tab's stocks (no price feed here carries a sector).
+  const SECTORS = {
+    "Semiconductors": "NVDA AVGO AMD INTC TXN QCOM AMAT LRCX MU KLAC MRVL ARM ASML TSM NXPI MCHP ON CRDO TSEM ADI GFS",
+    "Hardware & Networking": "AAPL IBM CSCO ANET WDC STX DELL SMCI HPQ HPE P CDW",
+    "Software & Cloud": "MSFT ORCL CRM ADBE INTU SNPS CDNS PLTR PANW CRWD FTNT SNOW DDOG NET ZS OKTA MDB TEAM WDAY NOW PATH AI SOUN BBAI ADSK ACN CTSH ADP PAYX ROP U",
+    "Internet & Apps": "AMZN GOOGL GOOG META SHOP APP TTD RDDT PINS SNAP ZM UBER LYFT DASH MELI OPEN CSGP",
+    "Media, Gaming & Telecom": "NFLX SPOT ROKU DIS WBD PSKY CMCSA CHTR T VZ TMUS TTWO RBLX DKNG PTON GME AMC DJT TRI",
+    "Crypto & Fintech": "COIN HOOD MSTR MARA RIOT CLSK PYPL XYZ AFRM SOFI NU UPST FUTU",
+    "Space, Air Taxis & Quantum": "RKLB LUNR ASTS JOBY ACHR IONQ RGTI QBTS",
+    "EVs & Autos": "TSLA RIVN LCID NIO XPEV LI F GM",
+    "China Internet": "BABA JD PDD BIDU BILI",
+    "Pharma & Biotech": "LLY NVO JNJ PFE MRK ABBV AMGN GILD REGN VRTX BIIB MRNA BNTX HIMS CRSP BEAM NTLA BMY AZN ZTS",
+    "Health Care & Devices": "UNH ISRG DXCM ZBH MDT SYK BSX EW TMO ABT CVS DHR GEHC IDXX ELV CI BDX MCK HCA",
+    "Financials": "JPM BAC GS MS C WFC AXP V MA COF SCHW BLK BX KKR APO ARES CME ICE PS AIG MET USB PGR CB",
+    "Energy": "XOM CVX COP EOG SLB OXY MPC VLO PSX EQT KMI WMB BKR FANG",
+    "Utilities & Power": "BE ENPH FSLR NEE DUK CEG VST SO AEP EXC XEL GEV",
+    "Retail & Restaurants": "WMT COST TGT HD LOW MCD SBUX CMG NKE LULU DECK CROX TPR RL ROST TJX ORLY",
+    "Consumer Staples": "PG KO PEP MDLZ KHC GIS CL MNST STZ EL MO PM KDP CCEP ADM",
+    "Travel & Leisure": "RCL CCL NCLH MAR HLT DAL UAL AAL LUV ABNB BKNG EXPE",
+    "Industrials & Defense": "CAT DE BA LMT RTX GD NOC HON GE MMM EMR ETN PH ROK CARR OTIS JCI AXON CTAS FAST PCAR VRSK CPRT",
+    "Transports": "UNP NSC CSX UPS FDX ODFL",
+    "Materials & Real Estate": "LIN NEM FCX AMT SPG",
+  };
+  const SECTOR_OF = {};
+  for (const [name, list] of Object.entries(SECTORS)) for (const sym of list.split(" ")) SECTOR_OF[sym] = name;
+  /*SECTORS_END*/
+  let groupSector = "";
 
   const GROUP_NAMES = { focus: "Your list", grid: "The 3 indexes", mag7: "Mag 7", all: "All stocks", etf: "ETFs" };
   const GROUP_CHIPS_MAX = 8;
@@ -2736,7 +2803,7 @@
     const nowSec = Date.now() / 1000;
     return viewSymbols().filter((sym) => state.tickers[sym] && !state.tickers[sym].noSource).map((sym) => {
       const a = state.tickers[sym].analysis;
-      if (!a) return { sym, hasData: false };
+      if (!a) return { sym, sector: SECTOR_OF[sym] || "Other", hasData: false };
       const fb = firstBreakOf(a);
       const dec = deriveDecision(a, a.lastPrice);
       const entry = a.entries.find((e) => e.status === "OPEN");
@@ -2745,7 +2812,7 @@
         if (lv && lv.armedDir && (!armed || (lv.armedTs || 0) > (armed.armedTs || 0))) armed = lv;
       }
       return {
-        sym, hasData: true, closed: Boolean(a.sessionClosed), kind: dec.kind,
+        sym, sector: SECTOR_OF[sym] || "Other", hasData: true, closed: Boolean(a.sessionClosed), kind: dec.kind,
         // The break it is holding now; after the close, the day's first break.
         leanDir: a.sessionClosed ? (fb ? fb.dir : null) : (armed ? armed.armedDir : null),
         armedDir: armed ? armed.armedDir : null, armedLevel: armed ? armed.name : "",
@@ -2770,7 +2837,15 @@
     const box = document.getElementById("groupRead");
     if (!box) return;
     applyGroupFold();
-    const g = groupRead(groupRows());
+    const allRows = groupRows();
+    const bySector = settings.view === "all";
+    if (!bySector) groupSector = "";
+    const whole = groupRead(allRows);
+    const sectors = bySector ? sectorRead(allRows) : [];
+    if (groupSector && !sectors.some((sec) => sec.name === groupSector)) groupSector = "";
+    // With a sector picked, the three lists below read that sector only.
+    const g = groupSector ? { ...groupRead(allRows.filter((r) => r.sector === groupSector)), longs: whole.longs, shorts: whole.shorts, none: whole.none, lean: whole.lean, avgChg: whole.avgChg, loaded: whole.loaded, total: whole.total } : whole;
+    const chipsMax = groupSector ? Infinity : GROUP_CHIPS_MAX;
     const name = GROUP_NAMES[settings.view] || "Group";
     if (!g.loaded) {
       box.innerHTML = `<div class="gr-head"><span class="gr-lean">${name}</span><span class="gr-sub">${g.total ? "Getting today's prices." : "Add a ticker to read the group."}</span></div>`;
@@ -2781,21 +2856,38 @@
     const sub = [`${g.longs} holding above`, `${g.shorts} holding below`, `${g.none} no break`, `avg ${pct(g.avgChg)} today`];
     if (g.loaded < g.total) sub.push(`${g.loaded} of ${g.total} loaded`);
     const chip = (r, dir, note, isNew) => `<button type="button" class="gr-chip ${dir === "SHORT" ? "short" : "long"}" data-ticker="${r.sym}"><span class="gr-sym">${dir === "SHORT" ? "▼" : "▲"} ${r.sym}</span><span class="gr-note">${note}</span>${isNew ? '<span class="gr-new">NEW</span>' : ""}</button>`;
-    const more = (list) => (list.length > GROUP_CHIPS_MAX ? `<span class="gr-chip gr-note">+${list.length - GROUP_CHIPS_MAX} more</span>` : "");
+    const more = (list) => (list.length > chipsMax ? `<span class="gr-chip gr-note">+${list.length - chipsMax} more${bySector ? " · pick a sector" : ""}</span>` : "");
     const onHtml = g.on.length
-      ? g.on.slice(0, GROUP_CHIPS_MAX).map((r) => chip(r, r.side, `in ${fmtPrice(r.entryPrice)}${r.toTargetPct === null ? "" : ` · ${r.toTargetPct.toFixed(2)}% to target`}`, r.fresh)).join("") + more(g.on)
+      ? g.on.slice(0, chipsMax).map((r) => chip(r, r.side, `in ${fmtPrice(r.entryPrice)}${r.toTargetPct === null ? "" : ` · ${r.toTargetPct.toFixed(2)}% to target`}`, r.fresh)).join("") + more(g.on)
       : '<span class="gr-empty">No trade is on.</span>';
     const levelWord = { PDH: "yesterday's high", PDL: "yesterday's low", PMH: "premarket high", PML: "premarket low" };
     const readyHtml = g.ready.length
-      ? g.ready.slice(0, GROUP_CHIPS_MAX).map((r) => chip(r, r.armedDir, `${r.armedDir === "SHORT" ? "below" : "above"} ${levelWord[r.armedLevel] || r.armedLevel} · ${pct(r.chg)}`, false)).join("") + more(g.ready)
+      ? g.ready.slice(0, chipsMax).map((r) => chip(r, r.armedDir, `${r.armedDir === "SHORT" ? "below" : "above"} ${levelWord[r.armedLevel] || r.armedLevel} · ${pct(r.chg)}`, false)).join("") + more(g.ready)
       : '<span class="gr-empty">Nothing armed.</span>';
     const d = g.done;
     const doneParts = [d.target && `<b>${d.target}</b> hit target`, d.gain && `<b>${d.gain}</b> out with a gain`, d.flat && `<b>${d.flat}</b> break-even`, d.failed && `<b>${d.failed}</b> failed`].filter(Boolean);
     const mover = (r) => `<button type="button" class="link-btn" data-ticker="${r.sym}"><b>${r.sym}</b> <span class="${r.chg >= 0 ? "up" : "dn"}">${pct(r.chg)}</span></button>`;
     const total = g.longs + g.shorts + g.none;
+    const sectorTile = (sec) => {
+      const tone = !sec.loaded ? "" : sec.avgChg > 0.05 ? "up" : sec.avgChg < -0.05 ? "dn" : "";
+      const held = sec.longs + sec.shorts;
+      const flat = Math.max(0, sec.loaded - held);
+      const notes = [sec.longs && `${sec.longs} above`, sec.shorts && `${sec.shorts} below`, sec.on && `${sec.on} on`].filter(Boolean);
+      return `<button type="button" class="gr-sector ${tone}" data-sector="${sec.name.replace(/&/g, "&amp;")}" aria-pressed="${sec.name === groupSector}">
+        <span class="gr-sec-name">${sec.name.replace(/&/g, "&amp;")}</span>
+        <span class="gr-sec-chg">${sec.loaded ? pct(sec.avgChg) : "…"}</span>
+        <span class="gr-bar"><i class="long" style="width:${sec.loaded ? (sec.longs / sec.loaded) * 100 : 0}%"></i><i style="width:${sec.loaded ? (flat / sec.loaded) * 100 : 100}%"></i><i class="short" style="width:${sec.loaded ? (sec.shorts / sec.loaded) * 100 : 0}%"></i></span>
+        <span class="gr-sec-note">${sec.loaded ? (notes.join(" · ") || "no break") : "loading"} · ${sec.total} stocks</span>
+      </button>`;
+    };
+    const sectorHtml = !bySector ? "" : `
+      <div class="gr-sec-head"><h3>Sectors · leading first, declining last</h3>${groupSector ? '<button type="button" class="link-btn" data-sector="">Show all sectors</button>' : '<span class="gr-sub">Tap a sector to list its stocks</span>'}</div>
+      <div class="gr-sectors">${sectors.map(sectorTile).join("")}</div>
+      ${groupSector ? `<div class="gr-scope">${groupSector.replace(/&/g, "&amp;")}</div>` : ""}`;
     box.innerHTML = `
       <div class="gr-head"><span class="gr-lean ${g.lean}">${name} ${leanText}</span><span class="gr-sub">${sub.join(" · ")}</span></div>
       <div class="gr-bar" role="img" aria-label="${g.longs} holding above, ${g.none} no break, ${g.shorts} holding below"><i class="long" style="width:${(g.longs / total) * 100}%"></i><i style="width:${(g.none / total) * 100}%"></i><i class="short" style="width:${(g.shorts / total) * 100}%"></i></div>
+      ${sectorHtml}
       <div class="gr-cols ${g.on.length > g.ready.length ? "wide-on" : ""}">
         <div class="gr-col"><h3>Trade is on <b>${g.on.length}</b></h3><div class="gr-chips">${onHtml}</div></div>
         <div class="gr-col"><h3>Armed · wait for the pullback <b>${g.ready.length}</b></h3><div class="gr-chips">${readyHtml}</div></div>
@@ -4662,6 +4754,12 @@
       applyGroupFold();
     });
     document.getElementById("groupRead").addEventListener("click", (e) => {
+      const tile = e.target.closest("[data-sector]");
+      if (tile) {
+        groupSector = tile.dataset.sector === groupSector ? "" : tile.dataset.sector;
+        renderGroupRead();
+        return;
+      }
       const row = e.target.closest("[data-ticker]");
       if (row) setFocus(row.dataset.ticker);
     });

@@ -13,7 +13,17 @@ type Read = {
   loaded: number; total: number; longs: number; shorts: number; none: number; lean: string;
   on: Row[]; ready: Row[]; done: Record<string, number>; strongest: Row | null; weakest: Row | null;
 };
-const { groupRead } = new Function(`${source}; return { groupRead };`)() as { groupRead: (rows: Row[]) => Read };
+const sectorSource = html.split("/*SECTORS_START*/")[1]?.split("/*SECTORS_END*/")[0] ?? "";
+const listSource = html.split("const LIST_SYMBOLS = ")[1]?.split(";")[0] ?? "[]";
+type Sector = { name: string; total: number; loaded: number; longs: number; shorts: number; on: number; avgChg: number };
+const { groupRead, sectorRead } = new Function(`${source}; return { groupRead, sectorRead };`)() as {
+  groupRead: (rows: Row[]) => Read;
+  sectorRead: (rows: (Row & { sector?: string })[]) => Sector[];
+};
+const { SECTORS, SECTOR_OF } = new Function(`${sectorSource}; return { SECTORS, SECTOR_OF };`)() as {
+  SECTORS: Record<string, string>;
+  SECTOR_OF: Record<string, string>;
+};
 const row = (sym: string, extra: Partial<Row> = {}): Row => ({ sym, hasData: true, kind: "wait", leanDir: null, chg: 0, ...extra });
 
 describe("Focused group read", () => {
@@ -46,5 +56,27 @@ describe("Focused group read", () => {
     expect(read.done).toEqual({ target: 1, gain: 1, flat: 0, failed: 2 });
     expect(read.strongest?.sym).toBe("T");
     expect(read.weakest?.sym).toBe("F2");
+  });
+
+  it("orders sectors from the leading one to the declining one, with unloaded sectors last", () => {
+    const read = sectorRead([
+      { ...row("A", { chg: -2, leanDir: "SHORT" }), sector: "Energy" },
+      { ...row("B", { chg: -1, leanDir: "SHORT", kind: "live" }), sector: "Energy" },
+      { ...row("C", { chg: 1.5, leanDir: "LONG" }), sector: "Semiconductors" },
+      { ...row("D", { chg: 0.5 }), sector: "Semiconductors" },
+      { ...row("E", { hasData: false }), sector: "Transports" },
+    ]);
+    expect(read.map((sec) => sec.name)).toEqual(["Semiconductors", "Energy", "Transports"]);
+    expect(read[0]).toMatchObject({ avgChg: 1, longs: 1, shorts: 0, loaded: 2, total: 2 });
+    expect(read[1]).toMatchObject({ avgChg: -1.5, shorts: 2, on: 1 });
+  });
+
+  it("puts every stock of the All tab in exactly one sector", () => {
+    const list = JSON.parse(listSource) as string[];
+    const stocks = list.slice(list.indexOf("AAPL"));
+    const listed = Object.values(SECTORS).flatMap((names) => names.split(" "));
+    expect(stocks.filter((sym) => !SECTOR_OF[sym])).toEqual([]);
+    expect(listed.filter((sym, i) => listed.indexOf(sym) !== i)).toEqual([]);
+    expect(listed.filter((sym) => !stocks.includes(sym))).toEqual([]);
   });
 });
