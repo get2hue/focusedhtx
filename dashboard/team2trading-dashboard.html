@@ -522,7 +522,9 @@
   .gr-chip .gr-note { overflow: hidden; text-overflow: ellipsis; }
   .gr-scope .link-btn { margin-left: 10px; text-transform: none; letter-spacing: 0; }
   .gr-scope { margin-bottom: 8px; color: var(--text); font-size: 13px; }
-  .activity.folded :is(.gr-sec-head, .gr-sides, .gr-verdict, .gr-scope) { display: none; }
+  .gr-legend { display: flex; flex-wrap: wrap; gap: 3px 16px; margin: 0 0 8px; padding: 6px 0 0; border-top: 1px solid var(--border); list-style: none; font-size: 11.5px; font-weight: 500; line-height: 1.35; color: var(--text-muted); }
+  .gr-legend b { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .activity.folded :is(.gr-sec-head, .gr-sides, .gr-verdict, .gr-scope, .gr-legend) { display: none; }
   .act-fold { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
   .act-fold summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
   .act-fold summary::-webkit-details-marker { display: none; }
@@ -2917,6 +2919,14 @@
     const strong = ranked.slice(0, half);
     const weak = groupSectorsAll ? ranked.slice(half) : ranked.slice(Math.max(half, ranked.length - SECTOR_TOP));
     const weakStart = ranked.length - weak.length;
+    const broadPct = Math.round(SECTOR_BROAD * 100);
+    const broadN = Math.ceil(ranked.length * SECTOR_BROAD);
+    const legendHtml = `<ul class="gr-legend" aria-label="How to read the sectors">
+        <li><b>+0.00%</b> the average move today of the sector's stocks</li>
+        <li><b>N of M holding</b> stocks still past their 15min break, the sector's way</li>
+        <li><b>N on</b> trades open right now</li>
+        <li><b>Broad</b> ${broadPct}% or more of the sectors moving one way (${broadN} of ${ranked.length}); fewer is mixed</li>
+      </ul>`;
     const sectorHtml = !bySector || !ranked.length ? "" : `
       <p class="gr-verdict">${verdict}</p>
       <div class="gr-sides">
@@ -2924,6 +2934,7 @@
         <div><h3>Weakest sectors</h3>${weak.slice().reverse().map((sec, i) => sectorRow(sec, ranked.length - i)).join("")}</div>
       </div>
       <div class="gr-sec-head"><span class="gr-sub">Tap a sector to list its stocks below · tap a ticker to open its card</span><button type="button" class="link-btn" data-sectors-all>${groupSectorsAll ? `Show top ${SECTOR_TOP} only` : `Show all ${ranked.length} sectors`}</button></div>
+      ${legendHtml}
       ${groupSector ? `<div class="gr-scope">${esc(groupSector)} <button type="button" class="link-btn" data-sector="">Back to all stocks</button></div>` : ""}`;
     box.innerHTML = `
       <div class="gr-head"><span class="gr-lean ${g.lean}">${name} ${leanText}</span><span class="gr-sub">${sub.join(" · ")}</span></div>
