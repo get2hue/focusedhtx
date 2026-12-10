@@ -460,8 +460,15 @@
   .ev-dot.long { background: var(--up); } .ev-dot.short { background: var(--down); } .ev-dot.risk { background: #f59e0b; }
   .act-more { margin-top: 10px; }
   /* Group read: the open tab at a glance (lean, trades that are on, armed breaks, results). */
-  .view-grid:not(.view-focus) .layout { grid-template-areas: "activity" "panels"; gap: 16px; }
-  .activity { container-type: inline-size; padding: 12px 16px; }
+  /* Always the last box on the page, full width, on every tab. */
+  @media (min-width: 900px) { .view-focus .layout { grid-template-areas: "panels watch" "activity activity"; grid-template-rows: auto auto; } }
+  .activity { container-type: inline-size; padding: 12px 16px; position: relative; }
+  .gr-head { padding-right: 40px; }
+  .gr-fold { position: absolute; top: 9px; right: 12px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); }
+  .gr-fold:hover { border-color: var(--text-muted); }
+  .gr-fold svg { transition: transform 0.15s; }
+  .activity.folded .gr-fold svg { transform: rotate(180deg); }
+  .activity.folded :is(.gr-bar, .gr-cols, .act-fold) { display: none; }
   .gr-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
   .gr-lean { font-size: 18px; font-weight: 800; letter-spacing: -0.01em; }
   .gr-lean.long { color: var(--up-strong); } .gr-lean.short { color: var(--down-strong); }
@@ -793,6 +800,7 @@
     </aside>
 
     <aside class="activity" aria-label="Group read">
+      <button type="button" id="groupFoldBtn" class="gr-fold" aria-expanded="true" aria-label="Fold the group read" title="Fold or open this box"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
       <div id="groupRead" class="group-read"></div>
       <details class="act-fold">
         <summary><span>Activity log (<span id="alertLogCount">0</span>)</span></summary>
@@ -2498,6 +2506,7 @@
     warmCards: true,
     warmCardsVersion: 1,
     frostyCards: false,
+    groupFolded: false,
     sort: "break",
     filters: { long: false, short: false, gap: false },
   };
@@ -2749,9 +2758,18 @@
     });
   }
 
+  function applyGroupFold() {
+    const btn = document.getElementById("groupFoldBtn");
+    const folded = Boolean(settings.groupFolded);
+    btn.closest(".activity").classList.toggle("folded", folded);
+    btn.setAttribute("aria-expanded", String(!folded));
+    btn.setAttribute("aria-label", folded ? "Open the group read" : "Fold the group read");
+  }
+
   function renderGroupRead() {
     const box = document.getElementById("groupRead");
     if (!box) return;
+    applyGroupFold();
     const g = groupRead(groupRows());
     const name = GROUP_NAMES[settings.view] || "Group";
     if (!g.loaded) {
@@ -4637,6 +4655,11 @@
     document.getElementById("alertBannerView").addEventListener("click", (e) => {
       const sym = e.currentTarget.parentElement.dataset.ticker;
       if (sym) setFocus(sym);
+    });
+    document.getElementById("groupFoldBtn").addEventListener("click", () => {
+      settings.groupFolded = !settings.groupFolded;
+      saveJsonStorage(STORAGE_KEYS.settings, settings);
+      applyGroupFold();
     });
     document.getElementById("groupRead").addEventListener("click", (e) => {
       const row = e.target.closest("[data-ticker]");
