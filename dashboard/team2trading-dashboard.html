@@ -459,6 +459,41 @@
   .ev-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: #8b93a0; }
   .ev-dot.long { background: var(--up); } .ev-dot.short { background: var(--down); } .ev-dot.risk { background: #f59e0b; }
   .act-more { margin-top: 10px; }
+  /* Group read: the open tab at a glance (lean, trades that are on, armed breaks, results). */
+  .view-grid:not(.view-focus) .layout { grid-template-areas: "activity" "panels"; gap: 16px; }
+  .activity { container-type: inline-size; padding: 12px 16px; }
+  .gr-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+  .gr-lean { font-size: 18px; font-weight: 800; letter-spacing: -0.01em; }
+  .gr-lean.long { color: var(--up-strong); } .gr-lean.short { color: var(--down-strong); }
+  .gr-sub { font-size: 12.5px; font-weight: 500; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .gr-bar { display: flex; height: 8px; margin: 8px 0 10px; border-radius: 999px; overflow: hidden; background: var(--surface-2); border: 1px solid var(--border); }
+  .gr-bar i { display: block; height: 100%; }
+  .gr-bar .long { background: var(--up); } .gr-bar .short { background: var(--down); }
+  .gr-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px 20px; }
+  @container (min-width: 700px) {
+    .gr-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr) minmax(0, 1.1fr); }
+    .gr-cols.wide-on { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1.1fr); }
+  }
+  .gr-col h3 { margin: 0 0 6px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+  .gr-col h3 b { color: var(--text); }
+  .gr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .gr-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .gr-chip:hover { border-color: var(--text-muted); }
+  .gr-chip.long { border-color: var(--long-border, var(--up)); background: var(--up-bg); }
+  .gr-chip.short { border-color: var(--short-border, var(--down)); background: var(--down-bg); }
+  .gr-chip.long .gr-sym { color: var(--up-strong); } .gr-chip.short .gr-sym { color: var(--down-strong); }
+  .gr-sym { font-weight: 800; }
+  .gr-note { font-weight: 500; color: var(--text-muted); }
+  .gr-new { padding: 0 6px; border-radius: 999px; background: var(--accent, #e8590c); color: #fff; font-size: 10.5px; font-weight: 800; }
+  .gr-empty, .gr-line { font-size: 12.5px; font-weight: 500; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .gr-line + .gr-line { margin-top: 4px; }
+  .gr-line b { color: var(--text); } .gr-line .up { color: var(--up-strong); font-weight: 700; } .gr-line .dn { color: var(--down-strong); font-weight: 700; }
+  .act-fold { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
+  .act-fold summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
+  .act-fold summary::-webkit-details-marker { display: none; }
+  .act-fold summary::after { content: "Show"; } .act-fold[open] summary::after { content: "Hide"; }
+  .act-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+  .act-foot .act-more { margin-top: 0; }
   /* Compact dashboard (the layout the user chose): a centred, narrower page with tighter cards,
      three charts across on every tab but Focus. Phones keep their own single-column layout. */
   @media (min-width: 900px) {
@@ -757,13 +792,16 @@
       <div id="watchList"></div>
     </aside>
 
-    <aside class="activity" aria-label="Activity">
-      <div class="side-title">
-        <span>Activity today (<span id="alertLogCount">0</span>)</span>
-        <button type="button" id="clearLogBtn" class="link-btn">Clear</button>
-      </div>
-      <div id="alertLogBody"></div>
-      <button type="button" id="alertLogMoreBtn" class="link-btn act-more" hidden>Show all</button>
+    <aside class="activity" aria-label="Group read">
+      <div id="groupRead" class="group-read"></div>
+      <details class="act-fold">
+        <summary><span>Activity log (<span id="alertLogCount">0</span>)</span></summary>
+        <div id="alertLogBody"></div>
+        <div class="act-foot">
+          <button type="button" id="alertLogMoreBtn" class="link-btn act-more" hidden>Show all</button>
+          <button type="button" id="clearLogBtn" class="link-btn">Clear</button>
+        </div>
+      </details>
     </aside>
   </main>
 <script>
@@ -2650,6 +2688,106 @@
     }
   }
 
+  /*GROUP_READ_START*/
+  // The open tab at a glance. Display only: it counts what each card already shows (the break a
+  // ticker is holding right now, the entry's state) and never changes a signal.
+  // One side needs this many times the other's breaks before the group "leans" that way.
+  const GROUP_LEAN_RATIO = 2;
+  function groupRead(rows) {
+    const live = rows.filter((r) => r.hasData);
+    const longs = live.filter((r) => r.leanDir === "LONG").length;
+    const shorts = live.filter((r) => r.leanDir === "SHORT").length;
+    let lean = "none";
+    if (longs + shorts > 0) {
+      lean = longs > shorts && longs >= shorts * GROUP_LEAN_RATIO ? "long"
+        : shorts > longs && shorts >= longs * GROUP_LEAN_RATIO ? "short" : "mixed";
+    }
+    const sign = (dir) => (dir === "SHORT" ? -1 : 1);
+    // Trades that are on: the newest entries (still takeable) first.
+    const on = live.filter((r) => r.kind === "live")
+      .sort((a, b) => Number(Boolean(b.fresh)) - Number(Boolean(a.fresh)) || (b.entryTs || 0) - (a.entryTs || 0));
+    // Broke a level, no trade on yet: the biggest mover that way first.
+    const ready = live.filter((r) => r.kind !== "live" && !r.closed && r.armedDir)
+      .sort((a, b) => (b.chg || 0) * sign(b.armedDir) - (a.chg || 0) * sign(a.armedDir));
+    const done = { target: 0, gain: 0, flat: 0, failed: 0 };
+    for (const r of live) if (r.kind in done) done[r.kind] += 1;
+    const byChg = live.slice().sort((a, b) => (b.chg || 0) - (a.chg || 0));
+    return {
+      total: rows.length, loaded: live.length, longs, shorts, none: live.length - longs - shorts, lean,
+      avgChg: live.length ? live.reduce((sum, r) => sum + (r.chg || 0), 0) / live.length : 0,
+      strongest: byChg.length > 1 ? byChg[0] : null, weakest: byChg.length > 1 ? byChg[byChg.length - 1] : null,
+      on, ready, done,
+    };
+  }
+  /*GROUP_READ_END*/
+
+  const GROUP_NAMES = { focus: "Your list", grid: "The 3 indexes", mag7: "Mag 7", all: "All stocks", etf: "ETFs" };
+  const GROUP_CHIPS_MAX = 8;
+  function groupRows() {
+    const nowSec = Date.now() / 1000;
+    return viewSymbols().filter((sym) => state.tickers[sym] && !state.tickers[sym].noSource).map((sym) => {
+      const a = state.tickers[sym].analysis;
+      if (!a) return { sym, hasData: false };
+      const fb = firstBreakOf(a);
+      const dec = deriveDecision(a, a.lastPrice);
+      const entry = a.entries.find((e) => e.status === "OPEN");
+      let armed = null;
+      for (const lv of Object.values(a.levels || {})) {
+        if (lv && lv.armedDir && (!armed || (lv.armedTs || 0) > (armed.armedTs || 0))) armed = lv;
+      }
+      return {
+        sym, hasData: true, closed: Boolean(a.sessionClosed), kind: dec.kind,
+        // The break it is holding now; after the close, the day's first break.
+        leanDir: a.sessionClosed ? (fb ? fb.dir : null) : (armed ? armed.armedDir : null),
+        armedDir: armed ? armed.armedDir : null, armedLevel: armed ? armed.name : "",
+        chg: a.priorClose > 0 ? ((a.lastPrice - a.priorClose) / a.priorClose) * 100 : 0,
+        side: entry ? entry.dir : null, entryTs: entry ? entry.entryTs : 0,
+        entryPrice: entry ? entry.entryPrice : null,
+        toTargetPct: entry && Number.isFinite(entry.targetPrice) && a.lastPrice > 0 ? (Math.abs(entry.targetPrice - a.lastPrice) / a.lastPrice) * 100 : null,
+        fresh: Boolean(entry && dec.kind === "live" && isFreshEntry({ ts: entry.entryTs }, nowSec)),
+      };
+    });
+  }
+
+  function renderGroupRead() {
+    const box = document.getElementById("groupRead");
+    if (!box) return;
+    const g = groupRead(groupRows());
+    const name = GROUP_NAMES[settings.view] || "Group";
+    if (!g.loaded) {
+      box.innerHTML = `<div class="gr-head"><span class="gr-lean">${name}</span><span class="gr-sub">${g.total ? "Getting today's prices." : "Add a ticker to read the group."}</span></div>`;
+      return;
+    }
+    const pct = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}%`;
+    const leanText = { long: "leans long", short: "leans short", mixed: "is split", none: "holds no 15min break" }[g.lean];
+    const sub = [`${g.longs} holding above`, `${g.shorts} holding below`, `${g.none} no break`, `avg ${pct(g.avgChg)} today`];
+    if (g.loaded < g.total) sub.push(`${g.loaded} of ${g.total} loaded`);
+    const chip = (r, dir, note, isNew) => `<button type="button" class="gr-chip ${dir === "SHORT" ? "short" : "long"}" data-ticker="${r.sym}"><span class="gr-sym">${dir === "SHORT" ? "▼" : "▲"} ${r.sym}</span><span class="gr-note">${note}</span>${isNew ? '<span class="gr-new">NEW</span>' : ""}</button>`;
+    const more = (list) => (list.length > GROUP_CHIPS_MAX ? `<span class="gr-chip gr-note">+${list.length - GROUP_CHIPS_MAX} more</span>` : "");
+    const onHtml = g.on.length
+      ? g.on.slice(0, GROUP_CHIPS_MAX).map((r) => chip(r, r.side, `in ${fmtPrice(r.entryPrice)}${r.toTargetPct === null ? "" : ` · ${r.toTargetPct.toFixed(2)}% to target`}`, r.fresh)).join("") + more(g.on)
+      : '<span class="gr-empty">No trade is on.</span>';
+    const levelWord = { PDH: "yesterday's high", PDL: "yesterday's low", PMH: "premarket high", PML: "premarket low" };
+    const readyHtml = g.ready.length
+      ? g.ready.slice(0, GROUP_CHIPS_MAX).map((r) => chip(r, r.armedDir, `${r.armedDir === "SHORT" ? "below" : "above"} ${levelWord[r.armedLevel] || r.armedLevel} · ${pct(r.chg)}`, false)).join("") + more(g.ready)
+      : '<span class="gr-empty">Nothing armed.</span>';
+    const d = g.done;
+    const doneParts = [d.target && `<b>${d.target}</b> hit target`, d.gain && `<b>${d.gain}</b> out with a gain`, d.flat && `<b>${d.flat}</b> break-even`, d.failed && `<b>${d.failed}</b> failed`].filter(Boolean);
+    const mover = (r) => `<button type="button" class="link-btn" data-ticker="${r.sym}"><b>${r.sym}</b> <span class="${r.chg >= 0 ? "up" : "dn"}">${pct(r.chg)}</span></button>`;
+    const total = g.longs + g.shorts + g.none;
+    box.innerHTML = `
+      <div class="gr-head"><span class="gr-lean ${g.lean}">${name} ${leanText}</span><span class="gr-sub">${sub.join(" · ")}</span></div>
+      <div class="gr-bar" role="img" aria-label="${g.longs} holding above, ${g.none} no break, ${g.shorts} holding below"><i class="long" style="width:${(g.longs / total) * 100}%"></i><i style="width:${(g.none / total) * 100}%"></i><i class="short" style="width:${(g.shorts / total) * 100}%"></i></div>
+      <div class="gr-cols ${g.on.length > g.ready.length ? "wide-on" : ""}">
+        <div class="gr-col"><h3>Trade is on <b>${g.on.length}</b></h3><div class="gr-chips">${onHtml}</div></div>
+        <div class="gr-col"><h3>Armed · wait for the pullback <b>${g.ready.length}</b></h3><div class="gr-chips">${readyHtml}</div></div>
+        <div class="gr-col"><h3>Today so far</h3>
+          <div class="gr-line">${doneParts.length ? doneParts.join(" · ") : "No finished trades."}</div>
+          ${g.strongest ? `<div class="gr-line">Strongest ${mover(g.strongest)} · Weakest ${mover(g.weakest)}</div>` : ""}
+        </div>
+      </div>`;
+  }
+
   let showAllActivity = false;
   function describeAlert(row) {
     const isLong = row.side === "CALL" || row.side === "LONG";
@@ -2666,6 +2804,7 @@
   }
 
   function renderAlertLog() {
+    renderGroupRead();
     const body = document.getElementById("alertLogBody");
     const countEl = document.getElementById("alertLogCount");
     const moreBtn = document.getElementById("alertLogMoreBtn");
@@ -3698,6 +3837,7 @@
     const perPage = settings.view === "etf" ? ETF_PER_PAGE : ALL_PER_PAGE;
     const pages = Math.max(1, Math.ceil(allOrder.length / perPage));
     allPageIdx = Math.min(Math.max(0, allPageIdx), pages - 1);
+    renderGroupRead();
     const from = paged ? allPageIdx * perPage : 0, to = paged ? from + perPage : allShown;
     const shown = new Set(allOrder.slice(from, to));
     allOrder.forEach((sym, i) => {
@@ -4497,6 +4637,10 @@
     document.getElementById("alertBannerView").addEventListener("click", (e) => {
       const sym = e.currentTarget.parentElement.dataset.ticker;
       if (sym) setFocus(sym);
+    });
+    document.getElementById("groupRead").addEventListener("click", (e) => {
+      const row = e.target.closest("[data-ticker]");
+      if (row) setFocus(row.dataset.ticker);
     });
     document.getElementById("alertLogBody").addEventListener("click", (e) => {
       const row = e.target.closest("[data-ticker]");

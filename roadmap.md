@@ -147,3 +147,4 @@
 - [x] Dark mode: stronger contrast across pages, less chart haze, and sharp rendering verified.
 - [x] Dark mode: slightly frostier cards and muted, readable alert banners without neon pulsing.
 - [x] Dark mode: clearer text with native font smoothing, without blurring card contents or charts.
+- [x] Focused: activity list replaced by a group read (lean, trades on, armed, results) on every tab.
