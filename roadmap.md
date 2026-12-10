@@ -143,3 +143,4 @@
 - [x] Potter: a box counts only after an impulse candle that left empty space, followed by the bouncing consolidation (all timeframes)
 - [x] Matty: top of the page rebuilt as an urgent trade ticket plus one decision board
 - [x] Focused: shorten every card, fold secondary chart tools, and correct fractional-density canvas sizing.
+- [x] Focused: reduce all cards a little further and verify charts stay crisp at the user's screen density.
