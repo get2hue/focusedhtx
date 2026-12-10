@@ -476,10 +476,12 @@
   .gr-bar { display: flex; height: 8px; margin: 8px 0 10px; border-radius: 999px; overflow: hidden; background: var(--surface-2); border: 1px solid var(--border); }
   .gr-bar i { display: block; height: 100%; }
   .gr-bar .long { background: var(--up); } .gr-bar .short { background: var(--down); }
-  .gr-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px 20px; }
-  @container (min-width: 700px) {
-    .gr-cols { grid-template-columns: minmax(0, 1.4fr) minmax(0, 2fr) minmax(0, 1fr); }
-    .gr-cols.wide-on { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1.1fr); }
+  .gr-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px 28px; }
+  .gr-col.done { padding: 6px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; }
+  .gr-col.done h3 { margin: 0; } .gr-col.done .gr-line + .gr-line { margin-top: 0; }
+  @container (min-width: 860px) {
+    .gr-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .gr-col.done { grid-column: 1 / -1; }
   }
   .gr-col h3 { margin: 0 0 6px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
   .gr-col h3 b { color: var(--text); }
@@ -502,7 +504,7 @@
   .gr-sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px 28px; margin-bottom: 8px; }
   @container (min-width: 860px) { .gr-sides { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .gr-sides h3 { margin: 0 0 4px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
-  .gr-srow { display: grid; grid-template-columns: minmax(0, 1fr) 126px; align-items: center; gap: 8px; border-top: 1px solid var(--border); }
+  .gr-srow { display: grid; grid-template-columns: minmax(0, 1fr) 126px; align-items: start; gap: 8px; border-top: 1px solid var(--border); }
   .gr-srow[data-picked="true"] { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent, #e8590c); }
   .gr-sbtn { display: grid; grid-template-columns: 18px minmax(0, 1.5fr) minmax(40px, 1fr) 62px; grid-template-areas: "rank name meter chg" ". breadth breadth breadth"; align-items: center; gap: 0 8px; padding: 5px 4px; text-align: left; min-width: 0; }
   .gr-sbtn:hover .gr-sname { text-decoration: underline; }
@@ -515,14 +517,15 @@
   .gr-srow.up .gr-schg { color: var(--up-strong); } .gr-srow.dn .gr-schg { color: var(--down-strong); }
   .gr-sbreadth { grid-area: breadth; font-size: 11.5px; font-weight: 500; color: var(--text-muted); font-variant-numeric: tabular-nums; }
   .gr-sbreadth b { color: var(--text); }
-  .gr-slead { width: 100%; text-align: center; overflow: hidden; text-overflow: ellipsis; padding: 3px 6px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .gr-slead { margin-top: 4px; width: 100%; text-align: center; overflow: hidden; text-overflow: ellipsis; padding: 3px 6px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .gr-srow.up .gr-slead { color: var(--up-strong); } .gr-srow.dn .gr-slead { color: var(--down-strong); }
   .gr-slead:hover { border-color: var(--text-muted); }
   .gr-chip { max-width: 100%; overflow: hidden; }
   .gr-chip .gr-note { overflow: hidden; text-overflow: ellipsis; }
   .gr-scope .link-btn { margin-left: 10px; text-transform: none; letter-spacing: 0; }
   .gr-scope { margin-bottom: 8px; color: var(--text); font-size: 13px; }
-  .gr-legend { display: flex; flex-wrap: wrap; gap: 3px 16px; margin: 0 0 8px; padding: 6px 0 0; border-top: 1px solid var(--border); list-style: none; font-size: 11.5px; font-weight: 500; line-height: 1.35; color: var(--text-muted); }
+  .gr-legend { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px 28px; margin: 0 0 8px; padding: 6px 0 0; border-top: 1px solid var(--border); list-style: none; font-size: 11.5px; font-weight: 500; line-height: 1.35; color: var(--text-muted); }
+  @container (min-width: 860px) { .gr-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .gr-legend b { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
   .activity.folded :is(.gr-sec-head, .gr-sides, .gr-verdict, .gr-scope, .gr-legend) { display: none; }
   .act-fold { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
@@ -2940,13 +2943,13 @@
       <div class="gr-head"><span class="gr-lean ${g.lean}">${name} ${leanText}</span><span class="gr-sub">${sub.join(" · ")}</span></div>
       <div class="gr-bar" role="img" aria-label="${g.longs} holding above, ${g.none} no break, ${g.shorts} holding below"><i class="long" style="width:${(g.longs / total) * 100}%"></i><i style="width:${(g.none / total) * 100}%"></i><i class="short" style="width:${(g.shorts / total) * 100}%"></i></div>
       ${sectorHtml}
-      <div class="gr-cols ${g.on.length > g.ready.length ? "wide-on" : ""}">
-        <div class="gr-col"><h3>Trade is on <b>${g.on.length}</b></h3><div class="gr-chips">${onHtml}</div></div>
-        <div class="gr-col"><h3>Armed · wait for the pullback <b>${g.ready.length}</b></h3><div class="gr-chips">${readyHtml}</div></div>
-        <div class="gr-col"><h3>Today so far</h3>
+      <div class="gr-cols">
+        <div class="gr-col done"><h3>Today so far</h3>
           <div class="gr-line">${doneParts.length ? doneParts.join(" · ") : "No finished trades."}</div>
           ${g.strongest ? `<div class="gr-line">Strongest ${mover(g.strongest)} · Weakest ${mover(g.weakest)}</div>` : ""}
         </div>
+        <div class="gr-col"><h3>Trade is on <b>${g.on.length}</b></h3><div class="gr-chips">${onHtml}</div></div>
+        <div class="gr-col"><h3>Armed · wait for the pullback <b>${g.ready.length}</b></h3><div class="gr-chips">${readyHtml}</div></div>
       </div>`;
   }
 
