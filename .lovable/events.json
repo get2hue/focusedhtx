@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "events": {
+    "project.card_filter_changed": {
+      "event_schema_version": 1,
+      "description": "A trader switched the Long breaks, Short breaks or PM gappers filter on or off above the ticker cards.",
+      "privacy": {
+        "contains_pii": false,
+        "purpose": "product_analytics"
+      },
+      "properties_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "filter": {
+            "type": "string"
+          },
+          "matching_tickers": {
+            "type": "integer"
+          },
+          "sector": {
+            "type": "string"
+          },
+          "sort": {
+            "type": "string"
+          },
+          "tab": {
+            "type": "string"
+          },
+          "turned_on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "filter",
+          "turned_on"
+        ],
+        "type": "object"
+      }
+    },
+    "project.card_sort_changed": {
+      "event_schema_version": 1,
+      "description": "A trader changed the Sort by choice above the ticker cards.",
+      "privacy": {
+        "contains_pii": false,
+        "purpose": "product_analytics"
+      },
+      "properties_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "matching_tickers": {
+            "type": "integer"
+          },
+          "sector": {
+            "type": "string"
+          },
+          "sort": {
+            "type": "string"
+          },
+          "tab": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sort"
+        ],
+        "type": "object"
+      }
+    },
+    "project.sector_cleared": {
+      "event_schema_version": 1,
+      "description": "A trader cleared the picked sector and went back to all stocks.",
+      "privacy": {
+        "contains_pii": false,
+        "purpose": "product_analytics"
+      },
+      "properties_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "matching_tickers": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "matching_tickers"
+        ],
+        "type": "object"
+      }
+    },
+    "project.sector_selected": {
+      "event_schema_version": 1,
+      "description": "A trader picked a sector in the All tab's group read, narrowing the ticker cards to that sector.",
+      "privacy": {
+        "contains_pii": false,
+        "purpose": "product_analytics"
+      },
+      "properties_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "gap_filter": {
+            "type": "boolean"
+          },
+          "long_filter": {
+            "type": "boolean"
+          },
+          "matching_tickers": {
+            "type": "integer"
+          },
+          "sector": {
+            "type": "string"
+          },
+          "short_filter": {
+            "type": "boolean"
+          },
+          "sort": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sector",
+          "matching_tickers"
+        ],
+        "type": "object"
+      }
+    }
+  }
+}

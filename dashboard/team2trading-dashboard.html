@@ -390,7 +390,7 @@
 
   /* Chart */
   .chart-box { position: relative; width: 100%; height: 560px; background: var(--surface); user-select: none; overflow: hidden; border-radius: 12px; box-shadow: var(--shadow); }
-  .chart-box canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: pan-y; }
+  .chart-box canvas { position: absolute; left: 0; top: 0; display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: pan-y; }
   .chart-ohlc { position: absolute; top: 8px; left: 10px; pointer-events: none; max-width: calc(100% - 110px); display: flex; flex-direction: column; gap: 3px; }
   .ohlc-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; background: var(--overlay); padding: 3px 8px; border-radius: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
   .chart-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 18px; text-align: center; background: var(--surface-2); color: var(--text-muted); font-size: 13.5px; }
@@ -2445,8 +2445,8 @@
         // Drop shadow under the pill, then a thin contrasting outline around it.
         ctx.save();
         ctx.shadowColor = settings.theme === "dark" ? "rgba(0,0,0,0.4)" : "rgba(44,49,56,0.45)";
-        ctx.shadowBlur = settings.theme === "dark" ? 2 : 8;
-        ctx.shadowOffsetY = 3;
+        ctx.shadowBlur = 2;
+        ctx.shadowOffsetY = 1;
         ctx.fill();
         ctx.restore();
         // Same outline as the countdown pill: a gap ring, then the box outline colour around it.
@@ -3255,6 +3255,7 @@
       saveJsonStorage(STORAGE_KEYS.settings, settings);
       allShown = ALL_PAGE; allPageIdx = 0;
       layoutAll();
+      try { window.parent.__lovableEvents?.track?.("project.card_sort_changed", { sort: settings.sort, tab: settings.view, sector: groupSector || "none", matching_tickers: allOrder.length }); } catch { /* tracking never blocks the page */ }
     });
     grid.querySelectorAll(".chip-btn").forEach((btn) => {
       const key = btn.dataset.filter;
@@ -3280,6 +3281,7 @@
         }
         allShown = ALL_PAGE; allPageIdx = 0;
         layoutAll();
+        try { window.parent.__lovableEvents?.track?.("project.card_filter_changed", { filter: key, turned_on: Boolean(fl[key]), tab: settings.view, sector: groupSector || "none", matching_tickers: allOrder.length, sort: settings.sort }); } catch { /* tracking never blocks the page */ }
       });
     });
     const turnPage = (by) => {
@@ -3518,14 +3520,8 @@
       });
 
       // Resize observer
-      // The exact size of the canvas in screen pixels keeps the drawing 1:1 with the screen (no stretch blur).
-      const ro = new ResizeObserver((entries) => {
-        const px = entries[0] && entries[0].devicePixelContentBoxSize && entries[0].devicePixelContentBoxSize[0];
-        tState.devPx = px ? { w: px.inlineSize, h: px.blockSize } : null;
-        redrawChartCanvas(sym);
-      });
-      try { ro.observe(canvas, { box: "device-pixel-content-box" }); }
-      catch (e) { ro.observe(canvas); }
+      // The canvas is re-fitted to whole screen pixels whenever its box changes size.
+      new ResizeObserver(() => redrawChartCanvas(sym)).observe(tState.dom.chartBox);
       visObserver.observe(tState.dom.chartBox);
       tState.dom.name.textContent = tState.name;
       if (tState.analysis) tState.dirty = true;
@@ -3540,6 +3536,17 @@
       t.dirty = true;
     }
   }
+
+  /*PIXEL_SNAP_START*/
+  // Fits a drawing surface onto whole screen pixels. `start` and `size` are in CSS px, `dpr` is screen pixels per CSS px.
+  // Returns the CSS shift that puts its first edge on a pixel, and how many whole pixels fit after that edge.
+  function pixelSnap(start, size, dpr) {
+    const edge = start * dpr;
+    const first = Math.ceil(edge - 0.01);
+    const px = Math.max(1, Math.floor(edge + size * dpr + 0.01) - first);
+    return { shift: (first - edge) / dpr, px };
+  }
+  /*PIXEL_SNAP_END*/
 
   function redrawChartCanvas(sym) {
     const t = state.tickers[sym];
@@ -3559,24 +3566,28 @@
     t.dom.empty.classList.add("hidden");
     if (!t.visible) return;
     const canvas = t.dom.canvas;
-    // Measure the canvas itself: fractional CSS sizes matter at non-integer screen densities.
-    const screenDpr = window.devicePixelRatio || 1;
-    const dpr = screenDpr;
-    const boxRect = canvas.getBoundingClientRect();
+    // A canvas that starts between two screen pixels is smeared by the browser, so it is moved onto
+    // whole pixels inside its box and given exactly one bitmap pixel per screen pixel.
+    const dpr = window.devicePixelRatio || 1;
+    const box = t.dom.chartBox;
+    const boxRect = box.getBoundingClientRect();
     if (!boxRect.width || !boxRect.height) return;
-    // The browser's own pixel count is used only when it agrees with the measured size.
-    const exact = t.devPx && dpr === screenDpr && Math.abs(t.devPx.w - boxRect.width * dpr) <= 2 && Math.abs(t.devPx.h - boxRect.height * dpr) <= 2;
-    const pw = exact ? t.devPx.w : Math.round(boxRect.width * dpr);
-    const ph = exact ? t.devPx.h : Math.round(boxRect.height * dpr);
-    const w = boxRect.width;
-    const h = boxRect.height;
-    if (canvas.width !== Math.max(1, pw) || canvas.height !== Math.max(1, ph)) {
-      canvas.width = Math.max(1, pw);
-      canvas.height = Math.max(1, ph);
+    const sx = pixelSnap(boxRect.left + box.clientLeft + window.scrollX, boxRect.width - box.clientLeft * 2, dpr);
+    const sy = pixelSnap(boxRect.top + box.clientTop + window.scrollY, boxRect.height - box.clientTop * 2, dpr);
+    const w = sx.px / dpr;
+    const h = sy.px / dpr;
+    const css = `left:${sx.shift}px;top:${sy.shift}px;width:${w}px;height:${h}px`;
+    if (canvas.dataset.fit !== css) {
+      canvas.dataset.fit = css;
+      Object.assign(canvas.style, { left: `${sx.shift}px`, top: `${sy.shift}px`, width: `${w}px`, height: `${h}px` });
+    }
+    if (canvas.width !== sx.px || canvas.height !== sy.px) {
+      canvas.width = sx.px;
+      canvas.height = sy.px;
     }
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const series = chartSeries(t.analysis, t.tf);
     if (!t.viewport || !t.viewDef) resetView(t);
@@ -4045,6 +4056,12 @@
     allShown = ALL_PAGE;
     layoutAll();
     document.getElementById("allTitle").scrollIntoView({ behavior: "smooth", block: "start" });
+    // The tracker lives on the page that holds this dashboard.
+    const fl = settings.filters;
+    try {
+      if (groupSector) window.parent.__lovableEvents?.track?.("project.sector_selected", { sector: groupSector, matching_tickers: allOrder.length, long_filter: Boolean(fl.long), short_filter: Boolean(fl.short), gap_filter: Boolean(fl.gap), sort: settings.sort });
+      else window.parent.__lovableEvents?.track?.("project.sector_cleared", { matching_tickers: allOrder.length });
+    } catch { /* tracking never blocks the page */ }
   }
 
   function applyView() {
