@@ -51,7 +51,9 @@ export type Level = Zone & { tf: Tf; kind: "resistance" | "support"; touches: nu
 type Pivot = { t: number; price: number; kind: "H" | "L" };
 
 /** Prior highs and lows: a candle whose high (low) beats `span` candles on each side. */
-export function pivots(bars: Bar[], span: number): Pivot[] {
+export function pivots(bars: Bar[], span: number, body = false): Pivot[] {
+  // Standard levels plot off candle bodies (where buyers and sellers transacted); wicks are read only for trapped impulse levels and sweeps.
+  const top = (b: Bar) => (body ? Math.max(b.o, b.c) : b.h), bot = (b: Bar) => (body ? Math.min(b.o, b.c) : b.l);
   const out: Pivot[] = [];
   for (let i = span; i < bars.length - span; i++) {
     const b = bars[i]!;
@@ -59,11 +61,11 @@ export function pivots(bars: Bar[], span: number): Pivot[] {
     for (let j = i - span; j <= i + span; j++) {
       if (j === i) continue;
       const o = bars[j]!;
-      if (j < i ? o.h > b.h : o.h >= b.h) hi = false;
-      if (j < i ? o.l < b.l : o.l <= b.l) lo = false;
+      if (j < i ? top(o) > top(b) : top(o) >= top(b)) hi = false;
+      if (j < i ? bot(o) < bot(b) : bot(o) <= bot(b)) lo = false;
     }
-    if (hi) out.push({ t: b.t, price: b.h, kind: "H" });
-    if (lo) out.push({ t: b.t, price: b.l, kind: "L" });
+    if (hi) out.push({ t: b.t, price: top(b), kind: "H" });
+    if (lo) out.push({ t: b.t, price: bot(b), kind: "L" });
   }
   return out;
 }
@@ -90,7 +92,7 @@ function cluster(points: Pivot[], tol: number): (Zone & { touches: number; lastT
 export function findLevels(bars: Candle[], tf: "W" | "D" | "4H" | "1H", cfg: MattyConfig = MATTY_CONFIG): Level[] {
   const use = bars.slice(-cfg.levelLookback[tf]);
   const tol = cfg.zoneAtr * atr(use, cfg.atrPeriod);
-  const ps = pivots(use, cfg.pivotSpan);
+  const ps = pivots(use, cfg.pivotSpan, true);
   return (["H", "L"] as const).flatMap((kind) => cluster(ps.filter((p) => p.kind === kind), tol).map((z): Level => ({ ...z, tf, kind: kind === "H" ? "resistance" : "support", major: z.touches >= cfg.majorTouches })));
 }
 
@@ -274,6 +276,18 @@ export function findImpulse(bars: Candle[], tf: "W" | "D", cfg: MattyConfig = MA
     if (range >= cfg.impulseAtrMult * atr(bars, cfg.atrPeriod, i) && range >= cfg.impulseMedianMult * med && Math.abs(b.c - b.o) >= cfg.impulseBodyPct * range) {
       return { tf, up: b.c > b.o, high: b.h, low: b.l, start: b.o, close: b.c, t: b.t, end: b.end, index: i };
     }
+    // A burst: a few candles in a row the same way that together travel abnormally far (his ARM example ran for two weeks).
+    const up = b.c > b.o;
+    let hi = b.h, lo = b.l;
+    for (let k = 1; k < cfg.impulseBurstBars && i - k >= cfg.atrPeriod; k++) {
+      const f = bars[i - k]!;
+      if (f.c > f.o !== up) break;
+      hi = Math.max(hi, f.h); lo = Math.min(lo, f.l);
+      const a = atr(bars, cfg.atrPeriod, i - k);
+      if (hi - lo >= cfg.impulseBurstAtr * a && Math.abs(b.c - f.o) >= cfg.impulseBodyPct * (hi - lo)) {
+        return { tf, up, high: hi, low: lo, start: f.o, close: b.c, t: f.t, end: b.end, index: i };
+      }
+    }
   }
   return null;
 }
@@ -291,7 +305,7 @@ export function getMoneySignal(ticker: string, tf: "W" | "D", bars: Candle[], da
   if (s * live <= start) return null; // already filled back to where it started
   const before = daily.filter((b) => b.t < imp.t).slice(-cfg.trappedLookbackDays);
   const inside = pivots(before, cfg.pivotSpan).filter((p) => p.price > imp.low && p.price < imp.high);
-  const trapped = cluster(inside, cfg.zoneAtr * atr(before, cfg.atrPeriod)).filter((z) => z.touches >= cfg.majorTouches).sort((a, b) => s * b.mid - s * a.mid);
+  const trapped = cluster(inside, cfg.zoneAtr * atr(before, cfg.atrPeriod)).filter((z) => z.touches >= cfg.trappedMinTouches).sort((a, b) => s * b.mid - s * a.mid);
   const first = trapped[0];
   if (!first) return null;
   const fLow = imp.up ? first.low : -first.high, fHigh = imp.up ? first.high : -first.low;

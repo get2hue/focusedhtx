@@ -37,7 +37,12 @@ export const MATTY_CONFIG = {
   impulseBodyPct: 0.5,
   /** Candles back an impulse may be, per timeframe. */
   impulseLookback: { W: 4, D: 10 },
+  /** A burst impulse: up to this many candles in a row the same way, together this many ATRs tall. */
+  impulseBurstBars: 3,
+  impulseBurstAtr: 4,
   trappedLookbackDays: 120,
+  /** Touches a trapped level inside the impulse needs; more touches rank it higher, three is not required. */
+  trappedMinTouches: 2,
   /** Blind Man: how far (5-minute ATRs) a wick must pass the zone, how many 5-minute candles it may stay beyond, stop buffer. */
   sweepAtr: 0.1,
   sweepMaxBars: 6,
