@@ -20,7 +20,7 @@ export const MATTY_CONFIG = {
   boxMaxAtr: 4,
   /** Sideways check: each third of the box must be centred within this share of its height from the middle. */
   boxDriftPct: 0.2,
-  boxMinTests: 2,
+  boxMinTests: 3,
   boxTouchPct: 0.15,
   /** A trigger stays actionable for this many closed candles. */
   freshBars: 3,

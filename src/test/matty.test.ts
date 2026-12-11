@@ -10,7 +10,7 @@ const days = (rows: OHLC[]) => series(rows, 86400).map((b) => ({ ...b, end: b.t 
 const flat = (n: number, p: number, half = 0.5): OHLC[] => Array.from({ length: n }, () => [p, p + half, p - half, p] as OHLC);
 /** A sideways range between 100 and 110 with three tests of each side. */
 const boxRows = (): OHLC[] => {
-  const closes = [102, 105, 108, 109, 106, 103, 101, 102, 105, 108, 109, 106, 103, 101, 102, 105, 108, 109, 106, 103, 101, 104];
+  const closes = [102, 105, 108, 109, 106, 103, 101, 102, 105, 108, 109, 106, 103, 101, 102, 105, 108, 109, 106, 103, 101, 104, 105];
   return closes.map((c, i) => { const o = closes[i - 1] ?? c; return [o, Math.min(110, Math.max(o, c) + 1), Math.max(100, Math.min(o, c) - 1), c] as OHLC; });
 };
 const level = (low: number, high: number): Level => ({ tf: "D", kind: "support", low, high, mid: (low + high) / 2, touches: 3, lastTouch: BASE, major: true });

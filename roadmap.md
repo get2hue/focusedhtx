@@ -1,5 +1,9 @@
 # Roadmap
 
+- [x] Matty: fold arrows for the best-setup ticket and action board, folded by default.
+- [ ] Matty: require three genuine, separate bounces on both box edges and reject false box setups.
+- [ ] Matty: review the uploaded playbook and correct level eligibility, box targets and sweep confirmation against it.
+
 - [x] Focused: 5-minute chart option between 15m and 2m, using the 15m card layout
 
 - [x] Focused: solid 2px PMH/PML/PDH/PDL on every chart and taller charts for clearer candles

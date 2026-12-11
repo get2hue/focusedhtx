@@ -139,6 +139,8 @@ export type Signal = {
   bars: Candle[]; chartTf: Tf;
   /** Time of the first candle of the zone on the chart (a box starts where its range starts). */
   zoneFrom?: number;
+  boxBars?: number;
+  boxHeight?: number;
 };
 type Draft = Omit<Signal, "premiumStop" | "thin" | "flow" | "risk">;
 function finish(d: Draft, thin: Zone[], cfg: MattyConfig): Signal {
@@ -157,11 +159,15 @@ const px = (n: number) => n.toFixed(2);
 // ---- setup 1: box breakout ----
 export type Box = { start: number; end: number; top: number; bottom: number; topTests: number; bottomTests: number };
 function edgeTests(bars: Bar[], s: number, e: number, edge: number, top: boolean, tol: number, mid: number): number {
-  let n = 0, armed = true;
+  let n = 0, contact = false;
   for (let i = s; i <= e; i++) {
-    const b = bars[i]!;
-    if (top) { if (armed && b.h >= edge - tol) { n++; armed = false; } else if (b.l <= mid) armed = true; }
-    else if (armed && b.l <= edge + tol) { n++; armed = false; } else if (!top && b.h >= mid) armed = true;
+    const b = bars[i];
+    if (!b) continue;
+    // Confirm a contact only after a later candle closes back toward the middle.
+    // A wide candle or several adjacent edge candles cannot rearm their own tap.
+    if (contact) {
+      if (top ? b.h < edge - tol && b.c <= mid : b.l > edge + tol && b.c >= mid) { n++; contact = false; }
+    } else if (top ? b.h >= edge - tol : b.l <= edge + tol) contact = true;
   }
   return n;
 }
@@ -194,9 +200,8 @@ export function boxSignal(ticker: string, tf: "D" | "4H" | "1H", bars: Candle[],
   const n = bars.length;
   const build = (box: Box, long: boolean, status: Status): Signal => {
     const edge = long ? box.top : box.bottom, height = box.top - box.bottom;
-    const next = nextLevels(levels, edge, long);
-    const measured = !next.length;
-    const t1 = next[0]?.mid ?? edge + (long ? height : -height), t2 = next[1]?.mid ?? (measured ? edge + (long ? 2 : -2) * height : null);
+    const next = nextLevels(levels.filter((l) => l.major), edge, long);
+    const t1 = next[0]?.mid ?? null, t2 = next[1]?.mid ?? null;
     const last15 = m15[m15.length - 1];
     const conf = !last15 ? "15m confirmation: no data" : (long ? last15.c > edge : last15.c < edge) ? "15m confirms" : "15m not confirming yet";
     const word = long ? "above the box top" : "below the box bottom";
@@ -205,8 +210,9 @@ export function boxSignal(ticker: string, tf: "D" | "4H" | "1H", bars: Candle[],
       : `${TF_NAME[tf]} box ${px(box.bottom)}–${px(box.top)} is still holding; nearest side is the ${long ? "top" : "bottom"}.`;
     return finish({
       ticker, setup: "Box", tf, status, side: long ? "Calls" : "Puts", zoneLow: box.bottom, zoneHigh: box.top, touches: long ? box.topTests : box.bottomTests,
-      trigger: edge, stop: edge, t1, t2, reason, bars, chartTf: tf, zoneFrom: bars[box.start]!.t,
-      detail: `${conf} · stop is a close back inside the box${measured ? " · no level beyond, targets use the box height" : ""}`,
+      trigger: edge, stop: edge, t1, t2, reason, bars, chartTf: tf, zoneFrom: bars[box.start]?.t ?? 0,
+      boxBars: box.end - box.start + 1, boxHeight: height,
+      detail: `${box.topTests} top bounces · ${box.bottomTests} bottom bounces · ${conf} · stop is a close back inside the box${!next.length ? " · no major target level available" : ""}`,
     }, thin, cfg);
   };
   for (let j = 1; j <= cfg.freshBars && n - 1 - j >= 0; j++) {
@@ -247,9 +253,8 @@ export function gapSignal(ticker: string, daily: Candle[], m15: Candle[], live: 
   const first = m15[firstI], last = m15[m15.length - 1];
   // The level standing in front of the fill: the gap day's first 15-minute high (upside fill) or low (downside fill).
   const trigger = first ? (long ? first.h : first.l) : long ? gap.low : gap.high;
-  const confirmed = Boolean(first && last && last !== first && (long ? last.c > trigger : last.c < trigger));
-  const near = Math.abs(live - trigger) <= cfg.gapReadyAtr * atr(daily, cfg.atrPeriod);
-  const status: Status = confirmed ? "TRIGGERED" : first && near ? "READY" : "WATCH";
+  const confirmed = Boolean(first && last && last !== first && (long ? last.c > trigger && live > trigger : last.c < trigger && live < trigger));
+  const status: Status = confirmed ? "TRIGGERED" : "WATCH";
   const mid = (gap.low + gap.high) / 2, pastMid = long ? live >= mid : live <= mid;
   const reason = status === "TRIGGERED" ? `A 15m candle closed ${long ? "above" : "below"} ${px(trigger)}, confirming the fill of the ${Math.abs(gap.pct).toFixed(1)}% gap ${gap.up ? "up" : "down"}.`
     : `Unfilled ${Math.abs(gap.pct).toFixed(1)}% gap ${gap.up ? "up" : "down"}; it needs a 15m close ${long ? "above" : "below"} ${px(trigger)} before the fill counts.`;
@@ -286,12 +291,12 @@ export function getMoneySignal(ticker: string, tf: "W" | "D", bars: Candle[], da
   if (s * live <= start) return null; // already filled back to where it started
   const before = daily.filter((b) => b.t < imp.t).slice(-cfg.trappedLookbackDays);
   const inside = pivots(before, cfg.pivotSpan).filter((p) => p.price > imp.low && p.price < imp.high);
-  const trapped = cluster(inside, cfg.zoneAtr * atr(before, cfg.atrPeriod)).sort((a, b) => s * b.mid - s * a.mid);
+  const trapped = cluster(inside, cfg.zoneAtr * atr(before, cfg.atrPeriod)).filter((z) => z.touches >= cfg.majorTouches).sort((a, b) => s * b.mid - s * a.mid);
   const first = trapped[0];
   if (!first) return null;
   const fLow = imp.up ? first.low : -first.high, fHigh = imp.up ? first.high : -first.low;
   const after = confirm.filter((b) => b.t >= imp.end);
-  let fired = false;
+  let fired = Boolean(after.length === 1 && after[0] && s * imp.close >= fLow && s * after[0].c < fLow);
   for (let k = Math.max(1, after.length - cfg.freshBars); k < after.length; k++) if (s * after[k]!.c < fLow && s * after[k - 1]!.c >= fLow) fired = true;
   const ready = cfg.readyAtr * atr(daily, cfg.atrPeriod), v = s * live;
   // A fade that price has taken back (back through the whole trapped level) is no longer fired.
@@ -319,7 +324,7 @@ function sweepLong(ses: Bar[], lo: number, mid: number, hi: number, buf: number,
     if (!(b.l < lo - buf && prevC > lo)) continue; // a wick through the zone, coming from the right side of it
     let ext = b.l, snap = -1;
     const lim = Math.min(ses.length - 1, i + cfg.sweepMaxBars - 1);
-    for (let j = i; j <= lim; j++) { ext = Math.min(ext, ses[j]!.l); if (ses[j]!.c > mid) { snap = j; break; } }
+    for (let j = i; j <= lim; j++) { ext = Math.min(ext, ses[j]!.l); if (ses[j]!.c > hi) { snap = j; break; } }
     if (snap < 0) {
       // Still beyond the level: waiting for the snap-back, or (too long) a real break, not a sweep.
       found = lim === ses.length - 1 ? { status: "READY", ext, entryI: lim, entry: mid, variant: "" } : null;
@@ -330,7 +335,7 @@ function sweepLong(ses: Bar[], lo: number, mid: number, hi: number, buf: number,
     const fvgs: { at: number; bottom: number; top: number }[] = [];
     for (let k = snap + 1; k < ses.length; k++) {
       const x = ses[k]!;
-      if (x.l < ext) { dead = true; break; }
+      if (x.l < ext || x.c <= lo) { dead = true; break; }
       // Later entries must come soon after the snap-back; a move long after the sweep is a different trade.
       const soon = k - snap <= cfg.sweepEntryBars;
       if (soon && x.l <= hi + buf && x.c > hi) { entryI = k; variant = "Retest hold"; }
@@ -345,7 +350,7 @@ function sweepLong(ses: Bar[], lo: number, mid: number, hi: number, buf: number,
 }
 /** Levels come from the Daily, Weekly and 4H; `m5` are closed regular-session 5-minute candles. No sweep = no trade. */
 export function blindManSignal(ticker: string, levels: Level[], m5: Candle[], live: number, dayAtr: number, thin: Zone[], cfg: MattyConfig = MATTY_CONFIG): Signal | null {
-  const majors = levels.filter((l) => l.major && l.tf !== "1H");
+  const majors = levels.filter((l) => l.major && (l.tf === "W" || l.tf === "D" || l.tf === "4H"));
   const lastBar = m5[m5.length - 1];
   if (!lastBar || !majors.length) return null;
   const ses = m5.filter((b) => etDay(b.t) === etDay(lastBar.t));
@@ -368,11 +373,11 @@ export function blindManSignal(ticker: string, levels: Level[], m5: Candle[], li
   if (best) {
     const { lv, long, sw } = best, sign = long ? 1 : -1;
     const stop = sw.ext - sign * cfg.sweepStopAtr * a5, zone = `${px(lv.low)}–${px(lv.high)}`;
-    const fired = sw.status === "TRIGGERED";
+    const fired = sw.status === "TRIGGERED" && (long ? live > lv.high && live > stop : live < lv.low && live < stop);
     return finish({
-      ...common(lv, long), status: sw.status, trigger: sw.entry, stop, ...targets(sw.entry, long),
+      ...common(lv, long), status: fired ? "TRIGGERED" : "READY", trigger: sw.entry, stop, ...targets(sw.entry, long),
       reason: fired ? `Price wicked ${long ? "under" : "over"} the ${TF_NAME[lv.tf]} level ${zone}, grabbed the stops and a 5m candle closed back ${long ? "above" : "below"} it.`
-        : `Price is wicking ${long ? "under" : "over"} the ${TF_NAME[lv.tf]} level ${zone}; it needs a 5m close back ${long ? "above" : "below"} ${px(lv.mid)}.`,
+        : `Price is wicking ${long ? "under" : "over"} the ${TF_NAME[lv.tf]} level ${zone}; it needs a 5m close back ${long ? "above" : "below"} ${px(long ? lv.high : lv.low)}.`,
       detail: fired ? `${sw.variant} on the 5m · risk ${px(Math.abs(sw.entry - stop))} per share · stop just past the wick at ${px(stop)}` : `Sweep in progress · stop would sit just past the wick at ${px(stop)}`,
     }, thin, cfg);
   }
@@ -404,11 +409,19 @@ export function rankSignals(list: Signal[], cfg: MattyConfig = MATTY_CONFIG): Si
   return list.slice().sort((a, b) =>
     STATUS_RANK[a.status] - STATUS_RANK[b.status] || TF_RANK[b.tf] - TF_RANK[a.tf]
     || Number(b.touches >= cfg.majorTouches) - Number(a.touches >= cfg.majorTouches)
-    || Number(b.flow === "Yes") - Number(a.flow === "Yes") || Number(b.thin) - Number(a.thin) || rewardRisk(b) - rewardRisk(a));
+    || Number(b.flow === "Yes") - Number(a.flow === "Yes") || Number(b.thin) - Number(a.thin)
+    || (a.setup === "Box" && b.setup === "Box" ? (b.boxBars ?? 0) - (a.boxBars ?? 0) || (b.boxHeight ?? 0) - (a.boxHeight ?? 0) : 0)
+    || rewardRisk(b) - rewardRisk(a));
 }
 
 export type Plan = { ticker: string; price: number; above: Level | null; below: Level | null; callsTarget: number | null; putsTarget: number | null; /** The stock's usual daily range (ATR), for the contract length. */ dayAtr: number; status: Record<Setup, Status | null> };
 export type ScanResult = { signals: Signal[]; plan: Plan; levels: Level[]; thin: Zone[] };
+
+/** Use the newest available regular-session quote; an older 5m feed must not override a newer hourly quote. */
+export function latestPrice(daily: Bar[], hourly: Bar[], fiveMinute: Bar[]): number {
+  const candidates = [daily.at(-1), regular(hourly).at(-1), regular(fiveMinute).at(-1)].filter((b): b is Bar => b !== undefined);
+  return candidates.reduce<Bar | undefined>((latest, b) => !latest || b.t >= latest.t ? b : latest, undefined)?.c ?? NaN;
+}
 
 /** An entry whose first target price has already reached has nothing left to take: it is shown as Watch, never as Fired. */
 export function noChase(signals: Signal[], live: number): Signal[] {
@@ -424,7 +437,7 @@ export function scanTicker(ticker: string, dailyRaw: Bar[], hourlyRaw: Bar[], m5
   const dAll = toDaily(dailyRaw), d = closedAt(dAll, now), w = closedAt(toWeekly(dAll), now);
   const hAll = withEnd(regular(hourlyRaw), 3600), h1 = closedAt(hAll, now), h4 = closedAt(to4H(hAll), now);
   const m5 = closedAt(withEnd(regular(m5Raw), 300), now), m15 = closedAt(to15m(m5), now);
-  const live = (m5[m5.length - 1] ?? h1[h1.length - 1] ?? dAll[dAll.length - 1])?.c ?? NaN;
+  const live = latestPrice(dailyRaw, hourlyRaw, m5Raw);
   const levels = mergeLevels([...findLevels(w, "W", cfg), ...findLevels(d, "D", cfg), ...findLevels(h4, "4H", cfg), ...findLevels(h1, "1H", cfg)]);
   const thin = thinZones(d, cfg);
   const signals = [
@@ -434,14 +447,15 @@ export function scanTicker(ticker: string, dailyRaw: Bar[], hourlyRaw: Bar[], m5
     blindManSignal(ticker, levels, m5, live, atr(d, cfg.atrPeriod), thin, cfg),
   ].filter((s): s is Signal => s !== null);
   noChase(signals, live);
-  const above = nextLevels(levels, live, true)[0] ?? null, below = nextLevels(levels, live, false)[0] ?? null;
+  const majorLevels = levels.filter((l) => l.major);
+  const above = nextLevels(majorLevels, live, true)[0] ?? null, below = nextLevels(majorLevels, live, false)[0] ?? null;
   const best = (setup: Setup) => rankSignals(signals.filter((s) => s.setup === setup), cfg)[0]?.status ?? null;
   return {
     signals, levels, thin,
     plan: {
       ticker, price: live, above, below, dayAtr: atr(d, cfg.atrPeriod),
-      callsTarget: above ? nextLevels(levels, above.high, true)[0]?.mid ?? null : null,
-      putsTarget: below ? nextLevels(levels, below.low, false)[0]?.mid ?? null : null,
+      callsTarget: above ? nextLevels(majorLevels, above.high, true)[0]?.mid ?? null : null,
+      putsTarget: below ? nextLevels(majorLevels, below.low, false)[0]?.mid ?? null : null,
       status: { Box: best("Box"), "Gap Fill": best("Gap Fill"), "Get Money": best("Get Money"), "Blind Man": best("Blind Man") },
     },
   };

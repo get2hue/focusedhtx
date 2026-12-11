@@ -181,7 +181,7 @@ function MattyPage() {
     const s = signals.find((x) => x.status === "TRIGGERED");
     const plan = s && results.find((r) => r.plan.ticker === s.ticker)?.plan;
     if (!s || !plan) return null;
-    const now = s.bars.at(-1)?.c ?? plan.price;
+    const now = plan.price;
     return { s, now, term: contractTerm(s, now, plan.dayAtr), brief: tradeBrief(s, now) };
   }, [signals, results]);
   const showCall = () => {
@@ -281,7 +281,7 @@ function MattyPage() {
             </p>
           )}
           <div className="grid gap-4 lg:grid-cols-2">
-            {shown.slice(0, cardLimit).map((s) => <MemoSignalCard key={`${s.ticker}-${s.setup}-${s.tf}`} s={s} />)}
+            {shown.slice(0, cardLimit).map((s) => <MemoSignalCard key={`${s.ticker}-${s.setup}-${s.tf}`} s={s} now={results.find((r) => r.plan.ticker === s.ticker)?.plan.price ?? s.trigger} />)}
           </div>
           {shown.length > cardLimit && (
             <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-pill bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
@@ -425,11 +425,11 @@ function PlanSide({ level, target, tone }: { level: Level | null; target: number
   );
 }
 
-function SignalCard({ s }: { s: Signal }) {
+function SignalCard({ s, now }: { s: Signal; now: number }) {
   const calls = s.side === "Calls";
   const tone = calls ? "text-long" : "text-short";
   const fired = s.status === "TRIGGERED";
-  const brief = tradeBrief(s, s.bars.at(-1)?.c ?? s.trigger);
+  const brief = tradeBrief(s, now);
   const statusClass = fired ? (calls ? "bg-long text-background" : "bg-short text-background") : s.status === "READY" ? "bg-ready text-background" : "bg-muted text-muted-foreground";
   const stats: [string, string][] = [
     [fired ? "Fired at" : "Trigger", price(s.trigger)],
@@ -448,7 +448,7 @@ function SignalCard({ s }: { s: Signal }) {
         <span className={`text-[15px] font-bold ${tone}`}>{s.setup}</span>
         <span className="rounded-full bg-muted px-2.5 py-0.5 text-[12px] font-semibold">{TF_NAME[s.tf]}</span>
         </div>
-        <NowTag now={s.bars.at(-1)?.c} trigger={s.trigger} long={calls} fired={fired} />
+        <NowTag now={now} trigger={s.trigger} long={calls} fired={fired} />
       </div>
       <p className="text-[13.5px]"><span className={`mr-2 rounded-full px-2.5 py-0.5 text-[11.5px] font-extrabold uppercase tracking-wide ${URGENCY_TONE[brief.urgency]}`}>{brief.word}</span>{brief.horizon} · {brief.why}</p>
       <p className="text-[14.5px]">{s.reason}</p>
