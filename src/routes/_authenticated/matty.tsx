@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { dataDate, type DataDate } from "@/lib/data-date";
 import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme, useCrispBox } from "@/components/PageChrome";
 import { SETUP_BET, tradeBrief, type Brief, type Urgency } from "@/lib/matty/brief";
@@ -76,6 +78,7 @@ function MattyPage() {
   const [setup, setSetup] = useState<Setup | "All">("All");
   const [cardLimit, setCardLimit] = useState(CARDS_STEP);
   const [allRows, setAllRows] = useState(false);
+  const [boardOpen, setBoardOpen] = useState(false);
   const runId = useRef(0);
   const watchlist = useMemo(() => [...POTTER_ALL, ...extras], [extras]);
 
@@ -191,7 +194,7 @@ function MattyPage() {
   const sided = signals.filter((s) => side === "All" || s.side === side);
   const bySetup = sided.filter((s) => setup === "All" || s.setup === setup);
   const shown = bySetup.filter((s) => s.status === status);
-  const stateWord = STATES.find(([v]) => v === status)![1];
+  const stateWord = STATUS_WORD[status];
   const downloadCsv = () => {
     const url = URL.createObjectURL(new Blob([signalsToCsv(signals)], { type: "text/csv" }));
     const a = document.createElement("a");
@@ -221,8 +224,8 @@ function MattyPage() {
 
         <section aria-label="Signals" className="grid gap-4">
           <div className="grid gap-4 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box sm:p-4">
-            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-              <div>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
                 <h2 className="text-lg font-bold">What to act on</h2>
                 <p className="text-[13.5px] text-muted-foreground" data-testid="board-summary">
                   {progress && !signals.length ? "Scanning…" : shown.length
@@ -230,7 +233,13 @@ function MattyPage() {
                     : `Nothing ${stateWord.toLowerCase()} here right now.`}
                 </p>
               </div>
-              <div role="group" aria-label="Direction" className="flex rounded-full border border-pill p-0.5">
+              <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label={boardOpen ? "Fold What to act on" : "Expand What to act on"} title={boardOpen ? "Fold What to act on" : "Expand What to act on"} aria-expanded={boardOpen} aria-controls="matty-board-controls" onClick={() => setBoardOpen((open) => !open)}>
+                {boardOpen ? <ChevronUp /> : <ChevronDown />}
+              </Button>
+            </div>
+            <div id="matty-board-controls" hidden={!boardOpen}>
+            <div className="grid gap-4">
+              <div role="group" aria-label="Direction" className="flex w-fit justify-self-end rounded-full border border-pill p-0.5">
                 {(["Calls", "Puts", "All"] as const).map((v) => (
                   <button key={v} type="button" aria-pressed={side === v} onClick={() => { setSide(v); setCardLimit(CARDS_STEP); }}
                     className={`rounded-full px-4 py-1.5 text-[14px] font-bold ${side === v ? (v === "Calls" ? "bg-long text-background" : v === "Puts" ? "bg-short text-background" : "bg-brand text-on-brand") : v === "Calls" ? "text-long" : v === "Puts" ? "text-short" : "text-muted-foreground"}`}>
@@ -238,7 +247,6 @@ function MattyPage() {
                   </button>
                 ))}
               </div>
-            </div>
             <div role="group" aria-label="Setup state" className="grid gap-2 sm:grid-cols-3">
               {STATES.map(([v, word, hint]) => (
                 <button key={v} type="button" aria-pressed={status === v} onClick={() => { setStatus(v); setCardLimit(CARDS_STEP); }}
@@ -263,6 +271,8 @@ function MattyPage() {
                   ? "Box = breakout from a sideways range · Gap Fill = back to yesterday's close · Get Money = fade of one huge candle · Blind Man = snap-back after a stop hunt at a major level."
                   : <><strong className="text-foreground">{SETUP_BET[setup].kind}.</strong> {SETUP_BET[setup].bet} Out if {SETUP_BET[setup].out}.</>}
               </p>
+            </div>
+            </div>
             </div>
           </div>
           {!progress && shown.length === 0 && (
@@ -358,6 +368,7 @@ function Track({ s, now, brief }: { s: Signal; now: number; brief: Brief }) {
 
 /** The best fired setup as a trade ticket: what it is, how urgent, where to get out and where to take profit. */
 function Ticket({ call, scannedAt, onShow }: { call: { s: Signal; now: number; term: ReturnType<typeof contractTerm>; brief: Brief }; scannedAt: string; onShow: () => void }) {
+  const [open, setOpen] = useState(false);
   const { s, now, term, brief } = call;
   const calls = s.side === "Calls", tone = calls ? "text-long" : "text-short", bet = SETUP_BET[s.setup];
   const stopWord = s.setup === "Blind Man" ? `Price goes ${calls ? "under" : "over"} ${price(s.stop)}` : `A ${TF_NAME[s.tf]} candle closes ${calls ? "below" : "above"} ${price(s.stop)}`;
@@ -369,13 +380,20 @@ function Ticket({ call, scannedAt, onShow }: { call: { s: Signal; now: number; t
   ];
   return (
     <section aria-label="Best setup now" aria-live="polite" className={`grid gap-4 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box sm:p-5 border-l-[6px] ${calls ? "border-l-long" : "border-l-short"}`}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="flex items-start justify-between gap-3">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
         <span className="basis-full text-[11.5px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">Best setup to take{scannedAt ? ` · scanned ${scannedAt} ET` : " · still scanning"}</span>
         <span className={`rounded-md px-3 py-1 text-[15px] font-extrabold uppercase tracking-wide text-background ${calls ? "bg-long" : "bg-short"}`}>{calls ? "▲ Buy calls" : "▼ Buy puts"}</span>
         <h2 className="text-[28px] font-extrabold leading-none">{s.ticker}</h2>
         <span className="text-[14.5px] font-bold text-muted-foreground">{s.setup} · {bet.kind} · {TF_NAME[s.tf]} · {brief.horizon}</span>
         <span data-testid="urgency" className={`ml-auto rounded-full px-3 py-1 text-[13px] font-extrabold uppercase tracking-wide ${URGENCY_TONE[brief.urgency]}`}>{brief.word}</span>
       </div>
+      <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label={open ? "Fold Best setup" : "Expand Best setup"} title={open ? "Fold Best setup" : "Expand Best setup"} aria-expanded={open} aria-controls="matty-ticket-details" onClick={() => setOpen((value) => !value)}>
+        {open ? <ChevronUp /> : <ChevronDown />}
+      </Button>
+      </div>
+      <div id="matty-ticket-details" hidden={!open}>
+      <div className="grid gap-4">
       <p className="max-w-[90ch] text-[15px]"><strong>{brief.why}</strong> {bet.bet}</p>
       <Track s={s} now={now} brief={brief} />
       <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -390,6 +408,8 @@ function Ticket({ call, scannedAt, onShow }: { call: { s: Signal; now: number; t
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[13px] font-semibold">Do not chase a missed entry. Do not exit a valid trade early: trim at Target 1, let the runner work.</p>
         <button type="button" onClick={onShow} aria-label={`${s.ticker} ${s.side}. Show its card`} className="rounded-full bg-foreground px-4 py-1.5 text-[13px] font-semibold text-background shadow-box">Show its chart</button>
+      </div>
+      </div>
       </div>
     </section>
   );
