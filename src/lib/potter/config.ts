@@ -37,6 +37,12 @@ export const POTTER_CONFIG = {
   breakAtr: 0.1,
   /** Price within this many ATRs of a trigger line is READY. */
   readyAtr: 0.35,
+  /** "A little breathing room": the stop sits this many ATRs back inside the wall (or past cost basis). Structure only, never a percentage. */
+  stopRoomAtr: 0.1,
+  /** Retest entry: after a break, price comes back to the wall and a 1H candle tags it and closes back outside. */
+  retestEntries: true,
+  /** Early entries: a 1H candle wicks through the floor (or top) and its body closes back inside the box. */
+  earlyEntries: true,
   /** A 1H candle closing out of a box or through its cost basis is the only entry, on every timeframe's box. */
   hourlyConfirm: true,
   /** ...and it stays Fired while that close is one of this many newest closed 1H candles (the user chose 1: gone at the next hourly close). */
@@ -61,7 +67,7 @@ export const POTTER_CONFIG = {
    * line by more than `strongCloseAtr` reached Target 1 far more often than one that barely closed through
    * it; reward:risk counts a little (a far target is hit less often); same box elsewhere barely mattered.
    */
-  score: { strongCloseAtr: 0.25, strongClose: 2, standard: 1.5, clean: 1, rr: 0.5, rrCap: 3, sameBox: 0.5, sameBoxCap: 2, exhausted: 1, speculative: 2 },
+  score: { strongCloseAtr: 0.25, strongClose: 2, standard: 1.5, clean: 1, rr: 0.5, rrCap: 3, sameBox: 0.5, sameBoxCap: 2, exhausted: 1, speculative: 2, space: 1 },
   /** Minutes after midnight ET when the 24H candle may be read as closing (15:30). */
   eodStartMin: 15 * 60 + 30,
 };

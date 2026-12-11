@@ -332,7 +332,7 @@ export function findStructures(bars: Bar[], cfg: PotterConfig = POTTER_CONFIG): 
   return out;
 }
 
-export type Setup = "Cost Basis Break" | "Breakout" | "Breakdown" | "Punchback" | "Punchdown" | "Floor Reclaim" | "Top Rejection" | "EOD 24H" | "Cleaner Entry";
+export type Setup = "Cost Basis Break" | "Breakout" | "Breakdown" | "Punchback" | "Punchdown" | "Floor Reclaim" | "Top Rejection" | "Floor Punchback" | "Retest" | "EOD 24H" | "Cleaner Entry";
 export type Status = "TRIGGERED" | "READY" | "WATCH";
 export type Target = { price: number; label: string };
 export type Signal = {
@@ -363,32 +363,21 @@ function pathLevels(dir: 1 | -1, entry: number, box: Structure, all: Structure[]
   const extreme = bars.reduce((m, b) => (dir > 0 ? Math.max(m, b.h) : Math.min(m, b.l)), dir > 0 ? -Infinity : Infinity);
   const limit = nb ? near(nb) : dir * (extreme - edge) > cfg.minRoomAtr * box.atr ? extreme : null;
   const list: Target[] = [];
-  const up = dir > 0;
-  if (dir * (edge - entry) > 0) list.push({ price: edge, label: up ? "Box top" : "Box floor" });
-  if (limit != null) {
-    list.push({ price: (edge + limit) / 2, label: `50% of the empty space ${up ? "above" : "below"}` });
-    if (nb) {
-      list.push({ price: near(nb), label: `Next box ${up ? "floor" : "top"}` });
-      list.push({ price: nb.cb, label: "Next box cost basis" });
-      list.push({ price: far(nb), label: `Next box ${up ? "top" : "floor"}` });
-    } else list.push({ price: limit, label: up ? "Prior high" : "Prior low" });
-  } else {
-    list.push({ price: edge + dir * box.height, label: `One box height ${up ? "above" : "below"} (no structure in the way)` });
-  }
-  // First green candle to the left for longs (first red for shorts): its near end is a default target.
-  for (let i = bars.length - 2; i >= 0; i--) {
-    const b = bars[i]!;
-    if (up ? b.c > b.o && b.l > entry : b.c < b.o && b.h < entry) { list.push({ price: up ? b.l : b.h, label: up ? "Bottom of the first green candle to the left" : "Top of the first red candle to the left" }); break; }
-  }
-  // Nearest unfilled gap in the path.
-  for (let i = bars.length - 1; i > 0; i--) {
-    const b = bars[i]!, p = bars[i - 1]!;
-    const lvl = up ? p.l : p.h;
-    if (!(up ? b.h < p.l && lvl > entry : b.l > p.h && lvl < entry)) continue;
-    let filled = false;
-    for (let j = i + 1; j < bars.length && !filled; j++) filled = up ? bars[j]!.h >= lvl : bars[j]!.l <= lvl;
-    if (!filled) { list.push({ price: lvl, label: "Unfilled gap" }); break; }
-  }
+  const up = dir > 0, tol0 = 0.25 * box.atr;
+  // The trade is box-to-box through empty space. The final target is where this move ends: the wall
+  // ahead when the entry is inside the box, else the end of the empty space (the next box, or the
+  // prior extreme). Target 1 is the "imbalance", the 50% mark from the entry to that final target.
+  const inside = dir * (edge - entry) > tol0;
+  const final: Target = inside ? { price: edge, label: up ? "Box top (sellers' wall)" : "Box floor (buyers' wall)" }
+    : nb ? { price: near(nb), label: `End of the empty space: next box ${up ? "floor" : "top"}` }
+    : limit != null ? { price: limit, label: `End of the empty space: prior ${up ? "high" : "low"}` }
+    : { price: edge + dir * box.height, label: `One box height ${up ? "above" : "below"} (no structure in the way)` };
+  if (inside && dir * (box.cb - entry) > tol0) list.push({ price: box.cb, label: "Cost basis: first target of the early entry" });
+  else list.push({ price: (entry + final.price) / 2, label: "Imbalance, 50% of the move: trim 50-70%, runners' stop to breakeven" });
+  list.push(final);
+  // Runners may be held for another leg.
+  if (inside) list.push(limit != null ? { price: (edge + limit) / 2, label: `Runner: 50% of the empty space ${up ? "above" : "below"} the box` } : { price: edge + dir * box.height, label: "Runner: one box height past the wall" });
+  else if (nb) list.push({ price: nb.cb, label: "Runner: next box cost basis" });
   const tol = 0.25 * box.atr;
   const targets: Target[] = [];
   // A measured move on a tall, long-term box can point below zero; a price cannot go there.
@@ -492,7 +481,10 @@ function draftSignal(ticker: string, tf: Tf, box: Structure, structures: Structu
   const { top, floor, cb, atr } = box;
   const path = pathLevels(d.dir, d.trigger, box, structures, recent, cfg);
   const other = pathLevels(d.dir > 0 ? -1 : 1, d.trigger, box, structures, recent, cfg);
-  const breakSetup = d.setup === "Breakout" || d.setup === "Breakdown";
+  const breakSetup = d.setup === "Breakout" || d.setup === "Breakdown" || d.setup === "Retest";
+  const stopLine = d.stop === top ? "box top" : d.stop === floor ? "box floor" : "cost basis";
+  // Structure stop: back through the line, with a little breathing room.
+  d = { ...d, stop: d.stop - d.dir * cfg.stopRoomAtr * atr };
   // The blender: a break straight into the next box has no room to travel, so it is not a setup.
   if (breakSetup && path.blocked) return null;
   const risk = Math.max(Math.abs(d.trigger - d.stop), cfg.minRiskAtr * atr);
@@ -500,12 +492,15 @@ function draftSignal(ticker: string, tf: Tf, box: Structure, structures: Structu
   const flags: string[] = [];
   if (Math.max(box.topTouches, box.floorTouches) >= cfg.exhaustedContacts) flags.push(`${box.topTouches >= cfg.exhaustedContacts ? "Top" : "Floor"} touched ${Math.max(box.topTouches, box.floorTouches)}x — exhausted`);
   else if ((d.dir > 0 ? box.topTouches : box.floorTouches) >= cfg.standardContacts) flags.push("3rd touch — break zone");
+  if (d.setup === "Floor Punchback" || d.setup === "Top Rejection") flags.push("Early entry");
+  // "Clear move down, take it up; clear move up, take it down": the side the empty space is on.
+  if (box.impulse && box.impulse.dir === -d.dir) flags.push(`Empty space ${d.dir > 0 ? "above" : "below"} to fill`);
   if (Math.min(box.topTouches, box.floorTouches) < cfg.standardContacts) flags.push(`Early box — ${box.topTouches} top / ${box.floorTouches} floor bounces`);
   return {
     ticker, tf, setup: d.setup, status: d.status, dir: d.dir > 0 ? "Long" : "Short",
     top, cb, floor, topTouches: box.topTouches, floorTouches: box.floorTouches, quality: box.quality,
     trigger: d.trigger, triggerTf, stop: d.stop,
-    stopText: `Signal invalid if a ${TF_NAME[triggerTf]} candle closes ${d.dir > 0 ? "below" : "above"} ${fmt(d.stop)} (manual, close-based stop).`,
+    stopText: `Out if a ${TF_NAME[triggerTf]} candle closes ${d.dir > 0 ? "below" : "above"} ${fmt(d.stop)}: back through the ${stopLine}, with a little breathing room. A structure stop, never a percentage; re-entry on a fresh close is allowed.`,
     targets: path.targets, spaceAbove: (d.dir > 0 ? path : other).space, spaceBelow: (d.dir > 0 ? other : path).space,
     rr1: rr(path.targets[0]), rr2: rr(path.targets[1]),
     strike: "", expiry: "", hedge: "", flags, reason: d.reason, sameBoxOn: [], live, firedAt: null, structuresInPath: path.structuresInPath, bars: recent, box,
@@ -528,9 +523,30 @@ export function applyHourlyEntries(ticker: string, byTf: TfAnalysis[], h1: TfBar
     if (!box || box.kind !== "BOX" || box.isVoid) continue;
     const nativeFired = an.signal?.status === "TRIGGERED";
     // A break this timeframe's own candles saw too long ago has no entry left to confirm.
-    if (box.phase === "out" && !(nativeFired && (an.signal!.setup === "Breakout" || an.signal!.setup === "Breakdown"))) continue;
     const { top, floor, cb } = box, name = TF_NAME[an.tf];
     const buf = cfg.breakAtr * box.atr, side = (b: Bar) => (b.c > top + buf ? 1 : b.c < floor - buf ? -1 : 0);
+    const whenLc = ET_CLOSE.format(new Date(lc.end * 1000));
+    if (box.phase === "out" && !(nativeFired && (an.signal!.setup === "Breakout" || an.signal!.setup === "Breakdown"))) {
+      // The break itself has passed. What is left is the retest of the wall, or the flip when price closes back inside.
+      const bd = box.brokeDir as 1 | -1, up = bd > 0, wall = up ? top : floor, near = cfg.readyAtr * box.atr, pv = h1[n - 2];
+      const past = bd * (live - wall);
+      let r: Draft | null = null, fired = false;
+      if (cfg.earlyEntries && pv && side(pv) === bd && side(lc) === 0 && bd * (lc.c - cb) > 0) {
+        fired = true;
+        r = { setup: up ? "Top Rejection" : "Floor Punchback", status: "TRIGGERED", dir: up ? -1 : 1, trigger: lc.c, stop: wall,
+          reason: `After the ${up ? "breakout" : "breakdown"}, the 1H candle that closed ${whenLc} ET closed back inside the ${name} box ${up ? "top" : "floor"} at ${fmt(wall)}: the ${up ? "call" : "put"} idea is dead, bias flips ${up ? "short" : "long"}. First target is cost basis ${fmt(cb)}.` };
+      } else if (cfg.retestEntries && pv && side(pv) === bd && side(lc) === bd && (up ? lc.l <= top + near : lc.h >= floor - near)) {
+        fired = true;
+        r = { setup: "Retest", status: "TRIGGERED", dir: bd, trigger: lc.c, stop: wall,
+          reason: `Price broke ${up ? "above" : "below"} the ${name} box, came back to the ${up ? "top" : "floor"} at ${fmt(wall)}, and the 1H candle that closed ${whenLc} ET tagged it and closed back ${up ? "above" : "below"}: the retest entry.` };
+      } else if (cfg.retestEntries && side(lc) === bd && past <= near && past >= -buf) {
+        r = { setup: "Retest", status: "WATCH", dir: bd, trigger: wall, stop: wall,
+          reason: `Price broke ${up ? "above" : "below"} the ${name} box and is back at the ${up ? "top" : "floor"} ${fmt(wall)}. Arm it: the retest entry is a 1H candle that tags the wall and closes back ${up ? "above" : "below"} it.` };
+      }
+      an.signal = r ? draftSignal(ticker, an.tf, box, an.structures, an.bars, r, "1H", live, cfg) : null;
+      if (an.signal && fired) an.signal.firedAt = lc.end;
+      continue;
+    }
     let d: Draft | null = null, firedAt = 0;
     for (let i = n - 1; i >= Math.max(0, n - cfg.hourlyFreshBars) && !d; i--) {
       const b = h1[i]!, p = h1[i - 1], s = side(b), when = ET_CLOSE.format(new Date(b.end * 1000));
@@ -540,6 +556,13 @@ export function applyHourlyEntries(ticker: string, byTf: TfAnalysis[], h1: TfBar
         const up = s > 0, line = up ? top : floor;
         d = { setup: up ? "Breakout" : "Breakdown", status: "TRIGGERED", dir: s, trigger: b.c, stop: line,
           reason: `The 1H candle that closed ${when} ET closed ${up ? "above" : "below"} the ${name} box ${up ? "top" : "floor"} at ${fmt(line)}, and the latest 1H close is still ${up ? "above" : "below"} it — the entry confirmation.` };
+      } else if (cfg.earlyEntries && p && box.phase !== "out" && (b.l < floor - buf || side(p) === -1) && b.c > floor && b.c < cb && lc.c > floor && lc.c < cb) {
+        // Early floor entry: wicked (or closed) under the floor, body closed back inside. Buyers hold the wall.
+        d = { setup: "Floor Punchback", status: "TRIGGERED", dir: 1, trigger: b.c, stop: floor,
+          reason: `The 1H candle that closed ${when} ET went under the ${name} box floor at ${fmt(floor)} and its body closed back inside: the early floor entry. First target is cost basis ${fmt(cb)}, then the top ${fmt(top)}.` };
+      } else if (cfg.earlyEntries && p && box.phase !== "out" && (b.h > top + buf || side(p) === 1) && b.c < top && b.c > cb && lc.c < top && lc.c > cb) {
+        d = { setup: "Top Rejection", status: "TRIGGERED", dir: -1, trigger: b.c, stop: top,
+          reason: `The 1H candle that closed ${when} ET went over the ${name} box top at ${fmt(top)} and its body closed back inside: sellers hold the wall. First target is cost basis ${fmt(cb)}, then the floor ${fmt(floor)}.` };
       } else if (p && box.phase !== "out") {
         const dir = p.c <= cb && b.c > cb ? 1 : p.c >= cb && b.c < cb ? -1 : 0;
         if (!dir || dir * (lc.c - cb) <= 0) continue;
@@ -709,10 +732,11 @@ const STATUS_RANK: Record<Status, number> = { TRIGGERED: 0, READY: 1, WATCH: 2 }
  */
 export function setupScore(s: Signal, cfg: PotterConfig = POTTER_CONFIG): number {
   const w = cfg.score;
-  const strong = s.status === "TRIGGERED" && Math.abs(s.trigger - s.stop) > w.strongCloseAtr * s.box.atr;
+  const strong = s.status === "TRIGGERED" && Math.abs(s.trigger - s.stop) > (w.strongCloseAtr + cfg.stopRoomAtr) * s.box.atr;
   const standard = Math.min(s.topTouches, s.floorTouches) >= cfg.standardContacts; // three bounces on both lines: "standard issue"
   return (strong ? w.strongClose : 0) + (standard ? w.standard : 0) + (s.quality === "CLEAN" ? w.clean : 0)
     + w.rr * Math.min(Math.max(s.rr1 ?? 0, 0), w.rrCap) + w.sameBox * Math.min(s.sameBoxOn.length, w.sameBoxCap)
+    + (s.flags.some((f) => f.startsWith("Empty space")) ? w.space : 0)
     - (s.flags.some((f) => f.includes("exhausted")) ? w.exhausted : 0) - (s.flags.includes("SPECULATIVE") ? w.speculative : 0);
 }
 

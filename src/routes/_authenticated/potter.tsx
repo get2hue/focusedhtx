@@ -244,7 +244,7 @@ function PotterPage() {
               </div>
             </div>
             {!boardOpen && (
-              <div role="group" aria-label="Decision snapshot" className="grid gap-2 md:grid-cols-3" data-testid="folded-decision-snapshot">
+              <div role="group" aria-label="Decision snapshot" className="-mt-1 grid gap-2 md:grid-cols-3" data-testid="folded-decision-snapshot">
                 {STATES.map(([value, label, hint]) => {
                   const list = scoped.filter((x) => x.status === value);
                   return <BoardBrief key={value} status={value} label={label} hint={hint} list={list} selected={status === value} onPick={() => { setStatus(value); setCardLimit(CARDS_STEP); }} />;
@@ -416,32 +416,22 @@ function BoardBrief({ status, label, hint, list, selected, onPick }: { status: S
   const lead = list[0];
   const long = list.filter((x) => x.dir === "Long").length;
   const distance = lead && status !== "TRIGGERED" ? entryDistancePct(lead) : null;
+  const next = !lead ? hint : status === "TRIGGERED" ? `${lead.ticker} ${lead.setup}: confirmed on the latest 1H close` : status === "READY" ? `${lead.ticker} ${lead.setup}: ${distance != null && distance < 0.05 ? "at trigger" : `${distance?.toFixed(1)}% from trigger`}, needs the 1H close` : `${lead.ticker} ${lead.setup}: arm at ${price(lead.trigger)}, wait for the 1H close`;
   return (
-    <button type="button" aria-pressed={selected} onClick={onPick}
-      className={`grid content-start gap-2 rounded-lg border-[1.5px] p-3 text-left transition-colors ${selected ? "border-brand bg-brand text-on-brand" : "border-edge bg-background hover:border-brand"}`}>
-      <span className="flex items-baseline justify-between gap-2">
-        <span className="text-[13px] font-bold uppercase tracking-wide">{label}</span>
-        <span className="text-[12px] font-semibold tabular-nums"><span className={selected ? "" : "text-long"}>▲ {long}</span><span className="px-1.5 opacity-40">/</span><span className={selected ? "" : "text-short"}>▼ {list.length - long}</span></span>
-      </span>
-      {lead ? (
-        <>
-          <span className="flex min-w-0 items-baseline gap-2">
-            <strong className="text-2xl leading-none tabular-nums">{list.length}</strong>
-            <strong className="text-[17px]">{lead.ticker}</strong>
-            <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold text-background ${TF_TONE[lead.tf] ?? "bg-foreground"}`}>{TF_NAME[lead.tf]}</span>
-            <span className={`ml-auto text-[12px] font-bold ${selected ? "" : lead.dir === "Long" ? "text-long" : "text-short"}`}>{lead.dir === "Long" ? "▲ Long" : "▼ Short"}</span>
-          </span>
-          <span className="truncate text-[13px] font-semibold">{lead.setup}{status === "TRIGGERED" && lead.rr1 != null ? ` · ${lead.rr1} to 1` : ""}</span>
-          <span className={`border-t pt-2 text-[12px] leading-snug ${selected ? "border-on-brand/30" : "border-divider text-muted-foreground"}`}>
-            {status === "TRIGGERED" ? "Confirmed on the latest 1H close" : status === "READY" ? `${distance != null && distance < 0.05 ? "At trigger" : `${distance?.toFixed(1)}% from trigger`} · needs the 1H close` : `Arm at ${price(lead.trigger)} · wait for the 1H close`}
-          </span>
-        </>
-      ) : (
-        <>
-          <strong className="text-2xl leading-none tabular-nums">0</strong>
-          <span className={`text-[12px] leading-snug ${selected ? "" : "text-muted-foreground"}`}>{hint}</span>
-        </>
+    <button type="button" aria-pressed={selected} onClick={onPick} title={next}
+      className={`flex min-w-0 items-center gap-2 rounded-full border-[1.5px] px-3 py-1.5 text-left text-[13px] transition-colors ${selected ? "border-brand bg-brand text-on-brand" : "border-pill bg-background hover:border-brand"}`}>
+      <span className="font-bold uppercase tracking-wide">{label}</span>
+      <strong className="tabular-nums">{list.length}</strong>
+      {lead && (
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="opacity-40">·</span>
+          <strong className="truncate">{lead.ticker}</strong>
+          <span className={`shrink-0 rounded-full px-1.5 text-[11px] font-bold text-background ${TF_TONE[lead.tf] ?? "bg-foreground"}`}>{TF_NAME[lead.tf]}</span>
+          <span className={`shrink-0 font-bold ${selected ? "" : lead.dir === "Long" ? "text-long" : "text-short"}`}>{lead.dir === "Long" ? "▲" : "▼"}</span>
+        </span>
       )}
+      <span className="ml-auto shrink-0 text-[12px] font-semibold tabular-nums"><span className={selected ? "" : "text-long"}>▲{long}</span> <span className={selected ? "" : "text-short"}>▼{list.length - long}</span></span>
+      <span className="sr-only">{next}</span>
     </button>
   );
 }
@@ -513,7 +503,7 @@ function BoxChart({ s }: { s: Signal }) {
   const imp = s.box.impulse;
   const start = Math.max(0, Math.min((imp ? Math.min(imp.fromI, s.box.startI) : s.box.startI) - 4, s.bars.length - 40));
   const bars = s.bars.slice(start);
-  const stopIsCb = Math.abs(s.stop - s.cb) < 1e-9;
+  const stopIsCb = Math.abs(s.stop - s.cb) <= 0.15 * s.box.atr;
   const lines = [
     { p: s.trigger, label: "Trigger", cls: "stroke-brand fill-brand" },
     { p: s.stop, label: stopIsCb ? "Stop = CB" : "Stop", cls: "stroke-short fill-short" },
