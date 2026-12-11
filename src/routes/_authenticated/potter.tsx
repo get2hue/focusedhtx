@@ -4,7 +4,7 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { dataDate, type DataDate } from "@/lib/data-date";
 import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme, useCrispBox } from "@/components/PageChrome";
 import { BATCH, loadHalfHour, loadHourly, loadMonthly, preload } from "@/lib/potter/data";
-import { aggregate, HOURLY_TFS, rankSignals, regimeOf, scanTicker, signalsToCsv, withHalfHours, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
+import { aggregate, entryDistancePct, HOURLY_TFS, rankSignals, regimeOf, scanTicker, signalsToCsv, withHalfHours, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
 import { boxMap, MAP_GROUPS, type BoxRead, type Lean, type MapGroup } from "@/lib/potter/box-map";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
@@ -199,7 +199,6 @@ function PotterPage() {
   const toggleTf = (t: Tf) => { setTfsOn(tfsOn.includes(t) ? tfsOn.filter((x) => x !== t) : [...tfsOn, t]); setCardLimit(CARDS_STEP); };
   // "All" lists the long setups first and the short ones under them, each best first.
   const sections: [string, Signal[]][] = side === "ALL" ? [["Long", shown.filter((x) => x.dir === "Long")], ["Short", shown.filter((x) => x.dir === "Short")]] : [[side, shown]];
-  const best = sections.find(([, list]) => list.length)?.[1][0];
   const regimeTone = regime === "Uptrend" ? "text-long" : regime === "Downtrend" ? "text-short" : "text-muted-foreground";
 
   return (
@@ -225,9 +224,9 @@ function PotterPage() {
               <div>
                 <h2 className="text-lg font-bold">What to act on</h2>
                 <p className="text-[13.5px] text-muted-foreground" data-testid="board-summary">
-                  {progress && !pool.length ? "Scanning…" : shown.length
-                    ? <><strong className="text-foreground">{shown.length} {stateWord.toLowerCase()}</strong> on {scopeWord}: <span className="text-long">{shown.filter((x) => x.dir === "Long").length} long</span>, <span className="text-short">{shown.filter((x) => x.dir === "Short").length} short</span>{best ? <>. {status !== "TRIGGERED" ? "Next" : "Best"}: <strong className="text-foreground">{best.ticker} {TF_NAME[best.tf]}</strong> {best.setup}{best.rr1 == null ? "" : `, ${best.rr1} to 1`}.</> : "."}</>
-                    : `Nothing ${stateWord.toLowerCase()} on ${scopeWord} right now.`}
+                  {progress && !pool.length ? "Scanning…" : boardOpen
+                    ? <>{scoped.length} setups on {scopeWord} · choose a state below</>
+                    : <>{scoped.length} setups on {scopeWord} · <span className="text-long">{scoped.filter((x) => x.dir === "Long").length} long</span> · <span className="text-short">{scoped.filter((x) => x.dir === "Short").length} short</span></>}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -244,6 +243,14 @@ function PotterPage() {
               </button>
               </div>
             </div>
+            {!boardOpen && (
+              <div role="group" aria-label="Decision snapshot" className="grid gap-2 md:grid-cols-3" data-testid="folded-decision-snapshot">
+                {STATES.map(([value, label, hint]) => {
+                  const list = scoped.filter((x) => x.status === value);
+                  return <BoardBrief key={value} status={value} label={label} hint={hint} list={list} selected={status === value} onPick={() => { setStatus(value); setCardLimit(CARDS_STEP); }} />;
+                })}
+              </div>
+            )}
             <div id="potter-board-controls" hidden={!boardOpen}>
             <div className="grid gap-4">
             <div role="group" aria-label="Setup state" className="grid gap-2 sm:grid-cols-3">
@@ -402,6 +409,40 @@ function MapRow({ r, open, onToggle }: { r: BoxRead; open: boolean; onToggle: ()
       </button>
       {open && r.signal && <div className="border-t border-divider p-3 sm:p-4"><SignalCard s={r.signal} /></div>}
     </li>
+  );
+}
+
+function BoardBrief({ status, label, hint, list, selected, onPick }: { status: Status; label: string; hint: string; list: Signal[]; selected: boolean; onPick: () => void }) {
+  const lead = list[0];
+  const long = list.filter((x) => x.dir === "Long").length;
+  const distance = lead && status !== "TRIGGERED" ? entryDistancePct(lead) : null;
+  return (
+    <button type="button" aria-pressed={selected} onClick={onPick}
+      className={`grid content-start gap-2 rounded-lg border-[1.5px] p-3 text-left transition-colors ${selected ? "border-brand bg-brand text-on-brand" : "border-edge bg-background hover:border-brand"}`}>
+      <span className="flex items-baseline justify-between gap-2">
+        <span className="text-[13px] font-bold uppercase tracking-wide">{label}</span>
+        <span className="text-[12px] font-semibold tabular-nums"><span className={selected ? "" : "text-long"}>▲ {long}</span><span className="px-1.5 opacity-40">/</span><span className={selected ? "" : "text-short"}>▼ {list.length - long}</span></span>
+      </span>
+      {lead ? (
+        <>
+          <span className="flex min-w-0 items-baseline gap-2">
+            <strong className="text-2xl leading-none tabular-nums">{list.length}</strong>
+            <strong className="text-[17px]">{lead.ticker}</strong>
+            <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold text-background ${TF_TONE[lead.tf] ?? "bg-foreground"}`}>{TF_NAME[lead.tf]}</span>
+            <span className={`ml-auto text-[12px] font-bold ${selected ? "" : lead.dir === "Long" ? "text-long" : "text-short"}`}>{lead.dir === "Long" ? "▲ Long" : "▼ Short"}</span>
+          </span>
+          <span className="truncate text-[13px] font-semibold">{lead.setup}{status === "TRIGGERED" && lead.rr1 != null ? ` · ${lead.rr1} to 1` : ""}</span>
+          <span className={`border-t pt-2 text-[12px] leading-snug ${selected ? "border-on-brand/30" : "border-divider text-muted-foreground"}`}>
+            {status === "TRIGGERED" ? "Confirmed on the latest 1H close" : status === "READY" ? `${distance != null && distance < 0.05 ? "At trigger" : `${distance?.toFixed(1)}% from trigger`} · needs the 1H close` : `Arm at ${price(lead.trigger)} · wait for the 1H close`}
+          </span>
+        </>
+      ) : (
+        <>
+          <strong className="text-2xl leading-none tabular-nums">0</strong>
+          <span className={`text-[12px] leading-snug ${selected ? "" : "text-muted-foreground"}`}>{hint}</span>
+        </>
+      )}
+    </button>
   );
 }
 
