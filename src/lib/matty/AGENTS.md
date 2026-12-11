@@ -2,6 +2,8 @@
 
 - `engine.ts` holds the MattyDayTrades rules; every threshold is a named value in `config.ts` (tested by `src/test/matty.test.ts`). Why: the strategy must stay tunable in one place.
 - Levels come first (`findLevels` → `mergeLevels`); every setup takes its trigger, stop and targets from levels, and `applyFlow` can only mark or list, never create a signal. Why: "levels are the strategy" in the user's sheet.
+- `edgeTests` confirms a box contact only after a later candle leaves the edge band and closes toward the middle; box targets and the two-way plan use major levels only, without invented measured targets. Why: hovering candles and minor waypoints must not create trades.
+- Matty ticket and card price read `plan.price` from `latestPrice`, never the last displayed chart candle; independent ticket/board disclosures start closed and leave results visible. Why: higher-timeframe charts can end at an older close, and folding must not hide matches.
 - Signals read closed candles only (`closedAt`), regular session only (`regular`). Why: no lookahead.
 - Get Money is a fade (impulse up → Puts); Blind Man entries come only from 5-minute candles after a wick sweep. Why: the sheet calls the reverse a failed build.
 - Scanner only: never add order placement, position sizing or a loss limit. Why: the sheet forbids them.
