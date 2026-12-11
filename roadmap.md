@@ -158,3 +158,4 @@
 - [x] Focused light mode: short entry maroon, long entry dark green.
 - [x] Focused All tab: sectors as a verdict line plus strongest / weakest ranked lists.
 - [x] Potter: the marked card starts folded
+- [x] Potter: a box needs a clear one-way impulse that leaves real empty space outside the box, then a consolidation, then the move (Dec 11, user picture image-38)

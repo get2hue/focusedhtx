@@ -215,16 +215,28 @@ export type Structure = {
 export type Impulse = { fromI: number; toI: number; dir: 1 | -1; from: number; to: number; /** Size of the move in ATRs (measured before it began). */ atrs: number };
 
 /**
- * The impulse that led into a consolidation starting at `startI`: the largest open-to-close move of at
- * most `impulseBars` candles ending within `impulseLookback` candles before it, at least `impulseAtr` ATRs.
+ * The impulse that led into a consolidation starting at `startI`: a clear one-way move (a run of at most
+ * `impulseBars` candles with no opposing candle among them) of at least `impulseAtr` ATRs, ending within
+ * `impulseLookback` candles before it. With `box`, the move must come from outside the box and end at it,
+ * and the part of it outside the box (the empty space it left) must be at least `minSpaceHeights` box
+ * heights: a candle that is mostly the box itself is not an impulse.
  */
-export function findImpulse(bars: Bar[], atr: number[], startI: number, cfg: PotterConfig = POTTER_CONFIG): Impulse | null {
+export function findImpulse(bars: Bar[], atr: number[], startI: number, cfg: PotterConfig = POTTER_CONFIG, box?: { top: number; floor: number }): Impulse | null {
   let best: Impulse | null = null;
   for (let j = Math.min(startI, bars.length - 1); j >= Math.max(1, startI - cfg.impulseLookback); j--) {
+    const dir = bars[j]!.c > bars[j]!.o ? 1 : bars[j]!.c < bars[j]!.o ? -1 : 0;
+    if (!dir) continue;
     for (let i = j; i > j - cfg.impulseBars && i >= 1; i--) {
+      if (dir * (bars[i]!.c - bars[i]!.o) < 0) break; // an opposing candle ends the clear move
       const from = bars[i]!.o, to = bars[j]!.c, base = atr[i - 1]!;
       const atrs = base > 0 ? Math.abs(to - from) / base : 0;
-      if (atrs >= cfg.impulseAtr && (!best || atrs > best.atrs)) best = { fromI: i, toI: j, dir: to > from ? 1 : -1, from, to, atrs };
+      if (atrs < cfg.impulseAtr) continue;
+      if (box) {
+        const space = dir < 0 ? from - box.top : box.floor - from;
+        const reaches = dir < 0 ? to <= box.top + 0.25 * base : to >= box.floor - 0.25 * base;
+        if (!reaches || space < cfg.minSpaceHeights * (box.top - box.floor)) continue;
+      }
+      if (!best || atrs > best.atrs) best = { fromI: i, toI: j, dir, from, to, atrs };
     }
   }
   return best;
@@ -301,9 +313,11 @@ export function findStructures(bars: Bar[], cfg: PotterConfig = POTTER_CONFIG): 
     const wickiness = mean(contacts.map((s) => Math.abs(s.wick - s.body))) / (boxAtr || 1);
     // A box is an impulse move, the empty space it left, then the bouncing consolidation. Bounces with
     // no impulse leading into them are only a range.
-    const impulse = findImpulse(bars, atr, contacts[0]!.i, cfg);
+    const impulse = findImpulse(bars, atr, contacts[0]!.i, cfg, { top, floor });
+    // ...and the consolidation has to last: a few wild candles are not a box.
+    const lasted = lastC.i - contacts[0]!.i + 1 >= cfg.minBoxBars;
     const st: Structure = {
-      kind: isBox && (impulse || !cfg.requireImpulse || cfg.impulseAtr <= 0) ? "BOX" : "RANGE", top, floor, cb: (top + floor) / 2, height: top - floor,
+      kind: isBox && lasted && (impulse || !cfg.requireImpulse || cfg.impulseAtr <= 0) ? "BOX" : "RANGE", top, floor, cb: (top + floor) / 2, height: top - floor,
       topTouches: tops.length, floorTouches: floors.length,
       contacts: contacts.map((s) => ({ i: s.i, kind: s.kind, price: s.at })),
       quality: wickiness > cfg.cleanWickAtr ? "DIRTY" : "CLEAN",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { aggregate, analyzeTf, applyHourlyEntries, dropThinPrints, withHalfHours, firedOn, rankSignals, signalsOn, type ScanResult, type Signal, type Structure, type Tf, type TfAnalysis, findStructures, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
+import { aggregate, analyzeTf, applyHourlyEntries, dropThinPrints, withHalfHours, firedOn, rankSignals, signalsOn, type ScanResult, type Signal, type Structure, type Tf, type TfAnalysis, findStructures, findImpulse, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
 import { POTTER_CONFIG } from "@/lib/potter/config";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
@@ -222,7 +222,8 @@ describe("PotterBox scanner", () => {
     expect(out.setup).toBe("Breakout");
     expect(out.status).toBe("TRIGGERED");
     expect(out.triggerTf).toBe("1H");
-    expect(out.stop).toBe(top);
+    expect(out.stop).toBeLessThan(top); // a little breathing room back inside the wall
+    expect(out.stop).toBeGreaterThan(top - 1);
     expect(out.stopText).toContain("1H candle closes");
     // Closed out, then closed back inside: no box-break entry, including Cleaner Entry. Cost basis rules still apply.
     const failed = four(scan([next(top + 2), { ...next(top - 1), t: last.t + 7200 }])).signal;
@@ -334,9 +335,13 @@ describe("PotterBox scanner", () => {
     expect(findStructures(bars, calm).some((x) => x.kind === "BOX")).toBe(false);
     expect(analyzeTf("TEST", "1H", bars, 105, calm).signal).toBeNull();
     expect(POTTER_CONFIG.impulseAtr).toBeGreaterThan(0);
-    // Playbook: waves with contacts at both lines make the box; without an impulse it is still a box, just drawn without one.
-    expect(POTTER_CONFIG.requireImpulse).toBe(false);
-    expect(findStructures(bars, { ...POTTER_CONFIG, impulseAtr: 50 }).some((x) => x.kind === "BOX" && !x.impulse)).toBe(true);
+    // The sequence is impulse / empty space, consolidation, then the move: the impulse is required.
+    expect(POTTER_CONFIG.requireImpulse).toBe(true);
+    // A move that is mostly the box itself leaves no empty space, so it is not an impulse: 112 -> 100 into a 100-110 box.
+    const atr = bars.map(() => 2);
+    const inBox = bars.map((b, i) => (i === 18 ? { ...b, o: 112, c: 100, h: 112.1, l: 99.9 } : b));
+    expect(findImpulse(inBox, atr, 19, { ...POTTER_CONFIG, impulseBars: 1 }, { top: 110, floor: 100 })).toBeNull();
+    expect(findImpulse(bars, atr, 19, POTTER_CONFIG, { top: 110, floor: 100 })?.from).toBe(130);
   });
   it("passes a box at two bounces a side and ranks the three-bounce standard box first", () => {
     expect(POTTER_CONFIG.minContactsPerSide).toBe(2);

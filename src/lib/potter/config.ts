@@ -23,12 +23,16 @@ export const POTTER_CONFIG = {
   maxMissesPerBox: 3,
   /** A box that price is still at is read before a newer, looser range drawn over the same prices. */
   preferBox: true,
-  /** Whether bounces count as a box only with an impulse leading in. The playbook's test is waves with contacts at both lines; the impulse is drawn when there is one. */
-  requireImpulse: false,
+  /** The sequence is impulse, empty space, consolidation, then the move: bounces with no impulse in front of them are a range, not a box (the user's rule). */
+  requireImpulse: true,
   /** An impulse leading into a box is a move of at least this many ATRs... */
-  impulseAtr: 2.5,
+  impulseAtr: 2,
   /** ...made in at most this many candles... */
-  impulseBars: 3,
+  impulseBars: 8,
+  /** The part of the impulse outside the box, the empty space, is at least this many box heights. */
+  minSpaceHeights: 0.5,
+  /** A consolidation spans at least this many candles from its first bounce to its last. */
+  minBoxBars: 6,
   /** ...and ending within this many candles before the first bounce. */
   impulseLookback: 12,
   standardContacts: 3,
