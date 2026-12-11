@@ -226,9 +226,13 @@ export function findImpulse(bars: Bar[], atr: number[], startI: number, cfg: Pot
   for (let j = Math.min(startI, bars.length - 1); j >= Math.max(1, startI - cfg.impulseLookback); j--) {
     const dir = bars[j]!.c > bars[j]!.o ? 1 : bars[j]!.c < bars[j]!.o ? -1 : 0;
     if (!dir) continue;
+    let opposed = 0;
     for (let i = j; i > j - cfg.impulseBars && i >= 1; i--) {
-      if (dir * (bars[i]!.c - bars[i]!.o) < 0) break; // an opposing candle ends the clear move
+      const body = dir * (bars[i]!.c - bars[i]!.o);
+      // A clear one-way move: the candles against it give back only a small part of it.
+      if (body < 0) { opposed -= body; continue; }
       const from = bars[i]!.o, to = bars[j]!.c, base = atr[i - 1]!;
+      if (opposed > cfg.impulseOpposePct * dir * (to - from)) continue;
       const atrs = base > 0 ? Math.abs(to - from) / base : 0;
       if (atrs < cfg.impulseAtr) continue;
       if (box) {
@@ -419,7 +423,7 @@ export function analyzeTf(ticker: string, tf: Tf, bars: TfBar[], live: number, c
   if (cfg.preferBox && box && (box.kind === "RANGE" || box.isVoid)) {
     for (let i = structures.length - 1; i >= 0; i--) {
       const s = structures[i]!;
-      if (s.kind === "BOX" && !s.isVoid && reach(s) && box.cb <= s.top && box.cb >= s.floor) { box = s; break; }
+      if (s.kind === "BOX" && !s.isVoid && reach(s) && (cfg.preferBox === "any" || (box.cb <= s.top && box.cb >= s.floor))) { box = s; break; }
     }
   }
   const base = { tf, structures, bars: recent, live };

@@ -22,13 +22,15 @@ export const POTTER_CONFIG = {
   /** ...and the most such waves in one box. */
   maxMissesPerBox: 3,
   /** A box that price is still at is read before a newer, looser range drawn over the same prices. */
-  preferBox: true,
+  preferBox: true as boolean | "any",
   /** The sequence is impulse, empty space, consolidation, then the move: bounces with no impulse in front of them are a range, not a box (the user's rule). */
   requireImpulse: true,
   /** An impulse leading into a box is a move of at least this many ATRs... */
   impulseAtr: 2,
   /** ...made in at most this many candles... */
   impulseBars: 8,
+  /** Candles against the impulse may give back at most this share of it; more and it is not a clear one-way move. */
+  impulseOpposePct: 0,
   /** The part of the impulse outside the box, the empty space, is at least this many box heights. */
   minSpaceHeights: 0.5,
   /** A consolidation spans at least this many candles from its first bounce to its last. */
