@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Compile Matty's verified public-video playbook from eight available lesson transcripts, separating source rules from scanner assumptions.
+- [ ] Complete Matty's Twitter-source review — blocked on the exact previously shared profile/thread link; no accessible X connection or full feed archive.
+
 - [x] Matty: fold arrows for the best-setup ticket and action board, folded by default.
 - [x] Matty: require three genuine, separate bounces on both box edges and reject false box setups.
 - [x] Matty: review the uploaded playbook and correct level eligibility, box targets and sweep confirmation against it.
