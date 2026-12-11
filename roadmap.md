@@ -157,3 +157,4 @@
 - [x] Focused: activity list replaced by a group read (lean, trades on, armed, results) on every tab.
 - [x] Focused light mode: short entry maroon, long entry dark green.
 - [x] Focused All tab: sectors as a verdict line plus strongest / weakest ranked lists.
+- [x] Potter: the marked card starts folded

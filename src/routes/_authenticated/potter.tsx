@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { dataDate, type DataDate } from "@/lib/data-date";
 import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme, useCrispBox } from "@/components/PageChrome";
 import { BATCH, loadHalfHour, loadHourly, loadMonthly, preload } from "@/lib/potter/data";
@@ -80,6 +81,7 @@ function PotterPage() {
   /** The timeframes picked on the board; none picked = every timeframe. */
   const [tfsOn, setTfsOn] = useState<Tf[]>([]);
   const [side, setSide] = useState<Side>("ALL");
+  const [boardOpen, setBoardOpen] = useState(false);
   const runId = useRef(0);
 
   useEffect(() => {
@@ -228,7 +230,8 @@ function PotterPage() {
                     : `Nothing ${stateWord.toLowerCase()} on ${scopeWord} right now.`}
                 </p>
               </div>
-              <div role="group" aria-label="Direction" className="flex rounded-full border border-pill p-0.5">
+              <div className="flex items-center gap-2">
+              <div role="group" aria-label="Direction" hidden={!boardOpen} className="flex rounded-full border border-pill p-0.5">
                 {(["Long", "Short", "ALL"] as const).map((v) => (
                   <button key={v} type="button" aria-pressed={side === v} onClick={() => { setSide(v); setCardLimit(CARDS_STEP); }}
                     className={`rounded-full px-4 py-1.5 text-[14px] font-bold ${side === v ? (v === "Long" ? "bg-long text-background" : v === "Short" ? "bg-short text-background" : "bg-brand text-on-brand") : v === "Long" ? "text-long" : v === "Short" ? "text-short" : "text-muted-foreground"}`}>
@@ -236,7 +239,13 @@ function PotterPage() {
                   </button>
                 ))}
               </div>
+              <button type="button" className="grid size-9 shrink-0 place-items-center rounded-full border border-pill text-foreground" aria-label={boardOpen ? "Fold What to act on" : "Expand What to act on"} title={boardOpen ? "Fold What to act on" : "Expand What to act on"} aria-expanded={boardOpen} aria-controls="potter-board-controls" onClick={() => setBoardOpen((open) => !open)}>
+                {boardOpen ? <ChevronUp className="size-5" /> : <ChevronDown className="size-5" />}
+              </button>
+              </div>
             </div>
+            <div id="potter-board-controls" hidden={!boardOpen}>
+            <div className="grid gap-4">
             <div role="group" aria-label="Setup state" className="grid gap-2 sm:grid-cols-3">
               {STATES.map(([v, label, hint]) => (
                 <button key={v} type="button" aria-pressed={status === v} onClick={() => { setStatus(v); setCardLimit(CARDS_STEP); }}
@@ -277,6 +286,8 @@ function PotterPage() {
                 <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add ticker" aria-label="Add ticker" className="w-28 rounded-full border border-pill bg-background px-3 py-1 text-[13px] text-foreground" />
                 <button type="submit" className="rounded-full bg-foreground px-3 py-1 text-[13px] font-semibold text-background">Add</button>
               </form>
+            </div>
+            </div>
             </div>
           </div>
           {sections.map(([name, list]) => (
