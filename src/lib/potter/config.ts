@@ -11,8 +11,8 @@ export const POTTER_CONFIG = {
   contactHeightPct: 0.2,
   /** A line starts on one of this many first waves on its side (the pair with the most bounces wins). */
   anchorSwings: 2,
-  /** Bounces needed at BOTH boundaries before a structure is a box rather than a range. */
-  minContactsPerSide: 3,
+  /** Bounces needed at BOTH boundaries before a structure is a box rather than a range (playbook: two-to-three per side passes; three is "standard issue", see `standardContacts`). */
+  minContactsPerSide: 2,
   /** A wick that reaches the line counts as a bounce even when the candle body stops short of it. */
   wickContacts: true,
   /** Waves in a row that turn in mid-box, short of a line, that a box may sit through before the next bounce; more ends it. */
@@ -23,7 +23,9 @@ export const POTTER_CONFIG = {
   maxMissesPerBox: 3,
   /** A box that price is still at is read before a newer, looser range drawn over the same prices. */
   preferBox: true,
-  /** A box needs an impulse leading into it: a move of at least this many ATRs (0 = rule off)... */
+  /** Whether bounces count as a box only with an impulse leading in. The playbook's test is waves with contacts at both lines; the impulse is drawn when there is one. */
+  requireImpulse: false,
+  /** An impulse leading into a box is a move of at least this many ATRs... */
   impulseAtr: 2.5,
   /** ...made in at most this many candles... */
   impulseBars: 3,
@@ -59,7 +61,7 @@ export const POTTER_CONFIG = {
    * line by more than `strongCloseAtr` reached Target 1 far more often than one that barely closed through
    * it; reward:risk counts a little (a far target is hit less often); same box elsewhere barely mattered.
    */
-  score: { strongCloseAtr: 0.25, strongClose: 2, clean: 1, rr: 0.5, rrCap: 3, sameBox: 0.5, sameBoxCap: 2, exhausted: 1, speculative: 2 },
+  score: { strongCloseAtr: 0.25, strongClose: 2, standard: 1.5, clean: 1, rr: 0.5, rrCap: 3, sameBox: 0.5, sameBoxCap: 2, exhausted: 1, speculative: 2 },
   /** Minutes after midnight ET when the 24H candle may be read as closing (15:30). */
   eodStartMin: 15 * 60 + 30,
 };

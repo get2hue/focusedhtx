@@ -33,13 +33,13 @@ describe("PotterBox scanner", () => {
     expect(box!.contacts.filter((c) => c.kind === "L")).toHaveLength(box!.floorTouches);
   });
 
-  it("does not call two bounces a side a box: three on the top and three on the floor are needed", () => {
+  it("calls two bounces a side a box (playbook: two-to-three per side passes), never fewer", () => {
     const r = read([80, 110, 100, 110, 100, 105]);
-    expect(r.structures.some((s) => s.kind === "BOX")).toBe(false);
-    expect(r.signal).toBeNull();
+    const early = r.structures.find((s) => s.kind === "BOX");
+    expect(Math.min(early!.topTouches, early!.floorTouches)).toBe(2);
     for (const s of read([...BOX, 105]).structures.filter((x) => x.kind === "BOX")) {
-      expect(s.topTouches).toBeGreaterThanOrEqual(3);
-      expect(s.floorTouches).toBeGreaterThanOrEqual(3);
+      expect(s.topTouches).toBeGreaterThanOrEqual(2);
+      expect(s.floorTouches).toBeGreaterThanOrEqual(2);
     }
   });
 
@@ -176,7 +176,7 @@ describe("PotterBox scanner", () => {
     const box = findStructures(walk(WOBBLE)).find((x) => x.kind === "BOX");
     expect(box?.topTouches).toBe(3);
     expect(box?.floorTouches).toBe(3);
-    expect(findStructures(walk(WOBBLE), { ...POTTER_CONFIG, maxMisses: 0 }).some((x) => x.kind === "BOX")).toBe(false);
+    expect(findStructures(walk(WOBBLE), { ...POTTER_CONFIG, maxMisses: 0 }).some((x) => x.kind === "BOX" && x.topTouches >= 3 && x.floorTouches >= 3)).toBe(false);
   });
   it("counts a wick that reaches the line as a bounce", () => {
     const bars = walk(WOBBLE).map((b) => (b.c === 106 && b.o === 105 ? { ...b, h: 110 } : b));
@@ -325,18 +325,27 @@ describe("PotterBox scanner", () => {
     // One calm candle a point at a time, then a 20-point drop in two candles, then six bounces between 100 and 110.
     const closes = [130, 129, 130, 129, 130, 129, 130, 129, 130, 129, 130, 129, 130, 129, 130, 129, 130, 120, 110, ...walk([110, 100, 110, 100, 110, 100, 110, 105]).map((b) => b.c).slice(1)];
     const bars: TfBar[] = closes.map((c, i) => { const o = i ? closes[i - 1]! : c; return { t: i * 3600, end: (i + 1) * 3600, o, c, h: Math.max(o, c) + 0.1, l: Math.min(o, c) - 0.1 }; });
-    const box = findStructures(bars).find((x) => x.kind === "BOX")!;
+    const box = findStructures(bars).find((x) => x.kind === "BOX" && x.impulse)!;
     expect(box.impulse?.dir).toBe(-1);
     expect(box.impulse?.from).toBe(130);
     expect(box.impulse?.to).toBeLessThanOrEqual(110);
     // The same bounces with no move that size leading in (the bar is set out of reach) are only a range: no box, no entry.
-    const calm = { ...POTTER_CONFIG, impulseAtr: 50 };
+    const calm = { ...POTTER_CONFIG, requireImpulse: true, impulseAtr: 50 };
     expect(findStructures(bars, calm).some((x) => x.kind === "BOX")).toBe(false);
     expect(analyzeTf("TEST", "1H", bars, 105, calm).signal).toBeNull();
     expect(POTTER_CONFIG.impulseAtr).toBeGreaterThan(0);
+    // Playbook: waves with contacts at both lines make the box; without an impulse it is still a box, just drawn without one.
+    expect(POTTER_CONFIG.requireImpulse).toBe(false);
+    expect(findStructures(bars, { ...POTTER_CONFIG, impulseAtr: 50 }).some((x) => x.kind === "BOX" && !x.impulse)).toBe(true);
   });
-  it("still needs three bounces on each line", () => {
-    expect(POTTER_CONFIG.minContactsPerSide).toBe(3);
+  it("passes a box at two bounces a side and ranks the three-bounce standard box first", () => {
+    expect(POTTER_CONFIG.minContactsPerSide).toBe(2);
+    expect(POTTER_CONFIG.standardContacts).toBe(3);
+    const sig = (ticker: string, n: number) => ({ ticker, tf: "4H", live: 100, status: "TRIGGERED", trigger: 100, stop: 99.9, quality: "CLEAN", rr1: 2, sameBoxOn: [], flags: [], bars: [], topTouches: n, floorTouches: n, box: { atr: 1 } }) as unknown as Signal;
+    expect(rankSignals([sig("EARLY", 2), sig("STANDARD", 3)]).map((s) => s.ticker)).toEqual(["STANDARD", "EARLY"]);
+    // One wave up and one down sharing a line is a range, never a box.
+    const one = walk([110, 100, 110, 104]);
+    expect(findStructures(one).some((x) => x.kind === "BOX")).toBe(false);
   });
   it("reads the box price is still in, not a looser range drawn over it later", () => {
     const points = [...BOX, 110, 100, 107, 103, 107, 104];

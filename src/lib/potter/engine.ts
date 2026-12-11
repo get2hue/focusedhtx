@@ -303,7 +303,7 @@ export function findStructures(bars: Bar[], cfg: PotterConfig = POTTER_CONFIG): 
     // no impulse leading into them are only a range.
     const impulse = findImpulse(bars, atr, contacts[0]!.i, cfg);
     const st: Structure = {
-      kind: isBox && (impulse || cfg.impulseAtr <= 0) ? "BOX" : "RANGE", top, floor, cb: (top + floor) / 2, height: top - floor,
+      kind: isBox && (impulse || !cfg.requireImpulse || cfg.impulseAtr <= 0) ? "BOX" : "RANGE", top, floor, cb: (top + floor) / 2, height: top - floor,
       topTouches: tops.length, floorTouches: floors.length,
       contacts: contacts.map((s) => ({ i: s.i, kind: s.kind, price: s.at })),
       quality: wickiness > cfg.cleanWickAtr ? "DIRTY" : "CLEAN",
@@ -500,6 +500,7 @@ function draftSignal(ticker: string, tf: Tf, box: Structure, structures: Structu
   const flags: string[] = [];
   if (Math.max(box.topTouches, box.floorTouches) >= cfg.exhaustedContacts) flags.push(`${box.topTouches >= cfg.exhaustedContacts ? "Top" : "Floor"} touched ${Math.max(box.topTouches, box.floorTouches)}x — exhausted`);
   else if ((d.dir > 0 ? box.topTouches : box.floorTouches) >= cfg.standardContacts) flags.push("3rd touch — break zone");
+  if (Math.min(box.topTouches, box.floorTouches) < cfg.standardContacts) flags.push(`Early box — ${box.topTouches} top / ${box.floorTouches} floor bounces`);
   return {
     ticker, tf, setup: d.setup, status: d.status, dir: d.dir > 0 ? "Long" : "Short",
     top, cb, floor, topTouches: box.topTouches, floorTouches: box.floorTouches, quality: box.quality,
@@ -709,7 +710,8 @@ const STATUS_RANK: Record<Status, number> = { TRIGGERED: 0, READY: 1, WATCH: 2 }
 export function setupScore(s: Signal, cfg: PotterConfig = POTTER_CONFIG): number {
   const w = cfg.score;
   const strong = s.status === "TRIGGERED" && Math.abs(s.trigger - s.stop) > w.strongCloseAtr * s.box.atr;
-  return (strong ? w.strongClose : 0) + (s.quality === "CLEAN" ? w.clean : 0)
+  const standard = Math.min(s.topTouches, s.floorTouches) >= cfg.standardContacts; // three bounces on both lines: "standard issue"
+  return (strong ? w.strongClose : 0) + (standard ? w.standard : 0) + (s.quality === "CLEAN" ? w.clean : 0)
     + w.rr * Math.min(Math.max(s.rr1 ?? 0, 0), w.rrCap) + w.sameBox * Math.min(s.sameBoxOn.length, w.sameBoxCap)
     - (s.flags.some((f) => f.includes("exhausted")) ? w.exhausted : 0) - (s.flags.includes("SPECULATIVE") ? w.speculative : 0);
 }
