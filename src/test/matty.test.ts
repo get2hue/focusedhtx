@@ -19,13 +19,16 @@ describe("Matty level engine", () => {
   it("(a) a zone touched three times is trade-grade and a single touch is not", () => {
     // Three peaks at ~120 and one lone peak at 140, separated by dips.
     const rows: OHLC[] = [];
-    for (const peak of [120, 120.2, 119.9, 140]) rows.push([100, 101, 99, 100], [100, 106, 99, 105], [105, peak, 104, 106], [106, 107, 100, 101], [101, 102, 99, 100]);
+    for (const peak of [120, 120.2, 119.9, 140]) rows.push([100, 101, 99, 100], [100, 106, 99, 105], [105, peak + 0.5, 104, peak], [peak, peak, 100, 101], [101, 102, 99, 100]);
+    // A wick alone does not set a level: this spike to 160 closes back at 101.
+    rows.push([100, 101, 99, 100], [100, 160, 99, 101], [101, 102, 99, 100], [100, 101, 99, 100]);
     const res = findLevels(days(rows), "D").filter((l) => l.kind === "resistance");
     const three = res.find((l) => l.low >= 119 && l.high <= 121), one = res.find((l) => l.high >= 139);
     expect(three?.touches).toBe(3);
     expect(three?.major).toBe(true);
     expect(one?.touches).toBe(1);
     expect(one?.major).toBe(false);
+    expect(res.some((l) => l.high > 141)).toBe(false);
   });
 });
 

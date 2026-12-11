@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MATTY_CONFIG } from "@/lib/matty/config";
-import { blindManSignal, boxSignal, findBox, gapSignal, getMoneySignal, latestPrice, rankSignals, scanTicker, type Candle, type Level } from "@/lib/matty/engine";
+import { blindManSignal, boxSignal, findBox, findImpulse, gapSignal, getMoneySignal, latestPrice, rankSignals, scanTicker, type Candle, type Level } from "@/lib/matty/engine";
 
 const BASE = Date.UTC(2026, 5, 1, 13, 30) / 1000;
 type Row = [number, number, number, number];
@@ -78,5 +78,21 @@ describe("Matty playbook corrections", () => {
     expect(latestPrice([], hourly, oldFive)).toBe(107);
     const afterHours = { ...hourly[0], t: BASE + 8 * 3600, o: 107, h: 200, l: 106, c: 200 };
     expect(latestPrice([], [...hourly, afterHours], oldFive)).toBe(107);
+  });
+  it("reads a Get Money impulse from a burst of candles, not only one giant candle", () => {
+    // Three up candles of 3 points each: none is abnormal alone, together they travel 9 points on a 2-point ATR.
+    const rows: Row[] = [...calm(20), [105, 108.2, 104.8, 108], [108, 111.2, 107.8, 111], [111, 114.2, 110.8, 114]];
+    expect(findImpulse(bars(rows), "D")).toMatchObject({ up: true, start: 105, close: 114, high: 114.2, low: 104.8 });
+    expect(findImpulse(bars(calm(23)), "D")).toBeNull();
+  });
+  it("fades a Get Money impulse at a trapped level touched twice", () => {
+    expect(MATTY_CONFIG.trappedMinTouches).toBe(2);
+    // Two prior highs at 110 and lows at 100, then one giant candle up from 105 to 120 that traps the 110 highs.
+    const before: Row[] = [...calm(14), ...cycle, ...cycle, ...calm(2)];
+    const d = bars([...before, [105, 121, 104.5, 120]]);
+    const sig = getMoneySignal("T", "D", d, d, [], "1H", 119, []);
+    expect(sig).toMatchObject({ setup: "Get Money", side: "Puts" });
+    expect(sig!.zoneHigh).toBeLessThan(121);
+    expect(sig!.touches).toBeGreaterThanOrEqual(2);
   });
 });
