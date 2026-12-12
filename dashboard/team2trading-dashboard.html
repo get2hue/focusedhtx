@@ -704,6 +704,9 @@
   .tf-tabs { flex: 1 1 auto; min-width: 0; }
   .tf-tab { flex: 1 1 auto; min-width: 0; padding: 5px 4px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chart-foot .card-light { flex: 0 0 auto; }
+  .break-pill.faded { opacity: 0.62; }
+  /* A canvas that is ever a fraction of a pixel off is shown pixel-for-pixel, never smoothed. */
+  .chart-box canvas { image-rendering: crisp-edges; image-rendering: pixelated; }
   /* Trade box: folded by default to one detailed line, with the chart taking the height it gives up;
      the arrow opens it on every card at once (rows stay level). */
   .decision { position: relative; container-type: inline-size; }
@@ -1036,6 +1039,8 @@
     if (aBroke !== bBroke) return aBroke ? -1 : 1;
     // A break that is still holding leads one that has already failed: the list shows who leads right now.
     if (aBroke && Boolean(a.held) !== Boolean(b.held)) return a.held ? -1 : 1;
+    // Among holding breaks the one that has run furthest its way (at the live price) leads.
+    if (aBroke && a.held && (a.lead || 0) !== (b.lead || 0)) return (b.lead || 0) - (a.lead || 0);
     if (aBroke && a.firstBreakTs !== b.firstBreakTs) return a.firstBreakTs - b.firstBreakTs;
     // Many tickers break on the same 15-minute candle: the one that has run furthest the way it broke leads.
     if (aBroke && (a.lead || 0) !== (b.lead || 0)) return (b.lead || 0) - (a.lead || 0);
@@ -1043,13 +1048,28 @@
     return a.idx - b.idx;
   }
 
+  // Leading longs / shorts: where a ticker stands for that side right now.
+  // 0 holding a break that way, 1 broke that way but failed, 2 no break, 3 broke the other way and failed, 4 holding the other way.
+  function sideRank(k, side) {
+    const dir = k.firstBreakDir || null;
+    if (!dir) return 2;
+    if (dir === side) return k.held ? 0 : 1;
+    return k.held ? 4 : 3;
+  }
+
   // Other orders the list can take. Tickers without prices always go last.
   function compareCards(mode, a, b) {
     if (a.hasData !== b.hasData) return a.hasData ? -1 : 1;
     if (mode === "gap" && Math.abs(a.pmGap) !== Math.abs(b.pmGap)) return Math.abs(b.pmGap) - Math.abs(a.pmGap);
-    // Leading longs: the biggest gap up first. Leading shorts: the biggest gap down first.
-    if (mode === "gapUp" && a.pmGap !== b.pmGap) return b.pmGap - a.pmGap;
-    if (mode === "gapDown" && a.pmGap !== b.pmGap) return a.pmGap - b.pmGap;
+    if (mode === "gapUp" || mode === "gapDown") {
+      // Holding breaks that way first, then by the day's live move that way, then by the premarket gap.
+      const side = mode === "gapUp" ? "LONG" : "SHORT", sign = mode === "gapUp" ? 1 : -1;
+      const ra = sideRank(a, side), rb = sideRank(b, side);
+      if (ra !== rb) return ra - rb;
+      if ((a.chg || 0) !== (b.chg || 0)) return ((b.chg || 0) - (a.chg || 0)) * sign;
+      if (a.pmGap !== b.pmGap) return (b.pmGap - a.pmGap) * sign;
+      return a.idx - b.idx;
+    }
     if (mode === "change" && a.chg !== b.chg) return b.chg - a.chg;
     if (mode === "az") return a.sym < b.sym ? -1 : a.sym > b.sym ? 1 : 0;
     return compareByFirstBreak(a, b);
@@ -2384,7 +2404,7 @@
     if (lineMode && candles.length) {
       const first = candles[0], last = candles[candles.length - 1];
       ctx.save();
-      const fb = firstBreakOf(analysis);
+      const fb = breakTagOf(analysis);
       ctx.strokeStyle = lineTone(fb && fb.dir, first.open, last.close) === "up" ? CHART_COLORS.candleUp : CHART_COLORS.candleDown;
       ctx.lineWidth = 2;
       ctx.lineJoin = "round";
@@ -2415,7 +2435,7 @@
       const bodyLeft = Math.round(indexToX(i, vp, m) * snapPx - bodyPx / 2);
       const wickTop = Math.round(yH * snapY), wickBot = Math.max(wickTop + 1, Math.round(yL * snapY));
       ctx.fillStyle = col;
-      ctx.globalAlpha = tight ? 0.45 : 1;
+      ctx.globalAlpha = tight ? 0.85 : 1;
       ctx.fillRect((bodyLeft + (bodyPx - wickPx) / 2) / snapPx, wickTop / snapY, wickPx / snapPx, (wickBot - wickTop) / snapY);
       ctx.globalAlpha = 1;
 
@@ -3272,6 +3292,7 @@
         if (q && Number.isFinite(q.c) && q.c > 0) {
           state.tickers[sym].livePinPrice = q.c;
           redrawPanel(sym);
+          queueLayout();
         }
       } catch {}
     }
@@ -3295,6 +3316,7 @@
             for (const [sym, p] of Object.entries(latestBySym)) {
               state.tickers[sym].livePinPrice = p;
               redrawPanel(sym);
+              queueLayout();
             }
           }
         } catch {}
@@ -3314,8 +3336,8 @@
             <select id="sortSelect" class="ctrl-select">
               <option value="break">Leading 15min break</option>
               <option value="gap">Premarket gap</option>
-              <option value="gapUp">Leading longs · bullish gap</option>
-              <option value="gapDown">Leading shorts · bearish gap</option>
+              <option value="gapUp">Leading longs</option>
+              <option value="gapDown">Leading shorts</option>
               <option value="change">Today's % change</option>
               <option value="az">A to Z</option>
             </select>
@@ -3385,7 +3407,7 @@
           resetChartWindows();
           // PM gappers opens with the biggest gap first; the Sort by choice then takes over.
           if (settings.filters.gap && settings.sort === "break") settings.sort = "gap";
-          else if (!settings.filters.gap && settings.sort.startsWith("gap")) settings.sort = "break";
+          else if (!settings.filters.gap && settings.sort === "gap") settings.sort = "break";
           sortSelect.value = settings.sort;
           saveJsonStorage(STORAGE_KEYS.settings, settings);
         }
@@ -3848,11 +3870,11 @@
     // Market/feed status is already in the top bar; the card keeps only its break tag.
     d.livePin.style.display = "none";
     d.sessionBadge.style.display = "none";
-    const fb = firstBreakOf(a);
-    const pillHtml = fb ? `${fb.dir === "LONG" ? "Long" : "Short"}<span class="bp-w"> break</span> ${getEtParts(fb.ts + 900).label}` : `No break<span class="bp-w"> yet</span>`;
+    const fb = breakTagOf(a);
+    const pillHtml = fb ? `${fb.dir === "LONG" ? "Long" : "Short"}<span class="bp-w"> ${fb.held ? "break" : "failed"}</span> ${getEtParts(fb.ts + 900).label}` : `No break<span class="bp-w"> yet</span>`;
     if (d.breakPill.innerHTML !== pillHtml) d.breakPill.innerHTML = pillHtml;
-    d.breakPill.className = `break-pill ${fb ? (fb.dir === "LONG" ? "long" : "short") : ""}`;
-    d.breakPill.title = fb ? `First 15min break today: closed ${fb.dir === "LONG" ? "above" : "below"} ${LEVEL_NAMES[fb.level] || fb.level}` : "No 15min candle has closed beyond a level today";
+    d.breakPill.className = `break-pill ${fb ? (fb.dir === "LONG" ? "long" : "short") : ""} ${fb && !fb.held ? "faded" : ""}`;
+    d.breakPill.title = fb ? (fb.held ? `Holding a 15min break ${fb.dir === "LONG" ? "above" : "below"} ${LEVEL_NAMES[fb.level] || fb.level}` : `Today's first 15min break (${fb.dir === "LONG" ? "above" : "below"} ${LEVEL_NAMES[fb.level] || fb.level}) failed; no break is holding now`) : "No 15min candle has closed beyond a level today";
 
     // Decision card
     d.dBreak.hidden = !dec.breakLine;
@@ -4112,6 +4134,17 @@
     return first ? { ts: first.ts, dir: first.side, level: first.label.replace("BRK ", "") } : null;
   }
 
+  // The card's break tag: the break it is holding now (the newest armed level); with none holding, the day's first break, marked failed.
+  function breakTagOf(a) {
+    let armed = null;
+    for (const lv of Object.values(a.levels || {})) {
+      if (lv && lv.armedDir && (!armed || (lv.armedTs || 0) > (armed.armedTs || 0))) armed = lv;
+    }
+    if (armed) return { ts: armed.armedTs - 900, dir: armed.armedDir, level: armed.name, held: true };
+    const fb = firstBreakOf(a);
+    return fb ? { ...fb, held: false } : null;
+  }
+
   // Opening gap in percent: today's open (or the latest premarket price before the open) against yesterday's close.
   function pmGapOf(a) {
     if (!(a.priorClose > 0)) return 0;
@@ -4126,23 +4159,27 @@
     const a = state.tickers[sym].analysis;
     const isEtf = ETF_SYMBOLS.has(sym);
     if (!a) return { sym, idx, isEtf, hasData: false, firstBreakTs: null, firstBreakDir: null, gap: Infinity, pmGap: 0, chg: 0 };
-    const fb = firstBreakOf(a);
+    const fb = breakTagOf(a);
+    const t = state.tickers[sym];
+    // The live price when one is streaming, so the order follows the market between candle closes.
+    const price = Number.isFinite(t.livePinPrice) ? t.livePinPrice : a.lastPrice;
     let gap = Infinity;
     for (const lv of Object.values(a.levels)) {
-      if (Number.isFinite(lv.price) && a.lastPrice > 0) gap = Math.min(gap, Math.abs(lv.price - a.lastPrice) / a.lastPrice);
+      if (Number.isFinite(lv.price) && price > 0) gap = Math.min(gap, Math.abs(lv.price - price) / price);
     }
+    const chg = a.priorClose > 0 ? ((price - a.priorClose) / a.priorClose) * 100 : 0;
     return {
       sym, idx, isEtf, hasData: true,
       firstBreakTs: fb ? fb.ts : null, firstBreakDir: fb ? fb.dir : null, gap,
-      held: Boolean(fb && a.levels[fb.level] && a.levels[fb.level].armedDir === fb.dir),
+      held: Boolean(fb && fb.held),
       pmGap: pmGapOf(a),
-      chg: a.priorClose > 0 ? ((a.lastPrice - a.priorClose) / a.priorClose) * 100 : 0,
-      lead: fb && a.priorClose > 0 ? ((a.lastPrice - a.priorClose) / a.priorClose) * 100 * (fb.dir === "SHORT" ? -1 : 1) : 0,
+      chg,
+      lead: fb ? chg * (fb.dir === "SHORT" ? -1 : 1) : 0,
     };
   }
 
   const GAP_MIN_BIG = 1, GAP_MIN_SMALL = 0.25;
-  const SORT_TEXT = { break: "15min breaks still holding first, earliest on top", gap: "biggest premarket gap first", gapUp: "leading longs first (biggest gap up)", gapDown: "leading shorts first (biggest gap down)", change: "biggest gain today first", az: "A to Z" };
+  const SORT_TEXT = { break: "holding 15min breaks first, strongest on top", gap: "biggest premarket gap first", gapUp: "leading longs first (holding long breaks, biggest gain on top)", gapDown: "leading shorts first (holding short breaks, biggest drop on top)", change: "biggest gain today first", az: "A to Z" };
 
   // Filters and sorts the open tab's cards and shows the first of them; more are added while scrolling.
   function layoutAll() {
@@ -4194,6 +4231,13 @@
     title.textContent = allProgress !== null && loaded < base.length
       ? `Loading prices… ${allProgress} of ${base.length}`
       : `${f.sector ? f.sector + " · " : ""}${count} · ${SORT_TEXT[sortMode]}`;
+  }
+
+  // Streaming prices re-rank the cards, at most once a second.
+  let relayoutTimer = 0;
+  function queueLayout() {
+    if (relayoutTimer) return;
+    relayoutTimer = setTimeout(() => { relayoutTimer = 0; try { layoutAll(); } catch { /* next pull lays out again */ } }, 1000);
   }
 
   function selectGroupSector(sector) {

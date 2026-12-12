@@ -167,3 +167,5 @@
 - [x] Focused: grid icon beside PM gappers — title + chart only, six small charts per row.
 - [x] Focused: trade box folds to one detailed line (default folded), chart stretches, card height unchanged.
 - [x] Focused: charts crisp after the fold / small-chart / top-bar changes.
+- [x] Focused: leading break / longs / shorts order follows live prices, the current break, Mag 7 and filters.
+- [x] Focused: candles drawn crisp (whole-pixel bodies and wicks).

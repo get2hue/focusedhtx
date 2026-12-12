@@ -139,3 +139,23 @@ describe("Leading 15min break: who leads right now", () => {
     expect(order(keys)).toEqual(["HOLDING", "FAILED", "NONE"]);
   });
 });
+
+describe("Leading order follows the break held now and the live move", () => {
+  const k = (sym: string, dir: "LONG" | "SHORT" | null, held: boolean, chg: number, idx: number): Key => ({
+    sym, hasData: true, firstBreakTs: dir ? OPEN + 900 : null, firstBreakDir: dir, held, chg, lead: dir ? chg * (dir === "SHORT" ? -1 : 1) : 0, gap: 0, pmGap: 0, idx,
+  });
+  const keys = [k("LONGFAIL", "LONG", false, 2, 0), k("SHORTHOLD", "SHORT", true, -1.5, 1), k("LONGHOLD", "LONG", true, 0.8, 2), k("BIGLONG", "LONG", true, 3, 3), k("NONE", null, false, 0.2, 4)];
+  const by = (mode: string) => [...keys].sort((a, b) => compareCards(mode, a, b)).map((x) => x.sym);
+  it("Leading 15min break: holding breaks by how far they have run, then failed, then no break", () => {
+    expect(by("break")).toEqual(["BIGLONG", "SHORTHOLD", "LONGHOLD", "LONGFAIL", "NONE"]);
+  });
+  it("Leading longs: holding longs by gain, then failed longs, no break, and shorts last", () => {
+    expect(by("gapUp")).toEqual(["BIGLONG", "LONGHOLD", "LONGFAIL", "NONE", "SHORTHOLD"]);
+  });
+  it("Leading shorts: holding shorts first and holding longs last", () => {
+    expect(by("gapDown")).toEqual(["SHORTHOLD", "NONE", "LONGFAIL", "LONGHOLD", "BIGLONG"]);
+  });
+  it("Long breaks filter keeps only tickers whose break now is long", () => {
+    expect(keys.filter((x) => passesFilters(x, { long: true, short: false, gap: false, noEtf: false })).map((x) => x.sym)).toEqual(["LONGFAIL", "LONGHOLD", "BIGLONG"]);
+  });
+});
