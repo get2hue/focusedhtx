@@ -704,6 +704,25 @@
   .tf-tabs { flex: 1 1 auto; min-width: 0; }
   .tf-tab { flex: 1 1 auto; min-width: 0; padding: 5px 4px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chart-foot .card-light { flex: 0 0 auto; }
+  /* Trade box: folded by default to one detailed line, with the chart taking the height it gives up;
+     the arrow opens it on every card at once (rows stay level). */
+  .decision { position: relative; container-type: inline-size; }
+  .d-fold { flex: 0 0 auto; margin-left: auto; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; color: inherit; opacity: 0.75; }
+  .d-fold:hover { opacity: 1; background: var(--surface-2); }
+  body.trade-open .d-fold { position: absolute; top: 4px; right: 4px; }
+  body.trade-open .d-fold svg { transform: rotate(180deg); }
+  body.trade-open .decision, body.trade-open.view-grid .decision { min-height: 54px; padding-right: 30px; }
+  body:not(.trade-open) .decision { flex-wrap: nowrap; align-items: center; height: 28px; min-height: 0; padding: 0 4px 0 10px; gap: 8px; overflow: hidden; }
+  body:not(.trade-open) .decision .d-title { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 4ch; }
+  body:not(.trade-open) .decision .d-text { flex: 0 1 auto; min-width: 0; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body:not(.trade-open) .decision .d-stats { flex: 0 0 auto; flex-wrap: nowrap; gap: 0 8px; }
+  body:not(.trade-open) .decision .d-stat-label { font-size: 10.5px; }
+  body:not(.trade-open) .decision .d-stat-value { font-size: 12.5px; }
+  body:not(.trade-open) .decision .d-stat-sub { font-size: 10px; }
+  @container (max-width: 330px) { body:not(.trade-open) .decision .d-stat-sub { display: none; } }
+  body:not(.trade-open) .chart-box { height: 266px; }
+  body:not(.trade-open) .ticker-panel.tf-2m .chart-box { height: 486px; }
+  @media (max-width: 600px) { body:not(.trade-open) .ticker-panel.tf-2m .chart-box { height: 406px; } }
   /* Top bar: an arrow folds it to its first line; on phones the controls sit behind a menu button. */
   .topbar-btns { display: flex; align-items: center; gap: 6px; }
   .topbar-btns .btn { border: 1px solid var(--pill-border); }
@@ -2622,6 +2641,7 @@
     groupFolded: false,
     mini: false,
     topFolded: false,
+    tradeFolded: true,
     sort: "break",
     filters: { long: false, short: false, gap: false },
   };
@@ -3447,6 +3467,7 @@
           <div class="d-break" data-el="dBreak" hidden></div>
           <p class="d-text" data-el="dText">Getting today's prices.</p>
           <div class="d-stats" data-el="dStats"></div>
+          <button type="button" class="d-fold" aria-label="${settings.tradeFolded ? "Open the trade box" : "Fold the trade box"}" aria-expanded="${!settings.tradeFolded}" title="Fold or open the trade box on every card"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
         </section>
 
         <div class="chart-box" data-el="chartBox">
@@ -4950,6 +4971,23 @@
 
     document.getElementById("chartCandleBtn").addEventListener("click", () => setChartType("candle"));
     document.getElementById("chartLineBtn").addEventListener("click", () => setChartType("line"));
+    // The trade box on every card folds to one line; the chart takes the height it gives up.
+    const applyTradeFold = () => {
+      document.body.classList.toggle("trade-open", !settings.tradeFolded);
+      document.querySelectorAll(".d-fold").forEach((btn) => {
+        btn.setAttribute("aria-expanded", String(!settings.tradeFolded));
+        btn.setAttribute("aria-label", settings.tradeFolded ? "Open the trade box" : "Fold the trade box");
+      });
+      queueRefit();
+    };
+    applyTradeFold();
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest || !e.target.closest(".d-fold")) return;
+      settings.tradeFolded = !settings.tradeFolded;
+      saveJsonStorage(STORAGE_KEYS.settings, settings);
+      applyTradeFold();
+    });
+
     // The top bar folds to its first line; on phones its controls sit behind the menu button.
     const topbar = document.querySelector(".topbar");
     const topFoldBtn = document.getElementById("topFoldBtn");
