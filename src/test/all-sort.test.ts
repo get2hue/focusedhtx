@@ -12,6 +12,7 @@ type Key = {
   gap: number;
   idx: number;
   lead?: number;
+  held?: boolean;
   firstBreakDir?: "LONG" | "SHORT" | null;
   pmGap?: number;
   chg?: number;
@@ -125,5 +126,16 @@ describe("sort and filter choices", () => {
     expect(passesFilters(long, { ...none, long: true })).toBe(true);
     expect(passesFilters(short, { ...none, long: true })).toBe(false);
     expect(passesFilters(short, { ...none, long: true, short: true })).toBe(true);
+  });
+});
+
+describe("Leading 15min break: who leads right now", () => {
+  it("puts a break that still holds ahead of an earlier one that failed", () => {
+    const keys = [
+      { sym: "FAILED", hasData: true, firstBreakTs: OPEN + 900, gap: 0, idx: 0, lead: 3, held: false },
+      { sym: "HOLDING", hasData: true, firstBreakTs: OPEN + 3 * 900, gap: 0, idx: 1, lead: 1, held: true },
+      { sym: "NONE", hasData: true, firstBreakTs: null, gap: 0, idx: 2 },
+    ] as Key[];
+    expect(order(keys)).toEqual(["HOLDING", "FAILED", "NONE"]);
   });
 });

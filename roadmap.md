@@ -162,5 +162,6 @@
 - [x] Potter: far more setups on Monthly / Weekly / 12H and the other timeframes, keeping impulse → empty space → consolidation → move; recheck every timeframe against the latest playbook (Dec 12)
 - [x] Potter: rebuild the logic around the Dec 12 playbook ("The core idea. One setup repeated: a gap…") and check every timeframe
 
-- [ ] Focused: compact decision cards and remove redundant per-card market status.
-- [ ] Focused: fix Mag 7 leading-break sorting and filter combinations; check shared tabs.
+- [x] Focused: compact decision cards and remove redundant per-card market status.
+- [x] Focused: fix Mag 7 leading-break sorting and filter combinations; check shared tabs.
+- [x] Focused: grid icon beside PM gappers — title + chart only, six small charts per row.

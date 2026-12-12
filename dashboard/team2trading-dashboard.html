@@ -675,6 +675,46 @@
   .chart-foot { margin-top: 0; gap: 6px; }
   .tf-tab { padding: 5px 10px; font-size: 12px; }
   .setups .chart-extras { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 0; }
+
+  /* One-line trade read: the state on the left, its prices inline on the right. */
+  .decision, .view-grid .decision, .view-compact .decision { flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; padding: 6px 10px; }
+  .decision .d-title, .view-grid .d-title, .view-compact .d-title { font-size: 14px; }
+  .decision .d-text { flex: 1 0 100%; font-size: 12px; }
+  .decision .d-stats { display: flex; flex-wrap: wrap; gap: 0 12px; }
+  .decision .d-stat { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+  .decision .d-stat-label { font-size: 11px; }
+  .decision .d-stat-value { font-size: 14px; }
+  .decision .d-stat-sub { font-size: 10.5px; }
+  .decision .d-stat-sub:empty { display: none; }
+  .decision[data-pending] { min-height: 34px; }
+  /* Short card head: name with the break tag beside it, price and the day's change on one line. */
+  .p-head, .view-grid .p-head { display: flex; flex-wrap: nowrap; align-items: flex-start; justify-content: space-between; gap: 6px; }
+  .p-head > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; flex: 1 1 auto; }
+  .p-sym, .p-fresh { flex: 1 0 100%; }
+  .p-price, .view-grid .p-price, .view-compact .p-price { font-size: 22px; line-height: 1.15; }
+  .p-change { font-size: 12.5px; }
+  .p-fresh { margin-top: 1px; }
+  .p-badges, .view-grid .p-badges { flex: 0 0 auto; }
+  /* Timeframes and the bulb share one row. */
+  .chart-foot { flex-wrap: nowrap; }
+  .tf-tabs { flex: 1 1 auto; min-width: 0; }
+  .tf-tab { flex: 1 1 auto; min-width: 0; padding: 5px 4px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chart-foot .card-light { flex: 0 0 auto; }
+  /* Small charts: title and chart only, six a row. */
+  .mini-btn { display: inline-grid; place-items: center; border: 1px solid var(--pill-border); border-radius: 999px; padding: 7px 11px; color: var(--text-muted); background: var(--surface); box-shadow: var(--shadow); }
+  .mini-btn:hover { background: var(--surface-2); }
+  .mini-btn[aria-pressed="true"], .mini-btn[aria-pressed="true"]:hover { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .view-grid.view-mini .charts-grid, .view-grid.view-mini.view-focus .charts-grid { --cg: 10px; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 1099px) { .view-grid.view-mini .charts-grid, .view-grid.view-mini.view-focus .charts-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @media (max-width: 699px) { .view-grid.view-mini .charts-grid, .view-grid.view-mini.view-focus .charts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .view-grid.view-mini .ticker-panel { grid-row: span 2; row-gap: 5px; padding: 8px; }
+  .view-grid.view-mini .ticker-panel.tf-2m, .view-grid.view-mini:not(.view-focus) .ticker-panel.tf-2m { grid-column: auto; order: var(--ord, 0); }
+  .view-mini .ticker-panel :is(.decision, .chart-foot, .setups, .p-price, .p-change, .p-fresh, .p-name, .bp-w, .chart-ohlc, .candle-timer) { display: none; }
+  .view-mini .chart-box, .view-grid.view-mini .chart-box, .view-grid.view-mini .ticker-panel.tf-2m .chart-box { height: 120px; }
+  .view-mini .p-sym { font-size: 13px; flex: 0 1 auto; }
+  .view-mini .p-head, .view-grid.view-mini .p-head { align-items: center; }
+  .view-mini .break-pill { font-size: 10px; padding: 2px 6px; }
+  :root[data-theme="dark"] .view-mini .ticker-panel .p-head { margin: 0 -8px; padding: 6px 8px; }
   @media (max-width: 600px) {
     .ticker-panel.tf-2m .chart-box, .view-grid .ticker-panel.tf-2m .chart-box { height: 380px; }
     .decision[data-pending] { min-height: 90px; }
@@ -944,12 +984,14 @@
   };
 
   /*ALL_SORT_START*/
-  // Order of the All list: tickers whose first 15-minute break after the open came earliest go first;
+  // Order of the All list: breaks still holding go first, and among them the earliest first 15-minute break after the open;
   // (same candle: the biggest move that way first); tickers with no break yet follow, nearest to a level first; tickers without prices go last.
   function compareByFirstBreak(a, b) {
     if (a.hasData !== b.hasData) return a.hasData ? -1 : 1;
     const aBroke = a.firstBreakTs !== null, bBroke = b.firstBreakTs !== null;
     if (aBroke !== bBroke) return aBroke ? -1 : 1;
+    // A break that is still holding leads one that has already failed: the list shows who leads right now.
+    if (aBroke && Boolean(a.held) !== Boolean(b.held)) return a.held ? -1 : 1;
     if (aBroke && a.firstBreakTs !== b.firstBreakTs) return a.firstBreakTs - b.firstBreakTs;
     // Many tickers break on the same 15-minute candle: the one that has run furthest the way it broke leads.
     if (aBroke && (a.lead || 0) !== (b.lead || 0)) return (b.lead || 0) - (a.lead || 0);
@@ -2092,12 +2134,14 @@
   }
 
   function computeMetrics(candles, viewport, width, height) {
-    const axisWidth = 74;
-    const timeAxisHeight = 24;
+    // Small charts (the six-per-row view) are all candles: no price column, no time row.
+    const small = width < 220;
+    const axisWidth = small ? 0 : 74;
+    const timeAxisHeight = small ? 0 : 24;
     const plotLeft = 0;
     const plotTop = 0;
-    const plotWidth = Math.max(80, width - axisWidth);
-    const plotHeight = Math.max(120, height - timeAxisHeight);
+    const plotWidth = Math.max(small ? 40 : 80, width - axisWidth);
+    const plotHeight = Math.max(small ? 60 : 120, height - timeAxisHeight);
     const visibleBars = Math.max(8, viewport.endIndex - viewport.startIndex + 1);
     const slotWidth = plotWidth / visibleBars;
     const range = computeTightCandleRange(candles, viewport.startIndex, viewport.endIndex, 0.025);
@@ -2549,6 +2593,7 @@
     warmCardsVersion: 1,
     frostyCards: false,
     groupFolded: false,
+    mini: false,
     sort: "break",
     filters: { long: false, short: false, gap: false },
   };
@@ -3230,6 +3275,7 @@
           <button type="button" class="chip-btn" data-filter="long" aria-pressed="false">Long breaks</button>
           <button type="button" class="chip-btn" data-filter="short" aria-pressed="false">Short breaks</button>
           <button type="button" class="chip-btn" data-filter="gap" aria-pressed="false">PM gappers</button>
+          <button type="button" class="mini-btn" id="miniBtn" aria-pressed="false" aria-label="Small charts, six per row" title="Small charts, six per row"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></button>
           <button type="button" class="chip-btn" id="sectorClear" hidden>All sectors</button>
           <input type="search" id="allSearch" class="all-search" placeholder="Find a ticker" aria-label="Find a ticker in this list" autocomplete="off" />
         </div>
@@ -3251,6 +3297,18 @@
       layoutAll();
     });
     document.getElementById("sectorClear").addEventListener("click", () => selectGroupSector(""));
+    // Small charts: title and chart only, six a row, on every tab.
+    const miniBtn = document.getElementById("miniBtn");
+    miniBtn.setAttribute("aria-pressed", String(Boolean(settings.mini)));
+    miniBtn.addEventListener("click", () => {
+      settings.mini = !settings.mini;
+      saveJsonStorage(STORAGE_KEYS.settings, settings);
+      miniBtn.setAttribute("aria-pressed", String(settings.mini));
+      document.body.classList.toggle("view-mini", settings.mini);
+      allShown = ALL_PAGE; allPageIdx = 0;
+      layoutAll();
+      requestAnimationFrame(redrawShownCharts);
+    });
     const sortSelect = document.getElementById("sortSelect");
     if (!["break", "gap", "gapUp", "gapDown", "change", "az"].includes(settings.sort)) settings.sort = "break";
     sortSelect.value = settings.sort;
@@ -3668,7 +3726,7 @@
     const reason = levelNames[entry.level] ? `15min close ${isLong ? "above" : "below"} ${levelNames[entry.level]}.` : "";
     const exitLabel = entry.riskLabel || entry.entryLabel;
     const stats = [
-      { label: "In at", value: fmtPrice(entry.entryPrice), sub: `${entry.entryLabel} ET` },
+      { label: "In", value: fmtPrice(entry.entryPrice), sub: entry.entryLabel },
     ];
     let title, text, kind, chip;
     if (failed) {
@@ -3677,11 +3735,11 @@
       else if (kind === "flat") { chip = `${side} out, even`; title = `${side} out at break-even`; }
       else { chip = `${side} failed`; title = `${side} failed — out`; }
       text = "";
-      if (Number.isFinite(entry.riskPrice)) stats.push({ label: "Out at", value: fmtPrice(entry.riskPrice), sub: `${exitLabel} ET` });
+      if (Number.isFinite(entry.riskPrice)) stats.push({ label: "Out", value: fmtPrice(entry.riskPrice), sub: exitLabel });
     } else {
       const target = Number.isFinite(entry.targetPrice) ? fmtPrice(entry.targetPrice) : "";
       const awayPct = target && entry.entryPrice > 0 ? (Math.abs(entry.targetPrice - entry.entryPrice) / entry.entryPrice) * 100 : null;
-      stats.push({ label: "Target", value: target || "Next zone", sub: awayPct === null ? "" : `${awayPct.toFixed(2)}% from entry` });
+      stats.push({ label: "Target", value: target || "Next zone", sub: awayPct === null ? "" : `${awayPct.toFixed(2)}% away` });
       if (hit) {
         kind = "target"; chip = `${side} hit target`;
         title = `${side} hit its target`;
@@ -3740,7 +3798,8 @@
     d.livePin.style.display = "none";
     d.sessionBadge.style.display = "none";
     const fb = firstBreakOf(a);
-    d.breakPill.textContent = fb ? `${fb.dir === "LONG" ? "Long" : "Short"} break ${getEtParts(fb.ts + 900).label}` : "No break yet";
+    const pillHtml = fb ? `${fb.dir === "LONG" ? "Long" : "Short"}<span class="bp-w"> break</span> ${getEtParts(fb.ts + 900).label}` : `No break<span class="bp-w"> yet</span>`;
+    if (d.breakPill.innerHTML !== pillHtml) d.breakPill.innerHTML = pillHtml;
     d.breakPill.className = `break-pill ${fb ? (fb.dir === "LONG" ? "long" : "short") : ""}`;
     d.breakPill.title = fb ? `First 15min break today: closed ${fb.dir === "LONG" ? "above" : "below"} ${LEVEL_NAMES[fb.level] || fb.level}` : "No 15min candle has closed beyond a level today";
 
@@ -3757,7 +3816,7 @@
       <div class="d-stat ${s.tone || ""}">
         <div class="d-stat-label">${s.label}</div>
         <div class="d-stat-value">${s.value}</div>
-        <div class="d-stat-sub">${s.sub || "&nbsp;"}</div>
+        <div class="d-stat-sub">${s.sub || ""}</div>
       </div>`).join("");
     if (d.dStats.innerHTML !== statsHtml) d.dStats.innerHTML = statsHtml;
     // Key levels ladder (highest first, current price in its place)
@@ -3858,6 +3917,8 @@
   let allShown = ALL_PAGE;
   // The All tab shows ten tickers at a time and the ETFs tab five, with Previous / Next.
   const ALL_PER_PAGE = 10;
+  // The small-charts view fits four rows of six on a page.
+  const MINI_PER_PAGE = 24;
   const ETF_PER_PAGE = 5;
   let allPageIdx = 0;
   let allFilter = "";
@@ -4022,6 +4083,7 @@
     return {
       sym, idx, isEtf, hasData: true,
       firstBreakTs: fb ? fb.ts : null, firstBreakDir: fb ? fb.dir : null, gap,
+      held: Boolean(fb && a.levels[fb.level] && a.levels[fb.level].armedDir === fb.dir),
       pmGap: pmGapOf(a),
       chg: a.priorClose > 0 ? ((a.lastPrice - a.priorClose) / a.priorClose) * 100 : 0,
       lead: fb && a.priorClose > 0 ? ((a.lastPrice - a.priorClose) / a.priorClose) * 100 * (fb.dir === "SHORT" ? -1 : 1) : 0,
@@ -4029,7 +4091,7 @@
   }
 
   const GAP_MIN_BIG = 1, GAP_MIN_SMALL = 0.25;
-  const SORT_TEXT = { break: "leading 15min break first", gap: "biggest premarket gap first", gapUp: "leading longs first (biggest gap up)", gapDown: "leading shorts first (biggest gap down)", change: "biggest gain today first", az: "A to Z" };
+  const SORT_TEXT = { break: "15min breaks still holding first, earliest on top", gap: "biggest premarket gap first", gapUp: "leading longs first (biggest gap up)", gapDown: "leading shorts first (biggest gap down)", change: "biggest gain today first", az: "A to Z" };
 
   // Filters and sorts the open tab's cards and shows the first of them; more are added while scrolling.
   function layoutAll() {
@@ -4046,7 +4108,7 @@
         && (!filtering || (keys.get(sym).hasData && passesFilters(keys.get(sym), f))))
       .sort((x, y) => compareCards(sortMode, keys.get(x), keys.get(y)));
     const paged = isBigView();
-    const perPage = settings.view === "etf" ? ETF_PER_PAGE : ALL_PER_PAGE;
+    const perPage = settings.mini ? MINI_PER_PAGE : settings.view === "etf" ? ETF_PER_PAGE : ALL_PER_PAGE;
     const pages = Math.max(1, Math.ceil(allOrder.length / perPage));
     allPageIdx = Math.min(Math.max(0, allPageIdx), pages - 1);
     renderGroupRead();
@@ -4105,6 +4167,7 @@
     document.body.classList.toggle("view-focus", v === "focus");
     document.body.classList.toggle("view-compact", v === "mag7" || isBigView());
     document.body.classList.toggle("view-all", isBigView());
+    document.body.classList.toggle("view-mini", Boolean(settings.mini));
     document.getElementById("viewEtfBtn").setAttribute("aria-pressed", String(v === "etf"));
     document.getElementById("viewFocusBtn").setAttribute("aria-pressed", String(v === "focus"));
     document.getElementById("viewGridBtn").setAttribute("aria-pressed", String(v === "grid"));

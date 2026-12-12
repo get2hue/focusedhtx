@@ -36,7 +36,7 @@ describe("single-direction entry card", () => {
     expect(out(736.5, "SHORT").title).toBe("Short failed — out");
   });
   it("says how far the target is", () => {
-    expect(deriveDecision(analysis([entry])).stats[1]).toMatchObject({ label: "Target", value: "740.00", sub: "0.74% from entry" });
+    expect(deriveDecision(analysis([entry])).stats[1]).toMatchObject({ label: "Target", value: "740.00", sub: "0.74% away" });
   });
   it("shows no directional prices when there is no entry", () => {
     expect(deriveDecision(analysis([])).stats).toEqual([]);
