@@ -75,7 +75,7 @@ export const POTTER_CONFIG = {
    * line by more than `strongCloseAtr` reached Target 1 far more often than one that barely closed through
    * it; reward:risk counts a little (a far target is hit less often); same box elsewhere barely mattered.
    */
-  score: { strongCloseAtr: 0.25, strongClose: 2, standard: 1.5, clean: 1, rr: 0.5, rrCap: 3, sameBox: 0.5, sameBoxCap: 2, exhausted: 1, speculative: 2, space: 1 },
+  score: { strongCloseAtr: 0.25, strongClose: 2, standard: 1.5, clean: 1, rr: 0.5, rrCap: 3, sameBox: 0.5, sameBoxCap: 2, exhausted: 1, speculative: 2, space: 1, away: 1 },
   /** Minutes after midnight ET when the 24H candle may be read as closing (15:30). */
   eodStartMin: 15 * 60 + 30,
 };

@@ -243,6 +243,12 @@ export function findImpulse(bars: Bar[], atr: number[], startI: number, cfg: Pot
       if (!best || atrs > best.atrs) best = { fromI: i, toI: j, dir, from, to, atrs };
     }
   }
+  // The move began where its candles started going one way, which can be further back than the run measured.
+  if (best) {
+    let i = best.fromI;
+    while (i > 1 && best.dir * (bars[i - 1]!.c - bars[i - 1]!.o) > 0) i--;
+    best = { ...best, fromI: i, from: bars[i]!.o };
+  }
   return best;
 }
 
@@ -399,7 +405,11 @@ function pathLevels(dir: 1 | -1, entry: number, box: Structure, all: Structure[]
     .sort((x, y) => dir * (near(x) - near(y)));
   const nb = beyond[0];
   const extreme = bars.reduce((m, b) => (dir > 0 ? Math.max(m, b.h) : Math.min(m, b.l)), dir > 0 ? -Infinity : Infinity);
-  const limit = nb ? near(nb) : dir * (extreme - edge) > cfg.minRoomAtr * box.atr ? extreme : null;
+  // The empty space this box sits in front of: the one-way move that led into it. A trade back through
+  // it ("clear move down, take it up") ends where that move began, unless another box sits nearer.
+  const origin = box.impulse && box.impulse.dir === -dir && dir * (box.impulse.from - edge) > cfg.minRoomAtr * box.atr ? box.impulse.from : null;
+  const spaceEnd = origin != null && (!nb || dir * (near(nb) - origin) >= 0) ? origin : null;
+  const limit = spaceEnd ?? (nb ? near(nb) : dir * (extreme - edge) > cfg.minRoomAtr * box.atr ? extreme : null);
   const list: Target[] = [];
   const up = dir > 0, tol0 = 0.25 * box.atr;
   // The trade is box-to-box through empty space. The final target is where this move ends: the wall
@@ -407,6 +417,7 @@ function pathLevels(dir: 1 | -1, entry: number, box: Structure, all: Structure[]
   // prior extreme). Target 1 is the "imbalance", the 50% mark from the entry to that final target.
   const inside = dir * (edge - entry) > tol0;
   const final: Target = inside ? { price: edge, label: up ? "Box top (sellers' wall)" : "Box floor (buyers' wall)" }
+    : spaceEnd != null ? { price: spaceEnd, label: "End of the empty space: where the one-way move began" }
     : nb ? { price: near(nb), label: `End of the empty space: next box ${up ? "floor" : "top"}` }
     : limit != null ? { price: limit, label: `End of the empty space: prior ${up ? "high" : "low"}` }
     : { price: edge + dir * box.height, label: `One box height ${up ? "above" : "below"} (no structure in the way)` };
@@ -415,7 +426,7 @@ function pathLevels(dir: 1 | -1, entry: number, box: Structure, all: Structure[]
   list.push(final);
   // Runners may be held for another leg.
   if (inside) list.push(limit != null ? { price: (edge + limit) / 2, label: `Runner: 50% of the empty space ${up ? "above" : "below"} the box` } : { price: edge + dir * box.height, label: "Runner: one box height past the wall" });
-  else if (nb) list.push({ price: nb.cb, label: "Runner: next box cost basis" });
+  else if (nb && spaceEnd == null) list.push({ price: nb.cb, label: "Runner: next box cost basis" });
   const tol = 0.25 * box.atr;
   const targets: Target[] = [];
   // A measured move on a tall, long-term box can point below zero; a price cannot go there.
@@ -533,6 +544,7 @@ function draftSignal(ticker: string, tf: Tf, box: Structure, structures: Structu
   if (d.setup === "Floor Punchback" || d.setup === "Top Rejection") flags.push("Early entry");
   // "Clear move down, take it up; clear move up, take it down": the side the empty space is on.
   if (box.impulse && box.impulse.dir === -d.dir) flags.push(`Empty space ${d.dir > 0 ? "above" : "below"} to fill`);
+  else if (box.impulse) flags.push("Away from the empty space");
   if (Math.min(box.topTouches, box.floorTouches) < cfg.standardContacts) flags.push(`Early box — ${box.topTouches} top / ${box.floorTouches} floor bounces`);
   return {
     ticker, tf, setup: d.setup, status: d.status, dir: d.dir > 0 ? "Long" : "Short",
@@ -778,6 +790,7 @@ export function setupScore(s: Signal, cfg: PotterConfig = POTTER_CONFIG): number
   return (strong ? w.strongClose : 0) + (standard ? w.standard : 0) + (s.quality === "CLEAN" ? w.clean : 0)
     + w.rr * Math.min(Math.max(s.rr1 ?? 0, 0), w.rrCap) + w.sameBox * Math.min(s.sameBoxOn.length, w.sameBoxCap)
     + (s.flags.some((f) => f.startsWith("Empty space")) ? w.space : 0)
+    - (s.flags.includes("Away from the empty space") ? w.away : 0)
     - (s.flags.some((f) => f.includes("exhausted")) ? w.exhausted : 0) - (s.flags.includes("SPECULATIVE") ? w.speculative : 0);
 }
 

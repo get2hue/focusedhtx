@@ -359,6 +359,18 @@ describe("PotterBox scanner", () => {
     expect(POTTER_CONFIG.preferBox).toBe("any");
     expect(POTTER_CONFIG.everyStart).toBe(true);
   });
+  it("targets the far side of the empty space: half at the midpoint, the rest where the one-way move began", () => {
+    // A clear move up from 80 into a 100-110 box: the empty space is below, so the trade is the break down.
+    const down = read([...BOX, 98]).signal!;
+    expect(down.dir).toBe("Short");
+    expect(down.flags).toContain("Empty space below to fill");
+    const end = down.targets[down.targets.length - 1]!;
+    expect(end.label).toContain("where the one-way move began");
+    expect(end.price).toBeLessThanOrEqual(81);
+    expect(down.targets[0]!.price).toBeCloseTo((down.trigger + end.price) / 2, 5);
+    // The break the other way is not the gap fade.
+    expect(read([...BOX, 110, 112]).signal!.flags).toContain("Away from the empty space");
+  });
   it("passes a box at two bounces a side and ranks the three-bounce standard box first", () => {
     expect(POTTER_CONFIG.minContactsPerSide).toBe(2);
     expect(POTTER_CONFIG.standardContacts).toBe(3);

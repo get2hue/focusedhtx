@@ -33,12 +33,12 @@ const MAX_EXTRA = 40;
 const CARDS_STEP = 12;
 const ROWS_STEP = 8;
 /** The timeframes the user can pick, longest first. */
-const TF_CHOICES: Tf[] = ["M", "W", "3D", "24H", "12H", "8H", "4H", "2H", "1H"];
+const TF_CHOICES: Tf[] = ["M", "W", "3D", "24H", "12H", "8H", "4H", "2H", "1H", "30m"];
 /** What a scan reads: Monthly from the monthly feed, the rest (hidden 8H and 1H included) from the hourly feed. */
-const SCAN_TFS: Tf[] = ["M", ...HOURLY_TFS];
+const SCAN_TFS: Tf[] = ["M", ...HOURLY_TFS, "30m"];
 /** Each timeframe has its own colour wherever fired signals are listed. */
-const TF_TONE: Partial<Record<Tf, string>> = { M: "bg-tf-m", W: "bg-tf-w", "3D": "bg-tf-3d", "8H": "bg-tf-8", "1H": "bg-tf-1", "24H": "bg-tf-24", "12H": "bg-tf-12", "4H": "bg-tf-4", "2H": "bg-tf-2" };
-const TF_EDGE: Partial<Record<Tf, string>> = { M: "border-t-tf-m", W: "border-t-tf-w", "3D": "border-t-tf-3d", "8H": "border-t-tf-8", "1H": "border-t-tf-1", "24H": "border-t-tf-24", "12H": "border-t-tf-12", "4H": "border-t-tf-4", "2H": "border-t-tf-2" };
+const TF_TONE: Partial<Record<Tf, string>> = { M: "bg-tf-m", W: "bg-tf-w", "3D": "bg-tf-3d", "8H": "bg-tf-8", "1H": "bg-tf-1", "24H": "bg-tf-24", "12H": "bg-tf-12", "4H": "bg-tf-4", "2H": "bg-tf-2", "30m": "bg-tf-30" };
+const TF_EDGE: Partial<Record<Tf, string>> = { M: "border-t-tf-m", W: "border-t-tf-w", "3D": "border-t-tf-3d", "8H": "border-t-tf-8", "1H": "border-t-tf-1", "24H": "border-t-tf-24", "12H": "border-t-tf-12", "4H": "border-t-tf-4", "2H": "border-t-tf-2", "30m": "border-t-tf-30" };
 const ALL_SET = new Set(POTTER_ALL);
 /** Price downloads running at once. */
 const SCAN_WORKERS = 6;
@@ -126,7 +126,8 @@ function PotterPage() {
           const [coarse, fine, monthly] = await Promise.all([loadHourly(sym), loadHalfHour(sym).catch(() => []), loadMonthly(sym).catch(() => [])]);
           // Recent candles are built from half-hour bars so they start on the hour, as on a charting platform.
           const hourly = withHalfHours(coarse, fine);
-          found.push(scanTicker(sym, hourly, [], now, reg, undefined, SCAN_TFS, monthly));
+          // The half-hour bars also make the 30m candles (the playbook's day-trade timeframe).
+          found.push(scanTicker(sym, hourly, fine, now, reg, undefined, SCAN_TFS, monthly));
           stamps.push(hourly[hourly.length - 1]?.t ?? 0);
         } catch { bad.push(sym); }
         done += 1;
