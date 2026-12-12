@@ -292,8 +292,8 @@ export function findStructures(bars: Bar[], cfg: PotterConfig = POTTER_CONFIG): 
     if (missRun) { b = missFrom; misses -= missRun; }
     return { tops, floors, end: b, misses };
   };
-  let a = 0;
-  while (a < swings.length) {
+  // Reads the structure that starts at wave `a`: null when the waves there make neither a box nor a range.
+  const make = (a: number): { st: Structure; isBox: boolean; b: number } | null => {
     // The lines start on one of the first bounces on each side; the pair with the most bounces on both wins.
     const firstOf = (kind: "H" | "L") => swings.slice(a, a + 2 * cfg.anchorSwings).filter((x) => x.kind === kind).slice(0, cfg.anchorSwings);
     let best: Walk | null = null;
@@ -302,15 +302,15 @@ export function findStructures(bars: Bar[], cfg: PotterConfig = POTTER_CONFIG): 
       const w = walk(a, t, f);
       if (w && w.tops.length && w.floors.length && (!best || rank(w) > rank(best))) best = w;
     }
-    if (!best) { a += 1; continue; }
+    if (!best) return null;
     const { tops, floors, end: b } = best;
     const isBox = tops.length >= cfg.minContactsPerSide && floors.length >= cfg.minContactsPerSide;
     const isRange = !isBox && tops.length >= 1 && floors.length >= 1 && tops.length + floors.length >= 3;
-    if (!isBox && !isRange) { a += 1; continue; }
+    if (!isBox && !isRange) return null;
     // Bounces are counted against the middle of each zone; the line is drawn on its outer wall, the
     // furthest body or wick that bounced there, the way the box is drawn by hand.
     const top = Math.max(...tops.map((s) => s.at)), floor = Math.min(...floors.map((s) => s.at));
-    if (!(top > floor)) { a += 1; continue; }
+    if (!(top > floor)) return null;
     const contacts = [...tops, ...floors].sort((x, y) => x.i - y.i);
     const lastC = contacts[contacts.length - 1]!;
     const boxAtr = atr[lastC.i]!;
@@ -343,9 +343,29 @@ export function findStructures(bars: Bar[], cfg: PotterConfig = POTTER_CONFIG): 
         else if (st.phase === "back" && (st.brokeDir > 0 ? bar.c < st.cb : bar.c > st.cb)) st.retested = true;
       }
     }
-    out.push(st);
+    return { st, isBox, b };
+  };
+  let a = 0;
+  while (a < swings.length) {
+    const r = make(a);
+    if (!r) { a += 1; continue; }
+    out.push(r.st);
     // A range hands its last wave to the next structure, so a box that starts there keeps that contact.
-    a = Math.max(isBox ? b : b - 1, a + 1);
+    a = Math.max(r.isBox ? r.b : r.b - 1, a + 1);
+  }
+  // The pass above reads the waves once, left to right, so a box that begins part-way through a looser
+  // range was never tried. Every wave is tried as a start; a box is kept unless it is another reading
+  // of one already found (they share most of their candles).
+  if (cfg.everyStart) {
+    const boxes = out.filter((o) => o.kind === "BOX");
+    const len = (o: Structure) => o.lastContactI - o.startI + 1;
+    for (let i = 0; i < swings.length; i++) {
+      const st = make(i)?.st;
+      if (!st || st.kind !== "BOX") continue;
+      const dup = boxes.some((o) => Math.min(o.lastContactI, st.lastContactI) - Math.max(o.startI, st.startI) + 1 > 0.5 * Math.min(len(o), len(st)));
+      if (!dup) { boxes.push(st); out.push(st); }
+    }
+    out.sort((x, y) => x.lastContactI - y.lastContactI || x.startI - y.startI);
   }
   return out;
 }
@@ -607,9 +627,12 @@ export function applyHourlyEntries(ticker: string, byTf: TfAnalysis[], h1: TfBar
       // Still inside with no fresh hourly cross: only the waiting read, never Fired.
       const w = insideDraft(box, lc, live, cfg, "1H");
       an.signal = w ? draftSignal(ticker, an.tf, box, an.structures, an.bars, w, "1H", live, cfg) : null;
-    } else if (an.signal?.status === "WATCH") {
-      // Back inside after a break and away from cost basis: not at a line, so nothing to arm.
-      an.signal = null;
+    } else {
+      // Back inside after a break: it is a box again, so the walls can be armed like any other
+      // (the count does not restart). Away from every line there is nothing to arm.
+      const w = side(lc) === 0 ? insideDraft(box, lc, live, cfg, "1H") : null;
+      if (w && w.setup !== "Cost Basis Break") an.signal = draftSignal(ticker, an.tf, box, an.structures, an.bars, w, "1H", live, cfg);
+      else if (an.signal?.status === "WATCH") an.signal = null;
     }
   }
 }

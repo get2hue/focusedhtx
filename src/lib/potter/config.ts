@@ -6,11 +6,13 @@ export const POTTER_CONFIG = {
   /** The market-direction read keeps its own, coarser waves. */
   regimeSwingAtr: 0.85,
   /** Contacts within this many ATRs of each other share one boundary. */
-  contactAtr: 0.5,
+  contactAtr: 0.6,
   /** ...or within this share of the box height, whichever is larger. */
-  contactHeightPct: 0.2,
+  contactHeightPct: 0.25,
   /** A line starts on one of this many first waves on its side (the pair with the most bounces wins). */
   anchorSwings: 2,
+  /** Every wave is tried as the start of a box, not only the wave after the last structure. */
+  everyStart: true,
   /** Bounces needed at BOTH boundaries before a structure is a box rather than a range (playbook: two-to-three per side passes; three is "standard issue", see `standardContacts`). */
   minContactsPerSide: 2,
   /** A wick that reaches the line counts as a bounce even when the candle body stops short of it. */
@@ -21,8 +23,8 @@ export const POTTER_CONFIG = {
   missAfterContacts: 2,
   /** ...and the most such waves in one box. */
   maxMissesPerBox: 3,
-  /** A box that price is still at is read before a newer, looser range drawn over the same prices. */
-  preferBox: true as boolean | "any",
+  /** A box that price is still at is read before a newer, looser range or void; "any" = the newest live box within reach, wherever the range sits. */
+  preferBox: "any" as boolean | "any",
   /** The sequence is impulse, empty space, consolidation, then the move: bounces with no impulse in front of them are a range, not a box (the user's rule). */
   requireImpulse: true,
   /** An impulse leading into a box is a move of at least this many ATRs... */
@@ -30,19 +32,19 @@ export const POTTER_CONFIG = {
   /** ...made in at most this many candles... */
   impulseBars: 8,
   /** Candles against the impulse may give back at most this share of it; more and it is not a clear one-way move. */
-  impulseOpposePct: 0,
+  impulseOpposePct: 0.2,
   /** The part of the impulse outside the box, the empty space, is at least this many box heights. */
   minSpaceHeights: 0.5,
   /** A consolidation spans at least this many candles from its first bounce to its last. */
   minBoxBars: 6,
   /** ...and ending within this many candles before the first bounce. */
-  impulseLookback: 12,
+  impulseLookback: 20,
   standardContacts: 3,
   exhaustedContacts: 4,
   /** A close must clear a line by this many ATRs to count as through it. */
   breakAtr: 0.1,
   /** Price within this many ATRs of a trigger line is READY. */
-  readyAtr: 0.35,
+  readyAtr: 0.5,
   /** "A little breathing room": the stop sits this many ATRs back inside the wall (or past cost basis). Structure only, never a percentage. */
   stopRoomAtr: 0.1,
   /** Retest entry: after a break, price comes back to the wall and a 1H candle tags it and closes back outside. */

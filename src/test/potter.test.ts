@@ -343,6 +343,22 @@ describe("PotterBox scanner", () => {
     expect(findImpulse(inBox, atr, 19, { ...POTTER_CONFIG, impulseBars: 1 }, { top: 110, floor: 100 })).toBeNull();
     expect(findImpulse(bars, atr, 19, POTTER_CONFIG, { top: 110, floor: 100 })?.from).toBe(130);
   });
+  it("keeps an impulse that gives back a little, and drops one that gives back a lot", () => {
+    // 130 down to 110 into a 100-110 box, with one candle against the move part-way down.
+    const mk = (back: number): Bar[] => {
+      const closes = [130, 126, 122, 122 + back, 118, 114, 110];
+      return closes.map((c, i) => { const o = i ? closes[i - 1]! : 130; return { t: i * 3600, o, c, h: Math.max(o, c), l: Math.min(o, c) }; });
+    };
+    const atr = mk(1).map(() => 2), box = { top: 110, floor: 100 };
+    expect(POTTER_CONFIG.impulseOpposePct).toBe(0.2);
+    expect(findImpulse(mk(1), atr, 6, POTTER_CONFIG, box)?.from).toBe(130);
+    // Giving back 6 of a 20-point move is no longer one clear move: only the last leg (after it) is left.
+    expect(findImpulse(mk(6), atr, 6, POTTER_CONFIG, box)?.from).not.toBe(130);
+  });
+  it("reads the newest live box within reach of price and tries every wave as a box start", () => {
+    expect(POTTER_CONFIG.preferBox).toBe("any");
+    expect(POTTER_CONFIG.everyStart).toBe(true);
+  });
   it("passes a box at two bounces a side and ranks the three-bounce standard box first", () => {
     expect(POTTER_CONFIG.minContactsPerSide).toBe(2);
     expect(POTTER_CONFIG.standardContacts).toBe(3);

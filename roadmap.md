@@ -159,3 +159,4 @@
 - [x] Focused All tab: sectors as a verdict line plus strongest / weakest ranked lists.
 - [x] Potter: the marked card starts folded
 - [x] Potter: a box needs a clear one-way impulse that leaves real empty space outside the box, then a consolidation, then the move (Dec 11, user picture image-38)
+- [x] Potter: far more setups on Monthly / Weekly / 12H and the other timeframes, keeping impulse → empty space → consolidation → move; recheck every timeframe against the latest playbook (Dec 12)
