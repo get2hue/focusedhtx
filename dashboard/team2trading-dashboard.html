@@ -604,10 +604,11 @@
   .chart-box { box-shadow: none; border: 1px solid var(--chart-border); border-radius: 10px; background: var(--chart-bg); }
   .decision { box-shadow: none; border-width: 1px; border-color: var(--decision-border); background: var(--decision-bg); }
   /* One compact read: state, context, then prices; shared rows keep charts aligned. */
-  .decision, .view-grid .decision, .view-compact .decision { padding: 10px 12px; gap: 6px; }
-  .decision .d-title { font-size: 18px; line-height: 1.2; }
+  .decision, .view-grid .decision, .view-compact .decision { padding: 8px 10px; gap: 4px; }
+  .decision .d-title { font-size: 16px; line-height: 1.2; }
   .decision .d-text { min-height: 0; margin: 0; font-size: 13px; line-height: 1.35; }
-  .decision .d-stats { margin-top: 2px; gap: 8px; }
+  .decision .d-stats { grid-template-columns: repeat(auto-fit, minmax(65px, 1fr)); margin-top: 0; gap: 6px; }
+  .decision .d-text[hidden] { display: none; }
   .decision .d-stat { padding: 0; }
   .decision .d-stat-value { font-size: 17px; letter-spacing: 0; }
   .decision .d-stat-sub { font-size: 11px; line-height: 1.3; }
@@ -663,17 +664,20 @@
   .watch-row { margin: 0 0 0 -10px; width: calc(100% + 10px); padding: 9px 0 9px 10px; border-bottom: 0; }
   /* Loading steadiness: the decision box and the phone status keep their loaded height while prices arrive,
      so cards and buttons do not jump under a finger. */
-  .decision[data-pending] { min-height: 132px; }
+  .decision[data-pending] { min-height: 90px; }
   /* Shorter cards retain the full session; secondary chart tools stay folded. */
-  .chart-box, .view-grid .chart-box, .view-compact .chart-box { height: 280px; }
+  .chart-box, .view-grid .chart-box, .view-compact .chart-box { height: 240px; }
   .ticker-panel.tf-2m .chart-box, .view-grid .ticker-panel.tf-2m .chart-box { height: 460px; }
   .ticker-panel, .view-grid .ticker-panel { gap: 8px; padding-bottom: 12px; }
+  .p-head, .view-grid .p-head { gap: 4px; }
+  .p-badges, .view-grid .p-badges { min-height: 0; padding-top: 0; }
+  .p-fresh { margin-top: 3px; font-size: 11px; }
   .chart-foot { margin-top: 0; gap: 6px; }
   .tf-tab { padding: 5px 10px; font-size: 12px; }
   .setups .chart-extras { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 0; }
   @media (max-width: 600px) {
     .ticker-panel.tf-2m .chart-box, .view-grid .ticker-panel.tf-2m .chart-box { height: 380px; }
-    .decision[data-pending] { min-height: 132px; }
+    .decision[data-pending] { min-height: 90px; }
     .status-line { min-height: 2.7em; }
     /* Phone tap targets: small controls get a finger-sized height. */
     .topbar-tools .seg-btn { padding: 7px 12px; }
@@ -3651,7 +3655,7 @@
     if (!entry) {
       return {
         kind: a.sessionClosed ? "closed" : "wait", tone: "wait", chip: "No entry", chipTone: "",
-        title: a.sessionClosed ? "No entry today" : "No entry yet", text: a.sessionClosed ? "Market closed." : "Wait for a 15min break + pullback.", stats: [],
+        title: a.sessionClosed ? "No entry today" : "No entry yet", text: a.sessionClosed ? "" : "Wait for a 15min break + pullback.", stats: [],
       };
     }
     const isLong = entry.dir === "LONG";
@@ -3672,7 +3676,7 @@
       if (kind === "gain") { chip = `${side} out, gain`; title = `${side} out with a gain`; }
       else if (kind === "flat") { chip = `${side} out, even`; title = `${side} out at break-even`; }
       else { chip = `${side} failed`; title = `${side} failed — out`; }
-      text = closed ? "Market closed." : "No trade right now.";
+      text = "";
       if (Number.isFinite(entry.riskPrice)) stats.push({ label: "Out at", value: fmtPrice(entry.riskPrice), sub: `${exitLabel} ET` });
     } else {
       const target = Number.isFinite(entry.targetPrice) ? fmtPrice(entry.targetPrice) : "";
@@ -3681,16 +3685,16 @@
       if (hit) {
         kind = "target"; chip = `${side} hit target`;
         title = `${side} hit its target`;
-        text = closed ? "Market closed." : "Target reached. No trade right now.";
+        text = "";
       } else if (closed) {
         kind = "closed"; chip = `${side} ended`;
         title = `${side} ended at the close`;
-        text = "Still open at the market close.";
+        text = "";
       } else {
         kind = "live"; chip = `${side} is on`;
         title = `${side} is ON`;
         const exitAt = Number.isFinite(a.curEmas.ema13) ? fmtPrice(a.curEmas.ema13) : "";
-        text = reason;
+        text = "";
         if (exitAt) stats.push({ label: `Out if ${isLong ? "below" : "above"}`, value: exitAt, sub: "2min close" });
       }
     }
@@ -3732,8 +3736,9 @@
     if (d.name.textContent !== t.name) d.name.textContent = t.name;
     d.price.textContent = `$${fmtPrice(dispPrice)}`;
     d.change.innerHTML = hasPrior ? `<span class="${isUp ? "up" : "down"}">${chgText}</span> <span class="muted">Today</span>` : "&nbsp;";
-    d.livePin.style.display = Number.isFinite(t.livePinPrice) ? "inline-block" : "none";
-    d.sessionBadge.style.display = a.sessionClosed ? "inline-block" : "none";
+    // Market/feed status is already in the top bar; the card keeps only its break tag.
+    d.livePin.style.display = "none";
+    d.sessionBadge.style.display = "none";
     const fb = firstBreakOf(a);
     d.breakPill.textContent = fb ? `${fb.dir === "LONG" ? "Long" : "Short"} break ${getEtParts(fb.ts + 900).label}` : "No break yet";
     d.breakPill.className = `break-pill ${fb ? (fb.dir === "LONG" ? "long" : "short") : ""}`;
@@ -3747,6 +3752,7 @@
     d.decision.removeAttribute("data-pending");
     d.dTitle.textContent = dec.title;
     d.dText.textContent = dec.text;
+    d.dText.hidden = !dec.text;
     const statsHtml = dec.stats.map((s) => `
       <div class="d-stat ${s.tone || ""}">
         <div class="d-stat-label">${s.label}</div>

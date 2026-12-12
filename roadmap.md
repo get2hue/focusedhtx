@@ -161,3 +161,6 @@
 - [x] Potter: a box needs a clear one-way impulse that leaves real empty space outside the box, then a consolidation, then the move (Dec 11, user picture image-38)
 - [x] Potter: far more setups on Monthly / Weekly / 12H and the other timeframes, keeping impulse → empty space → consolidation → move; recheck every timeframe against the latest playbook (Dec 12)
 - [x] Potter: rebuild the logic around the Dec 12 playbook ("The core idea. One setup repeated: a gap…") and check every timeframe
+
+- [ ] Focused: compact decision cards and remove redundant per-card market status.
+- [ ] Focused: fix Mag 7 leading-break sorting and filter combinations; check shared tabs.
