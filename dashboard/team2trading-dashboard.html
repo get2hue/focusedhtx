@@ -3689,6 +3689,8 @@
     requestAnimationFrame(refitCharts);
   }
   window.addEventListener("resize", queueRefit);
+  // Cards loading, a scrollbar appearing or a box folding moves charts without any window resize.
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(queueRefit).observe(document.body);
   window.addEventListener("scroll", queueRefit, { passive: true });
 
   function redrawChartCanvas(sym) {

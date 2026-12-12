@@ -166,4 +166,4 @@
 - [x] Focused: fix Mag 7 leading-break sorting and filter combinations; check shared tabs.
 - [x] Focused: grid icon beside PM gappers — title + chart only, six small charts per row.
 - [x] Focused: trade box folds to one detailed line (default folded), chart stretches, card height unchanged.
-- [ ] Focused: charts crisp after the fold / small-chart / top-bar changes.
+- [x] Focused: charts crisp after the fold / small-chart / top-bar changes.
