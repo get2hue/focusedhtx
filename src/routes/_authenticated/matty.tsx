@@ -3,7 +3,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { dataDate, type DataDate } from "@/lib/data-date";
-import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme, useCrispBox } from "@/components/PageChrome";
+import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme, useCrispBox, PageMenu } from "@/components/PageChrome";
 import { SETUP_BET, tradeBrief, type Brief, type Urgency } from "@/lib/matty/brief";
 import { contractTerm } from "@/lib/matty/contract";
 import { MATTY_CONFIG } from "@/lib/matty/config";
@@ -211,11 +211,11 @@ function MattyPage() {
           {progress ? `Scanning ${progress.done}/${progress.total}…` : scannedAt ? `Updated ${scannedAt} ET · every 10m when open` : "Loading prices…"}
           {dated && <span data-testid="data-date" className="font-semibold text-foreground"> · Prices {dated.label} · {dated.onDay === dated.total ? `all ${dated.total} tickers` : `${dated.onDay}/${dated.total} on date`}</span>}
         </p>
-              <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+              <PageMenu>
           <ThemeBulb dark={dark} onToggle={toggleTheme} />
           <button type="button" onClick={() => void scan(watchlist)} disabled={Boolean(progress)} className="rounded-full border border-pill bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Scan again</button>
           <button type="button" onClick={downloadCsv} disabled={!signals.length} className="rounded-full border border-pill bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Download CSV</button>
-        </div>
+        </PageMenu>
       </header>
 
       <main className="mx-auto grid max-w-[1200px] gap-5 px-3 py-4 sm:gap-7 sm:px-6 sm:py-6">

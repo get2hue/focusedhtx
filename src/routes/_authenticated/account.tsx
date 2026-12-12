@@ -1,6 +1,6 @@
 import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
-import { BackToTop, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
+import { BackToTop, PageSelect, ThemeBulb, usePageTheme, PageMenu } from "@/components/PageChrome";
 import { useSignOut } from "@/hooks/use-sign-out";
 import { supabase } from "@/integrations/supabase/client";
 import { listPeople, type Person, type PersonStatus } from "@/lib/access";
@@ -64,7 +64,7 @@ function AccountPage() {
     <div className="min-h-dvh bg-background text-foreground">
       <header className="page-topbar flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 sm:px-6 sm:py-3 relative z-10">
         <PageSelect page="account" />
-        <div className="ml-auto"><ThemeBulb dark={dark} onToggle={toggleTheme} /></div>
+        <PageMenu><ThemeBulb dark={dark} onToggle={toggleTheme} /></PageMenu>
       </header>
       <main className="mx-auto grid max-w-2xl gap-5 px-3 py-5 sm:px-6">
         <section className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-edge bg-card shadow-box p-4">

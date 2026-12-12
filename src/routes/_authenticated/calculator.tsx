@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { BackToTop, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
+import { BackToTop, PageSelect, ThemeBulb, usePageTheme, PageMenu } from "@/components/PageChrome";
 import { entryPct, entryPnl, logToCsv, MAX_PROJECTION_DAYS, money, parseAmount, pct, project, sizePosition, totalPct, totalPnl, type LogEntry } from "@/lib/calculator";
 
 const TITLE = "Calculator — contract sizing and session log";
@@ -140,7 +140,7 @@ function CalculatorPage() {
     <div className="min-h-dvh bg-background text-foreground">
       <header className="page-topbar flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 sm:px-6 sm:py-3 relative z-10">
         <PageSelect page="calculator" />
-        <div className="ml-auto"><ThemeBulb dark={dark} onToggle={toggleTheme} /></div>
+        <PageMenu><ThemeBulb dark={dark} onToggle={toggleTheme} /></PageMenu>
       </header>
 
       <main className="mx-auto grid max-w-[1000px] gap-5 px-3 py-5 sm:px-6 sm:py-8">

@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type ChartView, clampStretch, clampView, followView, isDefaultView, panView, stretchRange, zoomView, MIN_VIEW_BARS } from "@/lib/chart-view";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Star } from "lucide-react";
-import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag, useCrispBox } from "@/components/PageChrome";
+import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag, useCrispBox, PageMenu } from "@/components/PageChrome";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { customMarketSymbol } from "@/lib/market-symbol";
@@ -650,7 +650,7 @@ function EllyPage() {
           {!boardActive ? "New Day · cleared until 04:00 ET premarket" : updatedAt ? `Updated ${updatedAt} ET · every 15s when open` : "Loading prices…"}
           {boardActive && dated && <span data-testid="data-date" className="font-semibold text-foreground"> · Prices {dated.label} · {dated.onDay === dated.total ? `all ${dated.total} tickers` : `${dated.onDay} of ${dated.total} tickers`}</span>}
         </p>
-              <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+              <PageMenu>
           <label className={`flex cursor-pointer items-center gap-2 ${top}`}>
             New Day
             <Switch checked={!boardActive} aria-label="New Day" onCheckedChange={(on) => {
@@ -663,7 +663,7 @@ function EllyPage() {
           {!canNotify && <button type="button" onClick={() => void askNotify()} className={`hidden sm:block ${top}`}>Notify me</button>}
           <ThemeBulb dark={dark} onToggle={toggleTheme} />
           <button type="button" onClick={() => { void refresh(watchlist, false); void fullScan(); }} disabled={busy} className={`disabled:opacity-50 sm:px-4 ${top}`}>Refresh</button>
-        </div>
+        </PageMenu>
       </header>
 
       <main className="mx-auto grid max-w-[1360px] gap-4 px-3 py-4 sm:gap-5 sm:px-6 sm:py-5">

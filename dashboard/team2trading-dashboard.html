@@ -688,9 +688,13 @@
   .decision .d-stat-sub:empty { display: none; }
   .decision[data-pending] { min-height: 34px; }
   /* Short card head: name with the break tag beside it, price and the day's change on one line. */
-  .p-head, .view-grid .p-head { display: flex; flex-wrap: nowrap; align-items: flex-start; justify-content: space-between; gap: 6px; }
-  .p-head > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; flex: 1 1 auto; }
-  .p-sym, .p-fresh { flex: 1 0 100%; }
+  .p-head, .view-grid .p-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: none; align-items: baseline; gap: 0 8px; }
+  .p-head > div:first-child { display: contents; }
+  .p-sym { grid-column: 1 / 3; grid-row: 1; min-width: 0; }
+  .p-badges, .view-grid .p-badges { grid-column: 3; grid-row: 1; }
+  .p-price { grid-column: 1; grid-row: 2; }
+  .p-change { grid-column: 2 / 4; grid-row: 2; }
+  .p-fresh { grid-column: 1 / -1; grid-row: 3; }
   .p-price, .view-grid .p-price, .view-compact .p-price { font-size: 22px; line-height: 1.15; }
   .p-change { font-size: 12.5px; }
   .p-fresh { margin-top: 1px; }
@@ -700,18 +704,35 @@
   .tf-tabs { flex: 1 1 auto; min-width: 0; }
   .tf-tab { flex: 1 1 auto; min-width: 0; padding: 5px 4px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chart-foot .card-light { flex: 0 0 auto; }
+  /* Top bar: an arrow folds it to its first line; on phones the controls sit behind a menu button. */
+  .topbar-btns { display: flex; align-items: center; gap: 6px; }
+  .topbar-btns .btn { border: 1px solid var(--pill-border); }
+  .menu-btn { display: none; }
+  .fold-btn svg { transition: transform 0.15s; }
+  .topbar.folded .fold-btn svg { transform: rotate(180deg); }
+  .topbar.folded :is(.topbar-tools, .topbar-actions, .menu-btn), .topbar.folded .status-line + .status-line { display: none; }
+  @media (min-width: 900px) { .topbar-btns { order: 2; } }
+  @media (max-width: 899px) { .topbar-btns { margin-left: auto; } .topbar-tools { margin-left: 0; } }
+  @media (max-width: 600px) {
+    .menu-btn { display: inline-grid; }
+    .topbar-tools { display: none; order: 1; flex: 1 1 100%; }
+    .topbar.menu-open .topbar-tools { display: flex; }
+    .status { order: 2; }
+    .topbar-actions { order: 3; }
+  }
   /* Small charts: title and chart only, six a row. */
   .mini-btn { display: inline-grid; place-items: center; border: 1px solid var(--pill-border); border-radius: 999px; padding: 7px 11px; color: var(--text-muted); background: var(--surface); box-shadow: var(--shadow); }
   .mini-btn:hover { background: var(--surface-2); }
   .mini-btn[aria-pressed="true"], .mini-btn[aria-pressed="true"]:hover { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
   .view-grid.view-mini .charts-grid, .view-grid.view-mini.view-focus .charts-grid { --cg: 10px; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
-  @media (max-width: 1099px) { .view-grid.view-mini .charts-grid, .view-grid.view-mini.view-focus .charts-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-  @media (max-width: 699px) { .view-grid.view-mini .charts-grid, .view-grid.view-mini.view-focus .charts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 899px) { .view-grid.view-mini .charts-grid, .view-grid.view-mini.view-focus .charts-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @media (max-width: 599px) { .view-grid.view-mini .charts-grid, .view-grid.view-mini.view-focus .charts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .view-grid.view-mini .ticker-panel { grid-row: span 2; row-gap: 5px; padding: 8px; }
   .view-grid.view-mini .ticker-panel.tf-2m, .view-grid.view-mini:not(.view-focus) .ticker-panel.tf-2m { grid-column: auto; order: var(--ord, 0); }
   .view-mini .ticker-panel :is(.decision, .chart-foot, .setups, .p-price, .p-change, .p-fresh, .p-name, .bp-w, .chart-ohlc, .candle-timer) { display: none; }
   .view-mini .chart-box, .view-grid.view-mini .chart-box, .view-grid.view-mini .ticker-panel.tf-2m .chart-box { height: 120px; }
-  .view-mini .p-sym { font-size: 13px; flex: 0 1 auto; }
+  .view-mini .p-sym { font-size: 13px; grid-column: 1; }
+  .view-mini .p-badges, .view-grid.view-mini .p-badges { grid-column: 2 / 4; justify-content: flex-end; }
   .view-mini .p-head, .view-grid.view-mini .p-head { align-items: center; }
   .view-mini .break-pill { font-size: 10px; padding: 2px 6px; }
   :root[data-theme="dark"] .view-mini .ticker-panel .p-head { margin: 0 -8px; padding: 6px 8px; }
@@ -755,7 +776,7 @@
         <option value="account">Account</option>
       </select></span>
     </div>
-      <div class="topbar-tools">
+      <div class="topbar-tools" id="topTools">
       <div class="seg" role="group" aria-label="Chart type">
         <button type="button" class="seg-btn" id="chartCandleBtn" aria-pressed="true">Candles</button>
         <button type="button" class="seg-btn" id="chartLineBtn" aria-pressed="false">Line</button>
@@ -773,6 +794,10 @@
       <button type="button" id="settingsBtn" class="btn" aria-expanded="false" aria-controls="settingsPanel">Settings</button>
       <button type="button" id="themeBtn" class="btn icon-btn" aria-label="Switch to dark mode" title="Switch to dark mode"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="bulb-glass" d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></button>
       </div>
+    <div class="topbar-btns">
+      <button type="button" id="menuBtn" class="btn icon-btn menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="topTools"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <button type="button" id="topFoldBtn" class="btn icon-btn fold-btn" aria-label="Fold the top bar" aria-expanded="true" title="Fold the top bar"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
+    </div>
     <div class="status" id="connStatus" role="status">
       <div class="status-line">
         <svg id="heartbeat" class="heartbeat flat" viewBox="0 0 64 20" width="64" height="20" aria-hidden="true">
@@ -2447,6 +2472,8 @@
     }
 
     ctx.restore(); // end plot clip
+    // Small charts stop here: no price column, no time row.
+    if (!axisWidth) return m;
 
     // 2. Right Price Axis
     ctx.fillStyle = CHART_COLORS.axisBg;
@@ -2594,6 +2621,7 @@
     frostyCards: false,
     groupFolded: false,
     mini: false,
+    topFolded: false,
     sort: "break",
     filters: { long: false, short: false, gap: false },
   };
@@ -4922,6 +4950,31 @@
 
     document.getElementById("chartCandleBtn").addEventListener("click", () => setChartType("candle"));
     document.getElementById("chartLineBtn").addEventListener("click", () => setChartType("line"));
+    // The top bar folds to its first line; on phones its controls sit behind the menu button.
+    const topbar = document.querySelector(".topbar");
+    const topFoldBtn = document.getElementById("topFoldBtn");
+    const menuBtn = document.getElementById("menuBtn");
+    const applyTopFold = () => {
+      topbar.classList.toggle("folded", Boolean(settings.topFolded));
+      const word = settings.topFolded ? "Open the top bar" : "Fold the top bar";
+      topFoldBtn.setAttribute("aria-expanded", String(!settings.topFolded));
+      topFoldBtn.setAttribute("aria-label", word);
+      topFoldBtn.title = word;
+      queueRefit();
+    };
+    applyTopFold();
+    topFoldBtn.addEventListener("click", () => {
+      settings.topFolded = !settings.topFolded;
+      saveJsonStorage(STORAGE_KEYS.settings, settings);
+      applyTopFold();
+    });
+    menuBtn.addEventListener("click", () => {
+      const open = !topbar.classList.contains("menu-open");
+      topbar.classList.toggle("menu-open", open);
+      menuBtn.setAttribute("aria-expanded", String(open));
+      queueRefit();
+    });
+
     document.getElementById("themeBtn").addEventListener("click", () => {
       settings.theme = settings.theme === "dark" ? "light" : "dark";
       saveJsonStorage(STORAGE_KEYS.settings, settings);

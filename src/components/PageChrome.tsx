@@ -1,8 +1,8 @@
 // Header pieces shared by the app's own pages (Calculator, Potter): the page dropdown, the
 // light/dark bulb and the back-to-top arrow.
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowUp, ChevronDown, Lightbulb, LightbulbOff } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { ArrowUp, ChevronDown, Lightbulb, LightbulbOff, Menu, X } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 
 /** The Focused dashboard's saved settings; its `theme` is shared so every page switches together. */
 const SETTINGS_KEY = "t2t_settings_v1";
@@ -62,6 +62,19 @@ export function PageSelect({ page }: { page: PageName }) {
       <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 size-3.5 -translate-y-1/2 text-background" aria-hidden />
       </span>
     </div>
+  );
+}
+
+/** The header's controls: in a row from tablet up, behind a hamburger button on phones. */
+export function PageMenu({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="page-menu" onClick={() => setOpen(!open)} className="ml-auto grid size-9 place-items-center rounded-full border border-pill bg-card shadow-box sm:hidden">
+        {open ? <X className="size-4" aria-hidden /> : <Menu className="size-4" aria-hidden />}
+      </button>
+      <div id="page-menu" className={`${open ? "flex" : "hidden"} basis-full flex-wrap items-center gap-2 sm:ml-auto sm:flex sm:basis-auto sm:justify-end`}>{children}</div>
+    </>
   );
 }
 
