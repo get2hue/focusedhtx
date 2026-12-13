@@ -1,6 +1,6 @@
 # Roadmap
 
-- [ ] Matty: add all available timeframe choices before All setups, All by default; verify selections, counts and combined filters.
+- [x] Matty: add all available timeframe choices before All setups, All by default; selecting one deselects the other; verify counts and combined filters.
 
 - [x] Matty: consolidate card copy into trade essentials, fold explanations and enlarge charts; verify both themes and phone.
 

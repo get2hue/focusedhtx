@@ -5,9 +5,10 @@ describe("Matty timeframe selection", () => {
   it("All is the default and includes every available timeframe", () => {
     expect(TIMEFRAMES.every((tf) => matchesTimeframe(tf, []))).toBe(true);
   });
-  it("shows only chosen setup timeframes, including multiple choices", () => {
+  it("the newest choice replaces the previous timeframe", () => {
     const selected = selectedTimeframes(["D", "4H"]);
-    expect(TIMEFRAMES.filter((tf) => matchesTimeframe(tf, selected))).toEqual(["D", "4H"]);
+    expect(TIMEFRAMES.filter((tf) => matchesTimeframe(tf, selected))).toEqual(["4H"]);
+    expect(selectedTimeframes(["15m", "5m"])).toEqual(["5m"]);
   });
   it("ignores invalid URL choices and defaults to All when none are valid", () => {
     expect(selectedTimeframes(["12H", "nope"])).toEqual([]);

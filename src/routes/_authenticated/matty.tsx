@@ -292,7 +292,7 @@ function MattyPage() {
                 <span className="mr-1 text-[13px] font-bold text-muted-foreground">Timeframe</span>
                 <button type="button" aria-pressed={selectedTfs.length === 0} onClick={() => selectTfs([])} className={pill(selectedTfs.length === 0)}>All</button>
                 {TIMEFRAMES.map((tf) => (
-                  <button key={tf} type="button" aria-pressed={selectedTfs.includes(tf)} onClick={() => selectTfs(selectedTfs.includes(tf) ? selectedTfs.filter((v) => v !== tf) : [...selectedTfs, tf])} className={pill(selectedTfs.includes(tf))}>{TF_NAME[tf]}</button>
+                  <button key={tf} type="button" aria-pressed={selectedTfs.includes(tf)} onClick={() => selectTfs([tf])} className={pill(selectedTfs.includes(tf))}>{TF_NAME[tf]}</button>
                 ))}
               </div>
               <div role="group" aria-label="Setup" className="flex flex-wrap items-center gap-2">
