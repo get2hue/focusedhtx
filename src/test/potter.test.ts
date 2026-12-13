@@ -355,6 +355,31 @@ describe("PotterBox scanner", () => {
     // Giving back 6 of a 20-point move is no longer one clear move: only the last leg (after it) is left.
     expect(findImpulse(mk(6), atr, 6, POTTER_CONFIG, box)?.from).not.toBe(130);
   });
+  it("targets the most recent empty space, and only while it is untouched", () => {
+    // An older, bigger drop (160 -> 118), a bounce, then a newer drop (128 -> 119) into a 110-120 box.
+    const closes = [160, 118, 128, 119];
+    const two: Bar[] = closes.map((c, i) => { const o = i ? closes[i - 1]! : 160; return { t: i * 3600, o, c, h: Math.max(o, c), l: Math.min(o, c) }; });
+    const atr2 = two.map(() => 2), wall = { top: 120, floor: 110 };
+    expect(POTTER_CONFIG.recentSpace).toBe(true);
+    expect(findImpulse(two, atr2, 3, POTTER_CONFIG, wall)?.from).toBe(128);
+    expect(findImpulse(two, atr2, 3, { ...POTTER_CONFIG, recentSpace: false }, wall)?.from).toBe(160);
+    // 130 -> 110 into a 100-110 box: nothing has traded back above 110, so the space is untouched.
+    const cl = [130, 129, 130, 129, 130, 129, 130, 129, 130, 129, 130, 129, 130, 129, 130, 129, 130, 120, 110, ...walk([110, 100, 110, 100, 110, 100, 110, 105]).map((x) => x.c).slice(1)];
+    const bars: TfBar[] = cl.map((c, i) => { const o = i ? cl[i - 1]! : c; return { t: i * 3600, end: (i + 1) * 3600, o, c, h: Math.max(o, c) + 0.1, l: Math.min(o, c) - 0.1 }; });
+    const clean = analyzeTf("TEST", "1H", bars, 109.5, POTTER_CONFIG).signal!;
+    expect(clean.box.impulse!.filled).toBeLessThan(0.05);
+    expect(clean.dir).toBe("Long");
+    expect(clean.flags).toContain("Empty space above to fill");
+    expect(clean.targets.at(-1)!.price).toBe(130);
+    // A wick back up to 125 has already used most of that space: it is no longer the target.
+    const last = bars.length - 8;
+    const used = bars.map((x, i) => (i === last ? { ...x, h: 125 } : x));
+    const spent = analyzeTf("TEST", "1H", used, 109.5, POTTER_CONFIG).signal!;
+    expect(spent.box.impulse!.filled).toBeGreaterThan(POTTER_CONFIG.spaceFilledPct);
+    expect(spent.flags).not.toContain("Empty space above to fill");
+    expect(spent.flags.join(" / ")).toContain("Space above already traded into");
+    expect(spent.targets.some((t) => t.price === 130)).toBe(false);
+  });
   it("reads the newest live box within reach of price and tries every wave as a box start", () => {
     expect(POTTER_CONFIG.preferBox).toBe("any");
     expect(POTTER_CONFIG.everyStart).toBe(true);
