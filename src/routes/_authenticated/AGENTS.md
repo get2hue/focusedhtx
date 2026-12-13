@@ -1,6 +1,7 @@
 # src/routes/_authenticated
 
-- Matty's header playbook reference reuses `SETUP_BET` and `MATTY_CONFIG`, and timeframe badges use inverse foreground/background tokens in both the ticket and signal cards. Why: one source for strategy wording and clear timeframe contrast in either theme.
+- Matty's Playbook uses `SETUP_BET` / `MATTY_CONFIG`; timeframe badges invert theme tokens. Why: shared wording and contrast.
+- Matty cards show urgency, four trade prices and exit; explanations fold below the enlarged chart. Why: quick reads without changing signals.
 
 EllyD page rules (moved from `src/lib/elly/AGENTS.md`; engine rules stay there).
 

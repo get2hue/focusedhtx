@@ -452,11 +452,10 @@ function SignalCard({ s, now }: { s: Signal; now: number }) {
   const brief = tradeBrief(s, now);
   const statusClass = fired ? (calls ? "bg-long text-background" : "bg-short text-background") : s.status === "READY" ? "bg-ready text-background" : "bg-muted text-muted-foreground";
   const stats: [string, string][] = [
-    [fired ? "Fired at" : "Trigger", price(s.trigger)],
-    ["Stop (level)", price(s.stop)],
-    ["Target 1 (trim)", price(s.t1)],
-    ["Target 2 (runner)", price(s.t2)],
-    ["Premium stop", s.premiumStop.replace("% to", " to")],
+    [fired ? "Entry" : "Trigger", price(s.trigger)],
+    ["Exit level", price(s.stop)],
+    ["Trim · T1", price(s.t1)],
+    ["Runner · T2", price(s.t2)],
   ];
   return (
     <article id={`sig-${s.ticker}-${s.setup}-${s.tf}`.replace(/\s/g, "")} data-status={STATUS_WORD[s.status]} data-setup={s.setup} className={`flex min-w-0 flex-col gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4 border-l-[5px] ${calls ? "border-l-long" : "border-l-short"}`}>
@@ -470,23 +469,30 @@ function SignalCard({ s, now }: { s: Signal; now: number }) {
         </div>
         <NowTag now={now} trigger={s.trigger} long={calls} fired={fired} />
       </div>
-      <p className="text-[13.5px]"><span className={`mr-2 rounded-full px-2.5 py-0.5 text-[11.5px] font-extrabold uppercase tracking-wide ${URGENCY_TONE[brief.urgency]}`}>{brief.word}</span>{brief.horizon} · {brief.why}</p>
-      <p className="text-[14.5px]">{s.reason}</p>
-      <dl className="grid grid-cols-3 gap-x-3 gap-y-2 sm:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.15fr)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+        <span className={`rounded-full px-2.5 py-1 text-[11.5px] font-extrabold uppercase tracking-wide ${URGENCY_TONE[brief.urgency]}`}>{brief.word}</span>
+        <span className="font-semibold text-muted-foreground">{brief.horizon}{brief.toT1Pct == null ? "" : ` · ${pct(brief.toT1Pct)} to T1`}</span>
+      </div>
+      <dl className="grid grid-cols-4 gap-x-2 gap-y-2 rounded-md bg-muted/50 p-2.5">
         {stats.map(([label, value]) => (
           <div key={label}>
-            <dt className="text-[11.5px] font-semibold text-muted-foreground">{label}</dt>
-            <dd className={`whitespace-nowrap text-[16px] font-bold tabular-nums ${tone}`}>{value}</dd>
+            <dt className="text-[11px] font-semibold text-muted-foreground">{label}</dt>
+            <dd className={`text-[15px] font-bold tabular-nums ${tone}`}>{value}</dd>
           </div>
         ))}
       </dl>
-      <p className="text-[13px] text-muted-foreground">
-        Level zone <strong className="text-foreground">{price(s.zoneLow)}–{price(s.zoneHigh)}</strong>
-        {s.touches > 0 && <> · {s.touches} {s.touches === 1 ? "touch" : "touches"}</>} · {s.thin ? "thin price action on the way to target" : "no thin zone in the path"} · options flow: unavailable
-      </p>
-      <p className="text-[13px] text-muted-foreground">{s.detail}</p>
+      <p className="text-[12px] text-muted-foreground"><strong className="text-foreground">Exit: </strong>{s.setup === "Blind Man" ? `Price ${calls ? "under" : "over"} ${price(s.stop)}` : `${TF_NAME[s.tf]} close ${calls ? "below" : "above"} ${price(s.stop)}`} · premium stop {s.premiumStop}</p>
       {s.bars.length > 1 && <div className="mt-auto min-w-0"><LevelChart s={s} /></div>}
-      {fired && <p className="text-[13px] font-semibold">Do not chase a missed entry. Do not exit a valid trade early — trim at target 1, let runners work.</p>}
+      <details className="border-t border-edge pt-2 text-[12px] text-muted-foreground">
+        <summary className="cursor-pointer font-semibold text-foreground">Why this setup · rules</summary>
+        <div className="mt-2 grid gap-2">
+          <p>{brief.why}</p>
+          <p>{s.reason}</p>
+          <p>{s.detail}</p>
+          <p>Level zone {price(s.zoneLow)}–{price(s.zoneHigh)}{s.touches > 0 ? ` · ${s.touches} touches` : ""} · {s.thin ? "thin price action toward target" : "no thin zone in the path"} · options flow unavailable.</p>
+          {fired && <p>Trim at Target 1; let the runner work. Do not chase a missed entry.</p>}
+        </div>
+      </details>
     </article>
   );
 }
@@ -496,7 +502,7 @@ const MemoSignalCard = memo(SignalCard);
 
 function LevelChart({ s }: { s: Signal }) {
   const [holder, W, snap] = useCrispBox<HTMLDivElement>(600);
-  const H = 240, padR = 92, padY = 12;
+  const H = 340, padR = 92, padY = 12;
   const bars = s.bars;
   if (bars.length < 2) return null;
   const sameStop = Math.abs(s.stop - s.trigger) < 1e-9;

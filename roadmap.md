@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Matty: consolidate card copy into trade essentials, fold explanations and enlarge charts; verify both themes and phone.
+
 - [x] Matty: replace Download CSV with a compact playbook reference; verify opening and dismissal.
 - [x] Matty: make setup timeframes prominent on every card and the best-setup ticket.
 
