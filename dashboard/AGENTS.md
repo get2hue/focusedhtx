@@ -29,5 +29,5 @@
 - The top bar folds to its first line with `#topFoldBtn` (`settings.topFolded`); at 1024px and under `#menuBtn` hides tools, both status rows and layout tabs by default, regardless of the desktop fold preference; the fold arrow is desktop-only. React pages wrap their header controls in `PageMenu` (`PageChrome.tsx`), a hamburger below `sm`. Why: the user wants phone and tablet headers compact until the menu opens.
 - The trade box folds to one 28px line (`settings.tradeFolded`, default folded; `body.trade-open` when open; `.d-fold` arrow on each card switches all cards) and the chart takes the 26px it gives up, so card height stays the same. Why: user's request; one switch keeps the shared subgrid rows level.
 - A `ResizeObserver` on `body` also queues `refitCharts`. Why: cards loading, a scrollbar or a fold moves charts with no window resize, and they stayed blurry until the 1s timer.
-- Tablet menu: grid rows for brand, equal tabs, controls and wrapping status. Why: avoid desktop flex collisions.
+- Tablet menu: compact unboxed tabs, natural-width controls and quiet wrapping status in separate grid rows. Why: user rejected stretched pill rows.
 - Canvas uses `image-rendering: pixelated` and near-solid packed wicks. Why: no smoothed candles.

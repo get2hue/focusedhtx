@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Focused: make the tablet menu sleek with compact tabs and controls instead of oversized pill rows.
+
 - [x] Focused: redesign the expanded tablet menu with aligned full-width tabs, controls and readable status rows.
 
 - [x] Focused: tablet header uses the same closed-by-default hamburger as mobile; verified portrait and landscape.
