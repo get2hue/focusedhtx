@@ -31,3 +31,4 @@
 - A `ResizeObserver` on `body` also queues `refitCharts`. Why: cards loading, a scrollbar or a fold moves charts with no window resize, and they stayed blurry until the 1s timer.
 - Phone/tablet menu shares unboxed tabs, natural-width controls and quiet status rows; phone spacing is tighter. Why: consistent sleek navigation.
 - Canvas uses `image-rendering: pixelated` and near-solid packed wicks. Why: no smoothed candles.
+- Desktop top bar (1025px and up) is one row: page picker, group tabs, two-line status, icon tools (candles / line, refresh + countdown, rate, gear, bulb), fold arrow; icon buttons carry `aria-label` + `title`; the status never repeats the next-pull time. Why: user wants a slim bar with icons, nothing said twice.

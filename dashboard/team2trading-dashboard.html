@@ -769,7 +769,27 @@
   @media (max-width: 600px) {
     .topbar .seg-main { gap: 2px; }
     .topbar .seg-main .seg-btn { padding: 10px 12px; }
+    .topbar-tools .rate-wrap { min-width: 0; }
+    .topbar-tools .rate-select { padding-right: 28px; }
     .topbar .status-line { min-height: 0; }
+  }
+  /* Icon controls, and on desktop one slim row: page, group tabs, status, tools, fold. */
+  .seg-btn svg { display: block; }
+  .refresh-btn { display: inline-flex; align-items: center; gap: 2px; }
+  .topbar-tools .icon-btn.active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  @media (min-width: 1025px) {
+    .topbar { flex-wrap: nowrap; padding-top: 8px; padding-bottom: 8px; gap: 12px; }
+    .topbar .brand { order: 0; flex: none; }
+    .topbar .topbar-actions { order: 1; flex: 0 0 auto; }
+    .topbar .status { order: 2; flex: 1 1 0; min-width: 0; align-self: center; }
+    .topbar .topbar-tools { order: 3; flex: none; }
+    .topbar .topbar-btns { order: 4; flex: none; }
+    .topbar .seg-main { padding: 3px; border-width: 1px; box-shadow: var(--shadow); }
+    .topbar .seg-main .seg-btn { padding: 5px 12px; font-size: 13px; }
+    .topbar-tools .seg-btn { padding: 3px 9px; }
+    .topbar-tools .btn, .topbar-btns .btn { padding: 6px 8px; }
+    .topbar-tools .refresh-combo .btn { padding: 6px 9px; }
+    .topbar-tools .rate-select { padding: 6px 26px 6px 9px; }
   }
   /* Small charts: title and chart only, six a row. */
   .mini-btn { display: inline-grid; place-items: center; border: 1px solid var(--pill-border); border-radius: 999px; padding: 7px 11px; color: var(--text-muted); background: var(--surface); box-shadow: var(--shadow); }
@@ -829,20 +849,20 @@
     </div>
       <div class="topbar-tools" id="topTools">
       <div class="seg" role="group" aria-label="Chart type">
-        <button type="button" class="seg-btn" id="chartCandleBtn" aria-pressed="true">Candles</button>
-        <button type="button" class="seg-btn" id="chartLineBtn" aria-pressed="false">Line</button>
+        <button type="button" class="seg-btn" id="chartCandleBtn" aria-pressed="true" aria-label="Candles" title="Candles"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v4M8 15v6M16 3v6M16 17v4"/><rect x="5.5" y="7" width="5" height="8" rx="1"/><rect x="13.5" y="9" width="5" height="8" rx="1"/></svg></button>
+        <button type="button" class="seg-btn" id="chartLineBtn" aria-pressed="false" aria-label="Line" title="Line"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l5-6 4 3 8-9"/></svg></button>
       </div>
       <div class="refresh-combo" role="group" aria-label="Refresh">
-      <button type="button" id="refreshNowBtn" class="btn" title="Refresh now">Refresh<span id="countdownText" class="countdown">1:00</span></button>
+      <button type="button" id="refreshNowBtn" class="btn refresh-btn" aria-label="Refresh now" title="Refresh now"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.3L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.3L20 15"/><path d="M20 20v-5h-5"/></svg><span id="countdownText" class="countdown">1:00</span></button>
       <span class="page-select-wrap rate-wrap"><select id="liveSelect" class="page-select rate-select" aria-label="How often the charts refresh" title="How often the charts on screen refresh">
         <option value="30">Live</option>
-        <option value="60" selected>Auto · 1 min</option>
+        <option value="60" selected>1 min</option>
         <option value="300">5 min</option>
         <option value="600">10 min</option>
         <option value="900">15 min</option>
       </select></span>
       </div>
-      <button type="button" id="settingsBtn" class="btn" aria-expanded="false" aria-controls="settingsPanel">Settings</button>
+      <button type="button" id="settingsBtn" class="btn icon-btn" aria-label="Settings" title="Settings" aria-expanded="false" aria-controls="settingsPanel"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       <button type="button" id="themeBtn" class="btn icon-btn" aria-label="Switch to dark mode" title="Switch to dark mode"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="bulb-glass" d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></button>
       </div>
     <div class="topbar-btns">
@@ -859,7 +879,7 @@
         <span aria-hidden="true">·</span> <span id="dataDate" title="The trading day these prices are from, how many tickers carry that day, and the time of the newest price.">No data yet</span>
       </div>
       <div class="status-line">
-        <span id="refreshInfo" class="verify" title="When prices were last pulled successfully, and when the next pull is due.">Not refreshed yet</span>
+        <span id="refreshInfo" class="verify" title="When prices were last pulled successfully.">Not refreshed yet</span>
         <span aria-hidden="true">·</span> <span id="verifyText" class="verify" title="Every price on screen is compared with the exchange's own figures and fixed automatically if it is off."></span>
         <span aria-hidden="true">·</span> <span id="healText" class="verify" title="The dashboard checks itself every 30 minutes and repairs anything it finds.">health check soon</span>
         <span class="delay-note"><span aria-hidden="true">·</span> <span id="delayBadge">delayed ~15 min</span></span>
@@ -4839,10 +4859,10 @@
     const el = document.getElementById("refreshInfo");
     const hm = (ms) => getEtParts(Math.floor(ms / 1000)).timeStr.slice(0, 5);
     const last = state.lastGoodPullAt ? `Refreshed ${hm(state.lastGoodPullAt)} ET` : "Not refreshed yet";
-    const next = refreshInFlight ? "refreshing now" : state.paused ? "paused" : `next ${hm(nextPullAt())}`;
+    const next = refreshInFlight ? "refreshing now" : state.paused ? "paused" : "";
     // Amber once the last good pull is older than two update intervals, or the latest pull failed.
     const late = state.stale || !state.lastGoodPullAt || Date.now() - state.lastGoodPullAt > settings.liveSec * 2000 + 20000;
-    const text = `${last} · ${next}`;
+    const text = next ? `${last} · ${next}` : last;
     if (el.textContent !== text) el.textContent = text;
     el.className = late ? "verify warn" : "verify";
   }
