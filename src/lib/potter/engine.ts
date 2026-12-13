@@ -212,7 +212,9 @@ export type Structure = {
   /** The fast move that led into the consolidation and left empty space behind it; a box always has one. */
   impulse: Impulse | null;
 };
-export type Impulse = { fromI: number; toI: number; dir: 1 | -1; from: number; to: number; /** Size of the move in ATRs (measured before it began). */ atrs: number };
+export type Impulse = { fromI: number; toI: number; dir: 1 | -1; from: number; to: number; /** Size of the move in ATRs (measured before it began). */ atrs: number;
+  /** Share of the empty space (box wall to where the move began) that price has traded back into since; 0 = untouched. */
+  filled: number };
 
 /**
  * The impulse that led into a consolidation starting at `startI`: a clear one-way move (a run of at most
@@ -226,7 +228,7 @@ export function findImpulse(bars: Bar[], atr: number[], startI: number, cfg: Pot
   for (let j = Math.min(startI, bars.length - 1); j >= Math.max(1, startI - cfg.impulseLookback); j--) {
     const dir = bars[j]!.c > bars[j]!.o ? 1 : bars[j]!.c < bars[j]!.o ? -1 : 0;
     if (!dir) continue;
-    let opposed = 0;
+    let opposed = 0, here: Impulse | null = null;
     for (let i = j; i > j - cfg.impulseBars && i >= 1; i--) {
       const body = dir * (bars[i]!.c - bars[i]!.o);
       // A clear one-way move: the candles against it give back only a small part of it.
@@ -240,8 +242,12 @@ export function findImpulse(bars: Bar[], atr: number[], startI: number, cfg: Pot
         const reaches = dir < 0 ? to <= box.top + 0.25 * base : to >= box.floor - 0.25 * base;
         if (!reaches || space < cfg.minSpaceHeights * (box.top - box.floor)) continue;
       }
-      if (!best || atrs > best.atrs) best = { fromI: i, toI: j, dir, from, to, atrs };
+      if (!here || atrs > here.atrs) here = { fromI: i, toI: j, dir, from, to, atrs, filled: 0 };
     }
+    // The most recent empty space is the one the box sits in front of: the first clear move found
+    // walking back from the box wins over a bigger, older one.
+    if (here && (cfg.recentSpace || !best || here.atrs > best.atrs)) best = here;
+    if (best && cfg.recentSpace) break;
   }
   // The move began where its candles started going one way, which can be further back than the run measured.
   if (best) {
@@ -256,6 +262,22 @@ const mean = (a: number[]) => a.reduce((s, v) => s + v, 0) / a.length;
 
 /** Finds consolidation structures from repeated contacts. `minContactsPerSide` bounces on BOTH sides = BOX; fewer = RANGE. */
 export function findStructures(bars: Bar[], cfg: PotterConfig = POTTER_CONFIG): Structure[] {
+  const out = structuresAt(bars, cfg);
+  // Boxes come in more than one size: the same candles are read again with finer and coarser waves,
+  // and a box is added unless it is another reading of one already found.
+  const len = (o: Structure) => o.lastContactI - o.startI + 1;
+  for (const swingAtr of cfg.swingScales) {
+    if (swingAtr === cfg.swingAtr) continue;
+    const boxes = out.filter((o) => o.kind === "BOX");
+    for (const st of structuresAt(bars, { ...cfg, swingAtr })) {
+      if (st.kind !== "BOX") continue;
+      if (boxes.some((o) => Math.min(o.lastContactI, st.lastContactI) - Math.max(o.startI, st.startI) + 1 > 0.5 * Math.min(len(o), len(st)))) continue;
+      boxes.push(st); out.push(st);
+    }
+  }
+  return out.sort((x, y) => x.lastContactI - y.lastContactI || x.startI - y.startI);
+}
+function structuresAt(bars: Bar[], cfg: PotterConfig): Structure[] {
   const atr = atrSeries(bars, cfg.atrPeriod);
   const swings = findSwings(bars, atr, cfg);
   const out: Structure[] = [];
@@ -324,6 +346,13 @@ export function findStructures(bars: Bar[], cfg: PotterConfig = POTTER_CONFIG): 
     // A box is an impulse move, the empty space it left, then the bouncing consolidation. Bounces with
     // no impulse leading into them are only a range.
     const impulse = findImpulse(bars, atr, contacts[0]!.i, cfg, { top, floor });
+    // The space has to be untouched: how far back into it price has traded since the move ended.
+    if (impulse) {
+      const space = impulse.dir < 0 ? impulse.from - top : floor - impulse.from;
+      let reach = 0;
+      for (let i = impulse.toI + 1; i < bars.length; i++) reach = Math.max(reach, impulse.dir < 0 ? bars[i]!.h - top : floor - bars[i]!.l);
+      impulse.filled = space > 0 ? Math.min(1, reach / space) : 1;
+    }
     // ...and the consolidation has to last: a few wild candles are not a box.
     const lasted = lastC.i - contacts[0]!.i + 1 >= cfg.minBoxBars;
     const st: Structure = {
@@ -407,7 +436,7 @@ function pathLevels(dir: 1 | -1, entry: number, box: Structure, all: Structure[]
   const extreme = bars.reduce((m, b) => (dir > 0 ? Math.max(m, b.h) : Math.min(m, b.l)), dir > 0 ? -Infinity : Infinity);
   // The empty space this box sits in front of: the one-way move that led into it. A trade back through
   // it ("clear move down, take it up") ends where that move began, unless another box sits nearer.
-  const origin = box.impulse && box.impulse.dir === -dir && dir * (box.impulse.from - edge) > cfg.minRoomAtr * box.atr ? box.impulse.from : null;
+  const origin = box.impulse && box.impulse.dir === -dir && box.impulse.filled <= cfg.spaceFilledPct && dir * (box.impulse.from - edge) > cfg.minRoomAtr * box.atr ? box.impulse.from : null;
   const spaceEnd = origin != null && (!nb || dir * (near(nb) - origin) >= 0) ? origin : null;
   const limit = spaceEnd ?? (nb ? near(nb) : dir * (extreme - edge) > cfg.minRoomAtr * box.atr ? extreme : null);
   const list: Target[] = [];
@@ -441,17 +470,17 @@ function pathLevels(dir: 1 | -1, entry: number, box: Structure, all: Structure[]
 }
 
 /** Reads one timeframe: its active box and, if the rules allow, one signal. `bars` must be closed candles only. */
-export function analyzeTf(ticker: string, tf: Tf, bars: TfBar[], live: number, cfg: PotterConfig = POTTER_CONFIG): TfAnalysis {
+export function analyzeTf(ticker: string, tf: Tf, bars: TfBar[], live: number, cfg: PotterConfig = POTTER_CONFIG, pick?: { box: Structure; structures: Structure[] }): TfAnalysis {
   const recent = bars.slice(-cfg.lookbackBars);
-  const structures = findStructures(recent, cfg);
-  let box: Structure | null = null;
+  const structures = pick?.structures ?? findStructures(recent, cfg);
+  let box: Structure | null = pick?.box ?? null;
   const reach = (s: Structure) => live <= s.top + s.height && live >= s.floor - s.height;
   for (let i = structures.length - 1; i >= 0 && !box; i--) {
     const s = structures[i]!;
     if (reach(s)) box = s;
   }
   // A real box that price is still at outranks a newer range or void drawn over the same prices.
-  if (cfg.preferBox && box && (box.kind === "RANGE" || box.isVoid)) {
+  if (!pick && cfg.preferBox && box && (box.kind === "RANGE" || box.isVoid)) {
     for (let i = structures.length - 1; i >= 0; i--) {
       const s = structures[i]!;
       if (s.kind === "BOX" && !s.isVoid && reach(s) && (cfg.preferBox === "any" || (box.cb <= s.top && box.cb >= s.floor))) { box = s; break; }
@@ -502,6 +531,11 @@ export function analyzeTf(ticker: string, tf: Tf, bars: TfBar[], live: number, c
   return { ...base, state: "BOX", box, signal: d ? draftSignal(ticker, tf, box, structures, recent, d, confirmTf, live, cfg) : null };
 }
 
+/** The live boxes price is within reach of on one timeframe, newest first: each can carry its own setup. */
+export function liveBoxes(structures: Structure[], live: number): Structure[] {
+  return structures.filter((s) => s.kind === "BOX" && !s.isVoid && live <= s.top + s.height && live >= s.floor - s.height).reverse();
+}
+
 type Draft = { setup: Setup; status: Status; dir: 1 | -1; trigger: number; stop: number; reason: string };
 /**
  * The waiting read of a box price is still inside, never an entry itself. WATCH = price is at the top
@@ -543,7 +577,8 @@ function draftSignal(ticker: string, tf: Tf, box: Structure, structures: Structu
   else if ((d.dir > 0 ? box.topTouches : box.floorTouches) >= cfg.standardContacts) flags.push("3rd touch — break zone");
   if (d.setup === "Floor Punchback" || d.setup === "Top Rejection") flags.push("Early entry");
   // "Clear move down, take it up; clear move up, take it down": the side the empty space is on.
-  if (box.impulse && box.impulse.dir === -d.dir) flags.push(`Empty space ${d.dir > 0 ? "above" : "below"} to fill`);
+  if (box.impulse && box.impulse.dir === -d.dir && box.impulse.filled <= cfg.spaceFilledPct) flags.push(`Empty space ${d.dir > 0 ? "above" : "below"} to fill`);
+  else if (box.impulse && box.impulse.dir === -d.dir) flags.push(`Space ${d.dir > 0 ? "above" : "below"} already traded into`);
   else if (box.impulse) flags.push("Away from the empty space");
   if (Math.min(box.topTouches, box.floorTouches) < cfg.standardContacts) flags.push(`Early box — ${box.topTouches} top / ${box.floorTouches} floor bounces`);
   return {
@@ -716,6 +751,7 @@ export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: num
   const live = (m5[m5.length - 1] ?? hourly[hourly.length - 1])?.c ?? NaN;
   const nowMin = etMinuteOfDay(nowSec);
   const byTf: TfAnalysis[] = [];
+  const alts = new Map<Tf, TfAnalysis[]>();
   const closedOf: Partial<Record<Tf, TfBar[]>> = {};
   for (const tf of tfs) {
     const all = aggregate(tf === "M" ? monthly : HOURLY_TFS.includes(tf) ? hourly : m5, tf);
@@ -724,7 +760,10 @@ export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: num
     const closed = all.filter((b) => b.end <= nowSec || (tf === "24H" && b === all[all.length - 1] && nowMin >= cfg.eodStartMin && b.end > nowSec && b.end - nowSec < 5 * 3600));
     closedOf[tf] = closed;
     if (closed.length < 20) { byTf.push({ tf, state: "UNBOXABLE", box: null, structures: [], signal: null, bars: closed, live }); continue; }
-    byTf.push(analyzeTf(ticker, tf, closed, live, cfg));
+    const first = analyzeTf(ticker, tf, closed, live, cfg);
+    byTf.push(first);
+    // Every live box near price is read, not only the newest: the one with a setup is the one to show.
+    if (cfg.boxCandidates > 1) alts.set(tf, liveBoxes(first.structures, live).filter((b) => b !== first.box).slice(0, cfg.boxCandidates - 1).map((box) => analyzeTf(ticker, tf, closed, live, cfg, { box, structures: first.structures })));
   }
   const durations = (byTf.find((x) => x.tf === "24H")?.structures ?? []).filter((s) => s.kind === "BOX" && s.phase !== "in").map((s) => s.endI - s.startI + 1);
   const avgDays = durations.length >= 2 ? mean(durations) : null;
@@ -732,6 +771,16 @@ export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: num
   // One entry rule for every box, Monthly through 1H: the fresh 1H close.
   const h1 = closedOf["1H"] ?? aggregate(hourly, "1H").filter((b) => b.end <= nowSec);
   applyHourlyEntries(ticker, byTf, h1, live, cfg);
+  // Fired first, then Ready, then Watch; among equals a setup into untouched empty space, then the newest box.
+  const worth = (an: TfAnalysis) => (an.signal ? STATUS_RANK[an.signal.status] * 2 + (an.signal.flags.some((f) => f.startsWith("Empty space")) ? 0 : 1) : 9);
+  byTf.forEach((an, i) => {
+    const others = alts.get(an.tf);
+    if (!others?.length) return;
+    applyHourlyEntries(ticker, others, h1, live, cfg);
+    let best = an;
+    for (const o of others) if (worth(o) < worth(best)) best = o;
+    byTf[i] = best;
+  });
   byTf.forEach((an, idx) => {
     const s = an.signal;
     if (!s || !an.box) return;

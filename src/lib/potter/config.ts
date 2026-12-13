@@ -11,6 +11,14 @@ export const POTTER_CONFIG = {
   contactHeightPct: 0.25,
   /** A line starts on one of this many first waves on its side (the pair with the most bounces wins). */
   anchorSwings: 2,
+  /** The same candles are also read with these wave sizes, so smaller and larger boxes are found too. */
+  swingScales: [0.6, 0.4, 0.9] as readonly number[],
+  /** Live boxes near price read per timeframe; the one with a setup (Fired, then Ready, then Watch) is shown. */
+  boxCandidates: 4,
+  /** The empty space a box targets is the most recent clear one-way move in front of it, not the biggest. */
+  recentSpace: true,
+  /** ...and untouched: once price has traded back into more than this share of it, it is no longer the target. */
+  spaceFilledPct: 0.33,
   /** Every wave is tried as the start of a box, not only the wave after the last structure. */
   everyStart: true,
   /** Bounces needed at BOTH boundaries before a structure is a box rather than a range (playbook: two-to-three per side passes; three is "standard issue", see `standardContacts`). */
