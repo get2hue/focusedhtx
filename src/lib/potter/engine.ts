@@ -96,7 +96,7 @@ export function withHalfHours(hourly: Bar[], halfHours: Bar[]): Bar[] {
  */
 export function dropThinPrints(src: Bar[]): Bar[] {
   return src.filter((b) => {
-    if (b.h !== b.l) return true;
+    if (b.h !== b.l || b.o !== b.c) return true;
     const m = etMinuteOfDay(b.t);
     return m >= 570 && m < 960;
   });
@@ -107,13 +107,16 @@ const median = (a: number[]) => { const s = a.slice().sort((x, y) => x - y); ret
 /**
  * Extended-hours feeds carry stray prints. A price far from the candles on BOTH sides of it is a bad
  * print, not a move (a real gap stays at the new level), so it is pulled back; the same for a wick far
- * beyond its own body.
+ * beyond its own body. Outside the regular session, where one odd print is a whole candle's high or
+ * close, the bar is held to a tighter limit. The single quotes `dropThinPrints` leaves out are still
+ * read here as neighbours: they are often the only later price that shows a print was stray.
  */
-export function cleanBars(all: Bar[]): Bar[] {
-  const src = dropThinPrints(all);
+export function despike(src: Bar[]): Bar[] {
   const rets: number[] = [];
   for (let i = 1; i < src.length; i++) rets.push(Math.abs(src[i]!.c / src[i - 1]!.c - 1));
-  const thr = Math.min(0.06, Math.max(0.01, 8 * (median(rets) || 0)));
+  const typical = median(rets) || 0;
+  const thr = Math.min(0.06, Math.max(0.01, 8 * typical));
+  const thin = Math.min(thr, Math.max(0.004, 4 * typical));
   const out = src.map((b) => ({ ...b }));
   // Median close of bars [from, to) — at most three — without building arrays for every bar.
   const med = (list: Bar[], from: number, to: number) => {
@@ -128,15 +131,22 @@ export function cleanBars(all: Bar[]): Bar[] {
   };
   for (let i = 0; i < out.length; i++) {
     const b = out[i]!;
+    const m = etMinuteOfDay(b.t);
+    const lim = m >= 570 && m < 960 ? thr : thin;
     const before = med(out, i - 3, i), after = med(src, i + 1, i + 4);
-    const off = (v: number) => Number.isFinite(before) && Number.isFinite(after) && Math.abs(v / before - 1) > thr && Math.abs(v / after - 1) > thr;
+    const off = (v: number) => Number.isFinite(before) && Number.isFinite(after) && Math.abs(v / before - 1) > lim && Math.abs(v / after - 1) > lim;
     if (off(b.c)) b.c = before;
     if (off(b.o)) b.o = before;
     const hi = Math.max(b.o, b.c), lo = Math.min(b.o, b.c);
-    if (b.h > hi * (1 + thr) || b.h < hi) b.h = hi;
-    if (b.l < lo * (1 - thr) || b.l > lo) b.l = lo;
+    if (b.h > hi * (1 + lim) || b.h < hi) b.h = hi;
+    if (b.l < lo * (1 - lim) || b.l > lo) b.l = lo;
   }
   return out;
+}
+
+/** The feed's bars with stray prints pulled back and the untraded single quotes left out. */
+export function cleanBars(all: Bar[]): Bar[] {
+  return dropThinPrints(despike(all));
 }
 
 export function atrSeries(bars: Bar[], period: number): number[] {
