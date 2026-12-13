@@ -1,5 +1,7 @@
 # src/lib/matty
 
+- `timeframe-filter.ts` derives choices from `TF_NAME` and treats an empty selection as All (tested). Why: filter the setup timeframe without changing signals.
+
 - `engine.ts` holds the MattyDayTrades rules; every threshold is a named value in `config.ts` (tested by `src/test/matty.test.ts`). Why: the strategy must stay tunable in one place.
 - Levels come first (`findLevels` → `mergeLevels`); every setup takes its trigger, stop and targets from levels, and `applyFlow` can only mark or list, never create a signal. Why: "levels are the strategy" in the user's sheet.
 - `edgeTests` confirms a box contact only after a later candle leaves the edge band and closes toward the middle; box targets and the two-way plan use major levels only, without invented measured targets. Why: hovering candles and minor waypoints must not create trades.

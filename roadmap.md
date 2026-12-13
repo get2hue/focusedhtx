@@ -1,5 +1,7 @@
 # Roadmap
 
+- [ ] Matty: add all available timeframe choices before All setups, All by default; verify selections, counts and combined filters.
+
 - [x] Matty: consolidate card copy into trade essentials, fold explanations and enlarge charts; verify both themes and phone.
 
 - [x] Matty: replace Download CSV with a compact playbook reference; verify opening and dismissal.

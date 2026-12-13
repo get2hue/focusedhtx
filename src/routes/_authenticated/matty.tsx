@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, ChevronDown, ChevronUp } from "lucide-react";
+import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { dataDate, type DataDate } from "@/lib/data-date";
@@ -11,11 +12,13 @@ import { MATTY_CONFIG } from "@/lib/matty/config";
 import { BATCH, loadDaily, loadFiveMinute, loadHourly, preloadFiveMinute, preloadScan } from "@/lib/matty/data";
 import { atr, rankSignals, scanTicker, SETUPS, TF_NAME, toDaily, type Level, type ScanResult, type Setup, type Signal, type Status } from "@/lib/matty/engine";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
+import { matchesTimeframe, selectedTimeframes, TIMEFRAMES } from "@/lib/matty/timeframe-filter";
 
 const TITLE = "Matty — levels scanner";
 const DESCRIPTION = "Scans your watchlist the MattyDayTrades way: levels first, a two-way plan for every ticker, then Box, Gap Fill, Get Money and Blind Man setups. Scanner only — it never places trades.";
 
 export const Route = createFileRoute("/_authenticated/matty")({
+  validateSearch: z.object({ tfs: z.array(z.string()).default([]).catch([]) }),
   head: () => ({
     meta: [
       { title: TITLE },
@@ -64,6 +67,13 @@ function needsFiveMinute(r: ScanResult, dayAtr: number): boolean {
 }
 
 function MattyPage() {
+  const { tfs } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const selectedTfs = selectedTimeframes(tfs);
+  const selectTfs = (values: string[]) => {
+    setCardLimit(CARDS_STEP);
+    void navigate({ search: (prev) => ({ ...prev, tfs: values }) });
+  };
   const [extras, setExtras] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
   const [draft, setDraft] = useState("");
@@ -188,11 +198,12 @@ function MattyPage() {
   const showCall = () => {
     if (!call) return;
     setStatus("TRIGGERED"); setSetup("All"); setSide("All");
+    selectTfs([]);
     const id = `sig-${call.s.ticker}-${call.s.setup}-${call.s.tf}`.replace(/\s/g, "");
     window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   };
   // One board: direction first, then the state, then the setup type.
-  const sided = signals.filter((s) => side === "All" || s.side === side);
+  const sided = signals.filter((s) => (side === "All" || s.side === side) && matchesTimeframe(s.tf, selectedTfs));
   const bySetup = sided.filter((s) => setup === "All" || s.setup === setup);
   const shown = bySetup.filter((s) => s.status === status);
   const stateWord = STATUS_WORD[status];
@@ -277,6 +288,13 @@ function MattyPage() {
               ))}
             </div>
             <div className="grid gap-2">
+              <div role="group" aria-label="Timeframe" className="flex flex-wrap items-center gap-2">
+                <span className="mr-1 text-[13px] font-bold text-muted-foreground">Timeframe</span>
+                <button type="button" aria-pressed={selectedTfs.length === 0} onClick={() => selectTfs([])} className={pill(selectedTfs.length === 0)}>All</button>
+                {TIMEFRAMES.map((tf) => (
+                  <button key={tf} type="button" aria-pressed={selectedTfs.includes(tf)} onClick={() => selectTfs(selectedTfs.includes(tf) ? selectedTfs.filter((v) => v !== tf) : [...selectedTfs, tf])} className={pill(selectedTfs.includes(tf))}>{TF_NAME[tf]}</button>
+                ))}
+              </div>
               <div role="group" aria-label="Setup" className="flex flex-wrap items-center gap-2">
                 <span className="mr-1 text-[13px] font-bold text-muted-foreground">Setup</span>
                 {(["All", ...SETUPS] as const).map((v) => (
@@ -296,7 +314,7 @@ function MattyPage() {
           </div>
           {!progress && shown.length === 0 && (
             <p className="rounded-lg border border-edge bg-card shadow-box p-5 text-[15px]">
-              {signals.length ? "Nothing here right now. Pick another state, direction or setup to see the rest." : "No setups on this watchlist right now. The two-way plan below shows where each ticker sits."}
+              {signals.length ? "Nothing here right now. Pick another timeframe, state, direction or setup to see the rest." : "No setups on this watchlist right now. The two-way plan below shows where each ticker sits."}
             </p>
           )}
           <div className="grid gap-4 lg:grid-cols-2">
