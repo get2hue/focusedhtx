@@ -1,5 +1,7 @@
 # src/routes/_authenticated
 
+- Matty's header playbook reference reuses `SETUP_BET` and `MATTY_CONFIG`, and timeframe badges use inverse foreground/background tokens in both the ticket and signal cards. Why: one source for strategy wording and clear timeframe contrast in either theme.
+
 EllyD page rules (moved from `src/lib/elly/AGENTS.md`; engine rules stay there).
 
 - `LevelsChart` scales its price axis to the candles (only levels right beside the day's range widen it) and draws at the box's measured width. Why: far-off levels and EMAs squashed the candles flat. It draws the 8 EMA, the 21 EMA and the session VWAP from `ChartBar` using semantic color tokens, and marks each entry of the day on its candle; the 21 EMA and VWAP are drawn only, never a trigger. Why: presentation changes must not change trading signals.

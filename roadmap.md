@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Matty: replace Download CSV with a compact playbook reference; verify opening and dismissal.
+- [x] Matty: make setup timeframes prominent on every card and the best-setup ticket.
+
 - [x] Focused: transfer the sleek tablet menu to mobile and verify both layouts.
 
 - [x] Focused: make the tablet menu sleek with compact tabs and controls instead of oversized pill rows.

@@ -1,14 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { BookOpen, ChevronDown, ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { dataDate, type DataDate } from "@/lib/data-date";
 import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme, useCrispBox, PageMenu } from "@/components/PageChrome";
 import { SETUP_BET, tradeBrief, type Brief, type Urgency } from "@/lib/matty/brief";
 import { contractTerm } from "@/lib/matty/contract";
 import { MATTY_CONFIG } from "@/lib/matty/config";
 import { BATCH, loadDaily, loadFiveMinute, loadHourly, preloadFiveMinute, preloadScan } from "@/lib/matty/data";
-import { atr, rankSignals, scanTicker, SETUPS, signalsToCsv, TF_NAME, toDaily, type Level, type ScanResult, type Setup, type Signal, type Status } from "@/lib/matty/engine";
+import { atr, rankSignals, scanTicker, SETUPS, TF_NAME, toDaily, type Level, type ScanResult, type Setup, type Signal, type Status } from "@/lib/matty/engine";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
 const TITLE = "Matty — levels scanner";
@@ -195,12 +196,6 @@ function MattyPage() {
   const bySetup = sided.filter((s) => setup === "All" || s.setup === setup);
   const shown = bySetup.filter((s) => s.status === status);
   const stateWord = STATUS_WORD[status];
-  const downloadCsv = () => {
-    const url = URL.createObjectURL(new Blob([signalsToCsv(signals)], { type: "text/csv" }));
-    const a = document.createElement("a");
-    a.href = url; a.download = "matty-signals.csv"; a.click();
-    URL.revokeObjectURL(url);
-  };
   const pill = (on: boolean) => `rounded-full border shadow-box px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${on ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`;
 
   return (
@@ -214,7 +209,31 @@ function MattyPage() {
               <PageMenu>
           <ThemeBulb dark={dark} onToggle={toggleTheme} />
           <button type="button" onClick={() => void scan(watchlist)} disabled={Boolean(progress)} className="rounded-full border border-pill bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Scan again</button>
-          <button type="button" onClick={downloadCsv} disabled={!signals.length} className="rounded-full border border-pill bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Download CSV</button>
+          <Popover>
+            <PopoverTrigger asChild>
+              <button type="button" className="inline-flex items-center gap-2 rounded-full border border-pill bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold sm:px-4" title="Matty's entry and exit rules">
+                <BookOpen size={15} aria-hidden="true" /> Playbook
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="end" aria-label="Matty playbook" className="max-h-[min(640px,75dvh)] w-[min(420px,calc(100vw-24px))] overflow-y-auto border-edge bg-card text-foreground shadow-box">
+              <h2 className="text-base font-bold">Levels first. Confirmation next.</h2>
+              <p className="mt-1 text-[13px] text-muted-foreground">Mark the major levels, plan both directions, then wait for the setup's confirmation. Don't chase a move already near its target.</p>
+              <div className="mt-4 grid gap-3">
+                {SETUPS.map((name) => (
+                  <div key={name} className="border-t border-edge pt-3 text-[13px]">
+                    <h3 className="font-bold">{name} <span className="font-normal text-muted-foreground">· {SETUP_BET[name].kind}</span></h3>
+                    <p className="mt-1 text-muted-foreground">{SETUP_BET[name].bet}</p>
+                    <p className="mt-1"><strong>Exit if </strong>{SETUP_BET[name].out}.</p>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-4 border-t border-edge pt-3 text-[13px]">
+                <p><strong>Take profit:</strong> use the card's Target 1 for the trim and Target 2 for the runner when available.</p>
+                <p className="mt-2"><strong>Premium stop:</strong> day trade {MATTY_CONFIG.premiumStopDay}; swing {MATTY_CONFIG.premiumStopSwing}.</p>
+                <p className="mt-2 text-[12px] text-muted-foreground">Scanner only. Options flow is unavailable; contract length is an estimate, not an option quote.</p>
+              </div>
+            </PopoverContent>
+          </Popover>
         </PageMenu>
       </header>
 
@@ -385,7 +404,8 @@ function Ticket({ call, scannedAt, onShow }: { call: { s: Signal; now: number; t
         <span className="basis-full text-[11.5px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">Best setup to take{scannedAt ? ` · scanned ${scannedAt} ET` : " · still scanning"}</span>
         <span className={`rounded-md px-3 py-1 text-[15px] font-extrabold uppercase tracking-wide text-background ${calls ? "bg-long" : "bg-short"}`}>{calls ? "▲ Buy calls" : "▼ Buy puts"}</span>
         <h2 className="text-[28px] font-extrabold leading-none">{s.ticker}</h2>
-        <span className="text-[14.5px] font-bold text-muted-foreground">{s.setup} · {bet.kind} · {TF_NAME[s.tf]} · {brief.horizon}</span>
+        <span className="text-[14.5px] font-bold text-muted-foreground">{s.setup} · {bet.kind} · {brief.horizon}</span>
+        <span title="Setup timeframe" className="inline-flex shrink-0 items-center rounded-md border border-foreground bg-foreground px-3 py-1 text-[14px] font-extrabold leading-none text-background shadow-box">{TF_NAME[s.tf]}</span>
         <span data-testid="urgency" className={`ml-auto rounded-full px-3 py-1 text-[13px] font-extrabold uppercase tracking-wide ${URGENCY_TONE[brief.urgency]}`}>{brief.word}</span>
       </div>
       <Button variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label={open ? "Fold Best setup" : "Expand Best setup"} title={open ? "Fold Best setup" : "Expand Best setup"} aria-expanded={open} aria-controls="matty-ticket-details" onClick={() => setOpen((value) => !value)}>
@@ -446,7 +466,7 @@ function SignalCard({ s, now }: { s: Signal; now: number }) {
         <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${statusClass}`}>{STATUS_WORD[s.status]}</span>
         <SideTag long={calls} word={s.side} />
         <span className={`text-[15px] font-bold ${tone}`}>{s.setup}</span>
-        <span className="rounded-full bg-muted px-2.5 py-0.5 text-[12px] font-semibold">{TF_NAME[s.tf]}</span>
+        <span title="Setup timeframe" className="inline-flex shrink-0 items-center rounded-md border border-foreground bg-foreground px-3 py-1 text-[14px] font-extrabold leading-none text-background shadow-box">{TF_NAME[s.tf]}</span>
         </div>
         <NowTag now={now} trigger={s.trigger} long={calls} fired={fired} />
       </div>
