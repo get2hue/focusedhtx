@@ -737,10 +737,13 @@
   @media (max-width: 899px) { .topbar-btns { margin-left: auto; } .topbar-tools { margin-left: 0; } }
   @media (max-width: 600px) {
     .menu-btn { display: inline-grid; }
+    .topbar.folded .menu-btn { display: inline-grid; }
+    .topbar .fold-btn { display: none; }
     .topbar-tools { display: none; order: 1; flex: 1 1 100%; }
-    .topbar.menu-open .topbar-tools { display: flex; }
-    .status { order: 2; }
-    .topbar-actions { order: 3; }
+    .topbar .status { display: none; order: 2; }
+    .topbar .topbar-actions { display: none; order: 3; }
+    .topbar.menu-open :is(.topbar-tools, .status, .topbar-actions),
+    .topbar.menu-open .status-line + .status-line { display: flex; }
   }
   /* Small charts: title and chart only, six a row. */
   .mini-btn { display: inline-grid; place-items: center; border: 1px solid var(--pill-border); border-radius: 999px; padding: 7px 11px; color: var(--text-muted); background: var(--surface); box-shadow: var(--shadow); }
@@ -817,7 +820,7 @@
       <button type="button" id="themeBtn" class="btn icon-btn" aria-label="Switch to dark mode" title="Switch to dark mode"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="bulb-glass" d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></button>
       </div>
     <div class="topbar-btns">
-      <button type="button" id="menuBtn" class="btn icon-btn menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="topTools"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <button type="button" id="menuBtn" class="btn icon-btn menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="topTools connStatus topActions"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <button type="button" id="topFoldBtn" class="btn icon-btn fold-btn" aria-label="Fold the top bar" aria-expanded="true" title="Fold the top bar"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
     </div>
     <div class="status" id="connStatus" role="status">
@@ -836,7 +839,7 @@
         <span class="delay-note"><span aria-hidden="true">·</span> <span id="delayBadge">delayed ~15 min</span></span>
       </div>
     </div>
-    <div class="topbar-actions">
+    <div class="topbar-actions" id="topActions">
       <div class="seg seg-main" role="group" aria-label="Layout">
         <button type="button" class="seg-btn" id="viewFocusBtn" aria-pressed="false">Focus</button>
         <button type="button" class="seg-btn" id="viewGridBtn" aria-pressed="true">3</button>
