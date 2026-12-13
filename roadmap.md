@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Focused: transfer the sleek tablet menu to mobile and verify both layouts.
+
 - [x] Focused: make the tablet menu sleek with compact tabs and controls instead of oversized pill rows.
 
 - [x] Focused: redesign the expanded tablet menu with aligned full-width tabs, controls and readable status rows.
