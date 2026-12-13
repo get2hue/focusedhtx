@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Focused: redesign the expanded tablet menu with aligned full-width tabs, controls and readable status rows.
+
 - [x] Focused: tablet header uses the same closed-by-default hamburger as mobile; verified portrait and landscape.
 
 - [x] Compile Matty's verified public-video playbook from eight available lesson transcripts, separating source rules from scanner assumptions.

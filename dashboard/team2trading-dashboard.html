@@ -743,8 +743,28 @@
     .topbar-tools { display: none; order: 1; flex: 1 1 100%; }
     .topbar .status { display: none; order: 2; }
     .topbar .topbar-actions { display: none; order: 3; }
-    .topbar.menu-open :is(.topbar-tools, .status, .topbar-actions),
-    .topbar.menu-open .status-line + .status-line { display: flex; }
+    .topbar.menu-open :is(.topbar-tools, .status, .topbar-actions) { display: flex; }
+    .topbar.menu-open .status-line + .status-line { display: block; }
+  }
+  @media (min-width: 601px) and (max-width: 1024px) {
+    .topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 12px; padding: 16px; }
+    .topbar .brand { grid-column: 1; grid-row: 1; }
+    .topbar .topbar-btns { grid-column: 2; grid-row: 1; }
+    .topbar .topbar-actions { grid-column: 1 / -1; grid-row: 2; justify-content: stretch; }
+    .topbar .topbar-tools { grid-column: 1 / -1; grid-row: 3; margin: 0; min-width: 0; }
+    .topbar.menu-open .topbar-tools { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(220px, 1.4fr) minmax(100px, .6fr) 44px; gap: 10px; }
+    .topbar .seg-main { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; }
+    .topbar .seg-main .seg-btn { padding: 10px 8px; }
+    .topbar-tools > .seg { display: grid; grid-template-columns: 1fr 1fr; }
+    .topbar-tools > :is(.seg, .btn, .refresh-combo) { min-height: 44px; }
+    .topbar-tools .refresh-combo { display: flex; min-width: 0; }
+    .topbar-tools .rate-wrap { flex: 1; min-width: 0; }
+    .topbar-tools .rate-select { width: 100%; }
+    .topbar .status { grid-column: 1 / -1; grid-row: 4; align-self: stretch; min-width: 0; gap: 5px; padding-top: 12px; border-top: 1px solid var(--pill-border); font-size: 12px; }
+    .topbar .status-line { display: block; width: 100%; white-space: normal; overflow: visible; line-height: 1.5; }
+    .topbar .status-line > span { margin-right: 4px; }
+    .topbar .status .heartbeat { width: 34px; }
+    .topbar .delay-note { display: inline; }
   }
   /* Small charts: title and chart only, six a row. */
   .mini-btn { display: inline-grid; place-items: center; border: 1px solid var(--pill-border); border-radius: 999px; padding: 7px 11px; color: var(--text-muted); background: var(--surface); box-shadow: var(--shadow); }
