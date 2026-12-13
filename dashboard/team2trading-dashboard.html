@@ -726,7 +726,7 @@
   body:not(.trade-open) .chart-box { height: 266px; }
   body:not(.trade-open) .ticker-panel.tf-2m .chart-box { height: 486px; }
   @media (max-width: 600px) { body:not(.trade-open) .ticker-panel.tf-2m .chart-box { height: 406px; } }
-  /* Top bar: an arrow folds it to its first line; on phones the controls sit behind a menu button. */
+  /* Top bar: desktop fold arrow; phone and tablet controls sit behind a closed menu. */
   .topbar-btns { display: flex; align-items: center; gap: 6px; }
   .topbar-btns .btn { border: 1px solid var(--pill-border); }
   .menu-btn { display: none; }
@@ -735,8 +735,9 @@
   .topbar.folded :is(.topbar-tools, .topbar-actions, .menu-btn), .topbar.folded .status-line + .status-line { display: none; }
   @media (min-width: 900px) { .topbar-btns { order: 2; } }
   @media (max-width: 899px) { .topbar-btns { margin-left: auto; } .topbar-tools { margin-left: 0; } }
-  @media (max-width: 600px) {
+  @media (max-width: 1024px) {
     .menu-btn { display: inline-grid; }
+    .topbar-btns { order: 0; margin-left: auto; }
     .topbar.folded .menu-btn { display: inline-grid; }
     .topbar .fold-btn { display: none; }
     .topbar-tools { display: none; order: 1; flex: 1 1 100%; }
