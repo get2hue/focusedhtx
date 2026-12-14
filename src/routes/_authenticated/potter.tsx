@@ -82,6 +82,8 @@ function PotterPage() {
   const [tfsOn, setTfsOn] = useState<Tf[]>([]);
   const [side, setSide] = useState<Side>("ALL");
   const [boardOpen, setBoardOpen] = useState(false);
+  /** Touches each wall needs before a box is listed. The playbook states no minimum, so it is the user's setting. */
+  const [minTouches, setMinTouches] = useState(2);
   const runId = useRef(0);
 
   useEffect(() => {
@@ -193,7 +195,7 @@ function PotterPage() {
   };
 
   // Every setup, best first; the board narrows it by direction, timeframe and state.
-  const pool = useMemo(() => rankSignals(results.flatMap((r) => r.signals.filter((x) => TF_CHOICES.includes(x.tf)))), [results]);
+  const pool = useMemo(() => rankSignals(results.flatMap((r) => r.signals.filter((x) => TF_CHOICES.includes(x.tf) && Math.min(x.topTouches, x.floorTouches) >= minTouches))), [results, minTouches]);
   const sided = useMemo(() => pool.filter((x) => side === "ALL" || x.dir === side), [pool, side]);
   const scoped = sided.filter((x) => !tfsOn.length || tfsOn.includes(x.tf));
   const shown = scoped.filter((x) => x.status === status);
@@ -284,6 +286,16 @@ function PotterPage() {
                   );
                 })}
               </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[12.5px] font-bold text-muted-foreground">Min touches per wall</span>
+              <div role="group" aria-label="Minimum touches per wall" className="flex items-center gap-1.5">
+                {[2, 3].map((n) => (
+                  <button key={n} type="button" aria-pressed={minTouches === n} onClick={() => { setMinTouches(n); setCardLimit(CARDS_STEP); }}
+                    className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${minTouches === n ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>{n}+</button>
+                ))}
+              </div>
+              <span className="text-[12px] text-muted-foreground">Your setting: the playbook states no minimum.</span>
             </div>
             <div className="flex flex-wrap items-center gap-2 border-t border-divider pt-3 text-[13px] text-muted-foreground">
               <span>Scanning <strong className="text-foreground">{watchlist.length} stocks</strong></span>
@@ -445,10 +457,19 @@ function SignalCard({ s, colour = false }: { s: Signal; colour?: boolean }) {
   const tone = long ? "text-long" : "text-short";
   const statusClass = s.status === "TRIGGERED" ? (long ? "bg-long text-background" : "bg-short text-background") : s.status === "READY" ? "bg-ready text-background" : "bg-muted text-muted-foreground";
   const stats: [string, string][] = [
-    [s.status === "TRIGGERED" ? "Fired at" : "Trigger", price(s.trigger)],
-    ["Stop (close)", price(s.stop)],
-    ...[0, 1, 2].map((i): [string, string] => [`Target ${i + 1}`, s.targets[i] ? price(s.targets[i].price) : "—"]),
-    ["R/R to T1", s.rr1 == null ? "—" : String(s.rr1)],
+    [s.status === "TRIGGERED" ? "Entry (1H close)" : "Trigger", price(s.trigger)],
+    ["Stop (close back)", price(s.stop)],
+    ["TP1 · imbalance", s.targets[0] ? price(s.targets[0].price) : "—"],
+    ["Final TP", s.targets[1] ? price(s.targets[1].price) : "—"],
+    ["Runner", s.targets[2] ? price(s.targets[2].price) : "—"],
+    ["% to trigger", s.status === "TRIGGERED" ? "in" : `${(Math.abs(s.live - s.trigger) / s.trigger * 100).toFixed(1)}%`],
+  ];
+  const calls = (isLong: boolean) => (isLong ? "Calls" : "Puts");
+  const flipLong = s.flip.dir === "Long";
+  // Both plans as steps: trigger, entry on the confirming close, part off at the midpoint, the rest to the end, out on a close back.
+  const plans = [
+    { active: true, isLong: long, text: `${s.status === "TRIGGERED" ? "In on the" : "Enter on a"} 1H close ${long ? "above" : "below"} ${price(s.status === "TRIGGERED" ? s.stop : s.trigger)} → trim at ${s.targets[0] ? price(s.targets[0].price) : "—"} → rest to ${s.targets[1] ? price(s.targets[1].price) : "—"} → out on a 1H close back ${long ? "under" : "over"} ${price(s.stop)}` },
+    { active: false, isLong: flipLong, text: `1H close ${flipLong ? "above" : "below"} ${price(s.flip.trigger)} → trim at ${s.flip.t1 == null ? "—" : price(s.flip.t1)} → rest to ${s.flip.final == null ? "—" : price(s.flip.final)} → out on a 1H close back ${flipLong ? "under" : "over"} ${price(s.flip.trigger)}` },
   ];
   return (
     <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className={`flex min-w-0 flex-col gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4 border-l-[5px] ${long ? "border-l-long" : "border-l-short"} ${colour ? `border-t-[5px] ${TF_EDGE[s.tf] ?? ""}` : ""}`}>
@@ -456,7 +477,7 @@ function SignalCard({ s, colour = false }: { s: Signal; colour?: boolean }) {
         <div className="flex min-w-0 flex-wrap items-center gap-2">
         <h3 className="text-xl font-bold">{s.ticker}</h3>
         <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${statusClass}`}>{STATUS_WORD[s.status]}</span>
-        <SideTag long={long} word={s.dir} />
+        <SideTag long={long} word={calls(long)} />
         <span className={`text-[15px] font-bold ${tone}`}>{s.setup}</span>
         <span className={`rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${colour ? `border border-white/30 text-white ${TF_TONE[s.tf] ?? "bg-foreground"}` : "bg-muted"}`}>{TF_NAME[s.tf]}{s.triggerTf !== s.tf ? ` (${s.status === "TRIGGERED" ? `fired on ${TF_NAME[s.triggerTf]}` : `${TF_NAME[s.triggerTf]} close needed`})` : ""}</span>
         </div>
@@ -471,25 +492,33 @@ function SignalCard({ s, colour = false }: { s: Signal; colour?: boolean }) {
           </div>
         ))}
       </dl>
-      <p className="text-[13px] text-muted-foreground">
-        Box: top <strong className="text-foreground">{price(s.top)}</strong> · cost basis <strong className="text-foreground">{price(s.cb)}</strong> · floor <strong className="text-foreground">{price(s.floor)}</strong> · bounces {s.topTouches} top / {s.floorTouches} floor · {s.quality === "CLEAN" ? "clean" : "dirty"}
-        {s.box.impulse && <> · impulse into it <strong className="text-foreground">{price(s.box.impulse.from)} → {price(s.box.impulse.to)}</strong> in {s.box.impulse.toI - s.box.impulse.fromI + 1} candle{s.box.impulse.toI === s.box.impulse.fromI ? "" : "s"}</>}
-      </p>
       {s.flags.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {s.flags.map((f) => <span key={f} className="rounded-full bg-muted px-2 py-0.5 text-[12px] font-semibold">{f}</span>)}
         </div>
       )}
       {s.bars.length > 1 && <div className="mt-auto min-w-0"><BoxChart s={s} /></div>}
+      <ul className="grid gap-1 text-[13px]" aria-label="Plans of action">
+        {plans.map((pl) => (
+          <li key={pl.active ? "active" : "flip"} className={`grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-2 rounded-md px-2 py-1 ${pl.active ? "bg-muted font-semibold" : "text-muted-foreground"}`}>
+            <span className={`text-[11px] font-extrabold uppercase tracking-wide ${pl.isLong ? "text-long" : "text-short"}`}>{pl.active ? "Active" : "Flip"} · {pl.isLong ? "▲" : "▼"} {calls(pl.isLong)}</span>
+            <span className="tabular-nums">{pl.text}</span>
+          </li>
+        ))}
+      </ul>
       <details className="text-[13.5px]">
-        <summary className="cursor-pointer font-semibold text-muted-foreground">Stop, targets and options plan</summary>
+        <summary className="cursor-pointer font-semibold text-muted-foreground">Box, stop, targets and contracts</summary>
+        <p className="mt-2 text-[13px] text-muted-foreground">
+        Box: top <strong className="text-foreground">{price(s.top)}</strong> · cost basis <strong className="text-foreground">{price(s.cb)}</strong> · floor <strong className="text-foreground">{price(s.floor)}</strong> · bounces {s.topTouches} top / {s.floorTouches} floor · {s.quality === "CLEAN" ? "clean" : "dirty"}
+        {s.box.impulse && <> · impulse into it <strong className="text-foreground">{price(s.box.impulse.from)} → {price(s.box.impulse.to)}</strong> in {s.box.impulse.toI - s.box.impulse.fromI + 1} candle{s.box.impulse.toI === s.box.impulse.fromI ? "" : "s"}</>}
+      </p>
         <ul className="mt-2 grid gap-1.5">
           <li>{s.stopText}</li>
           {s.targets.map((t, i) => <li key={i}>Target {i + 1}: <strong>{price(t.price)}</strong> — {t.label}</li>)}
           <li>Empty space above: {s.spaceAbove}</li>
           <li>Empty space below: {s.spaceBelow}</li>
           {s.strike && <li>Strike: <strong>{s.strike}</strong></li>}
-          {s.expiry && <li>Expiry: <strong>{s.expiry}</strong></li>}
+          {s.expiry && <li>Expiry (not specified in the playbook; this page's estimate): <strong>{s.expiry}</strong></li>}
           {s.hedge && <li>{s.hedge}</li>}
           {!s.strike && <li>Options plan appears once the signal triggers.</li>}
         </ul>
@@ -503,7 +532,7 @@ const MemoSignalCard = memo(SignalCard);
 /** The box, cost basis, trigger, stop and targets drawn over the candles. */
 function BoxChart({ s }: { s: Signal }) {
   const [holder, W, snap] = useCrispBox<HTMLDivElement>(600);
-  const H = s.tf === "M" ? 330 : 240, padR = 92, padY = 24;
+  const H = 340, padR = 92, padY = 24;
   const imp = s.box.impulse;
   const start = Math.max(0, Math.min((imp ? Math.min(imp.fromI, s.box.startI) : s.box.startI) - 4, s.bars.length - 40));
   const bars = s.bars.slice(start);
@@ -511,7 +540,7 @@ function BoxChart({ s }: { s: Signal }) {
   const lines = [
     { p: s.trigger, label: "Trigger", cls: "stroke-brand fill-brand" },
     { p: s.stop, label: stopIsCb ? "Stop = CB" : "Stop", cls: "stroke-short fill-short" },
-    ...s.targets.slice(0, 2).map((t, i) => ({ p: t.price, label: `T${i + 1}`, cls: "stroke-long fill-long" })),
+    ...s.targets.slice(0, 2).map((t, i) => ({ p: t.price, label: i ? "Final" : "TP1", cls: "stroke-long fill-long" })),
   ];
   const candleLo = Math.min(s.floor, ...bars.map((b) => b.l));
   const candleHi = Math.max(s.top, ...bars.map((b) => b.h));
@@ -528,7 +557,11 @@ function BoxChart({ s }: { s: Signal }) {
   for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 12) labels[i]!.at = labels[i - 1]!.at + 12;
   return (
     <div ref={holder} className="min-w-0 overflow-hidden">
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={snap} className="block rounded-md bg-chart-surface ring-1 ring-inset ring-border" role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with ${s.topTouches} bounces on the top and ${s.floorTouches} on the floor, cost basis, trigger, stop and targets`}>
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={snap} className="block rounded-md bg-chart-surface ring-1 ring-inset ring-border" role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with ${s.topTouches} bounces on the top and ${s.floorTouches} on the floor, cost basis, trigger, stop and targets${s.spaceEnd != null ? `; untouched empty space ${s.spaceSide} the box to ${price(s.spaceEnd)}` : ""}`}>
+      {/* The untouched empty space beyond the wall: the destination, shaded from the wall to where the move began. */}
+      {s.spaceEnd != null && (
+        <rect x={0} width={W - padR} y={Math.round(Math.min(y(s.spaceEnd), y(s.spaceSide === "above" ? s.top : s.floor)))} height={Math.max(1, Math.round(Math.abs(y(s.spaceEnd) - y(s.spaceSide === "above" ? s.top : s.floor))))} className="fill-brand/10" />
+      )}
       <rect x={Math.round(boxX) + 0.5} y={Math.round(y(s.top)) + 0.5} width={Math.round(W - padR - boxX) - 1} height={Math.max(1, Math.round(y(s.floor) - y(s.top)))} className="fill-foreground/5 stroke-foreground/60" strokeWidth={1} />
       <line x1={boxX} x2={W - padR} y1={Math.round(y(s.cb)) + 0.5} y2={Math.round(y(s.cb)) + 0.5} className="stroke-foreground" strokeWidth={1} strokeDasharray="5 4" shapeRendering="crispEdges" />
       {bars.map((b, i) => {
@@ -544,7 +577,6 @@ function BoxChart({ s }: { s: Signal }) {
       {imp && imp.fromI >= start && (
         <g className="fill-brand">
           <rect x={Math.round(x(imp.fromI - start) - step / 2)} y={Math.round(Math.min(y(imp.from), y(imp.to)))} width={Math.max(2, Math.round((imp.toI - imp.fromI + 1) * step))} height={Math.max(1, Math.round(Math.abs(y(imp.from) - y(imp.to))))} className="fill-brand/15 stroke-brand" strokeWidth={1} strokeDasharray="3 3" />
-          <text x={Math.min(Math.round(x(imp.fromI - start) - step / 2), W - padR - 130)} y={Math.min(y(imp.from), y(imp.to)) > 16 ? Math.min(y(imp.from), y(imp.to)) - 5 : Math.max(y(imp.from), y(imp.to)) + 13} className="text-[11px] font-bold">Impulse · empty space</text>
         </g>
       )}
       {/* Each bounce that made the box, numbered per line. */}

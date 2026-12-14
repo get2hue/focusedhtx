@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { aggregate, analyzeTf, applyHourlyEntries, dropThinPrints, withHalfHours, firedOn, rankSignals, signalsOn, type ScanResult, type Signal, type Structure, type Tf, type TfAnalysis, findStructures, findImpulse, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
+import { aggregate, analyzeTf, cleanBars, applyHourlyEntries, dropThinPrints, withHalfHours, firedOn, rankSignals, signalsOn, type ScanResult, type Signal, type Structure, type Tf, type TfAnalysis, findStructures, findImpulse, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
 import { POTTER_CONFIG } from "@/lib/potter/config";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
@@ -222,8 +222,9 @@ describe("PotterBox scanner", () => {
     expect(out.setup).toBe("Breakout");
     expect(out.status).toBe("TRIGGERED");
     expect(out.triggerTf).toBe("1H");
-    expect(out.stop).toBeLessThan(top); // a little breathing room back inside the wall
-    expect(out.stop).toBeGreaterThan(top - 1);
+    expect(out.stop).toBe(top); // the stop is the wall itself: a close back inside the box
+    expect(out.stopText).toContain("never a percentage");
+    expect(out.flip.dir).toBe("Short"); // the standing plan the other way, from the floor
     expect(out.stopText).toContain("1H candle closes");
     // Closed out, then closed back inside: no box-break entry, including Cleaner Entry. Cost basis rules still apply.
     const failed = four(scan([next(top + 2), { ...next(top - 1), t: last.t + 7200 }])).signal;
@@ -235,7 +236,7 @@ describe("PotterBox scanner", () => {
       kind: "BOX", top: 110, floor: 100, cb: 105, height: 10, topTouches: 3, floorTouches: 3,
       contacts: [...[0, 2, 4].map((i) => ({ i, kind: "H" as const, price: 110 })), ...[1, 3, 5].map((i) => ({ i, kind: "L" as const, price: 100 }))],
       quality: "CLEAN", startI: 0, lastContactI: 5, lastContact: "L", atr: 1,
-      phase: "in", brokeDir: 0, breakI: -1, reenterI: -1, isVoid: false, retested: false, extremeAfterBreak: NaN, endI: 5, impulse: null,
+      phase: "in", brokeDir: 0, breakI: -1, reenterI: -1, isVoid: false, retested: false, extremeAfterBreak: NaN, endI: 5, impulse: { fromI: 0, toI: 0, dir: -1, from: 130, to: 110, atrs: 20, filled: 0 },
     };
     const bars: TfBar[] = [{ t: 0, end: 100, o: 104, h: 109, l: 101, c: 105 }];
     return { tf, state: "BOX", box, structures: [box], signal: null, bars, live: 105 };
@@ -355,6 +356,18 @@ describe("PotterBox scanner", () => {
     // Giving back 6 of a 20-point move is no longer one clear move: only the last leg (after it) is left.
     expect(findImpulse(mk(6), atr, 6, POTTER_CONFIG, box)?.from).not.toBe(130);
   });
+  it("pulls back a stray after-hours print instead of showing it as the price (MA 667.79)", () => {
+    const day = Date.UTC(2026, 11, 11), at = (h: number, m: number) => (day + (h + 5) * 3600_000 + m * 60_000) / 1000;
+    const calm: Bar[] = Array.from({ length: 30 }, (_, i) => ({ t: at(9, 30) + (i - 40) * 1800, o: 661, h: 661.6, l: 660.4, c: 661 + (i % 2) * 0.3 }));
+    const feed: Bar[] = [...calm, { t: at(15, 30), o: 660.48, h: 661.69, l: 659.16, c: 661.45 }, { t: at(16, 0), o: 661.22, h: 667.79, l: 661.22, c: 667.79 }, { t: at(16, 30), o: 662, h: 662, l: 662, c: 662 }, { t: at(16, 45), o: 662, h: 662, l: 662, c: 662 }];
+    const last = cleanBars(feed).at(-1)!;
+    expect(last.t).toBe(at(16, 0));
+    expect(last.c).toBeLessThan(662.5);
+    expect(last.h).toBeLessThan(662.5);
+    // A real after-hours move that the next prices confirm is kept.
+    const real = cleanBars([...feed.slice(0, -2), { t: at(16, 30), o: 667.5, h: 668, l: 667, c: 667.6 }, { t: at(17, 0), o: 667.6, h: 668.2, l: 667.2, c: 668 }]);
+    expect(real.find((b) => b.t === at(16, 0))!.c).toBe(667.79);
+  });
   it("targets the most recent empty space, and only while it is untouched", () => {
     // An older, bigger drop (160 -> 118), a bounce, then a newer drop (128 -> 119) into a 110-120 box.
     const closes = [160, 118, 128, 119];
@@ -371,10 +384,18 @@ describe("PotterBox scanner", () => {
     expect(clean.dir).toBe("Long");
     expect(clean.flags).toContain("Empty space above to fill");
     expect(clean.targets.at(-1)!.price).toBe(130);
+    // The imbalance (Target 1) is the literal midpoint from the entry to the end of the space; the stop is the wall.
+    expect(clean.targets[0]!.price).toBe((clean.trigger + 130) / 2);
+    expect(clean.targets[0]!.label).toContain("trim 60% (playbook range 50-70%)");
+    expect(clean.stop).toBe(110);
+    expect([clean.spaceSide, clean.spaceEnd]).toEqual(["above", 130]);
     // A wick back up to 125 has already used most of that space: it is no longer the target.
     const last = bars.length - 8;
     const used = bars.map((x, i) => (i === last ? { ...x, h: 125 } : x));
-    const spent = analyzeTf("TEST", "1H", used, 109.5, POTTER_CONFIG).signal!;
+    // With the space spent the box no longer qualifies at all (the Dec 14 spec); the older, looser reading only flags it.
+    expect(POTTER_CONFIG.requireUntouchedSpace).toBe(true);
+    expect(analyzeTf("TEST", "1H", used, 109.5, POTTER_CONFIG).signal).toBeNull();
+    const spent = analyzeTf("TEST", "1H", used, 109.5, { ...POTTER_CONFIG, requireUntouchedSpace: false }).signal!;
     expect(spent.box.impulse!.filled).toBeGreaterThan(POTTER_CONFIG.spaceFilledPct);
     expect(spent.flags).not.toContain("Empty space above to fill");
     expect(spent.flags.join(" / ")).toContain("Space above already traded into");

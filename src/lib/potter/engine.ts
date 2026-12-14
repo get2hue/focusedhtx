@@ -138,8 +138,10 @@ export function despike(src: Bar[]): Bar[] {
     if (off(b.c)) b.c = before;
     if (off(b.o)) b.o = before;
     const hi = Math.max(b.o, b.c), lo = Math.min(b.o, b.c);
-    if (b.h > hi * (1 + lim) || b.h < hi) b.h = hi;
-    if (b.l < lo * (1 - lim) || b.l > lo) b.l = lo;
+    // In the session a wick far past its body is stray; outside it, only one the candles on both sides never reached.
+    const lone = (v: number) => m >= 570 && m < 960 || (Number.isFinite(before) && Number.isFinite(after) && Math.abs(v / before - 1) > lim && Math.abs(v / after - 1) > lim);
+    if ((b.h > hi * (1 + lim) && lone(b.h)) || b.h < hi) b.h = hi;
+    if ((b.l < lo * (1 - lim) && lone(b.l)) || b.l > lo) b.l = lo;
   }
   return out;
 }
@@ -356,13 +358,6 @@ function structuresAt(bars: Bar[], cfg: PotterConfig): Structure[] {
     // A box is an impulse move, the empty space it left, then the bouncing consolidation. Bounces with
     // no impulse leading into them are only a range.
     const impulse = findImpulse(bars, atr, contacts[0]!.i, cfg, { top, floor });
-    // The space has to be untouched: how far back into it price has traded since the move ended.
-    if (impulse) {
-      const space = impulse.dir < 0 ? impulse.from - top : floor - impulse.from;
-      let reach = 0;
-      for (let i = impulse.toI + 1; i < bars.length; i++) reach = Math.max(reach, impulse.dir < 0 ? bars[i]!.h - top : floor - bars[i]!.l);
-      impulse.filled = space > 0 ? Math.min(1, reach / space) : 1;
-    }
     // ...and the consolidation has to last: a few wild candles are not a box.
     const lasted = lastC.i - contacts[0]!.i + 1 >= cfg.minBoxBars;
     const st: Structure = {
@@ -387,6 +382,15 @@ function structuresAt(bars: Bar[], cfg: PotterConfig): Structure[] {
         else if (st.phase === "back" && pos === st.brokeDir) { st.phase = "out"; st.breakI = i; st.retested = false; }
         else if (st.phase === "back" && (st.brokeDir > 0 ? bar.c < st.cb : bar.c > st.cb)) st.retested = true;
       }
+    }
+    // The space has to be untouched: how far back into it price traded between the move's end and the
+    // break out of the box (the break itself, and the ride after it, is the trade and not a touch).
+    if (impulse) {
+      const space = impulse.dir < 0 ? impulse.from - top : floor - impulse.from;
+      const until = st.phase === "out" && st.breakI >= 0 ? st.breakI : bars.length;
+      let reach = 0;
+      for (let i = impulse.toI + 1; i < until; i++) reach = Math.max(reach, impulse.dir < 0 ? bars[i]!.h - top : floor - bars[i]!.l);
+      impulse.filled = space > 0 ? Math.min(1, reach / space) : 1;
     }
     return { st, isBox, b };
   };
@@ -426,6 +430,10 @@ export type Signal = {
   strike: string; expiry: string; hedge: string; flags: string[]; reason: string; sameBoxOn: Tf[];
   /** Newest price from the scan, not the last close of this (possibly monthly) candle. */
   live: number;
+  /** The standing plan the other way: a 1H close through the opposite wall, half off at `t1`, the rest to `final`. */
+  flip: { dir: "Long" | "Short"; trigger: number; t1: number | null; final: number | null };
+  /** Which side of the box the empty space is on, and where it ends while it is still untouched. */
+  spaceSide: "above" | "below" | null; spaceEnd: number | null;
   /** When the 1H candle that confirmed this entry closed (epoch seconds); null while nothing has fired. */
   firedAt: number | null;
   structuresInPath: number; bars: TfBar[]; box: Structure;
@@ -461,7 +469,7 @@ function pathLevels(dir: 1 | -1, entry: number, box: Structure, all: Structure[]
     : limit != null ? { price: limit, label: `End of the empty space: prior ${up ? "high" : "low"}` }
     : { price: edge + dir * box.height, label: `One box height ${up ? "above" : "below"} (no structure in the way)` };
   if (inside && dir * (box.cb - entry) > tol0) list.push({ price: box.cb, label: "Cost basis: first target of the early entry" });
-  else list.push({ price: (entry + final.price) / 2, label: "Imbalance, 50% of the move: trim 50-70%, runners' stop to breakeven" });
+  else list.push({ price: (entry + final.price) / 2, label: `Imbalance, the 50% midpoint to the end of the space: trim ${cfg.trimPct}% (playbook range 50-70%), runners' stop to breakeven` });
   list.push(final);
   // Runners may be held for another leg.
   if (inside) list.push(limit != null ? { price: (edge + limit) / 2, label: `Runner: 50% of the empty space ${up ? "above" : "below"} the box` } : { price: edge + dir * box.height, label: "Runner: one box height past the wall" });
@@ -576,8 +584,14 @@ function draftSignal(ticker: string, tf: Tf, box: Structure, structures: Structu
   const other = pathLevels(d.dir > 0 ? -1 : 1, d.trigger, box, structures, recent, cfg);
   const breakSetup = d.setup === "Breakout" || d.setup === "Breakdown" || d.setup === "Retest";
   const stopLine = d.stop === top ? "box top" : d.stop === floor ? "box floor" : "cost basis";
-  // Structure stop: back through the line, with a little breathing room.
+  // Structure stop: a close back through the line (`stopRoomAtr` is 0: the playbook's stop is the wall itself).
   d = { ...d, stop: d.stop - d.dir * cfg.stopRoomAtr * atr };
+  // A box qualifies only with untouched empty space beyond one of its walls.
+  const untouched = Boolean(box.impulse && box.impulse.filled <= cfg.spaceFilledPct);
+  if (cfg.requireUntouchedSpace && !untouched) return null;
+  // The standing plan the other way, from the opposite wall.
+  const oppWall = d.dir > 0 ? floor : top;
+  const back = pathLevels(d.dir > 0 ? -1 : 1, oppWall, box, structures, recent, cfg).targets;
   // The blender: a break straight into the next box has no room to travel, so it is not a setup.
   if (breakSetup && path.blocked) return null;
   const risk = Math.max(Math.abs(d.trigger - d.stop), cfg.minRiskAtr * atr);
@@ -595,7 +609,9 @@ function draftSignal(ticker: string, tf: Tf, box: Structure, structures: Structu
     ticker, tf, setup: d.setup, status: d.status, dir: d.dir > 0 ? "Long" : "Short",
     top, cb, floor, topTouches: box.topTouches, floorTouches: box.floorTouches, quality: box.quality,
     trigger: d.trigger, triggerTf, stop: d.stop,
-    stopText: `Out if a ${TF_NAME[triggerTf]} candle closes ${d.dir > 0 ? "below" : "above"} ${fmt(d.stop)}: back through the ${stopLine}, with a little breathing room. A structure stop, never a percentage; re-entry on a fresh close is allowed.`,
+    stopText: `Out if a ${TF_NAME[triggerTf]} candle closes ${d.dir > 0 ? "below" : "above"} ${fmt(d.stop)}: back ${stopLine === "cost basis" ? "through cost basis" : `inside the box at the ${stopLine}`}. A structure stop, never a percentage. After Target 1 the runners' stop is breakeven (the entry).`,
+    flip: { dir: d.dir > 0 ? "Short" : "Long", trigger: oppWall, t1: back[0]?.price ?? null, final: back[1]?.price ?? back[0]?.price ?? null },
+    spaceSide: box.impulse ? (box.impulse.dir < 0 ? "above" : "below") : null, spaceEnd: untouched ? box.impulse!.from : null,
     targets: path.targets, spaceAbove: (d.dir > 0 ? path : other).space, spaceBelow: (d.dir > 0 ? other : path).space,
     rr1: rr(path.targets[0]), rr2: rr(path.targets[1]),
     strike: "", expiry: "", hedge: "", flags, reason: d.reason, sameBoxOn: [], live, firedAt: null, structuresInPath: path.structuresInPath, bars: recent, box,

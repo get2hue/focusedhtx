@@ -19,6 +19,10 @@ export const POTTER_CONFIG = {
   recentSpace: true,
   /** ...and untouched: once price has traded back into more than this share of it, it is no longer the target. */
   spaceFilledPct: 0.33,
+  /** A box with no untouched empty space beyond a wall is not a setup (Dec 14 spec: "the space must be untouched to qualify"). */
+  requireUntouchedSpace: true,
+  /** Share of the position taken off at Target 1. The playbook says 50-70%; 60 is this page's choice inside it. */
+  trimPct: 60,
   /** Every wave is tried as the start of a box, not only the wave after the last structure. */
   everyStart: true,
   /** Bounces needed at BOTH boundaries before a structure is a box rather than a range (playbook: two-to-three per side passes; three is "standard issue", see `standardContacts`). */
@@ -53,8 +57,8 @@ export const POTTER_CONFIG = {
   breakAtr: 0.1,
   /** Price within this many ATRs of a trigger line is READY. */
   readyAtr: 0.5,
-  /** "A little breathing room": the stop sits this many ATRs back inside the wall (or past cost basis). Structure only, never a percentage. */
-  stopRoomAtr: 0.1,
+  /** Extra room behind the stop in ATRs. 0 = the stop is the wall itself (a close back inside the box), as the Dec 14 spec states. Structure only, never a percentage. */
+  stopRoomAtr: 0,
   /** Retest entry: after a break, price comes back to the wall and a 1H candle tags it and closes back outside. */
   retestEntries: true,
   /** Early entries: a 1H candle wicks through the floor (or top) and its body closes back inside the box. */

@@ -184,3 +184,5 @@
 - [x] Focused: charts crisp after the fold / small-chart / top-bar changes.
 - [x] Focused: leading break / longs / shorts order follows live prices, the current break, Mag 7 and filters.
 - [x] Focused: candles drawn crisp (whole-pixel bodies and wicks).
+- [x] Potter: prices must match the exchange (MA showed a stray 667.79 after-hours print as its price and fired on it)
+- [x] Potter: rebuild the logic around the Dec 14 spec ("Build a scanner dashboard…"): cost basis = box midline, structural stop at the wall, untouched space required, both plans on each card, clean chart
