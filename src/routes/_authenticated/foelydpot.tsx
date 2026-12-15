@@ -8,9 +8,9 @@ import { ELLY_CONFIG } from "@/lib/elly/config";
 import { loadDaily, loadFiveMinute } from "@/lib/elly/data";
 import { clock, et, type EBar } from "@/lib/elly/engine";
 import { customMarketSymbol } from "@/lib/market-symbol";
-import { loadFiveMinute as loadMonth } from "@/lib/potter/data";
-import { cleanBars, type Bar } from "@/lib/potter/engine";
-import { cleanSizes, ellyView, focusedView, INITIAL_SIZES, potterView, SHARED_SIZES, TRIO, type Levels, type Panel, type Sizes } from "@/lib/trio";
+import { loadFiveMinute as loadMonth, loadHalfHour, loadHourly } from "@/lib/potter/data";
+import { cleanBars, withHalfHours, type Bar } from "@/lib/potter/engine";
+import { cleanSizes, ellyView, focusedView, INITIAL_SIZES, potterView, SHARED_SIZES, sizeWord, TRIO, type Levels, type Panel, type Sizes } from "@/lib/trio";
 
 const TITLE = "FoELYDPot — Focused, EllyD and Potter side by side";
 const DESCRIPTION = "One ticker on three charts at once: the Focused chart, the EllyD chart and the Potter box chart, each on the candle size you pick.";
@@ -93,6 +93,18 @@ function TrioPage() {
     if (picked === name && next[0]) setPicked(next[0]);
   };
 
+  // The 2-hour chart reads the Potter page's own history (a year of hourly bars), asked for only while it is picked.
+  const [hist, setHist] = useState<{ symbol: string; bars: Bar[] } | null>(null);
+  const wantHours = sizes.potter >= 60;
+  useEffect(() => {
+    if (!wantHours) return;
+    let off = false;
+    void Promise.all([loadHourly(picked), loadHalfHour(picked).catch(() => [] as Bar[])])
+      .then(([coarse, fine]) => { if (!off) setHist({ symbol: picked, bars: withHalfHours(coarse, fine) }); })
+      .catch(() => { if (!off) setNotice(`The 2 hr history for ${picked} could not be loaded.`); });
+    return () => { off = true; };
+  }, [picked, wantHours]);
+  const hours = hist?.symbol === picked ? hist.bars : null;
   const mine = feed?.symbol === picked ? feed : null;
   const focused = useMemo(() => (mine ? focusedView(mine.five, mine.daily, sizes.focused) : null), [mine, sizes.focused]);
   const elly = useMemo(() => (mine ? ellyView(mine.symbol, mine.five, mine.daily, sizes.elly) : null), [mine, sizes.elly]);
@@ -100,10 +112,15 @@ function TrioPage() {
     if (!mine) return null;
     // A month of 5-minute bars for the box, with the live feed's newest bars on the end.
     const from = mine.five[0]?.t ?? Infinity;
-    return potterView(mine.symbol, cleanBars([...mine.month.filter((b) => b.t < from), ...mine.five]), sizes.potter, mine.at / 1000);
-  }, [mine, sizes.potter]);
+    const recent = cleanBars([...mine.month.filter((b) => b.t < from), ...mine.five]);
+    if (sizes.potter < 60) return potterView(mine.symbol, recent, sizes.potter, mine.at / 1000);
+    if (!hours) return null;
+    const start = recent[0]?.t ?? Infinity;
+    return potterView(mine.symbol, recent, sizes.potter, mine.at / 1000, [...hours.filter((b) => b.t < start), ...recent]);
+  }, [mine, sizes.potter, hours]);
   const date = mine ? dataDate([mine.five.at(-1)?.t ?? 0], mine.at) : null;
   const waiting = loading && !mine ? `Loading ${picked}…` : "";
+  const potterWait = waiting || (wantHours && !hours ? "Loading 2 hr history…" : "");
   const setSize = (panel: Panel, m: number) => setSizes((s) => ({ ...s, [panel]: m }));
 
   const levelLines = (lv: Levels, pm: [string, string], pd: string): ChartLevel[] => ([
@@ -169,10 +186,10 @@ function TrioPage() {
           </ChartCard>
 
           <ChartCard name="Potter" panel="potter" size={sizes.potter} onSize={setSize}
-            read={!potter ? waiting : sig ? `${sig.status === "TRIGGERED" ? "Fired" : sig.status === "READY" ? "Ready" : "Watch"} · ${sig.dir} · ${sig.setup} · trigger ${money(sig.trigger)}` : box && potter.state === "BOX" ? `Box · price ${potter.price == null ? "at" : potter.price > box.top ? "above the box" : potter.price < box.floor ? "below the box" : potter.price >= box.cb ? "above cost basis" : "below cost basis"}, no setup` : potter.state === "RANGE" ? "Range, not a box yet" : potter.state === "VOID" ? "Box punched through, levels only" : "No box at this candle size"}
+            read={!potter ? potterWait : sig ? `${sig.status === "TRIGGERED" ? "Fired" : sig.status === "READY" ? "Ready" : "Watch"} · ${sig.dir} · ${sig.setup} · trigger ${money(sig.trigger)}` : box && potter.state === "BOX" ? `Box · price ${potter.price == null ? "at" : potter.price > box.top ? "above the box" : potter.price < box.floor ? "below the box" : potter.price >= box.cb ? "above cost basis" : "below cost basis"}, no setup` : potter.state === "RANGE" ? "Range, not a box yet" : potter.state === "VOID" ? "Box punched through, levels only" : "No box at this candle size"}
             facts={box ? `Top ${money(box.top)} · CB ${money(box.cb)} · Floor ${money(box.floor)} · ${box.topTouches} / ${box.floorTouches} bounces${sig ? ` · Stop ${money(sig.stop)}${sig.targets[0] ? ` · TP1 ${money(sig.targets[0].price)}` : ""}` : ""}` : ""}
             legend={<><span>▭ box</span><span>┅ cost basis</span><span><span className="text-brand">●</span> bounces</span><span><span className="text-brand">━</span> trigger</span><span><span className="text-short">━</span> stop</span><span><span className="text-long">━</span> targets</span><span>extended hours</span></>}>
-            <TrioChart title={`${picked} Potter ${sizes.potter}-minute candles with the box, cost basis, bounces, trigger, stop and targets`} empty={waiting || "Not enough candles for a box yet."}
+            <TrioChart title={`${picked} Potter ${sizeWord(sizes.potter)} candles with the box, cost basis, bounces, trigger, stop and targets`} empty={potterWait || "Not enough candles for a box yet."}
               bars={shown}
               box={box && potter ? { fromI: box.startI - potter.from, top: box.top, floor: box.floor, cb: box.cb, contacts: box.contacts.map((c) => ({ ...c, i: c.i - potter.from })), space: sig?.spaceEnd != null ? { a: sig.spaceEnd, b: sig.spaceSide === "above" ? box.top : box.floor } : undefined } : undefined}
               levels={sig ? [{ p: sig.trigger, label: "Trig", cls: "stroke-brand fill-brand", dash: "2 3" }, { p: sig.stop, label: "Stop", cls: "stroke-short fill-short", dash: "2 3" }, ...sig.targets.slice(0, 2).map((t, i) => ({ p: t.price, label: i ? "Final" : "TP1", cls: "stroke-long fill-long", dash: "2 3" }))] : []} />
@@ -189,8 +206,8 @@ function ChartCard({ name, panel, size, onSize, read, facts, legend, children }:
     <section aria-label={`${name} chart`} data-panel={panel} className="grid min-w-0 content-start gap-2 rounded-lg border border-edge bg-card p-2.5 shadow-box">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <h2 className="text-[16px] font-bold">{name}</h2>
-        <div role="group" aria-label={`${name} candle size`} className="ml-auto flex gap-1">
-          {TRIO[panel].choices.map((m) => <button key={m} type="button" aria-pressed={size === m} onClick={() => onSize(panel, m)} className={chip(size === m)}>{m} min</button>)}
+        <div role="group" aria-label={`${name} candle size`} className="ml-auto flex flex-wrap justify-end gap-1">
+          {TRIO[panel].choices.map((m) => <button key={m} type="button" aria-pressed={size === m} onClick={() => onSize(panel, m)} className={chip(size === m)}>{sizeWord(m)}</button>)}
         </div>
       </div>
       <p data-testid={`${panel}-read`} title={read} className="h-[2.6em] overflow-hidden text-[13px] font-semibold leading-[1.3]">{read}</p>

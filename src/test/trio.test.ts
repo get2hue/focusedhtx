@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { et, type EBar } from "@/lib/elly/engine";
-import { candlesOf, cleanSizes, ellyView, emaOf, focusedView, INITIAL_SIZES, potterBars, SHARED_SIZES, sessionDay } from "@/lib/trio";
+import { candlesOf, cleanSizes, ellyView, emaOf, focusedView, INITIAL_SIZES, potterBars, potterView, SHARED_SIZES, sessionDay, sizeWord } from "@/lib/trio";
 
 // Two December sessions of 5-minute bars (04:00–20:00 ET; New York is UTC-5), price drifting up a cent a bar.
 const dayStart = (d: number) => Date.UTC(2026, 11, d, 9, 0) / 1000;
@@ -19,6 +19,10 @@ describe("FoELYDPot defaults", () => {
     expect(cleanSizes({ focused: 5, elly: 15, potter: 10 })).toEqual({ focused: 5, elly: 15, potter: 10 });
     expect(cleanSizes({ focused: 10, elly: 5, potter: 15 })).toEqual({ focused: 10, elly: 5, potter: 15 });
     expect(cleanSizes({ focused: 30, elly: 30, potter: 5 })).toEqual(INITIAL_SIZES);
+  });
+  it("offers 2 hr on Potter only", () => {
+    expect(cleanSizes({ focused: 120, elly: 120, potter: 120 })).toEqual({ focused: 15, elly: 10, potter: 120 });
+    expect(sizeWord(120)).toBe("2 hr");
   });
   it("can put all three charts on 10 or 15 minutes", () => {
     expect(SHARED_SIZES).toEqual([10, 15]);
@@ -71,5 +75,16 @@ describe("FoELYDPot views", () => {
     expect(five.a.levels).toEqual(ten.a.levels);
     expect(five.e8).toHaveLength(18);
     expect(five.vwap.at(-1)).toBeCloseTo(ten.vwap.at(-1)!, 6);
+  });
+});
+
+describe("FoELYDPot Potter 2 hr", () => {
+  it("cuts 2-hour candles from the history and reads closed candles only", () => {
+    const history = [...session(10, 96), ...session(11, 98), ...session(14, 100), ...session(15, 102, 660)];
+    const now = history.at(-1)!.t + 300;
+    const v = potterView("X", history.slice(-200), 120, now, history);
+    expect(v.bars.length).toBeGreaterThanOrEqual(20);
+    expect(v.bars.every((b) => b.end <= now && b.end - b.t <= 7200)).toBe(true);
+    expect(v.price).toBeCloseTo(history.at(-1)!.c);
   });
 });

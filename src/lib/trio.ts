@@ -9,12 +9,15 @@ export const TRIO = {
   /** Candle sizes (minutes) each chart offers, and the one it opens on. */
   focused: { choices: [5, 10, 15], initial: 15 },
   elly: { choices: [5, 10, 15], initial: 10 },
-  potter: { choices: [10, 15, 30], initial: 30 },
+  /** 120 = the 2-hour candles of the Potter page, built from its hourly history. */
+  potter: { choices: [10, 15, 30, 120], initial: 30 },
   /** Focused's three moving averages. */
   focusedEmas: [13, 48, 200],
   /** The Potter chart shows at most this many candles, and this many before the box begins. */
   potterShow: 110, potterLead: 6,
 } as const;
+/** "15 min", "2 hr". */
+export const sizeWord = (m: number) => (m >= 60 ? `${m / 60} hr` : `${m} min`);
 export type Panel = "focused" | "elly" | "potter";
 export type Sizes = Record<Panel, number>;
 export const INITIAL_SIZES: Sizes = { focused: TRIO.focused.initial, elly: TRIO.elly.initial, potter: TRIO.potter.initial };
@@ -143,15 +146,18 @@ export function potterBars(bars: readonly Bar[], minutes: number): TfBar[] {
 }
 /**
  * Potter's chart: the engine's own box on candles of `minutes` (closed candles only, extended hours
- * included), with the entry the 1H close confirms. `bars` are cleaned 5-minute bars.
+ * included), with the entry the 1H close confirms. `bars` are cleaned 5-minute bars; from an hour up
+ * the candles are cut as the Potter page cuts them (`aggregate`), from `history` (hourly bars with the
+ * live bars on the end).
  */
-export function potterView(symbol: string, bars: readonly Bar[], minutes: number, nowSec: number): PotterView {
-  const closed = potterBars(bars, minutes).filter((b) => b.end <= nowSec), price = bars.at(-1)?.c ?? null;
+export function potterView(symbol: string, bars: readonly Bar[], minutes: number, nowSec: number, history: readonly Bar[] = bars): PotterView {
+  const hours = minutes >= 60, src = hours ? history : bars;
+  const closed = (hours ? aggregate([...src], "2H") : potterBars(bars, minutes)).filter((b) => b.end <= nowSec), price = bars.at(-1)?.c ?? null;
   if (closed.length < 20 || price == null) return { bars: closed, from: 0, box: null, state: "NONE", signal: null, price };
   // The engine only names the candle size in its wording, which this page never shows.
-  const label: Tf = minutes >= 30 ? "30m" : "15m";
+  const label: Tf = hours ? "2H" : minutes >= 30 ? "30m" : "15m";
   const an = analyzeTf(symbol, label, closed, price);
-  applyHourlyEntries(symbol, [an], aggregate([...bars], "1H").filter((b) => b.end <= nowSec), price);
+  applyHourlyEntries(symbol, [an], aggregate([...src], "1H").filter((b) => b.end <= nowSec), price);
   const n = an.bars.length, box = an.box;
   const lead = box ? Math.min(box.impulse?.fromI ?? box.startI, box.startI) - TRIO.potterLead : n - 60;
   const from = Math.max(0, n - TRIO.potterShow, Math.min(lead, n - 40));
