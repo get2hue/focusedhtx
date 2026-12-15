@@ -48,7 +48,7 @@ use the editor.
 - Theme and chart type live in `settings.theme` / `settings.chartType`; CSS uses the `:root[data-theme="dark"]` variables and the canvas uses `CHART_COLORS` (swapped in `applyAppearance`). Why: no hard-coded colours in either theme.
 - Data issues fix themselves: `clampToExchange` / `extendToExchange` fit today's bars to the exchange's range, a failing ticker is re-downloaded, one with no bars is set aside (`noSource`); notices: one line, 5s (`showNotice`, `BriefNotice`). Why: no piling warnings.
 - Scanners: `_authenticated/{potter,matty,ellyd}.tsx` + `src/lib/{potter,matty,elly}/` (own `AGENTS.md`). Calculator: `src/lib/calculator.ts`, log in browser storage.
-- Page `<select>` order Focused, EllyD, FoELYDPot, Potter, Matty, Account, Calculator (dashboard file too); React pages share `PageChrome.tsx`. Why: iframe; one look.
+- Page order: Focused, EllyD, Combined, Potter, Matty, Account, Calculator (dashboard too); share `PageChrome.tsx`. Keep `/foelydpot` and saved keys. Why: preserve links.
 - A 2m card gets `tf-2m` (full row, tall chart, whole day); one open outside Focus, on top. Why: readability.
 - Borders: `--box-border` / `--divider`; selected: `--accent`.
 - EllyD's chart-side watchlist uses uncapped confirmed matches; callouts keep six. Why: browsing is separate from top picks.
@@ -60,5 +60,5 @@ use the editor.
 - After-hours bars are never a ticker's newest price, day or state (EllyD `analyze` stops at the last premarket/regular bar; Focused `analyzeTicker` cuts trailing `afterhours` bars). Why: earnings moves after the bell showed as the day's price.
 - Entry latency: Focused long lists also pull off-screen tickers with an armed 15m break (`isArmed`, `ARMED_LIVE_MAX` per pull); Focused and EllyD keep pulling in a background tab during market hours; Potter and Matty rescan every 10 min of the session. Why: entries showed up to 15 min late or not at all.
 - Every page states the date its prices carry, read from price timestamps and counted per ticker (`src/lib/data-date.ts`; Focused `updateHeartbeat`). Why: the user verifies the data's day, not the clock's.
-- React pages take Focused's look from `src/styles.css` tokens; headers use `.page-topbar` (re-points tokens in light), selected pills `bg-brand text-on-brand`, charts `bg-chart-surface`. Why: one look on every page.
+- React pages use `src/styles.css`: light cards/charts cream with tan outlines, `.page-topbar` slate, selected pills `bg-brand text-on-brand`; dark unchanged. Why: match the reference.
 - Scanner cards show direction with a 5px `border-l-long/short` edge and `SideTag`, and price vs trigger with `NowTag` (both in `PageChrome.tsx`, display only). Why: direction readable at first glance on every page.

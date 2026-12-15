@@ -110,7 +110,7 @@
 
 :root {
   --radius: 0.375rem;
-  --box-border: oklch(0.848 0.014 156);
+  --box-border: oklch(0.854 0.030 85);
   --pill-border: oklch(0.7 0.012 255);
   --divider: oklch(0.718 0.019 161);
   --box-shadow: 0 1px 2px oklch(0.28 0.03 170 / 0.08), 0 10px 24px oklch(0.28 0.03 170 / 0.12);
@@ -131,9 +131,9 @@
   --tf-1: oklch(0.5 0.19 350);
   --tf-30: oklch(0.52 0.03 250);
   --foreground: oklch(0.19 0.02 255);
-  --card: oklch(0.980 0.005 118);
+  --card: oklch(0.955172 0.026117 82.386);
   --card-foreground: oklch(0.19 0.02 255);
-  --popover: oklch(0.980 0.005 118);
+  --popover: oklch(0.955172 0.026117 82.386);
   --popover-foreground: oklch(0.19 0.02 255);
   --primary: oklch(0.25 0.03 255);
   --primary-foreground: oklch(0.99 0.002 248);
@@ -145,7 +145,7 @@
   --accent-foreground: oklch(0.2 0.02 255);
   --destructive: oklch(0.605 0.22 22);
   --destructive-foreground: oklch(0.99 0 0);
-  --border: oklch(0.873 0.014 153);
+  --border: oklch(0.875 0.026 85);
   --input: oklch(0.848 0.014 156);
   --ring: oklch(0.55 0.04 255);
   --chart-1: oklch(0.646 0.222 41.116);
@@ -177,9 +177,9 @@
   --session-after: oklch(0.935 0.006 255);
   --on-brand: oklch(1.000 0.000 90);
   --topbar: oklch(0.305 0.024 239);
-  --chart-surface: oklch(0.977 0.006 129);
-  /* EllyD's main chart: the warm cream the user picked from a reference (light theme only). */
-  --chart-warm: #f8f0df;
+  /* Match the reference's warm cream cards and chart insets in light mode. */
+  --chart-surface: var(--card);
+  --chart-warm: var(--card);
 }
 
 .dark {

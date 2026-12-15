@@ -12,7 +12,7 @@ import { loadFiveMinute as loadMonth, loadHalfHour, loadHourly } from "@/lib/pot
 import { cleanBars, withHalfHours, type Bar } from "@/lib/potter/engine";
 import { candleClosesIn, cleanSizes, ellyView, focusedView, INITIAL_SIZES, potterView, SHARED_SIZES, sizeWord, TRIO, type Levels, type Panel, type Sizes } from "@/lib/trio";
 
-const TITLE = "FoELYDPot — Focused, EllyD and Potter side by side";
+const TITLE = "Combined — Focused, EllyD and Potter side by side";
 const DESCRIPTION = "One ticker on three charts at once: the Focused chart, the EllyD chart and the Potter box chart, each on the candle size you pick.";
 
 export const Route = createFileRoute("/_authenticated/foelydpot")({
@@ -97,7 +97,7 @@ function TrioPage() {
 
       <main className="mx-auto grid max-w-[1900px] gap-3 px-3 py-4 sm:px-5">
         <section aria-label="Tickers" className="grid gap-2.5 rounded-lg border border-edge bg-card p-3 shadow-box">
-          <h1 className="sr-only">FoELYDPot: Focused, EllyD and Potter charts side by side</h1>
+          <h1 className="sr-only">Combined: Focused, EllyD and Potter charts side by side</h1>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <form onSubmit={(e) => { e.preventDefault(); add(); }} role="search" className="flex min-w-0 flex-1 gap-1.5 sm:max-w-xs">
               <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add a ticker, e.g. AAPL" aria-label="Add a ticker" autoCapitalize="characters" className="min-w-0 flex-1 rounded-full border border-pill bg-background px-3.5 py-1.5 text-[14px] text-foreground" />

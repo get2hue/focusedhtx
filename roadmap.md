@@ -200,3 +200,4 @@
 - [x] New page FoELYDPot under Matty: Focused, EllyD and Potter charts side by side, candle size per chart, ticker search + watchlist.
 - [x] FoELYDPot: zoom locked by default with unlock (zoom, pan, candle height); every picked ticker on its own line of three charts.
 - [x] FoELYDPot: candle countdown timer on each chart and live price refresh.
+- [x] Combined: rename FoELYDPot in page menus and titles; match light cards/charts to the cream reference, preserving dark mode; browser and chart tests verified.

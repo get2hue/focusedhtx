@@ -9,7 +9,7 @@ const SETTINGS_KEY = "t2t_settings_v1";
 const PAGES = [
   { value: "focused", label: "Focused", to: "/" },
   { value: "ellyd", label: "EllyD", to: "/ellyd" },
-  { value: "foelydpot", label: "FoELYDPot", to: "/foelydpot" },
+  { value: "foelydpot", label: "Combined", to: "/foelydpot" },
   { value: "potter", label: "Potter", to: "/potter" },
   { value: "matty", label: "Matty", to: "/matty" },
   { value: "account", label: "Account", to: "/account" },
@@ -48,7 +48,7 @@ export function PageSelect({ page }: { page: PageName }) {
   const warmPages = () => { for (const next of PAGES) if (next.value !== page && next.value !== "account") void router.preloadRoute({ to: next.to }).catch(() => undefined); };
   return (
     <div className="flex items-center gap-2">
-      <span className="grid size-[26px] place-items-center rounded-lg bg-foreground text-[11px] font-extrabold text-[var(--topbar)]">{page.charAt(0).toUpperCase()}</span>
+      <span className="grid size-[26px] place-items-center rounded-lg bg-foreground text-[11px] font-extrabold text-[var(--topbar)]">{PAGES.find((p) => p.value === page)?.label.charAt(0)}</span>
       <span className="relative inline-flex rounded-full border border-pill bg-muted p-[3px] shadow-box">
       <select
         aria-label="Page"
