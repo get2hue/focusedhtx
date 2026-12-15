@@ -185,6 +185,13 @@ describe("EllyD what to trade today", () => {
     expect(strengthOf(runner, "UP").score).toBeGreaterThan(strengthOf(ready, "UP").score);
     expect(bestOf([runner, ready], "UP").map((r) => r.symbol)).toEqual(["READY", "RUNNER"]);
   });
+  it("the watchlist keeps every ripe stock: shortlist matches first, the other ripe stocks after them", () => {
+    const base = rankRipe([], rankLive([g("AT", pre, [102, 103, 101.05])], OPEN + 900), 1, true)[0];
+    if (!base?.live) throw new Error("Expected a pullback fixture");
+    const flat = { ...base, symbol: "FLAT", status: "WAIT" as const, gapper: false, gapPct: 0, changePct: -1 };
+    expect(bestOf([flat, base], null, Infinity).map((r) => r.symbol)).toEqual(["AT"]);
+    expect(rankWatch([flat, base], null).map((r) => r.symbol)).toEqual(["AT", "FLAT"]);
+  });
   it("lists only what the chart confirms, worded by the chart's state", () => {
     const tap = rankRipe([], rankLive([g("AT", pre, [102, 103, 101.05])], OPEN + 900), 1, true)[0]!;
     const read = (state: "CHOP" | "WATCH" | "READY" | "TRIGGERED" | "DONE", dir: "LONG" | "SHORT" | null = "LONG") => ({ state, dir, premarket: false });
