@@ -100,11 +100,35 @@ async function cachedChart(symbol: string, range: string): Promise<Response> {
   if (edge) {
     try { const hit = await edge.match(key); if (hit) return hit; } catch { /* fall through to a fresh download */ }
   }
-  const fresh = await fetchYahooChart(symbol, range);
+  const fresh = range === "zones-15" ? await zoneChart(symbol) : await fetchYahooChart(symbol, range);
   if (edge && fresh.ok) {
     try { await edge.put(key, fresh.clone()); } catch { /* caching is optional */ }
   }
   return fresh;
+}
+
+const nyDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" });
+/**
+ * The zones' 15-minute history with every candle held inside its day's official high and low (three
+ * months of exchange daily bars): a stray print in the candle feed would otherwise become a zone.
+ */
+async function zoneChart(symbol: string): Promise<Response> {
+  const [bars, daily] = await Promise.all([fetchYahooChart(symbol, "zones-15"), cachedChart(symbol, "elly-d").catch(() => null)]);
+  if (!bars.ok || !daily?.ok) return bars;
+  try {
+    type Slim = { chart: { result: { timestamp: number[]; indicators: { quote: Record<"open" | "high" | "low" | "close", (number | null)[]>[] } }[] } };
+    const fine = (JSON.parse(await bars.clone().text()) as Slim).chart.result[0]!, day = (JSON.parse(await daily.text()) as Slim).chart.result[0]!;
+    const q = fine.indicators.quote[0]!, dq = day.indicators.quote[0]!, range = new Map<string, [number, number]>();
+    day.timestamp.forEach((t, i) => { const h = dq.high[i], l = dq.low[i]; if (typeof h === "number" && typeof l === "number" && h >= l) range.set(nyDay.format(t * 1000), [l, h]); });
+    fine.timestamp.forEach((t, i) => {
+      const r = range.get(nyDay.format(t * 1000));
+      if (!r) return;
+      for (const k of ["open", "high", "low", "close"] as const) { const v = q[k][i]; if (typeof v === "number") q[k][i] = Math.min(r[1], Math.max(r[0], v)); }
+    });
+    return new Response(JSON.stringify({ chart: { result: [fine] } }), { status: 200, headers: bars.headers });
+  } catch {
+    return bars;
+  }
 }
 
 async function fetchYahooChart(symbol: string, range: string): Promise<Response> {

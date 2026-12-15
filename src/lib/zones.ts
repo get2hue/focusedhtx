@@ -45,8 +45,10 @@ function stands(bars: readonly ZBar[], i: number, kind: "R" | "S"): boolean {
  * oldest first, of every session in hand (today's included). First yesterday's two map zones (always),
  * then the target zones: rejections above yesterday's high and bounces below yesterday's low that
  * were never broken before today's open; a zone that breaks today stays, with its role flipped.
+ * `official` is the exchange's own high and low for yesterday: when given, they are the map zones'
+ * wick edges and yesterday's range (candle feeds can be a few cents off).
  */
-export function dailyZones(bars: readonly ZBar[], today: string): Zone[] {
+export function dailyZones(bars: readonly ZBar[], today: string, official: { high?: number | null; low?: number | null } = {}): Zone[] {
   const start = bars.findIndex((b) => b.day >= today), ti = start < 0 ? bars.length : start;
   if (ti === 0) return [];
   const yDay = bars[ti - 1]!.day;
@@ -55,8 +57,10 @@ export function dailyZones(bars: readonly ZBar[], today: string): Zone[] {
     if (hi < 0 || bars[i]!.h >= bars[hi]!.h) hi = i;
     if (lo < 0 || bars[i]!.l <= bars[lo]!.l) lo = i;
   }
-  const yh = bars[hi]!.h, yl = bars[lo]!.l, w = ZONE_RULES.wing;
-  const map = [zoneAt(bars, hi, "R", true), zoneAt(bars, lo, "S", true)];
+  const map: [Zone, Zone] = [zoneAt(bars, hi, "R", true), zoneAt(bars, lo, "S", true)], w = ZONE_RULES.wing;
+  if (typeof official.high === "number" && Number.isFinite(official.high) && official.high > map[0].bottom) map[0].top = official.high;
+  if (typeof official.low === "number" && Number.isFinite(official.low) && official.low < map[1].top) map[1].bottom = official.low;
+  const yh = map[0].top, yl = map[1].bottom;
   let targets: Zone[] = [];
   for (let j = 0; j < bars.length; j++) {
     if (j === ti) targets = targets.filter((z) => !z.wasBroken);

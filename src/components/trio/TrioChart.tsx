@@ -18,9 +18,9 @@ export type ChartBox = { fromI: number; top: number; floor: number; cb: number; 
 const px = (n: number) => (n >= 1000 ? n.toFixed(1) : n.toFixed(2));
 const TOOL = "h-7 min-w-7 rounded-full border border-border bg-muted px-2.5 text-[12.5px] font-semibold text-muted-foreground hover:text-foreground disabled:opacity-40";
 
-export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [], marks = [], zones = [], box, empty }: {
+export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [], marks = [], zones = [], box, empty, height }: {
   title: string; /** Short name for the zoom controls, e.g. "SPY Focused". */ name: string; /** A new ticker or candle size returns the chart to its locked whole view. */ viewKey: string;
-  bars: ChartBarLike[]; lines?: ChartLine[]; levels?: ChartLevel[]; marks?: ChartMark[]; zones?: ChartZone[]; box?: ChartBox | undefined; empty: string;
+  bars: ChartBarLike[]; lines?: ChartLine[]; levels?: ChartLevel[]; marks?: ChartMark[]; zones?: ChartZone[]; box?: ChartBox | undefined; empty: string; /** Chart height in pixels (the page sets it by how many charts share the line). */ height?: number;
 }) {
   const [holder, W, snap] = useCrispBox<HTMLDivElement>(420, 200);
   const clip = useId().replace(/[^a-zA-Z0-9]/g, "");
@@ -41,7 +41,7 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
     return () => el.removeEventListener("wheel", h);
   }, [drawn]);
 
-  const H = W < 300 ? 420 : 520, padR = 64, padT = 16, axis = 20, padL = 4;
+  const H = height ?? (W < 300 ? 420 : 520), padR = 64, padT = 16, axis = 20, padL = 4;
   if (!drawn || !last) {
     return <div ref={holder} className="min-w-0"><p style={{ height: H }} className="grid place-items-center rounded-md bg-chart-surface p-5 text-center text-[13.5px] text-muted-foreground ring-1 ring-inset ring-border">{empty}</p></div>;
   }

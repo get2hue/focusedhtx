@@ -6,7 +6,7 @@ import type { ZBar, Zone } from "@/lib/zones";
 
 const html = readFileSync(resolve(process.cwd(), "dashboard/team2trading-dashboard.html"), "utf8");
 const source = html.split("/*DAILY_ZONES_START*/")[1]?.split("/*DAILY_ZONES_END*/")[0] ?? "";
-const inline = new Function(`${source}; return { dailyZones };`)() as { dailyZones: (bars: ZBar[], today: string) => Zone[] };
+const inline = new Function(`${source}; return { dailyZones };`)() as { dailyZones: typeof shared.dailyZones };
 
 /** A session of 15-minute candles from [open, high, low, close] rows. */
 const session = (day: string, rows: number[][]): ZBar[] => rows.map(([o, h, l, c], i) => ({ t: Date.parse(`${day}T14:30:00Z`) / 1000 + i * 900, o: o!, h: h!, l: l!, c: c!, day }));
@@ -72,6 +72,14 @@ describe.each([["Focused", inline.dailyZones], ["Combined", shared.dailyZones]])
     const res = zones.slice(2).filter((z) => z.kind === "R");
     expect(res).toHaveLength(1);
     expect(res[0]).toMatchObject({ top: 109.5, t: older("2026-12-10", 109.5)[2]!.t });
+  });
+  it("the exchange's official high and low are the map zones' wick edges and yesterday's range", () => {
+    const bars = [...yesterday, ...session(TODAY, [[104, 105.05, 103.8, 104.5], [104.5, 105.02, 104, 104.2], [104.2, 105.08, 104, 104.6], [104.6, 104.9, 104, 104.3], [104.3, 104.6, 104, 104.2]])];
+    const [pdh, pdl, ...targets] = dailyZones(bars, TODAY, { high: 105.1, low: 97.96 });
+    expect([pdh!.top, pdh!.bottom, pdl!.top, pdl!.bottom]).toEqual([105.1, 103.5, 98.6, 97.96]);
+    // 105.08 stands out, but it is under the official high: no target zone.
+    expect(targets).toHaveLength(0);
+    expect(dailyZones(bars, TODAY).slice(2)).toHaveLength(1);
   });
   it("draws nothing without a finished session before today", () => {
     expect(dailyZones(session(TODAY, flat(100, 5)), TODAY)).toEqual([]);

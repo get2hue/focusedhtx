@@ -98,7 +98,7 @@ export function focusedView(fiveMin: readonly EBar[], daily: readonly EBar[], mi
     levels.PMH = Math.max(levels.PMH ?? b.h, b.h); levels.PML = Math.min(levels.PML ?? b.l, b.l);
   }
   const quarters = candlesOf(upTo.filter((b) => inSession(et(b.t).min)), ZONE_RULES.candleSec / 60).filter((b) => b.t + ZONE_RULES.candleSec <= nowSec);
-  const zones = dailyZones(withZoneHistory(history, quarters), day);
+  const zones = dailyZones(withZoneHistory(history, quarters), day, { high: levels.PDH, low: levels.PDL });
   return { day, bars: keep.map((i) => all[i]!), emas: emaAll.map((e) => keep.map((i) => e[i]!)), levels, price: upTo.at(-1)?.c ?? null, zones };
 }
 

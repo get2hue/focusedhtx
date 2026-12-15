@@ -10,6 +10,7 @@ import { clock, et, type EBar } from "@/lib/elly/engine";
 import { customMarketSymbol } from "@/lib/market-symbol";
 import { loadFiveMinute as loadMonth, loadHalfHour, loadHourly } from "@/lib/potter/data";
 import { cleanBars, withHalfHours, type Bar } from "@/lib/potter/engine";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { loadZoneHistory } from "@/lib/zones-data";
 import type { ZBar } from "@/lib/zones";
 import { candleClosesIn, cleanSizes, ellyView, focusedView, INITIAL_SIZES, potterView, SHARED_SIZES, sizeWord, TRIO, type Levels, type Panel, type Sizes } from "@/lib/trio";
@@ -31,7 +32,13 @@ export const Route = createFileRoute("/_authenticated/foelydpot")({
   component: TrioPage,
 });
 
-const WATCH_KEY = "foelydpot.watch", PICK_KEY = "foelydpot.picked", SIZE_KEY = "foelydpot.sizes";
+const WATCH_KEY = "foelydpot.watch", PICK_KEY = "foelydpot.picked", SIZE_KEY = "foelydpot.sizes", OPEN_KEY = "foelydpot.open", TAB_KEY = "foelydpot.tab";
+const PANELS: { panel: Panel; name: string }[] = [{ panel: "focused", name: "Focused" }, { panel: "elly", name: "EllyD" }, { panel: "potter", name: "Potter" }];
+const ALL_OPEN: Panel[] = PANELS.map((p) => p.panel);
+/** Chart height by how many share the line (fewer open = bigger), and on a phone, where one shows at a time. */
+const CHART_H: Record<number, number> = { 1: 640, 2: 580, 3: 520 }, PHONE_H = 400;
+const COLS: Record<number, string> = { 1: "", 2: "md:grid-cols-2", 3: "md:grid-cols-3" };
+const isPanel = (v: unknown): v is Panel => ALL_OPEN.includes(v as Panel);
 const START_LIST = ["SPY"], MAX_LIST = 30, LIVE_MS = 10_000;
 /** Lines of charts open at once: each one pulls live prices. */
 const MAX_ROWS = 6;
@@ -54,6 +61,10 @@ function TrioPage() {
   const [notice, setNotice] = useState("");
   const [stamps, setStamps] = useState<Record<string, { t: number; at: number }>>({});
   const [ready, setReady] = useState(false);
+  // Charts left open (all three to begin with); on a phone one chart shows at a time, picked by tab.
+  const [open, setOpen] = useState<Panel[]>(ALL_OPEN);
+  const [tab, setTab] = useState<Panel>("focused");
+  const phone = useIsMobile();
 
   useEffect(() => {
     const names = (v: unknown) => (Array.isArray(v) ? v : typeof v === "string" ? [v] : []).filter((s): s is string => typeof s === "string" && customMarketSymbol.safeParse(s).success);
@@ -62,9 +73,13 @@ function TrioPage() {
     setList(use);
     setPicked(was.length ? was : [use[0]!]);
     setSizes(cleanSizes(read(SIZE_KEY)));
+    const wasOpen = read(OPEN_KEY), keep = Array.isArray(wasOpen) ? ALL_OPEN.filter((p) => wasOpen.includes(p)) : [];
+    if (keep.length) setOpen(keep);
+    const wasTab = read(TAB_KEY);
+    if (isPanel(wasTab)) setTab(wasTab);
     setReady(true);
   }, []);
-  useEffect(() => { if (ready) { save(WATCH_KEY, list); save(PICK_KEY, picked); save(SIZE_KEY, sizes); } }, [ready, list, picked, sizes]);
+  useEffect(() => { if (ready) { save(WATCH_KEY, list); save(PICK_KEY, picked); save(SIZE_KEY, sizes); save(OPEN_KEY, open); save(TAB_KEY, tab); } }, [ready, list, picked, sizes, open, tab]);
 
   const add = () => {
     const name = draft.trim().toUpperCase();
@@ -83,47 +98,59 @@ function TrioPage() {
   };
   const toggle = (name: string) => setPicked((now) => (now.includes(name) ? (now.length > 1 ? now.filter((s) => s !== name) : now) : pickMore(now, name)));
   const onFeed = useCallback((symbol: string, t: number, at: number) => setStamps((old) => (old[symbol]?.t === t && old[symbol]?.at === at ? old : { ...old, [symbol]: { t, at } })), []);
+  // The last open chart cannot be closed.
+  const flip = useCallback((panel: Panel) => setOpen((now) => (now.includes(panel) ? (now.length > 1 ? now.filter((p) => p !== panel) : now) : ALL_OPEN.filter((p) => p === panel || now.includes(p)))), []);
+  const visible = phone ? [tab] : open;
   const setSize = useCallback((panel: Panel, m: number) => setSizes((s) => ({ ...s, [panel]: m })), []);
   const shown = list.filter((s) => picked.includes(s)), have = shown.flatMap((s) => (stamps[s] ? [stamps[s]] : []));
   const date = have.length ? dataDate(have.map((x) => x.t), Math.max(...have.map((x) => x.at))) : null;
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
-      <header className="page-topbar relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 sm:px-6 sm:py-3">
+      <header className="page-topbar relative z-10 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-2.5 sm:gap-x-5 sm:gap-y-2 sm:px-6 sm:py-3">
         <PageSelect page="foelydpot" />
         <LiveStatus at={have.length ? Math.max(...have.map((x) => x.at)) : 0} />
-        <p data-testid="data-date" className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-muted-foreground">{date ? date.text.replace(/ · all 1 tickers verified on that date/, "") : "Loading prices…"}</p>
-        <PageMenu><ThemeBulb dark={dark} onToggle={toggleTheme} /></PageMenu>
+        <p data-testid="data-date" className="order-last min-w-0 flex-1 basis-full truncate text-[12.5px] font-semibold text-muted-foreground sm:order-none sm:basis-0">{date ? date.text.replace(/ · all 1 tickers verified on that date/, "") : "Loading prices…"}</p>
+        <div className="ml-auto sm:ml-0"><PageMenu><ThemeBulb dark={dark} onToggle={toggleTheme} /></PageMenu></div>
       </header>
       <BriefNotice text={notice} />
 
-      <main className="mx-auto grid max-w-[1900px] gap-3 px-3 py-4 sm:px-5">
-        <section aria-label="Tickers" className="grid gap-2.5 rounded-lg border border-edge bg-card p-3 shadow-box">
+      <main className="mx-auto grid max-w-[1900px] gap-3 px-2 py-2.5 sm:px-5 sm:py-4">
+        <section aria-label="Tickers" className="grid min-w-0 gap-2 rounded-lg border border-edge bg-card p-2.5 shadow-box sm:gap-2.5 sm:p-3">
           <h1 className="sr-only">Combined: Focused, EllyD and Potter charts side by side</h1>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <form onSubmit={(e) => { e.preventDefault(); add(); }} role="search" className="flex min-w-0 flex-1 gap-1.5 sm:max-w-xs">
+            <form onSubmit={(e) => { e.preventDefault(); add(); }} role="search" className="flex min-w-0 flex-1 basis-full gap-1.5 sm:max-w-xs sm:basis-0">
               <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add a ticker, e.g. AAPL" aria-label="Add a ticker" autoCapitalize="characters" className="min-w-0 flex-1 rounded-full border border-pill bg-background px-3.5 py-1.5 text-[14px] text-foreground" />
               <button type="submit" className="rounded-full bg-foreground px-4 py-1.5 text-[13.5px] font-semibold text-background">Add</button>
             </form>
-            <div role="group" aria-label="All charts" className="flex items-center gap-1 sm:ml-auto">
+            <div role="group" aria-label="Charts shown" className="hidden items-center gap-1 md:ml-auto md:flex">
+              <span className="mr-1 text-[12.5px] font-semibold text-muted-foreground">Charts</span>
+              {PANELS.map(({ panel, name }) => <button key={panel} type="button" aria-pressed={open.includes(panel)} disabled={open.length === 1 && open[0] === panel} title={open.includes(panel) ? `Close the ${name} chart` : `Open the ${name} chart`} onClick={() => flip(panel)} className={chip(open.includes(panel))}>{name}</button>)}
+            </div>
+            <div role="group" aria-label="All charts" className="flex items-center gap-1">
               <span className="mr-1 text-[12.5px] font-semibold text-muted-foreground">All charts</span>
               {SHARED_SIZES.map((m) => <button key={m} type="button" aria-pressed={sizes.focused === m && sizes.elly === m && sizes.potter === m} onClick={() => setSizes({ focused: m, elly: m, potter: m })} className={chip(sizes.focused === m && sizes.elly === m && sizes.potter === m)}>{m} min</button>)}
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <ul aria-label="Watchlist" className="flex flex-wrap gap-1.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+            <ul aria-label="Watchlist" className="flex max-w-full gap-1.5 overflow-x-auto pb-0.5 md:flex-wrap md:overflow-visible md:pb-0">
               {list.map((s) => (
-                <li key={s} className={`flex items-center rounded-full ${picked.includes(s) ? "bg-brand text-on-brand" : "bg-muted text-foreground"}`}>
+                <li key={s} className={`flex shrink-0 items-center rounded-full ${picked.includes(s) ? "bg-brand text-on-brand" : "bg-muted text-foreground"}`}>
                   <button type="button" aria-pressed={picked.includes(s)} onClick={() => toggle(s)} className="py-1 pl-3 pr-1.5 text-[13.5px] font-bold">{s}</button>
                   <button type="button" aria-label={`Remove ${s}`} disabled={list.length < 2} onClick={() => remove(s)} className="grid size-6 place-items-center rounded-full opacity-70 hover:opacity-100 disabled:opacity-25"><X className="size-3.5" aria-hidden /></button>
                 </li>
               ))}
             </ul>
-            <span className="text-[12.5px] font-semibold text-muted-foreground">Tap to show or hide · {shown.length} of up to {MAX_ROWS} shown</span>
+            <span className="hidden text-[12.5px] font-semibold text-muted-foreground md:inline">Tap to show or hide · {shown.length} of up to {MAX_ROWS} shown</span>
           </div>
         </section>
 
-        {shown.map((s) => <TickerRow key={s} symbol={s} sizes={sizes} onSize={setSize} onNotice={setNotice} onFeed={onFeed} />)}
+        {/* Phones: one chart at a time, switched here; the bar stays in reach while scrolling. */}
+        <div role="tablist" aria-label="Chart" className="sticky top-0 z-10 -mx-2 grid grid-cols-3 gap-1 border-b border-edge bg-background px-2 py-1.5 md:hidden">
+          {PANELS.map(({ panel, name }) => <button key={panel} type="button" role="tab" aria-selected={tab === panel} onClick={() => setTab(panel)} className={`rounded-full py-2 text-[14px] font-bold ${tab === panel ? "bg-brand text-on-brand" : "bg-muted text-muted-foreground"}`}>{name}</button>)}
+        </div>
+
+        {shown.map((s) => <TickerRow key={s} symbol={s} sizes={sizes} visible={visible} height={phone ? PHONE_H : CHART_H[visible.length] ?? 520} onClose={phone || visible.length < 2 ? undefined : flip} onSize={setSize} onNotice={setNotice} onFeed={onFeed} />)}
       </main>
       <BackToTop />
     </div>
@@ -131,7 +158,7 @@ function TrioPage() {
 }
 
 /** One ticker's line: its three charts, fed by its own prices. */
-function TickerRow({ symbol, sizes, onSize: setSize, onNotice: setNotice, onFeed }: { symbol: string; sizes: Sizes; onSize: (panel: Panel, m: number) => void; onNotice: (text: string) => void; onFeed: (symbol: string, t: number, at: number) => void }) {
+function TickerRow({ symbol, sizes, visible, height, onClose, onSize: setSize, onNotice: setNotice, onFeed }: { symbol: string; sizes: Sizes; /** Charts drawn on this line, in page order. */ visible: Panel[]; height: number; onClose: ((panel: Panel) => void) | undefined; onSize: (panel: Panel, m: number) => void; onNotice: (text: string) => void; onFeed: (symbol: string, t: number, at: number) => void }) {
   const [mine, setFeed] = useState<Feed | null>(null);
   const [loading, setLoading] = useState(true);
   // Prices: at once, then every ten seconds while the market trades (the 5-minute feed is live; history is kept ten minutes).
@@ -155,7 +182,8 @@ function TickerRow({ symbol, sizes, onSize: setSize, onNotice: setNotice, onFeed
 
   // The 2-hour chart reads the Potter page's own history (a year of hourly bars), asked for only while it is picked.
   const [hours, setHours] = useState<Bar[] | null>(null);
-  const wantHours = sizes.potter >= 60;
+  const sees = (panel: Panel) => visible.includes(panel), showElly = sees("elly"), showPotter = sees("potter");
+  const wantHours = showPotter && sizes.potter >= 60;
   useEffect(() => {
     if (!wantHours) return;
     let off = false;
@@ -173,9 +201,9 @@ function TickerRow({ symbol, sizes, onSize: setSize, onNotice: setNotice, onFeed
     return () => { off = true; };
   }, [symbol]);
   const focused = useMemo(() => (mine ? focusedView(mine.five, mine.daily, sizes.focused, zoneHist, mine.at / 1000) : null), [mine, sizes.focused, zoneHist]);
-  const elly = useMemo(() => (mine ? ellyView(mine.symbol, mine.five, mine.daily, sizes.elly) : null), [mine, sizes.elly]);
+  const elly = useMemo(() => (mine && showElly ? ellyView(mine.symbol, mine.five, mine.daily, sizes.elly) : null), [mine, sizes.elly, showElly]);
   const potter = useMemo(() => {
-    if (!mine) return null;
+    if (!mine || !showPotter) return null;
     // A month of 5-minute bars for the box, with the live feed's newest bars on the end.
     const from = mine.five[0]?.t ?? Infinity;
     const recent = cleanBars([...mine.month.filter((b) => b.t < from), ...mine.five]);
@@ -183,7 +211,7 @@ function TickerRow({ symbol, sizes, onSize: setSize, onNotice: setNotice, onFeed
     if (!hours) return null;
     const start = recent[0]?.t ?? Infinity;
     return potterView(mine.symbol, recent, sizes.potter, mine.at / 1000, [...hours.filter((b) => b.t < start), ...recent]);
-  }, [mine, sizes.potter, hours]);
+  }, [mine, sizes.potter, hours, showPotter]);
   const waiting = loading && !mine ? `Loading ${symbol}…` : "";
   const potterWait = waiting || (wantHours && !hours ? "Loading 2 hr history…" : "");
 
@@ -198,57 +226,68 @@ function TickerRow({ symbol, sizes, onSize: setSize, onNotice: setNotice, onFeed
   return (
     <section aria-label={`${symbol} charts`} data-ticker={symbol} className="grid gap-2">
       <h2 className="px-1 text-xl font-bold tracking-tight">{symbol} <span className="tabular-nums text-muted-foreground">{money(focused?.price ?? potter?.price)}</span></h2>
-        <div className="grid gap-3 md:grid-cols-3">
-          <ChartCard name="Focused" panel="focused" size={sizes.focused} onSize={setSize}
+        <div className={`grid gap-3 ${COLS[visible.length] ?? ""}`}>
+          {sees("focused") && <ChartCard name="Focused" panel="focused" size={sizes.focused} onSize={setSize} onClose={onClose}
             read={focused?.price != null ? [side(focused.price, focused.emas[0]?.at(-1) ?? null, "13 EMA"), side(focused.price, focused.levels.PDH, "PDH"), side(focused.price, focused.levels.PDL, "PDL")].filter(Boolean).join(" · ") : waiting}
             facts={focused ? levelText(focused.levels) : ""}
             legend={<><span><span className="text-ema-13">▬</span> 13</span><span><span className="text-ema-48">▬</span> 48</span><span><span className="text-ema-200">▬</span> 200 EMA</span><span><span className="text-short">━</span> PMH / PML</span><span><span className="text-ema-48">━</span> PDH / PDL</span><span><span className="text-zone-edge">▁</span> zones</span></>}>
-            <TrioChart name={`${symbol} Focused`} viewKey={`${symbol}:${sizes.focused}`} title={`${symbol} Focused ${sizes.focused}-minute candles with the 13, 48 and 200 EMA and PDH, PDL, PMH, PML`} empty={waiting || "No session candles yet."}
+            <TrioChart height={height} name={`${symbol} Focused`} viewKey={`${symbol}:${sizes.focused}`} title={`${symbol} Focused ${sizes.focused}-minute candles with the 13, 48 and 200 EMA and PDH, PDL, PMH, PML`} empty={waiting || "No session candles yet."}
               bars={focused?.bars ?? []}
               zones={focused?.zones.map((z) => ({ t: z.t, top: z.top, bottom: z.bottom, edge: z.kind === "R" ? "top" as const : "bottom" as const })) ?? []}
               lines={focused ? [{ key: "200", values: focused.emas[2] ?? [], cls: "stroke-ema-200" }, { key: "48", values: focused.emas[1] ?? [], cls: "stroke-ema-48" }, { key: "13", values: focused.emas[0] ?? [], cls: "stroke-ema-13", width: 2 }] : []}
               levels={focused ? levelLines(focused.levels, ["stroke-short fill-short", "stroke-short fill-short"], "stroke-ema-48 fill-ema-48") : []} />
-          </ChartCard>
+          </ChartCard>}
 
-          <ChartCard name="EllyD" panel="elly" size={sizes.elly} onSize={setSize}
+          {showElly && <ChartCard name="EllyD" panel="elly" size={sizes.elly} onSize={setSize} onClose={onClose}
             read={elly ? `${elly.a.dir === "LONG" ? "Calls · " : elly.a.dir === "SHORT" ? "Puts · " : ""}${elly.a.reason}` : waiting}
             facts={elly ? `${levelText(elly.a.levels)}${sizes.elly === 10 ? "" : " · rules read 10-min candles"}` : ""}
             legend={<><span><span className="text-ema-8">▬</span> 8</span><span><span className="text-ema-21">▬</span> 21 EMA</span><span><span className="text-vwap">┅</span> VWAP</span><span><span className="text-long">━</span> PMH</span><span><span className="text-short">━</span> PML</span><span><span className="text-ema-21">━</span> PDH / PDL</span></>}>
-            <TrioChart name={`${symbol} EllyD`} viewKey={`${symbol}:${sizes.elly}`} title={`${symbol} EllyD ${sizes.elly}-minute candles with the 8 EMA, the 21 EMA, VWAP, PDH, PDL, PMH, PML and the day's entries`} empty={waiting || "No session candles yet."}
+            <TrioChart height={height} name={`${symbol} EllyD`} viewKey={`${symbol}:${sizes.elly}`} title={`${symbol} EllyD ${sizes.elly}-minute candles with the 8 EMA, the 21 EMA, VWAP, PDH, PDL, PMH, PML and the day's entries`} empty={waiting || "No session candles yet."}
               bars={elly?.bars ?? []}
               lines={elly ? [{ key: "vwap", values: elly.vwap, cls: "stroke-vwap", dash: "7 5" }, { key: "21", values: elly.e21, cls: "stroke-ema-21" }, { key: "8", values: elly.e8, cls: "stroke-ema-8", width: 2 }] : []}
               levels={elly ? [...levelLines(elly.a.levels, ["stroke-long fill-long", "stroke-short fill-short"], "stroke-ema-21 fill-ema-21"), ...(elly.a.plan ? [{ p: elly.a.plan.stop, label: "Stop", cls: "stroke-short fill-short", dash: "6 4" }] : [])] : []}
               marks={elly?.entries.map((e) => ({ i: e.i, up: e.up, price: e.price, text: `${e.up ? "Calls" : "Puts"} ${money(e.price)} · ${clock(e.at)}` })) ?? []} />
-          </ChartCard>
+          </ChartCard>}
 
-          <ChartCard name="Potter" panel="potter" ext size={sizes.potter} onSize={setSize}
+          {showPotter && <ChartCard name="Potter" panel="potter" ext size={sizes.potter} onSize={setSize} onClose={onClose}
             read={!potter ? potterWait : sig ? `${sig.status === "TRIGGERED" ? "Fired" : sig.status === "READY" ? "Ready" : "Watch"} · ${sig.dir} · ${sig.setup} · trigger ${money(sig.trigger)}` : box && potter.state === "BOX" ? `Box · price ${potter.price == null ? "at" : potter.price > box.top ? "above the box" : potter.price < box.floor ? "below the box" : potter.price >= box.cb ? "above cost basis" : "below cost basis"}, no setup` : potter.state === "RANGE" ? "Range, not a box yet" : potter.state === "VOID" ? "Box punched through, levels only" : "No box at this candle size"}
             facts={box ? `Top ${money(box.top)} · CB ${money(box.cb)} · Floor ${money(box.floor)} · ${box.topTouches} / ${box.floorTouches} bounces${sig ? ` · Stop ${money(sig.stop)}${sig.targets[0] ? ` · TP1 ${money(sig.targets[0].price)}` : ""}` : ""}` : ""}
             legend={<><span>▭ box</span><span>┅ cost basis</span><span><span className="text-brand">●</span> bounces</span><span><span className="text-brand">━</span> trigger</span><span><span className="text-short">━</span> stop</span><span><span className="text-long">━</span> targets</span><span>extended hours</span></>}>
-            <TrioChart name={`${symbol} Potter`} viewKey={`${symbol}:${sizes.potter}`} title={`${symbol} Potter ${sizeWord(sizes.potter)} candles with the box, cost basis, bounces, trigger, stop and targets`} empty={potterWait || "Not enough candles for a box yet."}
+            <TrioChart height={height} name={`${symbol} Potter`} viewKey={`${symbol}:${sizes.potter}`} title={`${symbol} Potter ${sizeWord(sizes.potter)} candles with the box, cost basis, bounces, trigger, stop and targets`} empty={potterWait || "Not enough candles for a box yet."}
               bars={shown}
               box={box && potter ? { fromI: box.startI - potter.from, top: box.top, floor: box.floor, cb: box.cb, contacts: box.contacts.map((c) => ({ ...c, i: c.i - potter.from })), space: sig?.spaceEnd != null ? { a: sig.spaceEnd, b: sig.spaceSide === "above" ? box.top : box.floor } : undefined } : undefined}
               levels={sig ? [{ p: sig.trigger, label: "Trig", cls: "stroke-brand fill-brand", dash: "2 3" }, { p: sig.stop, label: "Stop", cls: "stroke-short fill-short", dash: "2 3" }, ...sig.targets.slice(0, 2).map((t, i) => ({ p: t.price, label: i ? "Final" : "TP1", cls: "stroke-long fill-long", dash: "2 3" }))] : []} />
-          </ChartCard>
+          </ChartCard>}
         </div>
     </section>
   );
 }
 
-function ChartCard({ name, panel, size, onSize, read, facts, legend, children, ext = false }: { name: string; panel: Panel; size: number; /** Candles also trade before and after the session (Potter). */ ext?: boolean; onSize: (panel: Panel, m: number) => void; read: string; facts: string; legend: ReactNode; children: ReactNode }) {
+function ChartCard({ name, panel, size, onSize, onClose, read, facts, legend, children, ext = false }: { name: string; panel: Panel; size: number; /** Closes this chart so the others grow; absent on a phone and on the last open chart. */ onClose: ((panel: Panel) => void) | undefined; /** Candles also trade before and after the session (Potter). */ ext?: boolean; onSize: (panel: Panel, m: number) => void; read: string; facts: string; legend: ReactNode; children: ReactNode }) {
   return (
-    <section aria-label={`${name} chart`} data-panel={panel} className="grid min-w-0 content-start gap-2 rounded-lg border border-edge bg-card p-2.5 shadow-box">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-[16px] font-bold">{name}</h3>
-        <Countdown minutes={size} ext={ext} />
+    <section aria-label={`${name} chart`} data-panel={panel} className="grid min-w-0 content-start gap-1.5 rounded-lg border border-edge bg-card p-2 shadow-box md:gap-2 md:p-2.5">
+      {/* Phones: the tab bar already names the chart, so the candle sizes and the countdown share one line. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:flex md:justify-between">
+        <h3 className="hidden text-[16px] font-bold md:block">{name}</h3>
+        <div role="group" aria-label={`${name} candle size`} className="flex min-w-0 flex-wrap gap-1 md:hidden">
+          {TRIO[panel].choices.map((m) => <button key={m} type="button" aria-pressed={size === m} onClick={() => onSize(panel, m)} className={chip(size === m)}>{sizeWord(m)}</button>)}
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Countdown minutes={size} ext={ext} />
+          {onClose && <button type="button" aria-label={`Close ${name} chart`} title={`Close ${name} · reopen it from Charts at the top`} onClick={() => onClose(panel)} className="grid size-7 place-items-center rounded-full bg-muted text-muted-foreground hover:text-foreground"><X className="size-4" aria-hidden /></button>}
+        </div>
       </div>
-      <div role="group" aria-label={`${name} candle size`} className="flex flex-wrap gap-1">
+      <div role="group" aria-label={`${name} candle size`} className="hidden flex-wrap gap-1 md:flex">
         {TRIO[panel].choices.map((m) => <button key={m} type="button" aria-pressed={size === m} onClick={() => onSize(panel, m)} className={chip(size === m)}>{sizeWord(m)}</button>)}
       </div>
-      <p data-testid={`${panel}-read`} title={read} className="h-[2.6em] overflow-hidden text-[13px] font-semibold leading-[1.3]">{read}</p>
+      <p data-testid={`${panel}-read`} title={read} className="min-h-[1.3em] text-[13px] font-semibold leading-[1.3] md:h-[2.6em] md:overflow-hidden">{read}</p>
       {children}
-      <p className="min-h-[2.6em] text-[12px] font-semibold leading-[1.3] tabular-nums text-muted-foreground">{facts}</p>
-      <p className="flex flex-wrap gap-x-3 text-[11.5px] font-semibold text-muted-foreground">{legend}</p>
+      <p className="text-[12px] font-semibold leading-[1.3] tabular-nums text-muted-foreground md:min-h-[2.6em]">{facts}</p>
+      <p className="hidden flex-wrap gap-x-3 text-[11.5px] font-semibold text-muted-foreground md:flex">{legend}</p>
+      <details className="text-[11.5px] font-semibold text-muted-foreground md:hidden">
+        <summary className="cursor-pointer py-0.5">What the lines mean</summary>
+        <p className="flex flex-wrap gap-x-3 pt-1">{legend}</p>
+      </details>
     </section>
   );
 }

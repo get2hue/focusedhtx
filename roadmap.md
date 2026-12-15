@@ -201,3 +201,6 @@
 - [x] FoELYDPot: zoom locked by default with unlock (zoom, pan, candle height); every picked ticker on its own line of three charts.
 - [x] FoELYDPot: candle countdown timer on each chart and live price refresh.
 - [x] Combined: rename FoELYDPot in page menus and titles; match light cards/charts to the cream reference, preserving dark mode; browser and chart tests verified.
+- [x] Focused + Combined: daily zones from the user's zone sheet (grey zones, blue wick edge), Focused chart only on Combined.
+- [ ] Levels not accurate: zones use the exchange's official high/low, stray prints filtered from the 15-minute history (waiting on which levels the user means).
+- [x] Combined: close any chart so the others grow (default all 3 open); phone layout redesigned.
