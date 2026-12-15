@@ -217,3 +217,6 @@
 - [x] Combined: use the empty space in the ticker bar for a useful detail.
 - [x] Combined Potter chart: 2 hr plots wrong boxes — fix; add 1 hr and 4 hr.
 - [x] Zone show/hide per chart (independent), under each chart.
+- [x] Dark mode: default chart background black (light mode keeps #eef2f6).
+- [x] Dark mode: 1px chart border white (light mode stays black).
+- [x] Combined: align the boxes the user pointed at (no picture arrived; fixed the Potter chart sitting lower than the other two — awaiting confirmation that was it).

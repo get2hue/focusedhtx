@@ -290,16 +290,16 @@ function ChartCard({ name, panel, size, onSize, onClose, read, facts, legend, ch
       {/* Phones: the tab bar already names the chart, so the candle sizes and the countdown share one line. */}
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:flex md:justify-between">
         <h3 className="hidden text-[16px] font-bold md:block">{name}</h3>
-        <div role="group" aria-label={`${name} candle size`} className="flex min-w-0 flex-wrap gap-1 md:hidden">
-          {TRIO[panel].choices.map((m) => <button key={m} type="button" aria-pressed={size === m} onClick={() => onSize(panel, m)} className={chip(size === m)}>{sizeWord(m)}</button>)}
+        <div role="group" aria-label={`${name} candle size`} className="flex min-w-0 gap-1 overflow-x-auto md:hidden">
+          {TRIO[panel].choices.map((m) => <button key={m} type="button" aria-pressed={size === m} aria-label={sizeWord(m)} title={sizeWord(m)} onClick={() => onSize(panel, m)} className={`shrink-0 ${chip(size === m)}`}>{TRIO[panel].choices.length > 4 ? sizeWord(m).replace(" min", "m").replace(" hr", "h") : sizeWord(m)}</button>)}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <Countdown minutes={size} ext={ext} />
           {onClose && <button type="button" aria-label={`Close ${name} chart`} title={`Close ${name} · reopen it from Charts at the top`} onClick={() => onClose(panel)} className="grid size-7 place-items-center rounded-full bg-muted text-muted-foreground hover:text-foreground"><X className="size-4" aria-hidden /></button>}
         </div>
       </div>
-      <div role="group" aria-label={`${name} candle size`} className="hidden flex-wrap gap-1 md:flex">
-        {TRIO[panel].choices.map((m) => <button key={m} type="button" aria-pressed={size === m} onClick={() => onSize(panel, m)} className={chip(size === m)}>{sizeWord(m)}</button>)}
+      <div role="group" aria-label={`${name} candle size`} className="hidden min-w-0 gap-1 overflow-x-auto md:flex">
+        {TRIO[panel].choices.map((m) => <button key={m} type="button" aria-pressed={size === m} aria-label={sizeWord(m)} title={sizeWord(m)} onClick={() => onSize(panel, m)} className={`shrink-0 ${chip(size === m)}`}>{TRIO[panel].choices.length > 4 ? sizeWord(m).replace(" min", "m").replace(" hr", "h") : sizeWord(m)}</button>)}
       </div>
       <p data-testid={`${panel}-read`} title={read} className="min-h-[1.3em] text-[13px] font-semibold leading-[1.3] md:h-[2.6em] md:overflow-hidden">{read}</p>
       {children}

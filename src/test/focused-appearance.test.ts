@@ -59,7 +59,7 @@ it("draws on the picked background with readable chart colours in either theme",
   expect(palette("light", "slate").colors).toMatchObject({ bg: "#39434f", axisBg: "#39434f", candleUp: "darkUp", axisText: "darkText" });
   expect(palette("dark", "grey").colors).toMatchObject({ bg: "#d1d4dc", candleUp: "lightUp" });
   // No pick: the look's own background.
-  expect(palette("dark", "").colors["bg"]).toBe("D");
+  expect(palette("dark", "").colors).toMatchObject({ bg: "#000000", axisBg: "#000000", candleUp: "darkUp" });
   expect(palette("light", "").colors["bg"]).toBe("#eef2f6");
   expect(palette("light", "nonsense").bg).toBe("");
 });

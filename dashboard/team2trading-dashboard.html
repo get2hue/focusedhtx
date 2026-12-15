@@ -574,7 +574,7 @@
     --card: #2b3441; --card-border: #68798f; --card-shadow: inset 0 1px 0 rgba(235,243,255,0.12), inset 0 0 24px rgba(211,228,249,0.035), 0 10px 24px rgba(0,0,0,0.28);
     --card-frost: linear-gradient(145deg, rgba(222,235,252,0.075), rgba(222,235,252,0.015));
     --banner-long: #245248; --banner-short: #603640; --banner-risk: #604b2c; --banner-text: #f4f6f9;
-    --chart-bg: #1b222c; --chart-std: #1b222c; --chart-border: #526174;
+    --chart-bg: #000000; --chart-std: #000000; --chart-border: #526174;
     --decision-bg: #303b49; --decision-border: #63758b; --long-fill: var(--up-bg); --long-border: #339a80; --short-fill: var(--down-bg); --short-border: #ba5768;
     --topbar-bg: #1c242e; --head-bg: #2b3542; --head-long: #183a33; --head-short: #402630;
   }
@@ -603,6 +603,9 @@
   .view-grid .charts-grid { --cg: 20px; gap: 20px var(--cg); }
   /* The chart sits in a plain 1px black frame, no shadow (the user's choice); the bulb's colour fills only inside it. */
   .chart-box { box-shadow: none; border: 1px solid #000; border-radius: 10px; background: var(--chart-bg); }
+  /* Dark look: the frame is white (the user's choice), around a chart that is black by default. */
+  :root[data-theme="dark"] .chart-box { border-color: #fff; }
+  :root[data-theme="dark"] .bg-swatch { border-color: #fff; }
   .chart-box .chart-empty { background: var(--chart-bg); }
   :root[data-chart-tone="dark"] .chart-box { --text: #f4f6f9; --text-muted: #c0cad7; --overlay: #303b49; --pill-border: #718298; color: var(--text); }
   :root[data-chart-tone="light"] .chart-box { --text: #14181d; --text-muted: #55606b; --overlay: rgba(255,255,255,0.86); --pill-border: #9aa1ab; color: var(--text); }
@@ -1112,7 +1115,8 @@
     const useDark = pick ? pick.dark : theme === "dark";
     const colors = Object.assign({}, light, useDark ? dark : {});
     if (pick) Object.assign(colors, { bg: pick.bg, sessionRegular: pick.bg, axisBg: pick.bg, sessionPremarket: pick.pre, axisRule: pick.rule }, pick.dark ? {} : { axisText: "#5f6772" });
-    else if (theme !== "dark") Object.assign(colors, { bg: "#eef2f6", sessionRegular: "#eef2f6", axisBg: "#eef2f6", sessionPremarket: "#e2e8ee", axisRule: "#cfd6de", axisText: "#5f6772" });
+    else if (theme === "dark") Object.assign(colors, { bg: "#000000", sessionRegular: "#000000", axisBg: "#000000", sessionPremarket: "#141a22", axisRule: "#3a4656" });
+    else Object.assign(colors, { bg: "#eef2f6", sessionRegular: "#eef2f6", axisBg: "#eef2f6", sessionPremarket: "#e2e8ee", axisRule: "#cfd6de", axisText: "#5f6772" });
     return { colors, bg: pick ? pick.bg : "", tone: pick ? (pick.dark ? "dark" : "light") : "" };
   }
   /*CHART_BG_END*/

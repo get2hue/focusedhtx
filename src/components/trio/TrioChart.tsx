@@ -50,7 +50,7 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
 
   const H = height ?? (W < 300 ? 420 : 520), padR = 64, padT = 16, axis = 20, padL = 4;
   if (!drawn || !last) {
-    return <div ref={holder} className="min-w-0"><p style={{ height: H, ...surface }} className={`grid place-items-center rounded-md border border-black bg-chart-surface p-5 text-center text-[13.5px] text-muted-foreground ${toneCls}`}>{empty}</p></div>;
+    return <div ref={holder} className="min-w-0"><p style={{ height: H, ...surface }} className={`grid place-items-center rounded-md border border-chart-frame bg-chart-surface p-5 text-center text-[13.5px] text-muted-foreground ${toneCls}`}>{empty}</p></div>;
   }
   const def: ChartView = { startIndex: 0, endIndex: Math.max(bars.length + 1, 12) - 1 };
   const view = zoom ? followView(zoom.vp, zoom.def, def) : def;
@@ -156,7 +156,7 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
         <rect x={W - padR + 2} y={tagY - 9} width={padR - 4} height={18} rx={9} className="fill-foreground" />
         <text x={W - padR / 2} y={tagY + 4} textAnchor="middle" className="fill-background text-[11px] font-bold tabular-nums">{px(last.c)}</text>
         {/* The frame: one black pixel all round, on top of everything, no shadow. */}
-        <rect data-frame x={0.5} y={0.5} width={W - 1} height={H - 1} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-black" />
+        <rect data-frame x={0.5} y={0.5} width={W - 1} height={H - 1} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />
         {zoomOn && <rect data-testid="price-scale" x={W - padR} y={0} width={padR} height={H} fill="transparent" style={{ touchAction: "none" }} className="cursor-ns-resize" onDoubleClick={() => setStretch(1)}><title>Drag up or down to change the candles' height · double-click to reset</title></rect>}
       </svg>
       <div role="group" aria-label={`${name} chart zoom and pan`} className="flex flex-wrap items-center gap-1">
@@ -166,7 +166,7 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
         </button>}
         {onBg && <button type="button" aria-pressed={!!tone} aria-expanded={bgOpen} aria-label="Chart background colour" title="Chart background colour" onClick={() => setBgOpen((on) => !on)} className={`${TOOL} grid place-items-center ${tone ? "border-brand! bg-brand! text-on-brand!" : ""}`}><Lightbulb className="size-[15px]" aria-hidden /></button>}
         {onBg && bgOpen && <span role="group" aria-label="Chart background colour" className="flex items-center gap-1.5 rounded-full border border-border bg-muted px-2 py-1">
-          {CHART_BGS.map((c) => <button key={c.id} type="button" aria-pressed={bg === c.id} aria-label={`${c.name} chart background`} title={c.name} onClick={() => { onBg(c.id); setBgOpen(false); }} style={c.bg ? { background: c.bg } : undefined} className={`size-5 rounded-full border border-black ${c.bg ? "" : "bg-(--chart-std)"} ${bg === c.id ? "outline-2 outline-offset-1 outline-brand" : ""}`} />)}
+          {CHART_BGS.map((c) => <button key={c.id} type="button" aria-pressed={bg === c.id} aria-label={`${c.name} chart background`} title={c.name} onClick={() => { onBg(c.id); setBgOpen(false); }} style={c.bg ? { background: c.bg } : undefined} className={`size-5 rounded-full border border-chart-frame ${c.bg ? "" : "bg-(--chart-std)"} ${bg === c.id ? "outline-2 outline-offset-1 outline-brand" : ""}`} />)}
         </span>}
         {zoomOn && <>
           <button type="button" className={TOOL} aria-label="Move chart earlier" title="Earlier" disabled={!zoomed || view.startIndex <= def.startIndex + 1e-6} onClick={() => move(panView(view, def, -Math.max(1, span * 0.25)))}>‹</button>

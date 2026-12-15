@@ -50,6 +50,7 @@
   --color-brand: var(--brand);
   --color-on-brand: var(--on-brand);
   --color-chart-surface: var(--chart-surface);
+  --color-chart-frame: var(--chart-frame);
   --color-chart-warm: var(--chart-warm);
   --color-tf-m: var(--tf-m);
   --color-tf-w: var(--tf-w);
@@ -111,6 +112,10 @@
   --color-session-reg: var(--session-reg);
   --color-session-after: var(--session-after);
 }
+
+/* The 1px chart frame follows the page look, never a chart's picked background: black in light, white in dark. */
+:root { --chart-frame: oklch(0 0 0); }
+.dark { --chart-frame: oklch(1 0 0); }
 
 /* `.chart-tone-light` / `.chart-tone-dark` give one chart the other look's colours when its picked background needs them. */
 :root, .chart-tone-light {
@@ -254,7 +259,8 @@
   --level-pm: oklch(0.76 0.17 20);
   --level-pd: oklch(0.77 0.17 316);
   --chart-warm: var(--chart-surface);
-  --chart-std: var(--chart-surface);
+  /* Dark look: the Focused and Combined charts are black by default (the user's choice). */
+  --chart-std: oklch(0 0 0);
 }
 
 @layer base {
