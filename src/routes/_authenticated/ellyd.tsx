@@ -979,11 +979,11 @@ function EllyPage() {
             <div aria-label="Mag 7 and AVGO charts" className="grid min-w-0 content-start gap-3 min-[1100px]:grid-cols-2">
               {MAG7_BOARD.map((sym) => {
                 const a = bySymbol.get(sym);
-                return a ? <Detail key={sym} a={a} early={earlyOf(a)} box={box} levelSet={CORE.levelSet} frames={false} />
+                return a ? <Detail key={sym} a={a} early={earlyOf(a)} box={box} levelSet={CORE.levelSet} dark={dark} frames={false} />
                   : <div key={sym} role="status" className={`grid min-h-[20rem] place-items-center p-5 text-[15px] text-muted-foreground ${box}`}>{failed.includes(sym) ? `No prices for ${sym}.` : feeds[sym] ? `No current-session prices for ${sym}.` : `Loading ${sym}'s chart…`}</div>;
               })}
             </div>
-          ) : selected ? <Detail a={selected} early={earlyOf(selected)} box={box} levelSet={CORE.levelSet} {...(extras.includes(selected.symbol) ? { onRemove: () => { saveExtras(extras.filter((x) => x !== selected.symbol)); setPicked(""); } } : {})} /> : <div role="status" className={`min-h-[40rem] p-5 text-[15px] text-muted-foreground lg:min-h-[62rem] ${box}`}>{picked && failed.includes(picked) ? `No prices for ${picked}. Check the ticker and press Enter to try again.` : pickedLoading ? `Loading ${picked}'s chart…` : picked && feeds[picked] ? `No current-session prices for ${picked}.` : busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</div>}
+          ) : selected ? <Detail a={selected} early={earlyOf(selected)} box={box} levelSet={CORE.levelSet} dark={dark} {...(extras.includes(selected.symbol) ? { onRemove: () => { saveExtras(extras.filter((x) => x !== selected.symbol)); setPicked(""); } } : {})} /> : <div role="status" className={`min-h-[40rem] p-5 text-[15px] text-muted-foreground lg:min-h-[62rem] ${box}`}>{picked && failed.includes(picked) ? `No prices for ${picked}. Check the ticker and press Enter to try again.` : pickedLoading ? `Loading ${picked}'s chart…` : picked && feeds[picked] ? `No current-session prices for ${picked}.` : busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</div>}
           </div>
         </div>
 
@@ -1064,7 +1064,7 @@ function LiveClock({ at, live }: { at: number; live: boolean }) {
   );
 }
 
-function Detail({ a, early, box, levelSet, onRemove, frames = true }: { a: Analysis; early?: Analysis | undefined; box: string; levelSet: LevelSet; onRemove?: () => void; frames?: boolean }) {
+function Detail({ a, early, box, levelSet, dark, onRemove, frames = true }: { a: Analysis; early?: Analysis | undefined; box: string; levelSet: LevelSet; dark: boolean; onRemove?: () => void; frames?: boolean }) {
   const [detailsFolded, setDetailsFolded] = useState(true);
   // The early read speaks only while the core rules call no trade, so the panel never contradicts the lanes.
   const er = early && a.state === "CHOP" ? earlyRead(a, early) : null;
@@ -1144,7 +1144,7 @@ function Detail({ a, early, box, levelSet, onRemove, frames = true }: { a: Analy
       </div>
       </div>
 
-      <LevelsChart a={a} {...(er?.entry && early ? { extra: early.alerts } : {})} />
+      <LevelsChart a={a} dark={dark} {...(er?.entry && early ? { extra: early.alerts } : {})} />
       {frames && <FrameCharts symbol={a.symbol} price={a.price} />}
     </section>
   );
@@ -1511,7 +1511,7 @@ function ListRow({ row, on, onOpen }: { row: Row; on: boolean; onOpen: () => voi
 
 
 /** Today's regular-session 10-minute candles, drawn at the box's real size so they stay tall and sharp. */
-function LevelsChart({ a, extra }: { a: Analysis; extra?: Analysis["alerts"] }) {
+function LevelsChart({ a, extra, dark }: { a: Analysis; extra?: Analysis["alerts"]; dark: boolean }) {
   const holder = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(900);
   // The page can leave the chart a fraction of a screen pixel off the grid (1.5px borders above it), which
@@ -1623,21 +1623,26 @@ function LevelsChart({ a, extra }: { a: Analysis; extra?: Analysis["alerts"] }) 
   const clip = `elly-clip-${a.symbol.replace(/[^A-Z0-9]/g, "")}`;
   return (
     <div ref={holder} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 pb-2">
-      {bars.length < 2 || !last ? <p style={{ height: H }} className="grid place-items-center rounded-md bg-chart-warm p-6 text-center shadow-box ring-1 ring-inset ring-border text-[13.5px] text-muted-foreground">The chart starts once the 09:30 ET session has two 10-minute candles.</p> : (
+      {bars.length < 2 || !last ? <p style={{ height: H }} className="grid place-items-center rounded-md border border-chart-frame bg-chart-std p-6 text-center text-[13.5px] text-muted-foreground">The chart starts once the 09:30 ET session has two 10-minute candles.</p> : (
       <svg ref={svgRef} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: "relative", left: nudge.x, top: nudge.y, touchAction: zoomOn ? "pan-y" : undefined }}
         onPointerDown={(e) => { if (!zoomOn || e.button > 0) return; const onScale = e.clientX - e.currentTarget.getBoundingClientRect().left >= W - padR; drag.current = { x: e.clientX, y: e.clientY, vp: view, stretch: onScale ? stretch : null }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
         onPointerMove={(e) => { const d = drag.current; if (!zoomOn || !d) return; if (d.stretch != null) setStretch(clampStretch(d.stretch * Math.exp((d.y - e.clientY) * 0.006))); else move(panView(d.vp, def, -(e.clientX - d.x) / step)); }}
         onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
-        className={`block select-none rounded-md ${zoomOn ? "cursor-grab active:cursor-grabbing" : ""} bg-chart-warm shadow-box ring-1 ring-inset ring-border`} role="img" aria-label={`${a.symbol} 10-minute candles for today's regular session with PDH, PDL, PMH, PML, the 8 EMA, the 21 EMA, VWAP and today's entries`}>
+        className={`block select-none rounded-md ${zoomOn ? "cursor-grab active:cursor-grabbing" : ""} bg-chart-std`} role="img" aria-label={`${a.symbol} 10-minute candles for today's regular session with PDH, PDL, PMH, PML, the 8 EMA, the 21 EMA, VWAP and today's entries`}>
         <defs><clipPath id={clip}><rect x={0} y={0} width={W - padR} height={H} /></clipPath></defs>
         {near.map((l) => <line key={l.label} x1={0} x2={W - padR} y1={Math.round(y(l.p))} y2={Math.round(y(l.p))} strokeWidth={2} strokeDasharray={l.dash} shapeRendering="crispEdges" className={l.cls} />)}
         <g clipPath={`url(#${clip})`}>
-        {bars.map((b, i) => (
-          <g key={b.t} shapeRendering="crispEdges" className={b.c >= b.o ? "stroke-long fill-long" : "stroke-short fill-short"}>
-            <rect x={Math.round(x(i))} y={Math.round(y(b.h))} width={1} height={Math.max(1, Math.round(y(b.l)) - Math.round(y(b.h)))} stroke="none" />
-            <rect x={Math.round(x(i)) - half} y={Math.round(y(Math.max(b.o, b.c)))} width={half * 2 + 1} height={Math.max(2, Math.round(Math.abs(y(b.o) - y(b.c))))} stroke="none" />
-          </g>
-        ))}
+        {bars.map((b, i) => {
+          const bx = Math.round(x(i)) - half, by = Math.round(y(Math.max(b.o, b.c))), bw = half * 2 + 1;
+          const bh = Math.max(dark ? 2 : 3, Math.round(Math.abs(y(b.o) - y(b.c))));
+          return (
+            <g key={b.t} shapeRendering="crispEdges" className={b.c >= b.o ? "stroke-long fill-long" : "stroke-short fill-short"}>
+              <rect x={Math.round(x(i))} y={Math.round(y(b.h))} width={1} height={Math.max(1, Math.round(y(b.l)) - Math.round(y(b.h)))} stroke="none" className={dark ? undefined : "fill-candle-edge"} />
+              <rect x={bx} y={by} width={bw} height={bh} stroke="none" className={dark ? undefined : "fill-candle-edge"} data-edge={dark ? undefined : true} />
+              {!dark && <rect x={bx + 1} y={by + 1} width={bw - 2} height={bh - 2} stroke="none" />}
+            </g>
+          );
+        })}
         <g clipPath={`url(#${clip})`} fill="none" strokeLinejoin="round" strokeLinecap="round" shapeRendering="geometricPrecision">
           <path d={path((b) => b.vwap)} strokeWidth={1.5} strokeDasharray="7 5" className="stroke-vwap" />
           <path d={path((b) => b.e21)} strokeWidth={1.5} className="stroke-ema-21" />
@@ -1647,9 +1652,9 @@ function LevelsChart({ a, extra }: { a: Analysis; extra?: Analysis["alerts"] }) 
         <text x={x(lo_i)} y={Math.min(H - 2, y(dayLow) + 13)} textAnchor="middle" className="fill-muted-foreground text-[10px] font-bold">LOD</text>
         {marks.map((m) => (
           <g key={m.id} data-entry={m.up ? "LONG" : "SHORT"} className={m.up ? "fill-long stroke-long" : "fill-short stroke-short"}>
-            <circle cx={m.cx} cy={y(m.entry)} r={4.5} strokeWidth={2} className="fill-chart-warm" />
+            <circle cx={m.cx} cy={y(m.entry)} r={4.5} strokeWidth={2} className="fill-chart-std" />
             <path d={`M${m.cx},${m.tip} l-6,${m.s * 10} h12 z`} stroke="none" />
-            <text x={m.cx} y={m.ly} textAnchor={m.anchor} strokeWidth={5} strokeLinejoin="round" paintOrder="stroke" className="stroke-chart-warm text-[11px] font-bold tabular-nums">{m.up ? "Calls" : "Puts"} {money(m.entry)} · {m.at}</text>
+            <text x={m.cx} y={m.ly} textAnchor={m.anchor} strokeWidth={5} strokeLinejoin="round" paintOrder="stroke" className="stroke-chart-std text-[11px] font-bold tabular-nums">{m.up ? "Calls" : "Puts"} {money(m.entry)} · {m.at}</text>
           </g>
         ))}
         </g>
@@ -1657,6 +1662,7 @@ function LevelsChart({ a, extra }: { a: Analysis; extra?: Analysis["alerts"] }) 
         {x(bars.length - 1) < W - padR && y(last.c) === tagY && <line x1={Math.max(0, x(bars.length - 1))} x2={W - padR} y1={tagY} y2={tagY} strokeWidth={1} strokeDasharray="1 3" className="stroke-foreground" />}
         <rect x={W - padR + 2} y={tagY - 9} width={padR - 6} height={18} rx={9} className="fill-foreground" />
         <text x={W - padR / 2 - 1} y={tagY + 4} textAnchor="middle" className="fill-background text-[11px] font-bold tabular-nums">{money(last.c)}</text>
+        <rect data-frame x={0.5} y={0.5} width={W - 1} height={H - 1} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />
         {zoomOn && <rect data-testid="price-scale" x={W - padR} y={0} width={padR} height={H} fill="transparent" style={{ touchAction: "none" }} className="cursor-ns-resize" onDoubleClick={() => setStretch(1)}><title>Drag up or down to change the chart's height · double-click to reset</title></rect>}
       </svg>
       )}

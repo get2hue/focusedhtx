@@ -355,7 +355,7 @@ function MattyPage() {
           )}
           {progress && !shown.length && <p role="status" className="grid min-h-[8.5rem] place-items-center rounded-lg border border-edge bg-card p-3 text-[14px] font-semibold text-muted-foreground shadow-box">Finding the best setup…</p>}
           <div className="grid gap-4 lg:grid-cols-2">
-            {shown.slice(0, cardLimit).map((s, i) => <SetupCard key={keyOf(s)} s={s} lead={i === 0} view={views.get(s) ?? "WATCH"} now={priceOf(s.ticker) ?? s.trigger} plan={resultOf.get(s.ticker)?.plan} levels={resultOf.get(s.ticker)?.levels ?? NO_LEVELS} nowSec={nowSec} />)}
+            {shown.slice(0, cardLimit).map((s, i) => <SetupCard key={keyOf(s)} s={s} dark={dark} lead={i === 0} view={views.get(s) ?? "WATCH"} now={priceOf(s.ticker) ?? s.trigger} plan={resultOf.get(s.ticker)?.plan} levels={resultOf.get(s.ticker)?.levels ?? NO_LEVELS} nowSec={nowSec} />)}
           </div>
           {shown.length > cardLimit && (
             <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-pill bg-card px-5 py-2 text-[13px] font-semibold shadow-box">

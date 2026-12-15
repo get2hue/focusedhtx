@@ -278,7 +278,7 @@ function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZ
             facts={elly ? `${levelText(elly.a.levels)}${sizes.elly === 10 ? "" : " · rules read 10-min candles"}` : ""}
             legend={<><span><span className="text-ema-8">▬</span> 8</span><span><span className="text-ema-21">▬</span> 21 EMA</span><span><span className="text-vwap">┅</span> VWAP</span><span><span className="text-long">━</span> PMH</span><span><span className="text-short">━</span> PML</span><span><span className="text-ema-21">━</span> PDH / PDL</span></>}>
             <TrioChart height={height} name={`${symbol} EllyD`} viewKey={`${symbol}:${sizes.elly}`} title={`${symbol} EllyD ${sizes.elly}-minute candles with the 8 EMA, the 21 EMA, VWAP, PDH, PDL, PMH, PML and the day's entries`} empty={waiting || "No session candles yet."}
-              bars={elly?.bars ?? []} bg={bg} onBg={onBg}
+              bars={elly?.bars ?? []} outline={outlinedCandles(dark, bg)} bg={bg} onBg={onBg}
               lines={elly ? [{ key: "vwap", values: elly.vwap, cls: "stroke-vwap", dash: "7 5" }, { key: "21", values: elly.e21, cls: "stroke-ema-21" }, { key: "8", values: elly.e8, cls: "stroke-ema-8", width: 2 }] : []}
               levels={elly ? [...levelLines(elly.a.levels, ["stroke-long fill-long", "stroke-short fill-short"], "stroke-ema-21 fill-ema-21"), ...(elly.a.plan ? [{ p: elly.a.plan.stop, label: "Stop", cls: "stroke-short fill-short", dash: "6 4" }] : [])] : []}
               marks={elly?.entries.map((e) => ({ i: e.i, up: e.up, price: e.price, text: `${e.up ? "Calls" : "Puts"} ${money(e.price)} · ${clock(e.at)}` })) ?? []} />
@@ -289,7 +289,7 @@ function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZ
             facts={box ? `Top ${money(box.top)} · CB ${money(box.cb)} · Floor ${money(box.floor)} · ${box.topTouches} / ${box.floorTouches} bounces${sig ? ` · Stop ${money(sig.stop)}${sig.targets[0] ? ` · TP1 ${money(sig.targets[0].price)}` : ""}` : ""}` : ""}
             legend={<><span>▭ box</span><span>┅ cost basis</span><span><span className="text-brand">●</span> bounces</span><span><span className="text-brand">━</span> trigger</span><span><span className="text-short">━</span> stop</span><span><span className="text-long">━</span> targets</span><span>extended hours</span></>}>
             <TrioChart height={height} name={`${symbol} Potter`} viewKey={`${symbol}:${sizes.potter}`} title={`${symbol} Potter ${sizeWord(sizes.potter)} candles with the box, cost basis, bounces, trigger, stop and targets`} empty={potterWait || "Not enough candles for a box yet."}
-              bars={shown} bg={bg} onBg={onBg}
+              bars={shown} outline={outlinedCandles(dark, bg)} bg={bg} onBg={onBg}
               box={box && potter ? { toI: box.phase === "in" ? undefined : box.endI - potter.from, fromI: box.startI - potter.from, top: box.top, floor: box.floor, cb: box.cb, contacts: box.contacts.map((c) => ({ ...c, i: c.i - potter.from })), space: sig?.spaceEnd != null ? { a: sig.spaceEnd, b: sig.spaceSide === "above" ? box.top : box.floor } : undefined } : undefined}
               levels={sig ? [{ p: sig.trigger, label: "Trig", cls: "stroke-brand fill-brand", dash: "2 3" }, { p: sig.stop, label: "Stop", cls: "stroke-short fill-short", dash: "2 3" }, ...sig.targets.slice(0, 2).map((t, i) => ({ p: t.price, label: i ? "Final" : "TP1", cls: "stroke-long fill-long", dash: "2 3" }))] : []} />
           </ChartCard>}

@@ -318,7 +318,7 @@ function PotterPage() {
               <h3 className={`flex items-baseline gap-2 text-[15px] font-bold ${name === "Long" ? "text-long" : "text-short"}`}>{name === "Long" ? "▲ Long" : "▼ Short"} <span className="text-[13px] font-semibold text-muted-foreground">{list.length} {stateWord.toLowerCase()}, {status !== "TRIGGERED" ? "closest to the line first" : "best first"}</span></h3>
               {list.length === 0 && !progress && <p className="rounded-lg border border-edge bg-card p-4 text-[14px] text-muted-foreground shadow-box">No {name.toLowerCase()} setups {stateWord.toLowerCase()} on {scopeWord} right now.</p>}
               <div className="grid gap-4 md:grid-cols-2">
-                {list.slice(0, cardLimit).map((x) => <MemoSignalCard key={`${x.ticker}-${x.tf}`} s={x} colour={tfsOn.length !== 1} />)}
+                {list.slice(0, cardLimit).map((x) => <MemoSignalCard key={`${x.ticker}-${x.tf}`} s={x} dark={dark} colour={tfsOn.length !== 1} />)}
               </div>
             </div>
           ))}
@@ -360,7 +360,7 @@ function PotterPage() {
               {rows.length === 0
                 ? <p className="rounded-lg border border-edge bg-card p-5 text-[15px] shadow-box">{progress ? "Scanning…" : "No tickers here on this timeframe."}</p>
                 : <ul className="grid gap-2">
-                    {rows.slice(0, mapRows).map((r) => <MapRow key={r.ticker} r={r} open={mapOpen === r.ticker} onToggle={() => setMapOpen(mapOpen === r.ticker ? "" : r.ticker)} />)}
+                    {rows.slice(0, mapRows).map((r) => <MapRow key={r.ticker} r={r} dark={dark} open={mapOpen === r.ticker} onToggle={() => setMapOpen(mapOpen === r.ticker ? "" : r.ticker)} />)}
                   </ul>}
               {rows.length > mapRows && (
                 <button type="button" onClick={() => setMapRows(mapRows + ROWS_STEP)} className="justify-self-center rounded-full border border-pill bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
@@ -384,7 +384,7 @@ function PotterPage() {
 const LEAN_TONE: Record<Lean, string> = { UP: "bg-long text-background", DOWN: "bg-short text-background", NONE: "bg-muted text-muted-foreground" };
 const LEAN_WORD: Record<Lean, string> = { UP: "above cost basis", DOWN: "below cost basis", NONE: "no box" };
 /** One ticker on the box map: where price sits between floor, cost basis and top, what the playbook waits for, and the other timeframes. */
-function MapRow({ r, open, onToggle }: { r: BoxRead; open: boolean; onToggle: () => void }) {
+function MapRow({ r, dark, open, onToggle }: { r: BoxRead; dark: boolean; open: boolean; onToggle: () => void }) {
   const up = r.cb != null && r.price >= r.cb;
   // The edge shows the setup's direction; with no setup, the side of cost basis price holds.
   const edge = r.signal ? (r.signal.dir === "Long" ? "border-l-long" : "border-l-short") : r.cb == null ? "border-l-edge" : up ? "border-l-long" : "border-l-short";
@@ -423,7 +423,7 @@ function MapRow({ r, open, onToggle }: { r: BoxRead; open: boolean; onToggle: ()
           {r.stack.map((s) => <span key={s.tf} role="listitem" title={`${TF_NAME[s.tf]}: ${LEAN_WORD[s.lean]}`} aria-label={`${TF_NAME[s.tf]}: ${LEAN_WORD[s.lean]}`} className={`rounded-md px-1.5 py-0.5 text-[11.5px] font-bold ${LEAN_TONE[s.lean]}`}>{s.tf}</span>)}
         </span>
       </button>
-      {open && r.signal && <div className="border-t border-divider p-3 sm:p-4"><SignalCard s={r.signal} /></div>}
+      {open && r.signal && <div className="border-t border-divider p-3 sm:p-4"><SignalCard s={r.signal} dark={dark} /></div>}
     </li>
   );
 }
@@ -452,7 +452,7 @@ function BoardBrief({ status, label, hint, list, selected, onPick }: { status: S
   );
 }
 
-function SignalCard({ s, colour = false }: { s: Signal; colour?: boolean }) {
+function SignalCard({ s, dark, colour = false }: { s: Signal; dark: boolean; colour?: boolean }) {
   const long = s.dir === "Long";
   const tone = long ? "text-long" : "text-short";
   const statusClass = s.status === "TRIGGERED" ? (long ? "bg-long text-background" : "bg-short text-background") : s.status === "READY" ? "bg-ready text-background" : "bg-muted text-muted-foreground";
@@ -497,7 +497,7 @@ function SignalCard({ s, colour = false }: { s: Signal; colour?: boolean }) {
           {s.flags.map((f) => <span key={f} className="rounded-full bg-muted px-2 py-0.5 text-[12px] font-semibold">{f}</span>)}
         </div>
       )}
-      {s.bars.length > 1 && <div className="mt-auto min-w-0"><BoxChart s={s} /></div>}
+      {s.bars.length > 1 && <div className="mt-auto min-w-0"><BoxChart s={s} dark={dark} /></div>}
       <ul className="grid gap-1 text-[13px]" aria-label="Plans of action">
         {plans.map((pl) => (
           <li key={pl.active ? "active" : "flip"} className={`grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-2 rounded-md px-2 py-1 ${pl.active ? "bg-muted font-semibold" : "text-muted-foreground"}`}>
@@ -530,7 +530,7 @@ function SignalCard({ s, colour = false }: { s: Signal; colour?: boolean }) {
 const MemoSignalCard = memo(SignalCard);
 
 /** The box, cost basis, trigger, stop and targets drawn over the candles. */
-function BoxChart({ s }: { s: Signal }) {
+function BoxChart({ s, dark }: { s: Signal; dark: boolean }) {
   const [holder, W, snap] = useCrispBox<HTMLDivElement>(600);
   const H = 340, padR = 92, padY = 24;
   const imp = s.box.impulse;
@@ -557,7 +557,7 @@ function BoxChart({ s }: { s: Signal }) {
   for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 12) labels[i]!.at = labels[i - 1]!.at + 12;
   return (
     <div ref={holder} className="min-w-0 overflow-hidden">
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={snap} className="block rounded-md bg-chart-surface ring-1 ring-inset ring-border" role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with ${s.topTouches} bounces on the top and ${s.floorTouches} on the floor, cost basis, trigger, stop and targets${s.spaceEnd != null ? `; untouched empty space ${s.spaceSide} the box to ${price(s.spaceEnd)}` : ""}`}>
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={snap} className="block rounded-md bg-chart-std" role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with ${s.topTouches} bounces on the top and ${s.floorTouches} on the floor, cost basis, trigger, stop and targets${s.spaceEnd != null ? `; untouched empty space ${s.spaceSide} the box to ${price(s.spaceEnd)}` : ""}`}>
       {/* The untouched empty space beyond the wall: the destination, shaded from the wall to where the move began. */}
       {s.spaceEnd != null && (
         <rect x={0} width={W - padR} y={Math.round(Math.min(y(s.spaceEnd), y(s.spaceSide === "above" ? s.top : s.floor)))} height={Math.max(1, Math.round(Math.abs(y(s.spaceEnd) - y(s.spaceSide === "above" ? s.top : s.floor))))} className="fill-brand/10" />
@@ -565,11 +565,14 @@ function BoxChart({ s }: { s: Signal }) {
       <rect x={Math.round(boxX) + 0.5} y={Math.round(y(s.top)) + 0.5} width={Math.round(W - padR - boxX) - 1} height={Math.max(1, Math.round(y(s.floor) - y(s.top)))} className="fill-foreground/5 stroke-foreground/60" strokeWidth={1} />
       <line x1={boxX} x2={W - padR} y1={Math.round(y(s.cb)) + 0.5} y2={Math.round(y(s.cb)) + 0.5} className="stroke-foreground" strokeWidth={1} strokeDasharray="5 4" shapeRendering="crispEdges" />
       {bars.map((b, i) => {
-        const up = b.c >= b.o;
+        const up = b.c >= b.o, half = Math.max(1, Math.round(step * 0.32));
+        const bx = Math.round(x(i)) - half, by = Math.round(y(Math.max(b.o, b.c))), bw = half * 2 + 1;
+        const bh = Math.max(dark ? 1 : 3, Math.round(Math.abs(y(b.o) - y(b.c))));
         return (
           <g key={b.t} className={up ? "stroke-long fill-long" : "stroke-short fill-short"}>
-            <line x1={Math.round(x(i)) + 0.5} x2={Math.round(x(i)) + 0.5} y1={Math.round(y(b.h))} y2={Math.round(y(b.l))} strokeWidth={1} shapeRendering="crispEdges" />
-            <rect x={Math.round(x(i)) + 0.5 - Math.max(1, Math.round(step * 0.32)) - 0.5} y={Math.round(y(Math.max(b.o, b.c)))} width={Math.max(1, Math.round(step * 0.32)) * 2 + 1} height={Math.max(1, Math.round(Math.abs(y(b.o) - y(b.c))))} stroke="none" shapeRendering="crispEdges" />
+            <line x1={Math.round(x(i)) + 0.5} x2={Math.round(x(i)) + 0.5} y1={Math.round(y(b.h))} y2={Math.round(y(b.l))} strokeWidth={1} shapeRendering="crispEdges" className={dark ? undefined : "stroke-candle-edge"} />
+            <rect x={bx} y={by} width={bw} height={bh} stroke="none" shapeRendering="crispEdges" className={dark ? undefined : "fill-candle-edge"} data-edge={dark ? undefined : true} />
+            {!dark && <rect x={bx + 1} y={by + 1} width={bw - 2} height={bh - 2} stroke="none" shapeRendering="crispEdges" />}
           </g>
         );
       })}
@@ -592,6 +595,7 @@ function BoxChart({ s }: { s: Signal }) {
         </g>
       ))}
       {labels.map((l) => <text key={l.text} x={W - padR + 4} y={l.at + 3} stroke="none" className={`text-[10px] font-semibold ${l.cls.replace(/stroke-\S+\s*/, "")}`}>{l.text}</text>)}
+      <rect data-frame x={0.5} y={0.5} width={W - 1} height={H - 1} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />
     </svg>
     </div>
   );

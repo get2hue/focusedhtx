@@ -9,10 +9,10 @@ const dayWord = (t: number, intraday: boolean) => new Date(t * 1000).toLocaleStr
   : { month: "short", day: "numeric", timeZone: "America/New_York" });
 
 /** The playbook's picture of one setup: candles, major levels, the box / gap / trapped or swept level, the huge candle, entry, stop, targets, price now. */
-export function SetupChart({ s, now, levels, height = 380 }: { s: Signal; now: number; levels: Level[]; height?: number }) {
+export function SetupChart({ s, now, levels, dark, height = 380 }: { s: Signal; now: number; levels: Level[]; dark: boolean; height?: number }) {
   const [holder, W, snap] = useCrispBox<HTMLDivElement>(640);
   const bars = s.bars;
-  if (bars.length < 2) return <p className="grid h-40 place-items-center rounded-md bg-chart-surface text-[13px] text-muted-foreground">No candles for this setup yet.</p>;
+  if (bars.length < 2) return <p className="grid h-40 place-items-center rounded-md border border-chart-frame bg-chart-std text-[13px] text-muted-foreground">No candles for this setup yet.</p>;
   const H = height, padR = W < 420 ? 86 : 100, padTop = 16, padBottom = 20;
   const calls = s.side === "Calls", fired = s.status === "TRIGGERED", entry = entryAt(s);
   const sameStop = Math.abs(s.stop - entry) < 1e-9;
@@ -44,7 +44,7 @@ export function SetupChart({ s, now, levels, height = 380 }: { s: Signal; now: n
   return (
     <figure className="grid min-w-0 gap-1.5">
       <div ref={holder} className="min-w-0 overflow-hidden">
-        <svg data-testid="setup-chart" width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={snap} className="block rounded-md bg-chart-surface ring-1 ring-inset ring-border" role="img" aria-label={`${s.ticker} ${TF_NAME[s.chartTf]} candles with the ${ZONE_WORD[s.setup].toLowerCase()}, the major levels, entry, stop and targets`}>
+        <svg data-testid="setup-chart" width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={snap} className="block rounded-md bg-chart-std" role="img" aria-label={`${s.ticker} ${TF_NAME[s.chartTf]} candles with the ${ZONE_WORD[s.setup].toLowerCase()}, the major levels, entry, stop and targets`}>
           {impFrom >= 0 && impTo >= impFrom && <>
             <rect data-mark="impulse" x={Math.round(impFrom * step)} y={0} width={Math.max(3, Math.round((impTo - impFrom + 1) * step))} height={H - padBottom} className="fill-brand/10" />
             <text x={Math.min(plotW - 96, Math.round(impFrom * step) + 3)} y={11} className="fill-brand text-[10px] font-bold">Huge candle to fade</text>
@@ -58,14 +58,19 @@ export function SetupChart({ s, now, levels, height = 380 }: { s: Signal; now: n
           {zoneShown && <>
             <rect data-mark="zone" x={Math.round(zoneX) + 0.5} y={Math.round(zTop) + 0.5} width={Math.max(2, Math.round(plotW - zoneX) - 1)} height={Math.max(2, Math.round(zBot - zTop))} className="fill-foreground/10 stroke-foreground/50" strokeWidth={1} />
           </>}
-          {bars.map((b, i) => (
-            <g key={b.t} data-mark="candle" className={b.c >= b.o ? "stroke-long fill-long" : "stroke-short fill-short"}>
-              <line x1={Math.round(x(i)) + 0.5} x2={Math.round(x(i)) + 0.5} y1={Math.round(y(b.h))} y2={Math.round(y(b.l))} strokeWidth={1} shapeRendering="crispEdges" />
-              <rect x={Math.round(x(i)) - bodyHalf} y={Math.round(y(Math.max(b.o, b.c)))} width={bodyHalf * 2 + 1} height={Math.max(1, Math.round(Math.abs(y(b.o) - y(b.c))))} stroke="none" shapeRendering="crispEdges" />
-            </g>
-          ))}
-          {majors.map((l, i) => levelLabel[i] && <text key={`${l.tf}-${l.mid}`} x={4} y={Math.round(y(l.mid)) - 3} strokeWidth={3} className="fill-muted-foreground stroke-chart-surface text-[10px] font-semibold [paint-order:stroke]">{TF_NAME[l.tf]} · {l.touches} touches</text>)}
-          {zoneShown && <text x={Math.round(zoneX) + 4} y={Math.round(zTop) + 11} strokeWidth={3} className="fill-foreground stroke-chart-surface text-[10px] font-bold [paint-order:stroke]">{ZONE_WORD[s.setup]}{s.touches > 0 ? ` · ${s.touches} ${s.setup === "Box" ? "bounces" : "touches"}` : ""}</text>}
+          {bars.map((b, i) => {
+            const bx = Math.round(x(i)) - bodyHalf, by = Math.round(y(Math.max(b.o, b.c))), bw = bodyHalf * 2 + 1;
+            const bh = Math.max(dark ? 1 : 3, Math.round(Math.abs(y(b.o) - y(b.c))));
+            return (
+              <g key={b.t} data-mark="candle" className={b.c >= b.o ? "stroke-long fill-long" : "stroke-short fill-short"}>
+                <line x1={Math.round(x(i)) + 0.5} x2={Math.round(x(i)) + 0.5} y1={Math.round(y(b.h))} y2={Math.round(y(b.l))} strokeWidth={1} shapeRendering="crispEdges" className={dark ? undefined : "stroke-candle-edge"} />
+                <rect x={bx} y={by} width={bw} height={bh} stroke="none" shapeRendering="crispEdges" className={dark ? undefined : "fill-candle-edge"} data-edge={dark ? undefined : true} />
+                {!dark && <rect x={bx + 1} y={by + 1} width={bw - 2} height={bh - 2} stroke="none" shapeRendering="crispEdges" />}
+              </g>
+            );
+          })}
+          {majors.map((l, i) => levelLabel[i] && <text key={`${l.tf}-${l.mid}`} x={4} y={Math.round(y(l.mid)) - 3} strokeWidth={3} className="fill-muted-foreground stroke-chart-std text-[10px] font-semibold [paint-order:stroke]">{TF_NAME[l.tf]} · {l.touches} touches</text>)}
+          {zoneShown && <text x={Math.round(zoneX) + 4} y={Math.round(zTop) + 11} strokeWidth={3} className="fill-foreground stroke-chart-std text-[10px] font-bold [paint-order:stroke]">{ZONE_WORD[s.setup]}{s.touches > 0 ? ` · ${s.touches} ${s.setup === "Box" ? "bounces" : "touches"}` : ""}</text>}
           {marks.map((m) => !frame.off[m.key] && <line key={m.key} data-mark={m.key} x1={0} x2={plotW} y1={Math.round(y(m.p)) + 0.5} y2={Math.round(y(m.p)) + 0.5} strokeWidth={m.key === "in" ? 1.5 : 1} strokeDasharray={m.key === "now" ? "1 3" : m.key === "in" ? undefined : "4 3"} shapeRendering="crispEdges" className={m.cls} />)}
           <line x1={plotW + 0.5} x2={plotW + 0.5} y1={0} y2={H - padBottom} strokeWidth={1} className="stroke-border" />
           {marks.map((m, i) => (
@@ -74,6 +79,7 @@ export function SetupChart({ s, now, levels, height = 380 }: { s: Signal; now: n
             </text>
           ))}
           {ticks.map((i, k) => bars[i] && <text key={i} x={k === 0 ? 4 : k === 1 ? Math.round(x(i)) : plotW - 4} y={H - 6} textAnchor={k === 0 ? "start" : k === 1 ? "middle" : "end"} className="fill-muted-foreground text-[10px] font-semibold">{dayWord(bars[i]!.t, intraday)}</text>)}
+          <rect data-frame x={0.5} y={0.5} width={W - 1} height={H - 1} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />
         </svg>
       </div>
       <figcaption className="text-[12px] text-muted-foreground">

@@ -2,7 +2,7 @@
 
 EllyD page rules (moved from `src/lib/elly/AGENTS.md`; engine rules stay there).
 
-- `LevelsChart` scales its price axis to the candles (only levels right beside the day's range widen it) and draws at the box's measured width. Why: far-off levels and EMAs squashed the candles flat. It draws the 8 EMA, the 21 EMA and the session VWAP from `ChartBar` using semantic color tokens, and marks each entry of the day on its candle; the 21 EMA and VWAP are drawn only, never a trigger. Why: presentation changes must not change trading signals.
+- `LevelsChart` draws at measured width, scaled to candles; only nearby levels widen it. 8/21 EMA, VWAP and entries are display only. Background/frame match Focused; light candles have black borders/wicks, dark keeps original colours. Why: readability; never change signals.
 - The page has no alert log, trade log or settings and runs `DEFAULT_SETTINGS` as is; `dayStatus` and the extra-filter switches stay in the engine for its tests only. Why: the user found the logs and switches not useful and chose core rules only.
 - Page order (`_authenticated/ellyd.tsx`): fresh-entry banner, board chips (SPY, QQQ, the morning picks, hand-added tickers), then the picked ticker's decision banner, plan or entry cues, gate checklist (`gateChecks`) and chart beside "What to trade today"; no standalone level/indicator value grid. Why: the user wants only actionable details, without duplicating chart values.
 - The board shows each ticker as its feed arrives, loads only missing or old feeds when the board changes (the timer refreshes all), and reuses a ticker's analysis until its feed changes. Why: waiting for every ticker, and reloading all of them when the morning picks joined, made the page slow to fill.

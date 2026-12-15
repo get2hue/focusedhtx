@@ -225,3 +225,7 @@
 - [x] Focused charts (Focused page + Combined's Focused chart): candle borders and wicks black (white on dark chart backgrounds).
 - [x] Focused + Combined candles: black borders and wicks on light chart backgrounds, including tiny bodies; original coloured candles on dark backgrounds.
 - [x] Focused mobile: align the chart control icons.
+- [x] EllyD charts (main page + Combined): match Focused's chart background, frame, candle borders and wick colours in both themes; browser-verified.
+- [x] Combined Potter: black candle borders and wicks on light chart backgrounds; original candles on dark backgrounds; browser-verified.
+- [x] Potter page charts: match Focused's background, frame, candle borders and wick colours in both themes; browser-verified.
+- [x] Matty page charts: match Focused's background, frame, candle borders and wick colours in both themes; browser-verified on desktop and phone.

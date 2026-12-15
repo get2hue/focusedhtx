@@ -39,7 +39,7 @@ function Track({ s, brief }: { s: Signal; brief: Brief }) {
 }
 
 /** One setup as a decision: what to do, the four prices, the chart, then the why. `lead` is the best one of the list, shown wide. */
-function Card({ s, now, view, plan, levels, nowSec, lead = false }: { s: Signal; now: number; view: View; plan: Plan | undefined; levels: Level[]; nowSec: number; lead?: boolean }) {
+function Card({ s, now, view, plan, levels, nowSec, dark, lead = false }: { s: Signal; now: number; view: View; plan: Plan | undefined; levels: Level[]; nowSec: number; dark: boolean; lead?: boolean }) {
   const calls = s.side === "Calls", tone = calls ? "text-long" : "text-short", bet = SETUP_BET[s.setup];
   const brief = tradeBrief(s, now), entry = entryAt(s), ahead = s.status !== "TRIGGERED";
   const term = contractTerm(s, now, plan?.dayAtr ?? 0);
@@ -88,7 +88,7 @@ function Card({ s, now, view, plan, levels, nowSec, lead = false }: { s: Signal;
         </dl>
         {!ahead && <Track s={s} brief={brief} />}
       </div>
-      <div className={lead ? "min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1" : "min-w-0"}><SetupChart s={s} now={now} levels={levels} height={lead ? 440 : 300} /></div>
+      <div className={lead ? "min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1" : "min-w-0"}><SetupChart s={s} now={now} levels={levels} dark={dark} height={lead ? 440 : 300} /></div>
       <div className="grid min-w-0 content-start gap-3">
         <ul className="flex flex-wrap gap-x-3 gap-y-1 text-[12px] font-semibold" aria-label="Playbook checks">
           {checksOf(s).map((c) => <li key={c.text} className={c.tone === "none" ? "text-muted-foreground" : "text-foreground"}><span aria-hidden className={`mr-1 font-extrabold ${CHECK_TONE[c.tone]}`}>{CHECK_MARK[c.tone]}</span>{c.text}</li>)}
