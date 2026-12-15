@@ -12,6 +12,7 @@ const PAGES = [
   { value: "ellyd", label: "EllyD", to: "/ellyd" },
   { value: "potter", label: "Potter", to: "/potter" },
   { value: "matty", label: "Matty", to: "/matty" },
+  { value: "foelydpot", label: "FoELYDPot", to: "/foelydpot" },
   { value: "account", label: "Account", to: "/account" },
 ] as const;
 export type PageName = (typeof PAGES)[number]["value"];

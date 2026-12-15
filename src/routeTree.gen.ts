@@ -15,6 +15,7 @@ import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedAccountRouteImport } from './routes/_authenticated/account'
 import { Route as AuthenticatedCalculatorRouteImport } from './routes/_authenticated/calculator'
 import { Route as AuthenticatedEllydRouteImport } from './routes/_authenticated/ellyd'
+import { Route as AuthenticatedFoelydpotRouteImport } from './routes/_authenticated/foelydpot'
 import { Route as AuthenticatedMattyRouteImport } from './routes/_authenticated/matty'
 import { Route as AuthenticatedPotterRouteImport } from './routes/_authenticated/potter'
 import { Route as ApiPublicDayrangesRouteImport } from './routes/api/public/dayranges'
@@ -50,6 +51,11 @@ const AuthenticatedEllydRoute = AuthenticatedEllydRouteImport.update({
   path: '/ellyd',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedFoelydpotRoute = AuthenticatedFoelydpotRouteImport.update({
+  id: '/foelydpot',
+  path: '/foelydpot',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedMattyRoute = AuthenticatedMattyRouteImport.update({
   id: '/matty',
   path: '/matty',
@@ -82,6 +88,7 @@ export interface FileRoutesByFullPath {
   '/account': typeof AuthenticatedAccountRoute
   '/calculator': typeof AuthenticatedCalculatorRoute
   '/ellyd': typeof AuthenticatedEllydRoute
+  '/foelydpot': typeof AuthenticatedFoelydpotRoute
   '/matty': typeof AuthenticatedMattyRoute
   '/potter': typeof AuthenticatedPotterRoute
   '/api/public/dayranges': typeof ApiPublicDayrangesRoute
@@ -93,6 +100,7 @@ export interface FileRoutesByTo {
   '/account': typeof AuthenticatedAccountRoute
   '/calculator': typeof AuthenticatedCalculatorRoute
   '/ellyd': typeof AuthenticatedEllydRoute
+  '/foelydpot': typeof AuthenticatedFoelydpotRoute
   '/matty': typeof AuthenticatedMattyRoute
   '/potter': typeof AuthenticatedPotterRoute
   '/': typeof AuthenticatedIndexRoute
@@ -107,6 +115,7 @@ export interface FileRoutesById {
   '/_authenticated/account': typeof AuthenticatedAccountRoute
   '/_authenticated/calculator': typeof AuthenticatedCalculatorRoute
   '/_authenticated/ellyd': typeof AuthenticatedEllydRoute
+  '/_authenticated/foelydpot': typeof AuthenticatedFoelydpotRoute
   '/_authenticated/matty': typeof AuthenticatedMattyRoute
   '/_authenticated/potter': typeof AuthenticatedPotterRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
@@ -122,6 +131,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/calculator'
     | '/ellyd'
+    | '/foelydpot'
     | '/matty'
     | '/potter'
     | '/api/public/dayranges'
@@ -133,6 +143,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/calculator'
     | '/ellyd'
+    | '/foelydpot'
     | '/matty'
     | '/potter'
     | '/'
@@ -146,6 +157,7 @@ export interface FileRouteTypes {
     | '/_authenticated/account'
     | '/_authenticated/calculator'
     | '/_authenticated/ellyd'
+    | '/_authenticated/foelydpot'
     | '/_authenticated/matty'
     | '/_authenticated/potter'
     | '/_authenticated/'
@@ -206,6 +218,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedEllydRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/foelydpot': {
+      id: '/_authenticated/foelydpot'
+      path: '/foelydpot'
+      fullPath: '/foelydpot'
+      preLoaderRoute: typeof AuthenticatedFoelydpotRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/matty': {
       id: '/_authenticated/matty'
       path: '/matty'
@@ -248,6 +267,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAccountRoute: typeof AuthenticatedAccountRoute
   AuthenticatedCalculatorRoute: typeof AuthenticatedCalculatorRoute
   AuthenticatedEllydRoute: typeof AuthenticatedEllydRoute
+  AuthenticatedFoelydpotRoute: typeof AuthenticatedFoelydpotRoute
   AuthenticatedMattyRoute: typeof AuthenticatedMattyRoute
   AuthenticatedPotterRoute: typeof AuthenticatedPotterRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
@@ -257,6 +277,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAccountRoute: AuthenticatedAccountRoute,
   AuthenticatedCalculatorRoute: AuthenticatedCalculatorRoute,
   AuthenticatedEllydRoute: AuthenticatedEllydRoute,
+  AuthenticatedFoelydpotRoute: AuthenticatedFoelydpotRoute,
   AuthenticatedMattyRoute: AuthenticatedMattyRoute,
   AuthenticatedPotterRoute: AuthenticatedPotterRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,

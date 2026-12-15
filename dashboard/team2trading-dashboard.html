@@ -844,6 +844,7 @@
         <option value="ellyd">EllyD</option>
         <option value="potter">Potter</option>
         <option value="matty">Matty</option>
+        <option value="foelydpot">FoELYDPot</option>
         <option value="account">Account</option>
       </select></span>
     </div>
@@ -4946,7 +4947,7 @@
     // Page switcher: Calculator and Potter are separate pages of the app.
     const pageSelect = document.getElementById("pageSelect");
     pageSelect.addEventListener("change", () => {
-      if (!["potter", "calculator", "ellyd", "matty", "account"].includes(pageSelect.value)) return;
+      if (!["potter", "calculator", "ellyd", "matty", "foelydpot", "account"].includes(pageSelect.value)) return;
       const web = /^https?:/.test(window.location.origin);
       const target = `${web ? window.location.origin : APP_ORIGIN}/${pageSelect.value}`;
       const go = () => {
