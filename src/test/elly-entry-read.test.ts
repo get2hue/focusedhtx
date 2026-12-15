@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import { entryRead, readyRead, type OpenTrade, type ReadyChart } from "@/lib/elly/live";
 
 // Calls in at 100, stop 99, Target 1 at 102; the entry fired at t = 0.
-const trade = (price: number, minutesLater: number, extra: OpenTrade["alerts"] = []): OpenTrade => ({
-  state: "TRIGGERED", price, updated: minutesLater * 60,
+// 10:00 ET on Monday 1 June 2026.
+const T0 = Date.UTC(2026, 5, 1, 14, 0) / 1000;
+const trade = (price: number, minutesLater: number, extra: OpenTrade["alerts"] = [], t0 = T0): OpenTrade => ({
+  state: "TRIGGERED", price, updated: t0 + minutesLater * 60,
   plan: { dir: "LONG", entry: 100, stop: 99, t1: 102 },
-  alerts: [{ kind: "TRIGGER", t: 0 }, ...extra],
+  alerts: [...extra, { kind: "TRIGGER", t: t0, dir: "LONG" }],
 });
 
 describe("entryRead: is the open entry still enterable", () => {
@@ -24,7 +26,7 @@ describe("entryRead: is the open entry still enterable", () => {
     expect(entryRead(trade(100.1, 35))?.late).toBe("OLD");
   });
   it("is too late once Target 1 was reached, even if price came back", () => {
-    expect(entryRead(trade(100.1, 10, [{ kind: "TARGET1", t: 300 }]))?.late).toBe("T1");
+    expect(entryRead(trade(100.1, 10, [{ kind: "TARGET1", t: T0 + 300 }]))?.late).toBe("T1");
   });
   it("a price better than the entry is still enterable", () => {
     const r = entryRead(trade(99.6, 10));
@@ -32,7 +34,7 @@ describe("entryRead: is the open entry still enterable", () => {
     expect(r?.ranPct).toBeLessThan(0);
   });
   it("puts measure the run downward", () => {
-    const put: OpenTrade = { state: "TRIGGERED", price: 99.2, updated: 300, plan: { dir: "SHORT", entry: 100, stop: 101, t1: 98 }, alerts: [{ kind: "TRIGGER", t: 0 }] };
+    const put: OpenTrade = { state: "TRIGGERED", price: 99.2, updated: T0 + 300, plan: { dir: "SHORT", entry: 100, stop: 101, t1: 98 }, alerts: [{ kind: "TRIGGER", t: T0, dir: "SHORT" }] };
     expect(entryRead(put)?.late).toBe("RAN");
   });
   it("reads nothing when no trade is open", () => {
@@ -43,7 +45,7 @@ describe("entryRead: is the open entry still enterable", () => {
 // Calls: yesterday's high 100, premarket high 101, price pulling back to the 8 EMA above both.
 const chart = (over: Partial<ReadyChart> = {}): ReadyChart => ({
   state: "READY", dir: "LONG", price: 102, premarket: false, stopOuts: 0, ema8: 101.9,
-  levels: { PDH: 100, PDL: 95, PMH: 101, PML: 97 }, broken: { name: "PMH", price: 101 }, hod: 103, lod: 99, ...over,
+  levels: { PDH: 100, PDL: 95, PMH: 101, PML: 97 }, broken: { name: "PMH", price: 101 }, hod: 103, lod: 99, updated: T0, alerts: [], ...over,
 });
 describe("readyRead: only the chart's own pullbacks are Get ready", () => {
   it("lists a READY chart holding beyond both levels, watching the nearer pullback point", () => {
@@ -64,5 +66,23 @@ describe("readyRead: only the chart's own pullbacks are Get ready", () => {
   });
 });
 it("an entry whose price is at or through its stop is not enterable", () => {
-  expect(entryRead({ state: "TRIGGERED", price: 98.9, updated: 60, plan: { dir: "LONG", entry: 100, stop: 99, t1: 102 }, alerts: [{ kind: "TRIGGER", t: 0 }] })?.late).toBe("STOP");
+  expect(entryRead(trade(98.9, 1))?.late).toBe("STOP");
+});
+
+describe("only the day's first entry is a setup", () => {
+  it("a second entry the same way today is a re-entry, not Enter now", () => {
+    expect(entryRead(trade(100.1, 5, [{ kind: "TRIGGER", t: T0 - 3600, dir: "LONG" }, { kind: "STOPPED", t: T0 - 1800, dir: "LONG" }]))?.late).toBe("AGAIN");
+    // An earlier trade the other way does not count against it.
+    expect(entryRead(trade(100.1, 5, [{ kind: "TRIGGER", t: T0 - 3600, dir: "SHORT" }]))?.late).toBeNull();
+  });
+  it("a ticker already entered this way today is not Get ready again", () => {
+    expect(readyRead(chart({ alerts: [{ kind: "TRIGGER", dir: "LONG" }] }))).toBeNull();
+    expect(readyRead(chart({ alerts: [{ kind: "TRIGGER", dir: "SHORT" }] }))).not.toBeNull();
+  });
+  it("nothing is an entry or a setup from 15:45 ET", () => {
+    const late = Date.UTC(2026, 5, 1, 19, 50) / 1000; // 15:50 ET
+    expect(entryRead(trade(100.1, 0, [], late))?.late).toBe("EOD");
+    expect(readyRead(chart({ updated: late }))).toBeNull();
+    expect(readyRead(chart({ updated: late - 600 }))).not.toBeNull();
+  });
 });

@@ -1,5 +1,6 @@
 import { MATTY_CONFIG, type MattyConfig } from "./config";
-import type { Setup, Signal } from "./engine";
+import { etMinuteOfDay, etOffsetSec } from "@/lib/potter/engine";
+import { rankSignals, TF_NAME, type Setup, type Signal, type Tf } from "./engine";
 
 /** Display only: words a signal the scanner already made. It never changes a signal. */
 export const BRIEF = {
@@ -47,7 +48,13 @@ export function tradeBrief(s: Pick<Signal, "setup" | "status" | "side" | "trigge
   const toT1Pct = s.t1 == null ? null : pct(sign * (s.t1 - now));
   const base = { horizon, toStopPct, toTriggerPct, toT1Pct } as const;
   if (s.status === "WATCH") return { ...base, urgency: "WATCH", word: "Not yet", why: "Price is not at the trigger. Nothing to do but mark the level.", progress: null, sincePct: null };
-  if (s.status === "READY") return { ...base, urgency: "READY", word: "Get ready", why: "Price is at the level. The entry is the closing candle, not before.", progress: null, sincePct: null };
+  if (s.status === "READY") {
+    // Sweeps enter on the close back, so "through" only means something for the three close-beyond setups.
+    const through = s.setup !== "Blind Man" && sign * (now - s.trigger) > 0;
+    return through
+      ? { ...base, urgency: "READY", word: "Breaking now", why: "Price is through the level inside a candle that has not closed. The entry is that close, not before.", progress: null, sincePct: null }
+      : { ...base, urgency: "READY", word: "Get ready", why: "Price is at the level. The entry is the closing candle, not before.", progress: null, sincePct: null };
+  }
   const sincePct = s.trigger > 0 ? (sign * (now - s.trigger) / s.trigger) * 100 : 0;
   const span = s.t1 == null ? 0 : sign * (s.t1 - s.trigger);
   const progress = span > 0 ? Math.max(0, Math.min(1, (sign * (now - s.trigger)) / span)) : null;
@@ -57,4 +64,38 @@ export function tradeBrief(s: Pick<Signal, "setup" | "status" | "side" | "trigge
   if (progress < BRIEF.early) return { ...fired, urgency: "NOW", word: "Entry is here", why: "The trigger candle has closed and almost all of the move to Target 1 is still ahead." };
   if (progress < BRIEF.late) return { ...fired, urgency: "MOVING", word: "Already moving", why: "Part of the move to Target 1 is done. Less is left for a new entry." };
   return { ...fired, urgency: "LATE", word: "Late: don't chase", why: "Most of the move to Target 1 is done. Chasing a missed entry is one of the two loss patterns." };
+}
+
+/** The one sentence that makes the entry: which candle has to close where. */
+export function entryRule(s: Pick<Signal, "setup" | "status" | "side" | "trigger" | "zoneLow" | "zoneHigh" | "confirmTf">): string {
+  const calls = s.side === "Calls", p = (n: number) => n.toFixed(2), tf = TF_NAME[s.confirmTf];
+  if (s.setup === "Blind Man") {
+    const back = `a 5m candle closes back ${calls ? "above" : "below"} ${p(calls ? s.zoneHigh : s.zoneLow)}`;
+    return s.status === "READY" ? back : `price wicks ${calls ? "under" : "over"} the level and ${back}`;
+  }
+  return `a ${tf} candle closes ${calls ? "above" : "below"} ${p(s.trigger)}`;
+}
+
+/** When the candle that can confirm closes next (regular session, New York), or null while the market is shut. Holidays are not known here. */
+export function nextClose(tf: Tf, now: number): number | null {
+  const local = now + etOffsetSec(now), dow = new Date(local * 1000).getUTCDay(), min = etMinuteOfDay(now);
+  if (dow === 0 || dow === 6 || min < 570 || min >= 960) return null;
+  const dayStart = now - (min * 60 + (local % 60));
+  const at = (m: number) => dayStart + Math.min(960, m) * 60;
+  const step = (size: number, from: number) => from + (Math.floor((min - from) / size) + 1) * size;
+  if (tf === "5m") return at(step(5, 570));
+  if (tf === "15m") return at(step(15, 570));
+  if (tf === "1H") return at(step(60, 570));
+  if (tf === "4H") return at(min < 810 ? 810 : 960);
+  return at(960) + (tf === "W" ? (5 - dow) * 86400 : 0);
+}
+
+/**
+ * The entries that have not happened yet, best first: Ready setups only. One already through its level inside
+ * the forming candle leads (its close is the entry), then those with a level to aim at, then the scanner's own ranking.
+ */
+export function rankUpcoming(signals: readonly Signal[], priceOf: (ticker: string) => number | undefined): Signal[] {
+  const through = (s: Signal) => { const now = priceOf(s.ticker); return now != null && s.setup !== "Blind Man" && (s.side === "Calls" ? now > s.trigger : now < s.trigger); };
+  const ranked = rankSignals(signals.filter((s) => s.status === "READY")), place = new Map(ranked.map((s, i) => [s, i]));
+  return ranked.sort((a, b) => Number(through(b)) - Number(through(a)) || Number(b.t1 != null) - Number(a.t1 != null) || (place.get(a) ?? 0) - (place.get(b) ?? 0));
 }

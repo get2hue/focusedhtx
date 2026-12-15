@@ -75,7 +75,9 @@ export const ELLY_CONFIG = {
     /** A stock passing every gate but extended from its pullback is still listed (as "wait for the pullback") once it has moved this percent its way on the day. */
     runnerMinPct: 3 },
   /** "What to trade today" lanes: an open entry is still enterable for this many minutes and until price has covered this percent of the way from entry to Target 1; past either it is "too late to chase". Each lane shows this many rows. */
-  call: { freshMin: 30, chasePct: 35, perLane: 4, lateShown: 8 },
+  call: { freshMin: 30, chasePct: 35, perLane: 4, lateShown: 8,
+    /** Enter now / Get ready list a ticker's first entry of the day its way only (a later one is a re-entry of a move already made), and nothing from this minute on (15:45 ET): too little session left to work a trade. */
+    lastEntryMin: 945 },
   moversPerPage: 5,
 } as const;
 

@@ -143,6 +143,10 @@ export type Signal = {
   zoneFrom?: number;
   boxBars?: number;
   boxHeight?: number;
+  /** The timeframe whose closing candle is the entry (the box's own, 15m for a gap, 1H for a fade, 5m for a sweep). */
+  confirmTf: Tf;
+  /** Get Money: the huge candle (or burst) being faded, for the chart. */
+  impulse?: { from: number; to: number; low: number; high: number };
 };
 type Draft = Omit<Signal, "premiumStop" | "thin" | "flow" | "risk">;
 function finish(d: Draft, thin: Zone[], cfg: MattyConfig): Signal {
@@ -208,11 +212,13 @@ export function boxSignal(ticker: string, tf: "D" | "4H" | "1H", bars: Candle[],
     const conf = !last15 ? "15m confirmation: no data" : (long ? last15.c > edge : last15.c < edge) ? "15m confirms" : "15m not confirming yet";
     const word = long ? "above the box top" : "below the box bottom";
     const reason = status === "TRIGGERED" ? `A ${TF_NAME[tf]} candle closed ${word} at ${px(edge)} after ${box.end - box.start + 1} candles sideways.`
-      : status === "READY" ? `Price is at the box ${long ? "top" : "bottom"} ${px(edge)}; it needs a ${TF_NAME[tf]} candle to close ${long ? "above" : "below"} it.`
+      : status === "READY" ? (long ? live > edge : live < edge)
+        ? `Price is through the box ${long ? "top" : "bottom"} ${px(edge)} right now. The entry is this ${TF_NAME[tf]} candle closing ${long ? "above" : "below"} it, not before.`
+        : `Price is at the box ${long ? "top" : "bottom"} ${px(edge)}; it needs a ${TF_NAME[tf]} candle to close ${long ? "above" : "below"} it.`
       : `${TF_NAME[tf]} box ${px(box.bottom)}–${px(box.top)} is still holding; nearest side is the ${long ? "top" : "bottom"}.`;
     return finish({
       ticker, setup: "Box", tf, status, side: long ? "Calls" : "Puts", zoneLow: box.bottom, zoneHigh: box.top, touches: long ? box.topTests : box.bottomTests,
-      trigger: edge, stop: edge, t1, t2, reason, bars, chartTf: tf, zoneFrom: bars[box.start]?.t ?? 0,
+      trigger: edge, stop: edge, t1, t2, reason, bars, chartTf: tf, confirmTf: tf, zoneFrom: bars[box.start]?.t ?? 0,
       boxBars: box.end - box.start + 1, boxHeight: height,
       detail: `${box.topTests} top bounces · ${box.bottomTests} bottom bounces · ${conf} · stop is a close back inside the box${!next.length ? " · no major target level available" : ""}`,
     }, thin, cfg);
@@ -229,8 +235,10 @@ export function boxSignal(ticker: string, tf: "D" | "4H" | "1H", bars: Candle[],
   const box = findBox(bars, n - 1, cfg);
   if (!box) return null;
   const long = box.top - live <= live - box.bottom;
+  // Through the edge inside the candle still forming is the heads-up: the close decides, so it is Ready however far it has run.
+  const through = long ? live > box.top : live < box.bottom;
   const near = Math.abs(live - (long ? box.top : box.bottom)) <= cfg.readyAtr * atr(bars, cfg.atrPeriod);
-  return build(box, long, near ? "READY" : "WATCH");
+  return build(box, long, through || near ? "READY" : "WATCH");
 }
 
 // ---- setup 2: gap fill ----
@@ -256,13 +264,17 @@ export function gapSignal(ticker: string, daily: Candle[], m15: Candle[], live: 
   // The level standing in front of the fill: the gap day's first 15-minute high (upside fill) or low (downside fill).
   const trigger = first ? (long ? first.h : first.l) : long ? gap.low : gap.high;
   const confirmed = Boolean(first && last && last !== first && (long ? last.c > trigger && live > trigger : last.c < trigger && live < trigger));
-  const status: Status = confirmed ? "TRIGGERED" : "WATCH";
+  // Before the confirming close: price through the level inside the forming candle, or right at it, is the heads-up.
+  const through = Boolean(first && last !== first && (long ? live > trigger : live < trigger));
+  const close = Boolean(first) && Math.abs(live - trigger) <= cfg.gapReadyAtr * atr(daily, cfg.atrPeriod);
+  const status: Status = confirmed ? "TRIGGERED" : through || close ? "READY" : "WATCH";
   const mid = (gap.low + gap.high) / 2, pastMid = long ? live >= mid : live <= mid;
   const reason = status === "TRIGGERED" ? `A 15m candle closed ${long ? "above" : "below"} ${px(trigger)}, confirming the fill of the ${Math.abs(gap.pct).toFixed(1)}% gap ${gap.up ? "up" : "down"}.`
+    : status === "READY" ? `Unfilled ${Math.abs(gap.pct).toFixed(1)}% gap ${gap.up ? "up" : "down"}; price is ${through ? "through" : "at"} ${px(trigger)} now. The entry is a 15m candle closing ${long ? "above" : "below"} it, not before.`
     : `Unfilled ${Math.abs(gap.pct).toFixed(1)}% gap ${gap.up ? "up" : "down"}; it needs a 15m close ${long ? "above" : "below"} ${px(trigger)} before the fill counts.`;
   return finish({
     ticker, setup: "Gap Fill", tf: "15m", status, side: long ? "Calls" : "Puts", zoneLow: gap.low, zoneHigh: gap.high, touches: 0,
-    trigger, stop: trigger, t1: pastMid ? gap.prevClose : mid, t2: pastMid ? null : gap.prevClose, reason, bars: m15, chartTf: "15m",
+    trigger, stop: trigger, t1: pastMid ? gap.prevClose : mid, t2: pastMid ? null : gap.prevClose, reason, bars: m15, chartTf: "15m", confirmTf: "15m",
     detail: `Full fill at ${px(gap.prevClose)} · stop is a 15m close back ${long ? "below" : "above"} ${px(trigger)}`,
   }, thin, cfg);
 }
@@ -323,7 +335,8 @@ export function getMoneySignal(ticker: string, tf: "W" | "D", bars: Candle[], da
     : `Huge ${TF_NAME[tf]} candle ${dir}; price is already ${through} the first trapped level ${levelText} — do not chase.`;
   return finish({
     ticker, setup: "Get Money", tf, status, side: imp.up ? "Puts" : "Calls", zoneLow: first.low, zoneHigh: first.high, touches: first.touches,
-    trigger: s * fLow, stop: s * ext, t1: rest[0]?.mid ?? imp.start, t2: rest[0] ? rest[1]?.mid ?? imp.start : null, reason, bars, chartTf: tf,
+    trigger: s * fLow, stop: s * ext, t1: rest[0]?.mid ?? imp.start, t2: rest[0] ? rest[1]?.mid ?? imp.start : null, reason, bars, chartTf: tf, confirmTf,
+    impulse: { from: imp.t, to: imp.end, low: imp.low, high: imp.high },
     detail: `Fade only · impulse ${px(imp.low)}–${px(imp.high)}, started ${px(imp.start)} · stop is a close ${imp.up ? "above" : "below"} ${px(s * ext)}`,
   }, thin, cfg);
 }
@@ -378,7 +391,7 @@ export function blindManSignal(ticker: string, levels: Level[], m5: Candle[], li
     const fixed = long ? sw : { ...sw, ext: -sw.ext, entry: -sw.entry };
     if (!best || Number(fixed.status === "TRIGGERED") - Number(best.sw.status === "TRIGGERED") > 0 || (fixed.status === best.sw.status && fixed.entryI > best.sw.entryI)) best = { lv, long, sw: fixed };
   }
-  const common = (lv: Level, long: boolean) => ({ ticker, setup: "Blind Man" as const, tf: lv.tf, side: (long ? "Calls" : "Puts") as Side, zoneLow: lv.low, zoneHigh: lv.high, touches: lv.touches, bars: ses, chartTf: "5m" as const });
+  const common = (lv: Level, long: boolean) => ({ ticker, setup: "Blind Man" as const, tf: lv.tf, side: (long ? "Calls" : "Puts") as Side, zoneLow: lv.low, zoneHigh: lv.high, touches: lv.touches, bars: ses, chartTf: "5m" as const, confirmTf: "5m" as const });
   const targets = (from: number, long: boolean) => {
     const far = long ? sesHigh : sesLow, useFar = long ? far > from : far < from;
     const next = nextLevels(levels, useFar ? far : from, long);
@@ -447,11 +460,12 @@ export function noChase(signals: Signal[], live: number): Signal[] {
 }
 
 /** `dailyRaw` are exchange daily bars; `hourlyRaw` and `m5Raw` may include extended hours (they are cut to the regular session). */
-export function scanTicker(ticker: string, dailyRaw: Bar[], hourlyRaw: Bar[], m5Raw: Bar[], now: number, cfg: MattyConfig = MATTY_CONFIG): ScanResult {
+export function scanTicker(ticker: string, dailyRaw: Bar[], hourlyRaw: Bar[], m5Raw: Bar[], now: number, cfg: MattyConfig = MATTY_CONFIG, liveNow?: number): ScanResult {
   const dAll = toDaily(dailyRaw), d = closedAt(dAll, now), w = closedAt(toWeekly(dAll), now);
   const hAll = withEnd(regular(hourlyRaw), 3600), h1 = closedAt(hAll, now), h4 = closedAt(to4H(hAll), now);
   const m5 = closedAt(withEnd(regular(m5Raw), 300), now), m15 = closedAt(to15m(m5), now);
-  const live = latestPrice(dailyRaw, hourlyRaw, m5Raw);
+  // A fresher quote than the candle feeds (the page's one-minute refresh) is the price; candles still decide every close.
+  const live = liveNow != null && Number.isFinite(liveNow) ? liveNow : latestPrice(dailyRaw, hourlyRaw, m5Raw);
   const levels = mergeLevels([...findLevels(w, "W", cfg), ...findLevels(d, "D", cfg), ...findLevels(h4, "4H", cfg), ...findLevels(h1, "1H", cfg)]);
   const thin = thinZones(d, cfg);
   const signals = [

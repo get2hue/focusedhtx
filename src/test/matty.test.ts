@@ -41,6 +41,14 @@ describe("Matty setups", () => {
     expect(fired).toMatchObject({ status: "TRIGGERED", side: "Calls", trigger: 110, stop: 110 });
   });
 
+  it("(b2) price through the box top inside the forming candle is Ready, however far, never Fired", () => {
+    const box = days(boxRows());
+    expect(boxSignal("T", "D", box, 105, [], [], [])?.status).toBe("WATCH");
+    expect(boxSignal("T", "D", box, 109.8, [], [], [])).toMatchObject({ status: "READY", side: "Calls", trigger: 110 });
+    expect(boxSignal("T", "D", box, 116, [], [], [])).toMatchObject({ status: "READY", side: "Calls", trigger: 110 });
+    expect(boxSignal("T", "D", box, 94, [], [], [])).toMatchObject({ status: "READY", side: "Puts", trigger: 100 });
+  });
+
   it("(c) a gap fill needs the 15-minute confirmation", () => {
     // Yesterday closed 100; today gapped down to 96 and has not traded back to 100.
     const daily = days([...flat(20, 100), [96, 98, 95, 97]]);
@@ -50,6 +58,8 @@ describe("Matty setups", () => {
     const waiting = gapSignal("T", daily, m15([first, [96, 96.4, 95.5, 96.2]]), 96.2, []);
     expect(waiting?.status).not.toBe("TRIGGERED");
     expect(gapSignal("T", daily, [], 96.2, [])?.status).toBe("WATCH");
+    // Through the level before any 15-minute candle has closed beyond it: the heads-up, not the entry.
+    expect(gapSignal("T", daily, m15([first, [96, 96.4, 95.5, 96.2]]), 96.9, [])?.status).toBe("READY");
     const fired = gapSignal("T", daily, m15([first, [96, 97.2, 95.9, 97]]), 97, []);
     expect(fired).toMatchObject({ status: "TRIGGERED", side: "Calls", trigger: 96.5, t1: 98, t2: 100 });
     // Still short of Target 1: the entry stands. Price already at Target 1: too late, shown as Watch.

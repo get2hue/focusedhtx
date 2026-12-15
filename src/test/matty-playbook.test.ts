@@ -39,7 +39,7 @@ describe("Matty playbook corrections", () => {
     const t = daily.at(-1)?.t;
     if (t === undefined) throw new Error("Missing gap day");
     const m15 = bars([[96, 96.5, 95, 96], [96, 96.5, 95.5, 96.5]], 900).map((b, i) => ({ ...b, t: t + i * 900, end: t + (i + 1) * 900 }));
-    expect(gapSignal("T", daily, m15, 96.5, [])?.status).toBe("WATCH");
+    expect(gapSignal("T", daily, m15, 96.5, [])?.status).not.toBe("TRIGGERED");
     const confirmed = m15.map((b, i) => i === 1 ? { ...b, h: 97, c: 97 } : b);
     expect(gapSignal("T", daily, confirmed, 97, [])?.status).toBe("TRIGGERED");
     expect(gapSignal("T", daily, confirmed, 96, [])?.status).toBe("WATCH");

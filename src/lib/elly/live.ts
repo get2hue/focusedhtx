@@ -345,10 +345,12 @@ export function confirmRipe(r: Ripe, a: EngineRead | undefined): Ripe | null | "
 // ---- is the entry still enterable: the chart's open trade, read against the clock and the price ----
 // Display only: the engine's entry is unchanged. An open trade is "Enter now" only while it is young and the
 // price still sits near the entry; once it has run toward Target 1, reached it, or aged out, it is too late to chase.
+/** Minutes after midnight in New York. */
+const minuteET = (t: number) => { const p = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(t * 1000)); return Number(p.find((x) => x.type === "hour")?.value) * 60 + Number(p.find((x) => x.type === "minute")?.value); };
 export type OpenTrade = {
   state: string; price: number | null; updated: number | null;
   plan: { dir: "LONG" | "SHORT"; entry: number; stop: number; t1: number } | null;
-  alerts: readonly { kind: string; t: number }[];
+  alerts: readonly { kind: string; t: number; dir?: string | null }[];
 };
 export type EntryRead = {
   dir: "LONG" | "SHORT"; at: number; entry: number; stop: number; t1: number;
@@ -357,7 +359,7 @@ export type EntryRead = {
   /** Percent of the way from entry to Target 1 the price has covered; negative = a better price than the entry. */
   ranPct: number;
   /** Why it is too late, or null while it can still be entered. */
-  late: "T1" | "STOP" | "RAN" | "OLD" | null;
+  late: "T1" | "STOP" | "AGAIN" | "EOD" | "RAN" | "OLD" | null;
 };
 export function entryRead(a: OpenTrade): EntryRead | null {
   if (a.state !== "TRIGGERED" || !a.plan || a.price == null) return null;
@@ -367,7 +369,10 @@ export function entryRead(a: OpenTrade): EntryRead | null {
   const ageMin = Math.max(0, ((a.updated ?? trigger.t) - trigger.t) / 60);
   const ranPct = reach > 0 ? (sign * (a.price - entry) / reach) * 100 : 0;
   const { freshMin, chasePct } = ELLY_CONFIG.call;
-  const late = a.alerts.some((x) => x.kind === "TARGET1" && x.t >= trigger.t) ? "T1" : sign * (a.price - stop) <= 0 ? "STOP" : ranPct > chasePct ? "RAN" : ageMin > freshMin ? "OLD" : null;
+  const late = a.alerts.some((x) => x.kind === "TARGET1" && x.t >= trigger.t) ? "T1" : sign * (a.price - stop) <= 0 ? "STOP"
+    // The move was already traded today: a second entry the same way is a re-entry, not the setup.
+    : a.alerts.filter((x) => x.kind === "TRIGGER" && x.dir === dir).length > 1 ? "AGAIN"
+    : minuteET(trigger.t) >= ELLY_CONFIG.call.lastEntryMin ? "EOD" : ranPct > chasePct ? "RAN" : ageMin > freshMin ? "OLD" : null;
   return { dir, at: trigger.t, entry, stop, t1, ageMin, ranPct, late };
 }
 
@@ -379,6 +384,7 @@ export type ReadyChart = {
   state: string; dir: "LONG" | "SHORT" | null; price: number | null; premarket: boolean; stopOuts: number; ema8: number | null;
   levels: { PMH: number | null; PML: number | null; PDH: number | null; PDL: number | null };
   broken: { name: string; price: number } | null; hod: number | null; lod: number | null;
+  updated: number | null; alerts: readonly { kind: string; dir?: string | null }[];
 };
 export type ReadyRead = {
   dir: "LONG" | "SHORT";
@@ -391,6 +397,9 @@ export type ReadyRead = {
 };
 export function readyRead(a: ReadyChart): ReadyRead | null {
   if (a.premarket || a.state !== "READY" || !a.dir || a.price == null || a.ema8 == null || a.stopOuts > 0) return null;
+  // Only the first pullback of the day: a ticker already entered this way today has had its move.
+  if (a.alerts.some((x) => x.kind === "TRIGGER" && x.dir === a.dir)) return null;
+  if (a.updated != null && minuteET(a.updated) >= ELLY_CONFIG.call.lastEntryMin) return null;
   const long = a.dir === "LONG", sign = long ? 1 : -1;
   const pd = long ? a.levels.PDH : a.levels.PDL, pm = long ? a.levels.PMH : a.levels.PML;
   if (pd == null || pm == null || sign * (a.price - pd) <= 0 || sign * (a.price - pm) <= 0) return null;

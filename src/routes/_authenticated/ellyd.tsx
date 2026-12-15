@@ -726,7 +726,7 @@ function EllyPage() {
           {bestView !== "EVERY" && gaps.length > 0 && (best.length > 0 || openTrades.size > 0 || getReady.length > 0) && (
             <div className="grid gap-2">
             <div role="group" aria-label="Live setup callouts" className="grid grid-cols-1 items-start gap-2 md:grid-cols-3">
-              <TradeLane title="Enter now" hint={`Entry fired in the last ${ELLY_CONFIG.call.freshMin} min, price still near it`} empty="No fresh entry right now." lead>
+              <TradeLane title="Enter now" hint={`First entry of the day, fired in the last ${ELLY_CONFIG.call.freshMin} min, price still near it`} empty="No fresh entry right now." lead>
                 {enterNow.map(([symbol, e]) => {
                   const long = e.dir === "LONG";
                   return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="ENTER" onOpen={() => openChart(symbol)}
@@ -735,7 +735,7 @@ function EllyPage() {
                     sub={`Now $${money(bySymbol.get(symbol)?.price)} · ${e.ranPct <= 0 ? "at or better than the entry" : `${Math.round(e.ranPct)}% of the way to Target 1`}`} />;
                 })}
               </TradeLane>
-              <TradeLane title={sessionOpen ? "Get ready" : "Premarket picks"} hint={sessionOpen ? "10-minute chart at its pullback, entry not fired yet" : "Wait for the open, the break and the pullback"} empty={sessionOpen ? "Nothing at its pullback right now." : "No premarket pick."}>
+              <TradeLane title={sessionOpen ? "Get ready" : "Premarket picks"} hint={sessionOpen ? "First pullback of the day on the 10-minute chart, not entered yet" : "Wait for the open, the break and the pullback"} empty={sessionOpen ? "Nothing at its pullback right now." : "No premarket pick."}>
                 {sessionOpen ? getReady.map(([symbol, g]) => {
                   const long = g.dir === "LONG", ripeRow = ripeBySymbol.get(symbol);
                   return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="READY" onOpen={() => openChart(symbol)}
@@ -762,12 +762,12 @@ function EllyPage() {
             </div>
             {tooLate.length > 0 && (
               <div role="group" aria-label="Too late to chase" data-testid="too-late" className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
-                <span className="font-bold">Too late to chase ({tooLate.length})</span>
+                <span className="font-bold">Already moved, don't chase ({tooLate.length})</span>
                 {tooLate.slice(0, ELLY_CONFIG.call.lateShown).map(([symbol, e]) => (
-                  <Button key={symbol} type="button" variant="ghost" size="sm" onClick={() => openChart(symbol)} title={`${symbol} ${e.dir === "LONG" ? "calls" : "puts"}: in at $${money(e.entry)} at ${clock(e.at)} ET. ${e.late === "T1" ? "Target 1 already reached" : e.late === "STOP" ? "Price is at its stop" : e.late === "RAN" ? `${Math.round(e.ranPct)}% of the way to Target 1` : `Entry was ${Math.round(e.ageMin)} minutes ago`}. Wait for the next pullback.`}
+                  <Button key={symbol} type="button" variant="ghost" size="sm" onClick={() => openChart(symbol)} title={`${symbol} ${e.dir === "LONG" ? "calls" : "puts"}: in at $${money(e.entry)} at ${clock(e.at)} ET. ${e.late === "T1" ? "Target 1 already reached" : e.late === "STOP" ? "Price is at its stop" : e.late === "AGAIN" ? "It was already entered this way earlier today; this is a re-entry" : e.late === "EOD" ? "The entry came in the last 15 minutes of the session" : e.late === "RAN" ? `${Math.round(e.ranPct)}% of the way to Target 1` : `Entry was ${Math.round(e.ageMin)} minutes ago`}. Wait for the next pullback.`}
                     className="h-6 gap-1 rounded-md border border-pill px-1.5 text-[11.5px] font-semibold text-muted-foreground">
                     <span aria-hidden className={e.dir === "LONG" ? "text-long" : "text-short"}>{e.dir === "LONG" ? "▲" : "▼"}</span>{symbol}
-                    <span className="font-normal tabular-nums">{e.late === "T1" ? "T1 hit" : e.late === "STOP" ? "at stop" : e.late === "RAN" ? `ran ${Math.round(e.ranPct)}%` : `in ${clock(e.at)}`}</span>
+                    <span className="font-normal tabular-nums">{e.late === "T1" ? "T1 hit" : e.late === "STOP" ? "at stop" : e.late === "AGAIN" ? "re-entry" : e.late === "EOD" ? "late in day" : e.late === "RAN" ? `ran ${Math.round(e.ranPct)}%` : `in ${clock(e.at)}`}</span>
                   </Button>
                 ))}
                 {tooLate.length > ELLY_CONFIG.call.lateShown && <span>+{tooLate.length - ELLY_CONFIG.call.lateShown} more</span>}
