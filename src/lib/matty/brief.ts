@@ -92,10 +92,13 @@ export function nextClose(tf: Tf, now: number): number | null {
 
 /**
  * The entries that have not happened yet, best first: Ready setups only. One already through its level inside
- * the forming candle leads (its close is the entry), then those with a level to aim at, then the scanner's own ranking.
+ * the forming candle leads (its close is the entry), then those with a level to aim at, then the nearest to the
+ * price that makes the entry, then the scanner's own ranking.
  */
 export function rankUpcoming(signals: readonly Signal[], priceOf: (ticker: string) => number | undefined): Signal[] {
   const through = (s: Signal) => { const now = priceOf(s.ticker); return now != null && s.setup !== "Blind Man" && (s.side === "Calls" ? now > s.trigger : now < s.trigger); };
+  // A sweep enters on the close back over the level's far edge; the others on a close beyond the trigger. Tenths of a percent, so near-ties keep the scanner's order.
+  const away = (s: Signal) => { const now = priceOf(s.ticker), at = s.setup === "Blind Man" ? (s.side === "Calls" ? s.zoneHigh : s.zoneLow) : s.trigger; return now == null || !(now > 0) ? Infinity : Math.round((Math.abs(now - at) / now) * 1000); };
   const ranked = rankSignals(signals.filter((s) => s.status === "READY")), place = new Map(ranked.map((s, i) => [s, i]));
-  return ranked.sort((a, b) => Number(through(b)) - Number(through(a)) || Number(b.t1 != null) - Number(a.t1 != null) || (place.get(a) ?? 0) - (place.get(b) ?? 0));
+  return ranked.sort((a, b) => Number(through(b)) - Number(through(a)) || Number(b.t1 != null) - Number(a.t1 != null) || away(a) - away(b) || (place.get(a) ?? 0) - (place.get(b) ?? 0));
 }

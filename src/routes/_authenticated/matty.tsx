@@ -484,13 +484,16 @@ function Track({ s, now, brief }: { s: Signal; now: number; brief: Brief }) {
 }
 
 /** The best fired setup as a trade ticket: what it is, how urgent, where to get out and where to take profit. */
-function Ticket({ call, scannedAt, onShow }: { call: { s: Signal; now: number; term: ReturnType<typeof contractTerm>; brief: Brief }; scannedAt: string; onShow: () => void }) {
+function Ticket({ call, scannedAt, nowSec, onShow }: { call: { s: Signal; now: number; term: ReturnType<typeof contractTerm>; brief: Brief }; scannedAt: string; nowSec: number; onShow: () => void }) {
   const [open, setOpen] = useState(false);
   const { s, now, term, brief } = call;
   const calls = s.side === "Calls", tone = calls ? "text-long" : "text-short", bet = SETUP_BET[s.setup];
+  // Before the entry: the ticket says which close makes it and when that candle closes.
+  const ahead = s.status !== "TRIGGERED", rule = entryRule(s), closes = closeWord(s.confirmTf, nowSec);
   const stopWord = s.setup === "Blind Man" ? `Price goes ${calls ? "under" : "over"} ${price(s.stop)}` : `A ${TF_NAME[s.tf]} candle closes ${calls ? "below" : "above"} ${price(s.stop)}`;
   const tiles: [string, string, string][] = [
-    ["1 · Entry", `${price(s.trigger)}`, brief.sincePct == null ? "" : `Now ${price(now)}: ${pct(brief.sincePct)} ${brief.sincePct >= 0 ? "your way" : "against you"} since it fired`],
+    ahead ? ["1 · Enter only when", rule.replace(/^a /, "A "), `Not before: ${closes}. Now ${price(now)}, ${pct(brief.toTriggerPct)} from the trigger.`]
+      : ["1 · Entry", `${price(s.trigger)}`, brief.sincePct == null ? "" : `Now ${price(now)}: ${pct(brief.sincePct)} ${brief.sincePct >= 0 ? "your way" : "against you"} since it fired`],
     ["2 · Get out if", stopWord, `That means ${bet.out}. Or the option is down ${s.premiumStop.replace(/-/g, "")}.`],
     ["3 · Take profit", s.t1 == null ? "No target level" : `Trim at ${price(s.t1)}`, `${brief.toT1Pct == null ? "" : `${pct(brief.toT1Pct)} from here. `}${s.t2 == null ? "No runner level." : `Let the rest run to ${price(s.t2)}.`}`],
     ["4 · Contract", term.label.replace(/ \(.*$/, ""), `${term.why} An estimate from the price chart, not from option prices.`],
@@ -499,8 +502,8 @@ function Ticket({ call, scannedAt, onShow }: { call: { s: Signal; now: number; t
     <section aria-label="Best setup now" aria-live="polite" className={`grid gap-4 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box sm:p-5 border-l-[6px] ${calls ? "border-l-long" : "border-l-short"}`}>
       <div className="flex items-start justify-between gap-3">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
-        <span className="basis-full text-[11.5px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">Best setup to take{scannedAt ? ` · scanned ${scannedAt} ET` : " · still scanning"}</span>
-        <span className={`rounded-md px-3 py-1 text-[15px] font-extrabold uppercase tracking-wide text-background ${calls ? "bg-long" : "bg-short"}`}>{calls ? "▲ Buy calls" : "▼ Buy puts"}</span>
+        <span className="basis-full text-[11.5px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">{ahead ? "Next entry setting up" : "Just fired: entry is here"}{scannedAt ? ` · scanned ${scannedAt} ET` : " · still scanning"}</span>
+        <span className={`rounded-md px-3 py-1 text-[15px] font-extrabold uppercase tracking-wide text-background ${calls ? "bg-long" : "bg-short"}`}>{ahead ? (calls ? "▲ Calls setting up" : "▼ Puts setting up") : calls ? "▲ Buy calls" : "▼ Buy puts"}</span>
         <h2 className="text-[28px] font-extrabold leading-none">{s.ticker}</h2>
         <span className="text-[14.5px] font-bold text-muted-foreground">{s.setup} · {bet.kind} · {brief.horizon}</span>
         <span title="Setup timeframe" className="inline-flex shrink-0 items-center rounded-md border border-foreground bg-foreground px-3 py-1 text-[14px] font-extrabold leading-none text-background shadow-box">{TF_NAME[s.tf]}</span>
@@ -510,6 +513,10 @@ function Ticket({ call, scannedAt, onShow }: { call: { s: Signal; now: number; t
         {open ? <ChevronUp /> : <ChevronDown />}
       </Button>
       </div>
+      <p data-testid="ticket-rule" className="text-[15.5px] font-bold">
+        {ahead ? <>Enter only when {rule}. <span className="font-semibold text-muted-foreground">Now {price(now)} · {closes}{s.t1 == null ? "" : ` · target ${price(s.t1)}`}</span></>
+          : <>Entry {price(s.trigger)} · now {price(now)}. <span className="font-semibold text-muted-foreground">Out if {bet.out}{s.t1 == null ? "" : ` · target ${price(s.t1)}`}</span></>}
+      </p>
       <div id="matty-ticket-details" hidden={!open}>
       <div className="grid gap-4">
       <p className="max-w-[90ch] text-[15px]"><strong>{brief.why}</strong> {bet.bet}</p>
@@ -543,14 +550,16 @@ function PlanSide({ level, target, tone }: { level: Level | null; target: number
   );
 }
 
-function SignalCard({ s, now }: { s: Signal; now: number }) {
+function SignalCard({ s, now, levels, closes }: { s: Signal; now: number; levels: Level[]; closes: string }) {
   const calls = s.side === "Calls";
   const tone = calls ? "text-long" : "text-short";
   const fired = s.status === "TRIGGERED";
   const brief = tradeBrief(s, now);
+  // A sweep that has not fired enters on the close back over the level's far edge, not at the level's middle.
+  const entryAt = !fired && s.setup === "Blind Man" ? (calls ? s.zoneHigh : s.zoneLow) : s.trigger;
   const statusClass = fired ? (calls ? "bg-long text-background" : "bg-short text-background") : s.status === "READY" ? "bg-ready text-background" : "bg-muted text-muted-foreground";
   const stats: [string, string][] = [
-    [fired ? "Entry" : "Trigger", price(s.trigger)],
+    [fired ? "Entry" : "Trigger", price(entryAt)],
     ["Exit level", price(s.stop)],
     ["Trim · T1", price(s.t1)],
     ["Runner · T2", price(s.t2)],
@@ -565,12 +574,13 @@ function SignalCard({ s, now }: { s: Signal; now: number }) {
         <span className={`text-[15px] font-bold ${tone}`}>{s.setup}</span>
         <span title="Setup timeframe" className="inline-flex shrink-0 items-center rounded-md border border-foreground bg-foreground px-3 py-1 text-[14px] font-extrabold leading-none text-background shadow-box">{TF_NAME[s.tf]}</span>
         </div>
-        <NowTag now={now} trigger={s.trigger} long={calls} fired={fired} />
+        <NowTag now={now} trigger={entryAt} long={calls} fired={fired} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
         <span className={`rounded-full px-2.5 py-1 text-[11.5px] font-extrabold uppercase tracking-wide ${URGENCY_TONE[brief.urgency]}`}>{brief.word}</span>
         <span className="font-semibold text-muted-foreground">{brief.horizon}{brief.toT1Pct == null ? "" : ` · ${pct(brief.toT1Pct)} to T1`}</span>
       </div>
+      {!fired && <p data-testid="entry-rule" className="text-[13.5px] font-bold">Enter only when {entryRule(s)}. <span className="font-semibold text-muted-foreground">{closes}</span></p>}
       <dl className="grid grid-cols-4 gap-x-2 gap-y-2 rounded-md bg-muted/50 p-2.5">
         {stats.map(([label, value]) => (
           <div key={label}>
@@ -580,7 +590,7 @@ function SignalCard({ s, now }: { s: Signal; now: number }) {
         ))}
       </dl>
       <p className="text-[12px] text-muted-foreground"><strong className="text-foreground">Exit: </strong>{s.setup === "Blind Man" ? `Price ${calls ? "under" : "over"} ${price(s.stop)}` : `${TF_NAME[s.tf]} close ${calls ? "below" : "above"} ${price(s.stop)}`} · premium stop {s.premiumStop}</p>
-      {s.bars.length > 1 && <div className="mt-auto min-w-0"><LevelChart s={s} /></div>}
+      {s.bars.length > 1 && <div className="mt-auto min-w-0"><LevelChart s={s} now={now} levels={levels} /></div>}
       <details className="border-t border-edge pt-2 text-[12px] text-muted-foreground">
         <summary className="cursor-pointer font-semibold text-foreground">Why this setup · rules</summary>
         <div className="mt-2 grid gap-2">
@@ -598,17 +608,22 @@ function SignalCard({ s, now }: { s: Signal; now: number }) {
 /** The level zone, trigger, stop and targets drawn over the candles. */
 const MemoSignalCard = memo(SignalCard);
 
-function LevelChart({ s }: { s: Signal }) {
+const ZONE_WORD: Record<Setup, string> = { "Box": "Box", "Gap Fill": "Gap to fill", "Get Money": "First trapped level", "Blind Man": "Level being swept" };
+
+function LevelChart({ s, now, levels }: { s: Signal; now: number; levels: Level[] }) {
   const [holder, W, snap] = useCrispBox<HTMLDivElement>(600);
-  const H = 340, padR = 92, padY = 12;
+  const H = 340, padR = 128, padY = 12;
   const bars = s.bars;
   if (bars.length < 2) return null;
-  const sameStop = Math.abs(s.stop - s.trigger) < 1e-9;
+  const calls = s.side === "Calls", sameStop = Math.abs(s.stop - s.trigger) < 1e-9;
+  const sweep = s.status !== "TRIGGERED" && s.setup === "Blind Man";
+  const entryWord = s.status === "TRIGGERED" ? "Entry" : `Close ${sweep ? "back " : ""}${calls ? "above" : "below"}`;
   const lines = [
-    { p: s.trigger, label: sameStop ? "Trigger/Stop" : "Trigger", cls: "stroke-brand fill-brand" },
+    { p: sweep ? (calls ? s.zoneHigh : s.zoneLow) : s.trigger, label: sameStop ? `${entryWord} / stop` : entryWord, cls: "stroke-brand fill-brand" },
     ...(sameStop ? [] : [{ p: s.stop, label: "Stop", cls: "stroke-short fill-short" }]),
     ...(s.t1 == null ? [] : [{ p: s.t1, label: "T1", cls: "stroke-long fill-long" }]),
     ...(s.t2 == null ? [] : [{ p: s.t2, label: "T2", cls: "stroke-long fill-long" }]),
+    ...(Number.isFinite(now) ? [{ p: now, label: "Now", cls: "stroke-foreground fill-foreground" }] : []),
   ];
   const all = [...bars.flatMap((b) => [b.h, b.l]), s.zoneLow, s.zoneHigh, ...lines.map((l) => l.p)];
   const lo = Math.min(...all), hi = Math.max(...all);
@@ -616,21 +631,39 @@ function LevelChart({ s }: { s: Signal }) {
   const step = (W - padR) / bars.length;
   const x = (i: number) => (i + 0.5) * step;
   const zoneX = Math.max(0, bars.findIndex((b) => b.t >= (s.zoneFrom ?? 0))) * step;
+  // Levels are the strategy: every major level inside the picture is drawn, without stretching the scale for far ones.
+  const majors = levels.filter((l) => l.major && l.mid > lo && l.mid < hi && !(l.low <= s.zoneHigh && l.high >= s.zoneLow))
+    .sort((a, b) => Math.abs(a.mid - now) - Math.abs(b.mid - now)).slice(0, 6);
+  // Get Money: the huge candle (or burst) being faded.
+  const impFrom = s.impulse ? bars.findIndex((b) => b.t >= s.impulse!.from) : -1;
+  const impTo = s.impulse ? bars.reduce((at, b, i) => (b.t < s.impulse!.to ? i : at), -1) : -1;
   const labels = lines.map((l) => ({ text: `${l.label} ${price(l.p)}`, at: y(l.p), cls: l.cls })).sort((a, b) => a.at - b.at);
   for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 12) labels[i]!.at = labels[i - 1]!.at + 12;
   return (
     <div ref={holder} className="min-w-0 overflow-hidden">
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={snap} className="block rounded-md bg-chart-surface ring-1 ring-inset ring-border" role="img" aria-label={`${s.ticker} ${TF_NAME[s.chartTf]} candles with the level zone, trigger, stop and targets`}>
-      <rect x={Math.round(zoneX) + 0.5} y={Math.round(y(s.zoneHigh)) + 0.5} width={Math.round(W - padR - zoneX) - 1} height={Math.max(2, Math.round(y(s.zoneLow) - y(s.zoneHigh)))} className="fill-foreground/10 stroke-foreground/50" strokeWidth={1} />
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={snap} className="block rounded-md bg-chart-surface ring-1 ring-inset ring-border" role="img" aria-label={`${s.ticker} ${TF_NAME[s.chartTf]} candles with the ${ZONE_WORD[s.setup].toLowerCase()}, the major levels, the entry close, stop and targets`}>
+      {impFrom >= 0 && impTo >= impFrom && <>
+        <rect data-mark="impulse" x={Math.round(impFrom * step)} y={0} width={Math.max(3, Math.round((impTo - impFrom + 1) * step))} height={H} className="fill-brand/10" />
+        <text x={Math.round(impFrom * step) + 3} y={11} className="fill-brand text-[10px] font-bold">Huge candle to fade</text>
+      </>}
+      {majors.map((l) => (
+        <g key={`${l.tf}-${l.mid}`} data-mark="level">
+          <rect x={0} y={Math.round(y(l.high))} width={W - padR} height={Math.max(1, Math.round(y(l.low) - y(l.high)))} className="fill-muted-foreground/15" />
+          <line x1={0} x2={W - padR} y1={Math.round(y(l.mid)) + 0.5} y2={Math.round(y(l.mid)) + 0.5} strokeWidth={1} shapeRendering="crispEdges" className="stroke-muted-foreground/60" />
+          <text x={4} y={Math.round(y(l.mid)) - 3} className="fill-muted-foreground text-[9.5px] font-semibold">{TF_NAME[l.tf]} level · {l.touches} touches</text>
+        </g>
+      ))}
+      <rect data-mark="zone" x={Math.round(zoneX) + 0.5} y={Math.round(y(s.zoneHigh)) + 0.5} width={Math.round(W - padR - zoneX) - 1} height={Math.max(2, Math.round(y(s.zoneLow) - y(s.zoneHigh)))} className="fill-foreground/10 stroke-foreground/50" strokeWidth={1} />
+      <text x={Math.round(zoneX) + 4} y={Math.round(y(s.zoneHigh)) + 12} className="fill-foreground text-[10px] font-bold">{ZONE_WORD[s.setup]}{s.touches > 0 ? ` · ${s.touches} ${s.setup === "Box" ? "bounces this side" : "touches"}` : ""}</text>
       {bars.map((b, i) => (
         <g key={b.t} className={b.c >= b.o ? "stroke-long fill-long" : "stroke-short fill-short"}>
           <line x1={Math.round(x(i)) + 0.5} x2={Math.round(x(i)) + 0.5} y1={Math.round(y(b.h))} y2={Math.round(y(b.l))} strokeWidth={1} shapeRendering="crispEdges" />
           <rect x={Math.round(x(i)) + 0.5 - Math.max(1, Math.round(step * 0.32)) - 0.5} y={Math.round(y(Math.max(b.o, b.c)))} width={Math.max(1, Math.round(step * 0.32)) * 2 + 1} height={Math.max(1, Math.round(Math.abs(y(b.o) - y(b.c))))} stroke="none" shapeRendering="crispEdges" />
         </g>
       ))}
-      {lines.map((l) => <line key={l.label} x1={0} x2={W - padR} y1={Math.round(y(l.p)) + 0.5} y2={Math.round(y(l.p)) + 0.5} strokeWidth={1} strokeDasharray="2 3" shapeRendering="crispEdges" className={l.cls} />)}
+      {lines.map((l) => <line key={l.label} x1={0} x2={W - padR} y1={Math.round(y(l.p)) + 0.5} y2={Math.round(y(l.p)) + 0.5} strokeWidth={1} strokeDasharray={l.label === "Now" ? "1 2" : "2 3"} shapeRendering="crispEdges" className={l.cls} />)}
       {labels.map((l) => <text key={l.text} x={W - padR + 4} y={l.at + 3} stroke="none" className={`text-[10px] font-semibold ${l.cls.replace(/stroke-\S+\s*/, "")}`}>{l.text}</text>)}
-      <text x={4} y={H - 4} className="fill-muted-foreground text-[10px] font-semibold">{TF_NAME[s.chartTf]} candles</text>
+      <text x={4} y={H - 4} className="fill-muted-foreground text-[10px] font-semibold">{TF_NAME[s.chartTf]} candles{s.chartTf !== s.confirmTf ? ` · entry on the ${TF_NAME[s.confirmTf]} close` : ""}</text>
     </svg>
     </div>
   );

@@ -58,8 +58,9 @@ describe("Matty heads-up before the entry", () => {
     expect(nextClose("1H", et(11, 0, 6))).toBeNull();
   });
   it("ranks only Ready setups, one breaking now first", () => {
-    const list = [sig({ ticker: "FIRED", status: "TRIGGERED" }), sig({ ticker: "NEAR", tf: "D" }), sig({ ticker: "BREAK" }), sig({ ticker: "WATCH", status: "WATCH" })];
-    const price: Record<string, number> = { NEAR: 99.9, BREAK: 100.4 };
-    expect(rankUpcoming(list, (t) => price[t]).map((s) => s.ticker)).toEqual(["BREAK", "NEAR"]);
+    const list = [sig({ ticker: "FIRED", status: "TRIGGERED" }), sig({ ticker: "FAR", tf: "W" }), sig({ ticker: "NEAR", tf: "D" }), sig({ ticker: "BREAK" }), sig({ ticker: "WATCH", status: "WATCH" })];
+    const price: Record<string, number> = { FAR: 97, NEAR: 99.9, BREAK: 100.4 };
+    // Breaking now leads; then the one nearest its entry price, whatever the timeframe.
+    expect(rankUpcoming(list, (t) => price[t]).map((s) => s.ticker)).toEqual(["BREAK", "NEAR", "FAR"]);
   });
 });
