@@ -18,9 +18,9 @@ export type ChartBox = { fromI: number; top: number; floor: number; cb: number; 
 const px = (n: number) => (n >= 1000 ? n.toFixed(1) : n.toFixed(2));
 const TOOL = "h-7 min-w-7 rounded-full border border-border bg-muted px-2.5 text-[12.5px] font-semibold text-muted-foreground hover:text-foreground disabled:opacity-40";
 
-export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [], marks = [], zones = [], box, empty, height }: {
+export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [], marks = [], zones = [], zonesOn = true, onZones, box, empty, height }: {
   title: string; /** Short name for the zoom controls, e.g. "SPY Focused". */ name: string; /** A new ticker or candle size returns the chart to its locked whole view. */ viewKey: string;
-  bars: ChartBarLike[]; lines?: ChartLine[]; levels?: ChartLevel[]; marks?: ChartMark[]; zones?: ChartZone[]; box?: ChartBox | undefined; empty: string; /** Chart height in pixels (the page sets it by how many charts share the line). */ height?: number;
+  bars: ChartBarLike[]; lines?: ChartLine[]; levels?: ChartLevel[]; marks?: ChartMark[]; zones?: ChartZone[]; /** The zones switch: shown under the chart when `onZones` is given. */ zonesOn?: boolean; onZones?: (() => void) | undefined; box?: ChartBox | undefined; empty: string; /** Chart height in pixels (the page sets it by how many charts share the line). */ height?: number;
 }) {
   const [holder, W, snap] = useCrispBox<HTMLDivElement>(420, 200);
   const clip = useId().replace(/[^a-zA-Z0-9]/g, "");
@@ -43,7 +43,7 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
 
   const H = height ?? (W < 300 ? 420 : 520), padR = 64, padT = 16, axis = 20, padL = 4;
   if (!drawn || !last) {
-    return <div ref={holder} className="min-w-0"><p style={{ height: H }} className="grid place-items-center rounded-md bg-chart-surface p-5 text-center text-[13.5px] text-muted-foreground ring-1 ring-inset ring-border">{empty}</p></div>;
+    return <div ref={holder} className="min-w-0"><p style={{ height: H }} className="grid place-items-center rounded-md bg-chart-surface p-5 text-center text-[13.5px] text-muted-foreground shadow-chart ring-1 ring-inset ring-border">{empty}</p></div>;
   }
   const def: ChartView = { startIndex: 0, endIndex: Math.max(bars.length + 1, 12) - 1 };
   const view = zoomOn && zoom ? followView(zoom.vp, zoom.def, def) : def;
@@ -80,7 +80,7 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
   }
   // Zones never set the price scale: one beyond the candles is clipped at the chart edge or left out.
   const zoneEnd = Math.round(Math.min(W - padR, padL + (bars.length - view.startIndex) * step));
-  const zoneBoxes = zones.flatMap((z) => {
+  const zoneBoxes = (zonesOn ? zones : []).flatMap((z) => {
     const top = y(z.top), bottom = y(z.bottom);
     if (bottom < 0 || top > H - axis) return [];
     let i = 0;
@@ -104,7 +104,7 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
         onPointerDown={(e) => { if (!zoomOn || e.button > 0) return; const onScale = e.clientX - e.currentTarget.getBoundingClientRect().left >= W - padR; drag.current = { x: e.clientX, y: e.clientY, vp: view, stretch: onScale ? stretch : null }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
         onPointerMove={(e) => { const d = drag.current; if (!zoomOn || !d) return; if (d.stretch != null) setStretch(clampStretch(d.stretch * Math.exp((d.y - e.clientY) * 0.006))); else move(panView(d.vp, def, -(e.clientX - d.x) / step)); }}
         onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
-        className={`block select-none rounded-md bg-chart-surface ring-1 ring-inset ring-border ${zoomOn ? "cursor-grab active:cursor-grabbing" : ""}`}>
+        className={`block select-none rounded-md bg-chart-surface shadow-chart ring-1 ring-inset ring-border ${zoomOn ? "cursor-grab active:cursor-grabbing" : ""}`}>
         <defs><clipPath id={clip}><rect x={0} y={0} width={W - padR} height={H - axis} /></clipPath></defs>
         <g clipPath={`url(#${clip})`}>
           {zoneBoxes.map((z) => (
@@ -150,6 +150,9 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
       </svg>
       <div role="group" aria-label={`${name} chart zoom and pan`} className="flex flex-wrap items-center gap-1">
         <button type="button" aria-pressed={zoomOn} title={zoomOn ? "Lock the chart back on all its candles" : "Unlock to zoom, pan and change the candles' height"} onClick={() => { setZoomOn((on) => !on); setZoom(null); setStretch(1); }} className={`${TOOL} ${zoomOn ? "border-brand bg-brand text-on-brand hover:text-on-brand" : ""}`}>{zoomOn ? "Zoom on" : "Zoom locked"}</button>
+        {onZones && <button type="button" aria-pressed={zonesOn} aria-label={zonesOn ? "Hide the zones" : "Show the zones"} title={zonesOn ? "Hide the zones" : "Show the zones"} onClick={onZones} className={`${TOOL} grid place-items-center ${zonesOn ? "border-brand! bg-brand! text-on-brand!" : ""}`}>
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1" fill="currentColor" fillOpacity="0.35" stroke="currentColor" strokeWidth="2" /><rect x="3" y="14" width="18" height="5" rx="1" fill="currentColor" fillOpacity="0.35" stroke="currentColor" strokeWidth="2" /></svg>
+        </button>}
         {zoomOn && <>
           <button type="button" className={TOOL} aria-label="Move chart earlier" title="Earlier" disabled={!zoomed || view.startIndex <= def.startIndex + 1e-6} onClick={() => move(panView(view, def, -Math.max(1, span * 0.25)))}>‹</button>
           <button type="button" className={TOOL} aria-label="Zoom chart out" title="Zoom out" disabled={!zoomed} onClick={() => move(zoomView(view, def, 1 / 1.5))}>−</button>

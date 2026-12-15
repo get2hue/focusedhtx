@@ -2470,7 +2470,7 @@
 
     // 1d. Daily zones, behind everything: grey box from the candle that made it to the current bar, clipped
     // at the chart edge (they never set the price scale), a thin blue line on the wick edge, no label.
-    if (tf !== "2m" && candles.length && analysis.dailyZones) {
+    if (settings.showZones && tf !== "2m" && candles.length && analysis.dailyZones) {
       const zoneEnd = Math.min(plotRight, indexToX(candles.length - 1, vp, m) + slotWidth * 0.5);
       for (const z of analysis.dailyZones) {
         const zTop = priceToY(z.top, range, plotTop, plotHeight), zBot = priceToY(z.bottom, range, plotTop, plotHeight);
@@ -2807,6 +2807,7 @@
     warmCards: true,
     warmCardsVersion: 1,
     frostyCards: false,
+    showZones: true,
     groupFolded: false,
     mini: false,
     topFolded: false,
@@ -3702,6 +3703,7 @@
             <button type="button" class="tf-tab" data-tf="2m" role="tab" aria-selected="false">2m · Entries</button>
           </div>
           <button type="button" class="zoom-btn card-light" data-el="cardLight" aria-label="${settings.theme === 'dark' ? 'Frostier background for all cards' : 'Warm background for all cards'}" aria-pressed="${Boolean(settings.theme === 'dark' ? settings.frostyCards : settings.warmCards)}" title="${settings.theme === 'dark' ? 'Frostier background for all cards' : 'Warm background for all cards'}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 22h4M15 14c.2-1 .7-1.7 1.5-2.5a6 6 0 1 0-9 0c.8.8 1.3 1.5 1.5 2.5"/></svg></button>
+          <button type="button" class="zoom-btn card-light" data-el="zonesBtn" aria-label="${settings.showZones ? 'Hide the zones on all charts' : 'Show the zones on all charts'}" aria-pressed="${Boolean(settings.showZones)}" title="${settings.showZones ? 'Hide the zones on all charts' : 'Show the zones on all charts'}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/><rect x="3" y="14" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/></svg></button>
         </div>
 
         <details class="setups">
@@ -3739,7 +3741,7 @@
         fresh: q("fresh"),
         freshText: q("freshText"),
         freshRetry: q("freshRetry"),
-        zoomLock: q("zoomLock"), cardLight: q("cardLight"), zoomSet: q("zoomSet"), zoomLeft: q("zoomLeft"), zoomOut: q("zoomOut"), zoomIn: q("zoomIn"), zoomRight: q("zoomRight"), zoomReset: q("zoomReset"),
+        zoomLock: q("zoomLock"), cardLight: q("cardLight"), zonesBtn: q("zonesBtn"), zoomSet: q("zoomSet"), zoomLeft: q("zoomLeft"), zoomOut: q("zoomOut"), zoomIn: q("zoomIn"), zoomRight: q("zoomRight"), zoomReset: q("zoomReset"),
         livePin: q("livePin"),
         sessionBadge: q("sessionBadge"),
         decision: q("decision"),
@@ -3783,6 +3785,12 @@
       tState.dom.cardLight.addEventListener("click", () => {
         if (settings.theme === "dark") settings.frostyCards = !settings.frostyCards;
         else settings.warmCards = !settings.warmCards;
+        saveJsonStorage(STORAGE_KEYS.settings, settings);
+        applyAppearance();
+      });
+      // One switch for every chart: the zones on or off, remembered like the chart look.
+      tState.dom.zonesBtn.addEventListener("click", () => {
+        settings.showZones = !settings.showZones;
         saveJsonStorage(STORAGE_KEYS.settings, settings);
         applyAppearance();
       });
@@ -5065,6 +5073,12 @@
     document.querySelectorAll('[data-el="cardLight"]').forEach((button) => {
       const label = dark ? "Frostier background for all cards" : "Warm background for all cards";
       button.setAttribute("aria-pressed", String(Boolean(dark ? settings.frostyCards : settings.warmCards)));
+      button.setAttribute("aria-label", label);
+      button.title = label;
+    });
+    document.querySelectorAll('[data-el="zonesBtn"]').forEach((button) => {
+      const label = settings.showZones ? "Hide the zones on all charts" : "Show the zones on all charts";
+      button.setAttribute("aria-pressed", String(Boolean(settings.showZones)));
       button.setAttribute("aria-label", label);
       button.title = label;
     });

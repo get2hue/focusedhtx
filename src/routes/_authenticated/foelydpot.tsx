@@ -32,7 +32,7 @@ export const Route = createFileRoute("/_authenticated/foelydpot")({
   component: TrioPage,
 });
 
-const WATCH_KEY = "foelydpot.watch", PICK_KEY = "foelydpot.picked", SIZE_KEY = "foelydpot.sizes", OPEN_KEY = "foelydpot.open", TAB_KEY = "foelydpot.tab";
+const WATCH_KEY = "foelydpot.watch", PICK_KEY = "foelydpot.picked", SIZE_KEY = "foelydpot.sizes", OPEN_KEY = "foelydpot.open", TAB_KEY = "foelydpot.tab", ZONES_KEY = "foelydpot.zones";
 const PANELS: { panel: Panel; name: string }[] = [{ panel: "focused", name: "Focused" }, { panel: "elly", name: "EllyD" }, { panel: "potter", name: "Potter" }];
 const ALL_OPEN: Panel[] = PANELS.map((p) => p.panel);
 /** Chart height by how many share the line (fewer open = bigger), and on a phone, where one shows at a time. */
@@ -64,6 +64,8 @@ function TrioPage() {
   // Charts left open (all three to begin with); on a phone one chart shows at a time, picked by tab.
   const [open, setOpen] = useState<Panel[]>(ALL_OPEN);
   const [tab, setTab] = useState<Panel>("focused");
+  const [zonesOn, setZonesOn] = useState(true);
+  const flipZones = useCallback(() => setZonesOn((on) => !on), []);
   const phone = useIsMobile();
 
   useEffect(() => {
@@ -75,11 +77,12 @@ function TrioPage() {
     setSizes(cleanSizes(read(SIZE_KEY)));
     const wasOpen = read(OPEN_KEY), keep = Array.isArray(wasOpen) ? ALL_OPEN.filter((p) => wasOpen.includes(p)) : [];
     if (keep.length) setOpen(keep);
+    if (read(ZONES_KEY) === false) setZonesOn(false);
     const wasTab = read(TAB_KEY);
     if (isPanel(wasTab)) setTab(wasTab);
     setReady(true);
   }, []);
-  useEffect(() => { if (ready) { save(WATCH_KEY, list); save(PICK_KEY, picked); save(SIZE_KEY, sizes); save(OPEN_KEY, open); save(TAB_KEY, tab); } }, [ready, list, picked, sizes, open, tab]);
+  useEffect(() => { if (ready) { save(WATCH_KEY, list); save(PICK_KEY, picked); save(SIZE_KEY, sizes); save(OPEN_KEY, open); save(TAB_KEY, tab); save(ZONES_KEY, zonesOn); } }, [ready, list, picked, sizes, open, tab, zonesOn]);
 
   const add = () => {
     const name = draft.trim().toUpperCase();
@@ -150,7 +153,7 @@ function TrioPage() {
           {PANELS.map(({ panel, name }) => <button key={panel} type="button" role="tab" aria-selected={tab === panel} onClick={() => setTab(panel)} className={`rounded-full py-2 text-[14px] font-bold ${tab === panel ? "bg-brand text-on-brand" : "bg-muted text-muted-foreground"}`}>{name}</button>)}
         </div>
 
-        {shown.map((s) => <TickerRow key={s} symbol={s} sizes={sizes} visible={visible} height={phone ? PHONE_H : CHART_H[visible.length] ?? 520} onClose={phone || visible.length < 2 ? undefined : flip} onSize={setSize} onNotice={setNotice} onFeed={onFeed} />)}
+        {shown.map((s) => <TickerRow key={s} symbol={s} sizes={sizes} visible={visible} height={phone ? PHONE_H : CHART_H[visible.length] ?? 520} onClose={phone || visible.length < 2 ? undefined : flip} zonesOn={zonesOn} onZones={flipZones} onSize={setSize} onNotice={setNotice} onFeed={onFeed} />)}
       </main>
       <BackToTop />
     </div>
@@ -158,7 +161,7 @@ function TrioPage() {
 }
 
 /** One ticker's line: its three charts, fed by its own prices. */
-function TickerRow({ symbol, sizes, visible, height, onClose, onSize: setSize, onNotice: setNotice, onFeed }: { symbol: string; sizes: Sizes; /** Charts drawn on this line, in page order. */ visible: Panel[]; height: number; onClose: ((panel: Panel) => void) | undefined; onSize: (panel: Panel, m: number) => void; onNotice: (text: string) => void; onFeed: (symbol: string, t: number, at: number) => void }) {
+function TickerRow({ symbol, sizes, visible, height, onClose, zonesOn, onZones, onSize: setSize, onNotice: setNotice, onFeed }: { symbol: string; /** The zones switch, one for every line. */ zonesOn: boolean; onZones: () => void; sizes: Sizes; /** Charts drawn on this line, in page order. */ visible: Panel[]; height: number; onClose: ((panel: Panel) => void) | undefined; onSize: (panel: Panel, m: number) => void; onNotice: (text: string) => void; onFeed: (symbol: string, t: number, at: number) => void }) {
   const [mine, setFeed] = useState<Feed | null>(null);
   const [loading, setLoading] = useState(true);
   // Prices: at once, then every ten seconds while the market trades (the 5-minute feed is live; history is kept ten minutes).
@@ -232,7 +235,7 @@ function TickerRow({ symbol, sizes, visible, height, onClose, onSize: setSize, o
             facts={focused ? levelText(focused.levels) : ""}
             legend={<><span><span className="text-ema-13">▬</span> 13</span><span><span className="text-ema-48">▬</span> 48</span><span><span className="text-ema-200">▬</span> 200 EMA</span><span><span className="text-short">━</span> PMH / PML</span><span><span className="text-ema-48">━</span> PDH / PDL</span><span><span className="text-zone-edge">▁</span> zones</span></>}>
             <TrioChart height={height} name={`${symbol} Focused`} viewKey={`${symbol}:${sizes.focused}`} title={`${symbol} Focused ${sizes.focused}-minute candles with the 13, 48 and 200 EMA and PDH, PDL, PMH, PML`} empty={waiting || "No session candles yet."}
-              bars={focused?.bars ?? []}
+              bars={focused?.bars ?? []} zonesOn={zonesOn} onZones={onZones}
               zones={focused?.zones.map((z) => ({ t: z.t, top: z.top, bottom: z.bottom, edge: z.kind === "R" ? "top" as const : "bottom" as const, tone: z.wasBroken ? "broken" as const : z.kind === "R" ? "res" as const : "sup" as const })) ?? []}
               lines={focused ? [{ key: "200", values: focused.emas[2] ?? [], cls: "stroke-ema-200" }, { key: "48", values: focused.emas[1] ?? [], cls: "stroke-ema-48" }, { key: "13", values: focused.emas[0] ?? [], cls: "stroke-ema-13", width: 2 }] : []}
               levels={focused ? levelLines(focused.levels, ["stroke-short fill-short", "stroke-short fill-short"], "stroke-ema-48 fill-ema-48") : []} />

@@ -204,3 +204,5 @@
 - [x] Focused + Combined: daily zones from the user's zone sheet (grey zones, blue wick edge), Focused chart only on Combined.
 - [x] Zones rebuilt to match the user's QQQ reference chart: each session's high/low candle, wick to its own body, kept until a candle closes over it.
 - [x] Combined: close any chart so the others grow (default all 3 open); phone layout redesigned.
+- [x] Zones on/off icon under the charts (Focused and Combined), remembered.
+- [x] Combined: floating shadow around the box the user marked.
