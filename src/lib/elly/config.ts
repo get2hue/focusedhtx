@@ -78,6 +78,12 @@ export const ELLY_CONFIG = {
   call: { freshMin: 30, chasePct: 35, perLane: 4, lateShown: 8,
     /** Enter now / Get ready list a ticker's first entry of the day its way only (a later one is a re-entry of a move already made), and nothing from this minute on (15:45 ET): too little session left to work a trade. */
     lastEntryMin: 945 },
+  /** Early setups: a trend caught on its first broken level (the premarket high or low), before yesterday's level goes too.
+   *  This many of the board's places are held for them (two thirds for first-level trends that have moved at least
+   *  `minMovePct` percent their way since the open, the rest for heads-ups). A heads-up (still in the middle) needs this many straight 10-minute
+   *  closes across the 8 EMA after the day's high or low came within `testPct` percent of the level behind it, and is
+   *  listed only within `reachPct` percent of the level it has to break. */
+  early: { board: 30, minMovePct: 0.3, closes: 2, testPct: 0.1, reachPct: 2 },
   moversPerPage: 5,
 } as const;
 
@@ -102,6 +108,9 @@ export type Settings = {
   /** The open-only 3-minute entry, an extra beyond the two core entries (L and E). */
   threeMinute: boolean;
   sound: boolean;
+  /** The early pass: the first broken level alone opens the gate (yesterday's level may still hold, so the
+   *  inside-day gate is off). A second reading beside the core rules, never the page's main signal. */
+  early: boolean;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -117,4 +126,7 @@ export const DEFAULT_SETTINGS: Settings = {
   noTradeDay: false,
   threeMinute: false,
   sound: true,
+  early: false,
 };
+/** The core rules with the early pass on. */
+export const EARLY_SETTINGS: Settings = { ...DEFAULT_SETTINGS, early: true };

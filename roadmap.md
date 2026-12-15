@@ -189,3 +189,5 @@
 
 - [x] EllyD Get ready and Enter now: must not list a ticker whose move already happened earlier in the day (AAPL short since the open)
 - [x] Matty: redesign around entries about to happen (heads-up before the close), playbook charts, alerts
+- [x] EllyD: early setups (trend on its first broken level, heads-up before it) in What to trade today, both ways; replay AAPL, SPY, QQQ, IWM, META, AVGO.
+- [x] EllyD: add MSFT to that list (replay it; check it is in the stock list).

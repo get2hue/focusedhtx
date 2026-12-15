@@ -27,3 +27,5 @@ export const capOf = (symbol: string): Cap => (FUNDS.has(symbol) ? "FUND" : SMAL
 
 /** The "Mag 7 + AVGO" view: the Focused dashboard's Mag 7 tab, in its order (kept equal by a test). */
 export const MAG7_BOARD: string[] = ["AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AVGO"];
+/** Always on the board beside SPY and QQQ, so their early setups are read from the first candle: IWM and the Mag 7 + AVGO. */
+export const EARLY_CORE: string[] = ["IWM", ...MAG7_BOARD];

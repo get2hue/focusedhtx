@@ -21,7 +21,8 @@ export type ChartBar = EBar & { e8: number; e20: number; e21: number; vwap: numb
 export type Analysis = {
   symbol: string; price: number | null; state: State; dir: Dir | null; reason: string;
   levels: Record<LevelName, number | null>;
-  broken: { name: LevelName; price: number } | null;
+  /** The level broken last, and when its 10-minute candle closed (seconds). */
+  broken: { name: LevelName; price: number; at: number } | null;
   ema8: number | null; ema20: number | null; ema21: number | null; vwap: number | null;
   nearest: { name: LevelName; price: number } | null;
   dayType: DayType | null; rr: number | null; aPlus: boolean; plan: Plan | null;
@@ -254,7 +255,8 @@ export function analyze({ symbol, fiveMin, daily, oneMin, index, settings: S, do
       const got = names.filter((n) => breaks[n] != null && (S.levelSet !== "PD_ONLY" || n === names[1]));
       if (!got.length) return [];
       // ALL4: both the PM and the PD level must be cleared in the trade direction.
-      if (S.levelSet === "ALL4" && names.some((n) => lv[n] == null || s * (price - lv[n]!) < -tol)) return [];
+      // The early pass (`Settings.early`) opens on the first broken level alone.
+      if (S.levelSet === "ALL4" && !S.early && names.some((n) => lv[n] == null || s * (price - lv[n]!) < -tol)) return [];
       return got;
     };
     const dirBlock = (s: 1 | -1): string | null => {
@@ -307,7 +309,7 @@ export function analyze({ symbol, fiveMin, daily, oneMin, index, settings: S, do
       else if (lv.PDH == null || lv.PDL == null) reason = "No previous-day levels";
       else if (S.levelSet !== "PD_ONLY" && (lv.PMH == null || lv.PML == null)) reason = "No premarket levels";
       else if (middle) reason = "In the middle — between PMH and PML";
-      else if (inside) reason = "Inside day — chop";
+      else if (inside && !S.early) reason = "Inside day — chop";
       else if (!s) reason = "No full level break yet";
       else if ((block = dirBlock(s))) { dir = s > 0 ? "LONG" : "SHORT"; reason = block; }
       else {
@@ -402,7 +404,7 @@ export function analyze({ symbol, fiveMin, daily, oneMin, index, settings: S, do
   }
   return {
     symbol, price, state, dir, reason, levels: lv,
-    broken: lastLevel ? { name: lastLevel, price: lv[lastLevel]! } : null,
+    broken: lastLevel ? { name: lastLevel, price: lv[lastLevel]!, at: (breaks[lastLevel] ?? 0) + 600 } : null,
     ema8, ema20, ema21, vwap: vwapNow, nearest: unbroken ? { name: unbroken, price: lv[unbroken]! } : null,
     dayType, rr: rrNow != null && Number.isFinite(rrNow) ? rrNow : null, aPlus: aPlusNow, plan: state === "TRIGGERED" ? (pos?.plan ?? lastPlan) : null,
     hod: Number.isFinite(hod) ? hod : null, lod: Number.isFinite(lod) ? lod : null, stopOuts, premarket, alerts, candles, sides, updated: lastBar.t,
