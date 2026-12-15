@@ -96,6 +96,8 @@
   --color-candle-up: var(--candle-up);
   --color-candle-down: var(--candle-down);
   --color-ema-13: var(--ema-13);
+  --color-zone: var(--zone);
+  --color-zone-edge: var(--zone-edge);
   --color-ema-48: var(--ema-48);
   --color-ema-200: var(--ema-200);
   --color-ema-8: var(--ema-8);
@@ -165,6 +167,9 @@
   --candle-up: oklch(0.61 0.135 170);
   --candle-down: oklch(0.615 0.215 22);
   --ema-13: oklch(0.755 0.175 64);
+  /* Daily zones: neutral grey box, blue wick edge. */
+  --zone: oklch(0.42 0.015 258 / 0.17);
+  --zone-edge: oklch(0.56 0.19 262);
   --ema-48: oklch(0.495 0.195 316);
   --ema-200: oklch(0.58 0.225 24);
   --ema-8: oklch(0.5623718049 0.2403822948 264.4043521); /* #2962ff */
@@ -233,6 +238,8 @@
   --candle-up: var(--long);
   --candle-down: var(--short);
   --ema-13: oklch(0.83 0.15 74);
+  --zone: oklch(0.7 0.02 258 / 0.2);
+  --zone-edge: oklch(0.73 0.13 258);
   --ema-48: oklch(0.77 0.17 316);
   --ema-200: oklch(0.76 0.17 20);
   --level-pm: oklch(0.76 0.17 20);

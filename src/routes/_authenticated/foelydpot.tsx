@@ -10,6 +10,8 @@ import { clock, et, type EBar } from "@/lib/elly/engine";
 import { customMarketSymbol } from "@/lib/market-symbol";
 import { loadFiveMinute as loadMonth, loadHalfHour, loadHourly } from "@/lib/potter/data";
 import { cleanBars, withHalfHours, type Bar } from "@/lib/potter/engine";
+import { loadZoneHistory } from "@/lib/zones-data";
+import type { ZBar } from "@/lib/zones";
 import { candleClosesIn, cleanSizes, ellyView, focusedView, INITIAL_SIZES, potterView, SHARED_SIZES, sizeWord, TRIO, type Levels, type Panel, type Sizes } from "@/lib/trio";
 
 const TITLE = "Combined — Focused, EllyD and Potter side by side";
@@ -162,7 +164,15 @@ function TickerRow({ symbol, sizes, onSize: setSize, onNotice: setNotice, onFeed
       .catch(() => { if (!off) setNotice(`The 2 hr history for ${symbol} could not be loaded.`); });
     return () => { off = true; };
   }, [symbol, wantHours, setNotice]);
-  const focused = useMemo(() => (mine ? focusedView(mine.five, mine.daily, sizes.focused) : null), [mine, sizes.focused]);
+  // Sixty days of 15-minute candles for the Focused chart's older zones: past sessions, asked for once.
+  const [zoneHist, setZoneHist] = useState<ZBar[]>([]);
+  useEffect(() => {
+    let off = false;
+    setZoneHist([]);
+    void loadZoneHistory(symbol).then((bars) => { if (!off) setZoneHist(bars); });
+    return () => { off = true; };
+  }, [symbol]);
+  const focused = useMemo(() => (mine ? focusedView(mine.five, mine.daily, sizes.focused, zoneHist, mine.at / 1000) : null), [mine, sizes.focused, zoneHist]);
   const elly = useMemo(() => (mine ? ellyView(mine.symbol, mine.five, mine.daily, sizes.elly) : null), [mine, sizes.elly]);
   const potter = useMemo(() => {
     if (!mine) return null;
@@ -192,9 +202,10 @@ function TickerRow({ symbol, sizes, onSize: setSize, onNotice: setNotice, onFeed
           <ChartCard name="Focused" panel="focused" size={sizes.focused} onSize={setSize}
             read={focused?.price != null ? [side(focused.price, focused.emas[0]?.at(-1) ?? null, "13 EMA"), side(focused.price, focused.levels.PDH, "PDH"), side(focused.price, focused.levels.PDL, "PDL")].filter(Boolean).join(" · ") : waiting}
             facts={focused ? levelText(focused.levels) : ""}
-            legend={<><span><span className="text-ema-13">▬</span> 13</span><span><span className="text-ema-48">▬</span> 48</span><span><span className="text-ema-200">▬</span> 200 EMA</span><span><span className="text-short">━</span> PMH / PML</span><span><span className="text-ema-48">━</span> PDH / PDL</span></>}>
+            legend={<><span><span className="text-ema-13">▬</span> 13</span><span><span className="text-ema-48">▬</span> 48</span><span><span className="text-ema-200">▬</span> 200 EMA</span><span><span className="text-short">━</span> PMH / PML</span><span><span className="text-ema-48">━</span> PDH / PDL</span><span><span className="text-zone-edge">▁</span> zones</span></>}>
             <TrioChart name={`${symbol} Focused`} viewKey={`${symbol}:${sizes.focused}`} title={`${symbol} Focused ${sizes.focused}-minute candles with the 13, 48 and 200 EMA and PDH, PDL, PMH, PML`} empty={waiting || "No session candles yet."}
               bars={focused?.bars ?? []}
+              zones={focused?.zones.map((z) => ({ t: z.t, top: z.top, bottom: z.bottom, edge: z.kind === "R" ? "top" as const : "bottom" as const })) ?? []}
               lines={focused ? [{ key: "200", values: focused.emas[2] ?? [], cls: "stroke-ema-200" }, { key: "48", values: focused.emas[1] ?? [], cls: "stroke-ema-48" }, { key: "13", values: focused.emas[0] ?? [], cls: "stroke-ema-13", width: 2 }] : []}
               levels={focused ? levelLines(focused.levels, ["stroke-short fill-short", "stroke-short fill-short"], "stroke-ema-48 fill-ema-48") : []} />
           </ChartCard>

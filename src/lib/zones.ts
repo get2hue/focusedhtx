@@ -1,0 +1,87 @@
+// Daily zones for the Focused chart (the user's rule sheet, Dec 15 2026). Display only: no entry,
+// target or alert reads them. A mirror of this file runs inside the dashboard file (DAILY_ZONES block);
+// `src/test/daily-zones.test.ts` runs both on the same candles.
+export type ZBar = { t: number; o: number; h: number; l: number; c: number; day: string };
+/** `kind` is what the zone formed as and never changes (the box does not move); `role` flips when it breaks. */
+export type Zone = { kind: "R" | "S"; map: boolean; top: number; bottom: number; t: number; role: "R" | "S"; broken: boolean; wasBroken: boolean };
+export const ZONE_RULES = {
+  /** A body edge at or beyond the wick leaves a zone this tall (% of price) inside the wick. */
+  minHeightPct: 0.05,
+  /** A rejection or bounce stands out from this many candles on each side. */
+  wing: 2,
+  /** Zones read 15-minute candles. */
+  candleSec: 900,
+} as const;
+
+/** The wick of candle `i` to the body of the next candle of its session (its own body on the session's last candle). */
+function zoneAt(bars: readonly ZBar[], i: number, kind: "R" | "S", map: boolean): Zone {
+  const b = bars[i]!, after = bars[i + 1], n = after && after.day === b.day ? after : b, min = ZONE_RULES.minHeightPct / 100;
+  if (kind === "R") {
+    const edge = Math.max(n.o, n.c);
+    return { kind, map, top: b.h, bottom: edge >= b.h ? b.h * (1 - min) : edge, t: b.t, role: "R", broken: false, wasBroken: false };
+  }
+  const edge = Math.min(n.o, n.c);
+  return { kind, map, top: edge <= b.l ? b.l * (1 + min) : edge, bottom: b.l, t: b.t, role: "S", broken: false, wasBroken: false };
+}
+/** One confirmed 15-minute close: beyond the far edge breaks and flips the zone, back inside makes it live again. */
+function stepZone(z: Zone, close: number) {
+  const beyond = z.role === "R" ? close > z.top : close < z.bottom;
+  if (!z.broken) {
+    if (beyond) { z.broken = true; z.wasBroken = true; z.role = z.role === "R" ? "S" : "R"; }
+  } else if (close >= z.bottom && close <= z.top) z.broken = false;
+  else if (beyond) z.role = z.role === "R" ? "S" : "R";
+}
+function stands(bars: readonly ZBar[], i: number, kind: "R" | "S"): boolean {
+  for (let k = 1; k <= ZONE_RULES.wing; k++) {
+    const a = bars[i - k], b = bars[i + k], me = bars[i]!;
+    if (!a || !b) return false;
+    if (kind === "R" ? a.h >= me.h || b.h >= me.h : a.l <= me.l || b.l <= me.l) return false;
+  }
+  return true;
+}
+
+/**
+ * The zones to draw for the session `today`. `bars` are confirmed regular-session 15-minute candles,
+ * oldest first, of every session in hand (today's included). First yesterday's two map zones (always),
+ * then the target zones: rejections above yesterday's high and bounces below yesterday's low that
+ * were never broken before today's open; a zone that breaks today stays, with its role flipped.
+ */
+export function dailyZones(bars: readonly ZBar[], today: string): Zone[] {
+  const start = bars.findIndex((b) => b.day >= today), ti = start < 0 ? bars.length : start;
+  if (ti === 0) return [];
+  const yDay = bars[ti - 1]!.day;
+  let hi = -1, lo = -1;
+  for (let i = ti - 1; i >= 0 && bars[i]!.day === yDay; i--) {
+    if (hi < 0 || bars[i]!.h >= bars[hi]!.h) hi = i;
+    if (lo < 0 || bars[i]!.l <= bars[lo]!.l) lo = i;
+  }
+  const yh = bars[hi]!.h, yl = bars[lo]!.l, w = ZONE_RULES.wing;
+  const map = [zoneAt(bars, hi, "R", true), zoneAt(bars, lo, "S", true)];
+  let targets: Zone[] = [];
+  for (let j = 0; j < bars.length; j++) {
+    if (j === ti) targets = targets.filter((z) => !z.wasBroken);
+    const close = bars[j]!.c;
+    for (const z of targets) stepZone(z, close);
+    if (j >= ti) for (const z of map) stepZone(z, close);
+    // The candle two back is now known to stand out (or not) from the two after it.
+    const i = j - w;
+    if (i < w) continue;
+    for (const kind of ["R", "S"] as const) {
+      if (kind === "R" ? bars[i]!.h <= yh : bars[i]!.l >= yl) continue;
+      if (!stands(bars, i, kind)) continue;
+      const z = zoneAt(bars, i, kind, false);
+      for (let k = i + 1; k <= j; k++) stepZone(z, bars[k]!.c);
+      // Never two live zones stacked on one side: the newer one stays.
+      targets = targets.filter((o) => o.kind !== kind || o.broken || o.top < z.bottom || o.bottom > z.top);
+      targets.push(z);
+    }
+  }
+  if (ti === bars.length) targets = targets.filter((z) => !z.wasBroken);
+  return [...map, ...targets];
+}
+
+/** Older sessions from the 15-minute history in front of the live feed's own candles. */
+export function withZoneHistory(history: readonly ZBar[], live: readonly ZBar[]): ZBar[] {
+  const first = live[0]?.day;
+  return first ? [...history.filter((b) => b.day < first), ...live] : [...history];
+}

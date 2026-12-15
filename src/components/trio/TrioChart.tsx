@@ -10,15 +10,17 @@ import { clock, et } from "@/lib/elly/engine";
 export type ChartBarLike = { t: number; o: number; h: number; l: number; c: number };
 export type ChartLine = { key: string; values: (number | null)[]; cls: string; width?: number; dash?: string };
 export type ChartLevel = { p: number; label: string; cls: string; dash?: string };
+/** A price zone drawn behind the candles from the candle that made it (`t`) to the newest candle; `edge` is its wick side. */
+export type ChartZone = { t: number; top: number; bottom: number; edge: "top" | "bottom" };
 export type ChartMark = { i: number; up: boolean; price: number; text: string };
 export type ChartBox = { fromI: number; top: number; floor: number; cb: number; contacts: { i: number; kind: "H" | "L"; price: number }[]; space?: { a: number; b: number } | undefined };
 
 const px = (n: number) => (n >= 1000 ? n.toFixed(1) : n.toFixed(2));
 const TOOL = "h-7 min-w-7 rounded-full border border-border bg-muted px-2.5 text-[12.5px] font-semibold text-muted-foreground hover:text-foreground disabled:opacity-40";
 
-export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [], marks = [], box, empty }: {
+export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [], marks = [], zones = [], box, empty }: {
   title: string; /** Short name for the zoom controls, e.g. "SPY Focused". */ name: string; /** A new ticker or candle size returns the chart to its locked whole view. */ viewKey: string;
-  bars: ChartBarLike[]; lines?: ChartLine[]; levels?: ChartLevel[]; marks?: ChartMark[]; box?: ChartBox | undefined; empty: string;
+  bars: ChartBarLike[]; lines?: ChartLine[]; levels?: ChartLevel[]; marks?: ChartMark[]; zones?: ChartZone[]; box?: ChartBox | undefined; empty: string;
 }) {
   const [holder, W, snap] = useCrispBox<HTMLDivElement>(420, 200);
   const clip = useId().replace(/[^a-zA-Z0-9]/g, "");
@@ -76,6 +78,16 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
     ticks.push({ i, text: seenDay && day !== seenDay ? `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}` : clock(bars[i]!.t) });
     seenDay = day;
   }
+  // Zones never set the price scale: one beyond the candles is clipped at the chart edge or left out.
+  const zoneEnd = Math.round(Math.min(W - padR, padL + (bars.length - view.startIndex) * step));
+  const zoneBoxes = zones.flatMap((z) => {
+    const top = y(z.top), bottom = y(z.bottom);
+    if (bottom < 0 || top > H - axis) return [];
+    let i = 0;
+    while (i + 1 < bars.length && bars[i + 1]!.t <= z.t) i++;
+    const from = Math.round(Math.max(0, padL + (i - view.startIndex) * step));
+    return from < zoneEnd ? [{ key: `${z.t}${z.edge}`, from, top, h: Math.max(1, bottom - top), line: Math.round(z.edge === "top" ? top : bottom) }] : [];
+  });
   const boxX = box ? Math.max(0, Math.round(padL + (box.fromI - view.startIndex) * step)) : 0;
   const move = (next: ChartView) => { const vp = clampView(next, def); setZoom(isDefaultView(vp, def) ? null : { vp, def }); };
   onWheel.current = (e) => {
@@ -95,6 +107,12 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
         className={`block select-none rounded-md bg-chart-surface ring-1 ring-inset ring-border ${zoomOn ? "cursor-grab active:cursor-grabbing" : ""}`}>
         <defs><clipPath id={clip}><rect x={0} y={0} width={W - padR} height={H - axis} /></clipPath></defs>
         <g clipPath={`url(#${clip})`}>
+          {zoneBoxes.map((z) => (
+            <g key={z.key} data-zone={z.key} shapeRendering="crispEdges">
+              <rect x={z.from} y={z.top} width={zoneEnd - z.from} height={z.h} className="fill-zone" />
+              <rect x={z.from} y={z.line} width={zoneEnd - z.from} height={1} className="fill-zone-edge" />
+            </g>
+          ))}
           {box && <>
             {box.space && <rect x={0} width={W - padR} y={Math.round(Math.min(y(box.space.a), y(box.space.b)))} height={Math.max(1, Math.round(Math.abs(y(box.space.a) - y(box.space.b))))} className="fill-brand/10" />}
             <rect x={boxX + 0.5} y={Math.round(y(box.top)) + 0.5} width={Math.max(1, W - padR - boxX - 1)} height={Math.max(1, Math.round(y(box.floor) - y(box.top)))} strokeWidth={1} className="fill-foreground/5 stroke-foreground/60" />

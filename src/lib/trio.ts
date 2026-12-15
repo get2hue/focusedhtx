@@ -3,6 +3,7 @@
 // strategy engines; nothing here decides a trade.
 import { DEFAULT_SETTINGS, ELLY_CONFIG } from "./elly/config";
 import { analyze, et, type Analysis, type EBar } from "./elly/engine";
+import { dailyZones, withZoneHistory, ZONE_RULES, type ZBar, type Zone } from "./zones";
 import { aggregate, analyzeTf, applyHourlyEntries, type Bar, type Signal, type Structure, type Tf, type TfBar } from "./potter/engine";
 
 export const TRIO = {
@@ -69,12 +70,16 @@ export function sessionDay(five: readonly EBar[]): string | null {
   return null;
 }
 
-export type FocusedView = { day: string | null; bars: Candle[]; emas: number[][]; levels: Levels; price: number | null };
-/** Focused's chart: the session's candles with the 13 / 48 / 200 EMA and the four levels. */
-export function focusedView(fiveMin: readonly EBar[], daily: readonly EBar[], minutes: number): FocusedView {
+export type FocusedView = { day: string | null; bars: Candle[]; emas: number[][]; levels: Levels; price: number | null; zones: Zone[] };
+/**
+ * Focused's chart: the session's candles with the 13 / 48 / 200 EMA, the four levels and the daily
+ * zones. The zones always read confirmed 15-minute candles (closed by `nowSec`), whatever size is
+ * drawn, with older sessions from `history` (`loadZoneHistory`).
+ */
+export function focusedView(fiveMin: readonly EBar[], daily: readonly EBar[], minutes: number, history: readonly ZBar[] = [], nowSec = Infinity): FocusedView {
   const five = withoutAfterHours(fiveMin), day = sessionDay(five);
   const levels: Levels = { PDH: null, PDL: null, PMH: null, PML: null };
-  if (!day) return { day, bars: [], emas: [], levels, price: null };
+  if (!day) return { day, bars: [], emas: [], levels, price: null, zones: [] };
   const upTo = five.filter((b) => et(b.t).day <= day);
   const all = candlesOf(upTo, minutes), closes = all.map((b) => b.c);
   const emaAll = TRIO.focusedEmas.map((p) => emaOf(closes, p));
@@ -92,7 +97,9 @@ export function focusedView(fiveMin: readonly EBar[], daily: readonly EBar[], mi
     if (e.day !== day || e.min < C.pmStart || e.min >= C.open) continue;
     levels.PMH = Math.max(levels.PMH ?? b.h, b.h); levels.PML = Math.min(levels.PML ?? b.l, b.l);
   }
-  return { day, bars: keep.map((i) => all[i]!), emas: emaAll.map((e) => keep.map((i) => e[i]!)), levels, price: upTo.at(-1)?.c ?? null };
+  const quarters = candlesOf(upTo.filter((b) => inSession(et(b.t).min)), ZONE_RULES.candleSec / 60).filter((b) => b.t + ZONE_RULES.candleSec <= nowSec);
+  const zones = dailyZones(withZoneHistory(history, quarters), day);
+  return { day, bars: keep.map((i) => all[i]!), emas: emaAll.map((e) => keep.map((i) => e[i]!)), levels, price: upTo.at(-1)?.c ?? null, zones };
 }
 
 export type Entry = { i: number; up: boolean; price: number; at: number };

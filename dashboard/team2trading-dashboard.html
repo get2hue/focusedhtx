@@ -1037,6 +1037,8 @@
     ema200: "#e53935",
     pmLevel: "#e53935",
     pdLevel: "#9c27b0",
+    zoneFill: "rgba(71, 78, 89, 0.17)",
+    zoneEdge: "#2f6fed",
     pdZoneFill: "rgba(156, 39, 176, 0.08)",
     pdZoneBorder: "rgba(156, 39, 176, 0.36)",
     resistanceFill: "rgba(242, 54, 69, 0.07)",
@@ -1066,6 +1068,8 @@
     entryShort: "#ff5967",
     candleUp: "#2ed6b2",
     candleDown: "#ff6578",
+    zoneFill: "rgba(148, 158, 172, 0.2)",
+    zoneEdge: "#6ea8ff",
     ema13: "#ffb74d",
     ema48: "#dd87ef",
     pdLevel: "#dd87ef",
@@ -1507,6 +1511,85 @@
     return buckets;
   }
 
+  /*DAILY_ZONES_START*/
+  // Daily zones (display only). Mirror of src/lib/zones.ts; src/test/daily-zones.test.ts runs both.
+  const ZONE_RULES = {
+    /** A body edge at or beyond the wick leaves a zone this tall (% of price) inside the wick. */
+    minHeightPct: 0.05,
+    /** A rejection or bounce stands out from this many candles on each side. */
+    wing: 2,
+    /** Zones read 15-minute candles. */
+    candleSec: 900,
+  };
+
+  /** The wick of candle `i` to the body of the next candle of its session (its own body on the session's last candle). */
+  function zoneAt(bars, i, kind, map) {
+    const b = bars[i], after = bars[i + 1], n = after && after.day === b.day ? after : b, min = ZONE_RULES.minHeightPct / 100;
+    if (kind === "R") {
+      const edge = Math.max(n.o, n.c);
+      return { kind, map, top: b.h, bottom: edge >= b.h ? b.h * (1 - min) : edge, t: b.t, role: "R", broken: false, wasBroken: false };
+    }
+    const edge = Math.min(n.o, n.c);
+    return { kind, map, top: edge <= b.l ? b.l * (1 + min) : edge, bottom: b.l, t: b.t, role: "S", broken: false, wasBroken: false };
+  }
+  /** One confirmed 15-minute close: beyond the far edge breaks and flips the zone, back inside makes it live again. */
+  function stepZone(z, close) {
+    const beyond = z.role === "R" ? close > z.top : close < z.bottom;
+    if (!z.broken) {
+      if (beyond) { z.broken = true; z.wasBroken = true; z.role = z.role === "R" ? "S" : "R"; }
+    } else if (close >= z.bottom && close <= z.top) z.broken = false;
+    else if (beyond) z.role = z.role === "R" ? "S" : "R";
+  }
+  function stands(bars, i, kind) {
+    for (let k = 1; k <= ZONE_RULES.wing; k++) {
+      const a = bars[i - k], b = bars[i + k], me = bars[i];
+      if (!a || !b) return false;
+      if (kind === "R" ? a.h >= me.h || b.h >= me.h : a.l <= me.l || b.l <= me.l) return false;
+    }
+    return true;
+  }
+
+  /**
+   * The zones to draw for the session `today`. `bars` are confirmed regular-session 15-minute candles,
+   * oldest first, of every session in hand (today's included). First yesterday's two map zones (always),
+   * then the target zones: rejections above yesterday's high and bounces below yesterday's low that
+   * were never broken before today's open; a zone that breaks today stays, with its role flipped.
+   */
+  function dailyZones(bars, today) {
+    const start = bars.findIndex((b) => b.day >= today), ti = start < 0 ? bars.length : start;
+    if (ti === 0) return [];
+    const yDay = bars[ti - 1].day;
+    let hi = -1, lo = -1;
+    for (let i = ti - 1; i >= 0 && bars[i].day === yDay; i--) {
+      if (hi < 0 || bars[i].h >= bars[hi].h) hi = i;
+      if (lo < 0 || bars[i].l <= bars[lo].l) lo = i;
+    }
+    const yh = bars[hi].h, yl = bars[lo].l, w = ZONE_RULES.wing;
+    const map = [zoneAt(bars, hi, "R", true), zoneAt(bars, lo, "S", true)];
+    let targets = [];
+    for (let j = 0; j < bars.length; j++) {
+      if (j === ti) targets = targets.filter((z) => !z.wasBroken);
+      const close = bars[j].c;
+      for (const z of targets) stepZone(z, close);
+      if (j >= ti) for (const z of map) stepZone(z, close);
+      // The candle two back is now known to stand out (or not) from the two after it.
+      const i = j - w;
+      if (i < w) continue;
+      for (const kind of ["R", "S"]) {
+        if (kind === "R" ? bars[i].h <= yh : bars[i].l >= yl) continue;
+        if (!stands(bars, i, kind)) continue;
+        const z = zoneAt(bars, i, kind, false);
+        for (let k = i + 1; k <= j; k++) stepZone(z, bars[k].c);
+        // Never two live zones stacked on one side: the newer one stays.
+        targets = targets.filter((o) => o.kind !== kind || o.broken || o.top < z.bottom || o.bottom > z.top);
+        targets.push(z);
+      }
+    }
+    if (ti === bars.length) targets = targets.filter((z) => !z.wasBroken);
+    return [...map, ...targets];
+  }
+  /*DAILY_ZONES_END*/
+
   // ---------- Flag Pattern Detector ----------
   function detectFlags(bars, pdh, pdl) {
     const flags = [];
@@ -1757,7 +1840,7 @@
   }
   /*ENTRY_ENGINE_END*/
 
-  function analyzeTicker(symbol, bars1m, fanPct, daily, sessionDate) {
+  function analyzeTicker(symbol, bars1m, fanPct, daily, sessionDate, zoneHist) {
     const nowEt = getEtParts(Math.floor(Date.now() / 1000));
     // After-hours trading (an earnings move after the bell) is never the price or the state of a
     // ticker: the newest bar is the last premarket or regular-session one.
@@ -2219,6 +2302,12 @@
       pdlZone,
       resistanceZone,
       supportZone,
+      // Drawn zones only (the user's zone sheet): confirmed regular-session 15min candles, older sessions from the 60-day history.
+      dailyZones: (() => {
+        const live = bars15m.filter((b) => b.session === "regular" && b.closed).map((b) => ({ t: b.ts, o: b.open, h: b.high, l: b.low, c: b.close, day: b.dateKey }));
+        const first = live.length ? live[0].day : null;
+        return dailyZones(first && zoneHist ? zoneHist.filter((b) => b.day < first).concat(live) : live, todayDate);
+      })(),
       nextTargetAbove: getNextTargetAbove(lastPrice),
       nextTargetBelow: getNextTargetBelow(lastPrice),
       levels,
@@ -2384,7 +2473,21 @@
       }
     }
 
-    // 1d. Support/resistance zones are not drawn; they are listed under Key levels.
+    // 1d. Daily zones, behind everything: grey box from the candle that made it to the current bar, clipped
+    // at the chart edge (they never set the price scale), a thin blue line on the wick edge, no label.
+    if (tf !== "2m" && candles.length && analysis.dailyZones) {
+      const zoneEnd = Math.min(plotRight, indexToX(candles.length - 1, vp, m) + slotWidth * 0.5);
+      for (const z of analysis.dailyZones) {
+        const zTop = priceToY(z.top, range, plotTop, plotHeight), zBot = priceToY(z.bottom, range, plotTop, plotHeight);
+        if (zBot < plotTop || zTop > plotBottom) continue;
+        const zStart = Math.max(plotLeft, indexToX(Math.max(0, findBarIndexByTs(candles, z.t)), vp, m) - slotWidth * 0.5);
+        if (zStart >= zoneEnd) continue;
+        ctx.fillStyle = CHART_COLORS.zoneFill;
+        ctx.fillRect(zStart, zTop, zoneEnd - zStart, Math.max(1, zBot - zTop));
+        ctx.fillStyle = CHART_COLORS.zoneEdge;
+        ctx.fillRect(zStart, Math.round(z.kind === "R" ? zTop : zBot), zoneEnd - zStart, 1);
+      }
+    }
 
     // 1e. Live Flag Channels
     // The 2-minute chart stays quiet: no flag channels, only the levels that broke, and the 13 EMA leading.
@@ -3166,7 +3269,7 @@
 
   // ---------- Free Yahoo Finance Fetch Chain + Relays + Cache ----------
   function buildYahooRoutes(symbol, range) {
-    const yq = range === "daily" ? "range=10d&interval=1d" : `range=${range}&interval=1m&includePrePost=true`;
+    const yq = range === "daily" ? "range=10d&interval=1d" : range === "zones-15" ? "range=60d&interval=15m" : `range=${range}&interval=1m&includePrePost=true`;
     const q1 = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?${yq}`;
     const q2 = `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?${yq}`;
     const routes = [];
@@ -3276,8 +3379,53 @@
     return null;
   }
 
+  // Sixty days of regular-session 15min candles for the daily zones. A reply that is not 15 minutes
+  // apart (an address that does not know this feed answers with minute bars) is refused.
+  const ZONE_HIST_MAX_AGE_MS = 6 * 60 * 60 * 1000, ZONE_HIST_RETRY_MS = 10 * 60 * 1000;
+  function zoneHistoryFromJson(json) {
+    const res = json && json.chart && json.chart.result && json.chart.result[0];
+    const q = res && res.indicators && res.indicators.quote && res.indicators.quote[0];
+    if (!q || !Array.isArray(res.timestamp)) return null;
+    const out = [];
+    let steps = 0, quarter = 0;
+    res.timestamp.forEach((ts, i) => {
+      const o = q.open[i], h = q.high[i], l = q.low[i], c = q.close[i];
+      if (![ts, o, h, l, c].every(Number.isFinite)) return;
+      const p = getEtParts(ts);
+      if (p.minOfDay < 570 || p.minOfDay >= 960) return;
+      const prev = out[out.length - 1];
+      if (prev && prev.day === p.dateKey) { steps++; if (ts - prev.t === ZONE_RULES.candleSec) quarter++; }
+      out.push({ t: ts, o, h, l, c, day: p.dateKey });
+    });
+    return steps > 0 && quarter / steps > 0.9 ? out : null;
+  }
+  async function fetchZoneHistory(symbol) {
+    for (const r of buildYahooRoutes(symbol, "zones-15").slice(0, 2)) {
+      try {
+        const bars = zoneHistoryFromJson(await fetchWithTimeout(r.url, 9000));
+        if (bars) return bars;
+      } catch {
+        // try the next route
+      }
+    }
+    return null;
+  }
+  // Asked for once per ticker with a card, off the price path: zones are redrawn when it arrives.
+  function wantZoneHistory(symbol) {
+    const t = state.tickers[symbol];
+    if (!t || !t.dom || t.zonePending || (t.zoneHistAt && Date.now() - t.zoneHistAt < (t.zoneHist ? ZONE_HIST_MAX_AGE_MS : ZONE_HIST_RETRY_MS))) return;
+    t.zonePending = fetchZoneHistory(symbol).then((bars) => {
+      t.zonePending = null;
+      t.zoneHistAt = Date.now();
+      if (!bars) return;
+      t.zoneHist = bars;
+      recomputeSymbol(symbol);
+    }, () => { t.zonePending = null; t.zoneHistAt = Date.now(); });
+  }
+
   async function fetchSymbolData(symbol) {
     const t = state.tickers[symbol];
+    wantZoneHistory(symbol);
     // After the first full load, an update only downloads today's bars.
     const incremental = Boolean(t && t.slim && t.slimAt && Date.now() - t.slimAt < INCREMENTAL_MAX_AGE_MS);
     const routes = buildYahooRoutes(symbol, incremental ? "1d" : "5d");
@@ -3617,6 +3765,7 @@
       };
 
       tState.dom.freshRetry.addEventListener("click", () => refreshAll());
+      wantZoneHistory(sym);
 
       // Timeframe toggle
       panel.querySelectorAll(".tf-tab").forEach((btn) => {
@@ -4436,7 +4585,7 @@
     const clean = despikeBars(bars1m);
     clampToExchange(clean, figures);
     extendToExchange(clean, figures);
-    const analysis = analyzeTicker(symbol, clean, settings.fanPct, t.daily, sessionDateOf(t));
+    const analysis = analyzeTicker(symbol, clean, settings.fanPct, t.daily, sessionDateOf(t), t.zoneHist);
     const firstLoad = !t.analysis;
     t.issues = verifyAgainstExchange(analysis, figures, nowEtInfo());
     // Today's high and low shown on the card are the exchange's own once they are in.
@@ -4460,18 +4609,21 @@
     processEvents(t.analysis.events, firstLoad && !PINNED_SYMBOLS.includes(symbol));
   }
 
+  function recomputeSymbol(sym) {
+    const t = state.tickers[sym];
+    let bars = t.rawBars1m;
+    if (!bars && t.slim) { try { bars = parseYahooChartJson(t.slim, sym).bars1m; } catch { bars = null; } }
+    if (!bars) return;
+    const clean = despikeBars(bars);
+    clampToExchange(clean, exchangeFigures(t));
+    extendToExchange(clean, exchangeFigures(t));
+    t.analysis = analyzeTicker(sym, clean, settings.fanPct, t.daily, sessionDateOf(t), t.zoneHist);
+    redrawPanel(sym);
+    processEvents(t.analysis.events);
+  }
   function recomputeAllFromMemory() {
     for (const sym of SYMBOLS) {
-      const t = state.tickers[sym];
-      let bars = t.rawBars1m;
-      if (!bars && t.slim) { try { bars = parseYahooChartJson(t.slim, sym).bars1m; } catch { bars = null; } }
-      if (!bars) continue;
-      const clean = despikeBars(bars);
-      clampToExchange(clean, exchangeFigures(t));
-      extendToExchange(clean, exchangeFigures(t));
-      t.analysis = analyzeTicker(sym, clean, settings.fanPct, t.daily, sessionDateOf(t));
-      redrawPanel(sym);
-      processEvents(t.analysis.events);
+      recomputeSymbol(sym);
     }
     layoutAll();
   }
