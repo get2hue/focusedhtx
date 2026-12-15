@@ -1044,6 +1044,7 @@
     aPlusRing: "#f5b301",
     candleUp: "#089981",
     candleDown: "#f23645",
+    candleEdge: "#000000",
     ema13: "#ff9800",
     ema48: "#9c27b0",
     ema200: "#e53935",
@@ -1082,6 +1083,7 @@
     entryShort: "#ff5967",
     candleUp: "#2ed6b2",
     candleDown: "#ff6578",
+    candleEdge: "#ffffff",
     zoneFill: "rgba(148, 158, 172, 0.2)",
     zoneRes: "rgba(255, 110, 122, 0.24)",
     zoneSup: "rgba(62, 210, 150, 0.22)",
@@ -2616,14 +2618,19 @@
       if ((bodyPx - wickPx) % 2) bodyPx += 1; // keeps the wick exactly in the middle
       const bodyLeft = Math.round(indexToX(i, vp, m) * snapPx - bodyPx / 2);
       const wickTop = Math.round(yH * snapY), wickBot = Math.max(wickTop + 1, Math.round(yL * snapY));
-      ctx.fillStyle = col;
+      // The wick and the body's border take the outline colour (black; white on a dark chart background).
+      ctx.fillStyle = CHART_COLORS.candleEdge;
       ctx.globalAlpha = tight ? 0.85 : 1;
       ctx.fillRect((bodyLeft + (bodyPx - wickPx) / 2) / snapPx, wickTop / snapY, wickPx / snapPx, (wickBot - wickTop) / snapY);
       ctx.globalAlpha = 1;
 
       const topPx = Math.round(Math.min(yO, yCl) * snapY);
       const hPx = Math.max(Math.round(1.5 * snapY), Math.round(Math.abs(yCl - yO) * snapY));
+      // A body too small to hold a border keeps its own colour, so its direction stays readable.
+      const edged = bodyPx >= 3 && hPx >= 3;
+      ctx.fillStyle = edged ? CHART_COLORS.candleEdge : col;
       ctx.fillRect(bodyLeft / snapPx, topPx / snapY, bodyPx / snapPx, hPx / snapY);
+      if (edged) { ctx.fillStyle = col; ctx.fillRect((bodyLeft + 1) / snapPx, (topPx + 1) / snapY, (bodyPx - 2) / snapPx, (hPx - 2) / snapY); }
     }
 
     // 1i. Entries are not drawn on the chart at all; the card and the alert banner spell them out.
