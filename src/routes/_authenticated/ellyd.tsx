@@ -6,7 +6,7 @@ import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag, u
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { customMarketSymbol } from "@/lib/market-symbol";
-import { steadyOrder, WATCH_PAGE_SIZE, watchPage, type Slot } from "@/lib/elly/watch-page";
+import { readinessOf, steadyOrder, type Readiness, type Slot } from "@/lib/elly/watch-page";
 import { alignedDir, knownMoverHistory, liftAligned, loadMoverHistory, MOVER_HISTORY, trendsOf, withLive, type Trend, type Trends } from "@/lib/elly/mover-timeframes";
 import { filterMovers, type MoverStage, type MoverSort } from "@/lib/elly/mover-filters";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -218,7 +218,7 @@ function EllyPage() {
   const [chartDraft, setChartDraft] = useState("");
   const [chartError, setChartError] = useState("");
   const [tradeFolded, setTradeFolded] = useState(false);
-  const [watchPages, setWatchPages] = useState({ LONG: 0, SHORT: 0, SAVED: 0 });
+  const [watchShow, setWatchShow] = useState<"ALL" | Readiness>("ALL");
   // Tapping Calls or Puts folds that list so the other one moves up; tapping it again brings it back.
   const [watchFolded, setWatchFolded] = useState<"LONG" | "SHORT" | null>(null);
   const [note, setNote] = useState("");
@@ -732,13 +732,13 @@ function EllyPage() {
         </section>
         {bestView === "EVERY" && !tradeFolded && allSetups}
 
-        <div ref={detailRef} className="grid scroll-mt-3 items-stretch gap-4 md:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[240px_minmax(0,1fr)]">
-          <aside aria-label="My watchlist" className="min-w-0 overflow-hidden rounded-lg border border-edge bg-card shadow-box">
+        <div ref={detailRef} className="grid scroll-mt-3 items-stretch gap-4 md:grid-cols-[250px_minmax(0,1fr)] lg:grid-cols-[280px_minmax(0,1fr)]">
+          <aside aria-label="My watchlist" className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-edge bg-card shadow-box">
             <div className="grid gap-2 border-b border-divider p-3">
               <div className="flex items-center justify-between gap-2"><h2 className="text-base font-bold">Watchlist</h2><div className="flex items-center gap-1"><span className="text-xs font-semibold tabular-nums text-muted-foreground">{ripeWatchlist.length} ripe</span><Button variant="ghost" size="icon" className="size-7 shrink-0 text-brand" aria-label={watchFiltersFolded ? "Show watchlist filters" : "Hide watchlist filters"} aria-expanded={!watchFiltersFolded} aria-controls="watchlist-controls" onClick={() => setWatchFiltersFolded((value) => !value)}>{watchFiltersFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button></div></div>
-              {watchFiltersFolded && <p className="text-xs leading-relaxed text-muted-foreground">{VIEWS.find(([value]) => value === bestView)?.[1]} · {CAPS.find(([value]) => value === bestCap)?.[1]}<br />{BEST_SORTS.find(([value]) => value === bestSort)?.[1]}</p>}
+              {watchFiltersFolded && <p className="truncate text-xs text-muted-foreground">{VIEWS.find(([value]) => value === bestView)?.[1]} · {CAPS.find(([value]) => value === bestCap)?.[1]} · {BEST_SORTS.find(([value]) => value === bestSort)?.[1]}</p>}
               <div id="watchlist-controls" hidden={watchFiltersFolded}>
-            <div role="group" aria-label="Setup filters" className="grid w-full min-w-0 grid-cols-1 gap-2">
+            <div role="group" aria-label="Setup filters" className="grid w-full min-w-0 grid-cols-2 gap-2 [&>*:first-child]:col-span-2">
             <Select value={bestView} onValueChange={(value) => {
               const option = VIEWS.find(([key]) => key === value);
               if (!option) return;
@@ -780,36 +780,52 @@ function EllyPage() {
               </form>
               </div>
             </div>
-            <div className="p-2">
+            {(() => {
+              // Every confirmed ticker is listed (no pages): compact rows that say what to do now, scrolling inside the card.
+              const setupOf = new Map(ripeWatchlist.map((r) => [r.symbol, r]));
+              const all = [...new Set([...ripeWatchlist.map((r) => r.symbol), ...extras, ...(picked && bySymbol.has(picked) ? [picked] : [])])];
+              const stateOf = (symbol: string) => readinessOf(setupOf.get(symbol)?.status, bySymbol.get(symbol)?.state);
+              const count = (k: Readiness) => all.filter((x) => stateOf(x)?.key === k).length;
+              const shown = all.filter((x) => watchShow === "ALL" || stateOf(x)?.key === watchShow);
+              return <>
+                <div role="group" aria-label="Show which setups" className="grid grid-cols-3 gap-1 border-b border-divider p-2">
+                  {([["ALL", "All", all.length], ["NOW", "Act now", count("NOW")], ["WAIT", "Waiting", count("WAIT")]] as const).map(([key, label, n]) =>
+                    <button key={key} type="button" aria-pressed={watchShow === key} onClick={() => setWatchShow(key)} className={`grid rounded-md border px-1 py-1.5 text-center leading-tight ${watchShow === key ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-foreground hover:bg-muted"}`}>
+                      <span className="text-base font-extrabold tabular-nums">{n}</span><span className={`text-[11px] font-semibold ${watchShow === key ? "text-on-brand" : "text-muted-foreground"}`}>{label}</span>
+                    </button>)}
+                </div>
+                <div className="relative min-h-[28rem] flex-1">
+                <div data-testid="watch-scroll" className="absolute inset-0 overflow-y-auto px-2 pb-2">
               {([ ["LONG", "Calls"], ["SHORT", "Puts"], ["SAVED", "Saved tickers"] ] as const).map(([direction, label]) => {
-                const symbols = [...new Set([...ripeWatchlist.map((r) => r.symbol), ...extras, ...(picked && bySymbol.has(picked) ? [picked] : [])])].filter((symbol) => (ripeWatchlist.find((r) => r.symbol === symbol)?.dir ?? bySymbol.get(symbol)?.dir ?? "SAVED") === direction);
+                const symbols = shown.filter((symbol) => (setupOf.get(symbol)?.dir ?? bySymbol.get(symbol)?.dir ?? "SAVED") === direction);
                 if (!symbols.length && direction === "SAVED") return null;
-                const pages = Math.max(1, Math.ceil(symbols.length / WATCH_PAGE_SIZE));
-                const at = Math.min(watchPages[direction], pages - 1);
                 const shut = watchFolded === direction;
-                return <section key={direction} aria-label={`${label} watchlist`} className="mb-3">
-                  <h3 className={`mb-1 flex items-center justify-between border-b border-divider px-3 py-2 text-xs font-bold ${direction === "LONG" ? "text-long" : direction === "SHORT" ? "text-short" : "text-muted-foreground"}`}>{direction === "SAVED" ? <><span>{label}</span><span className="tabular-nums">{symbols.length}</span></> : <button type="button" aria-expanded={!shut} aria-label={`${shut ? "Show" : "Fold"} ${label} list`} onClick={() => setWatchFolded(shut ? null : direction)} className="-mx-3 -my-2 flex flex-1 items-center justify-between gap-2 rounded-md px-3 py-2 hover:bg-muted"><span>{direction === "LONG" ? "▲ " : "▼ "}{label}</span><span className="flex items-center gap-1 tabular-nums">{symbols.length}{shut ? <ChevronDown aria-hidden className="size-3.5" /> : <ChevronUp aria-hidden className="size-3.5" />}</span></button>}</h3>
-                  {!shut && !symbols.length && <p className="px-3 py-2 text-xs text-muted-foreground">No ripe {label.toLowerCase()}.</p>}
-                  {!shut && watchPage(symbols, at).map((symbol) => {
+                return <section key={direction} aria-label={`${label} watchlist`}>
+                  <h3 className={`sticky top-0 z-10 mb-1 flex items-center justify-between border-b border-divider bg-card px-3 py-2 text-xs font-bold ${direction === "LONG" ? "text-long" : direction === "SHORT" ? "text-short" : "text-muted-foreground"}`}>{direction === "SAVED" ? <><span>{label}</span><span className="tabular-nums">{symbols.length}</span></> : <button type="button" aria-expanded={!shut} aria-label={`${shut ? "Show" : "Fold"} ${label} list`} onClick={() => setWatchFolded(shut ? null : direction)} className="-mx-3 -my-2 flex flex-1 items-center justify-between gap-2 rounded-md px-3 py-2 hover:bg-muted"><span>{direction === "LONG" ? "▲ " : "▼ "}{label}</span><span className="flex items-center gap-1 tabular-nums">{symbols.length}{shut ? <ChevronDown aria-hidden className="size-3.5" /> : <ChevronUp aria-hidden className="size-3.5" />}</span></button>}</h3>
+                  {!shut && !symbols.length && <p className="px-3 py-2 text-xs text-muted-foreground">{watchShow === "ALL" ? `No ripe ${label.toLowerCase()}.` : `No ${label.toLowerCase()} here right now.`}</p>}
+                  {!shut && symbols.map((symbol) => {
                 const row = bySymbol.get(symbol);
                 const change = dayPct.get(symbol);
-                const setup = ripeWatchlist.find((r) => r.symbol === symbol);
+                const setup = setupOf.get(symbol);
                 const on = (picked || selected?.symbol) === symbol;
                 const gates = setup ? whyOf(setup, tone).gates : [];
-                return <Button key={symbol} variant="ghost" aria-pressed={on} onClick={() => openChart(symbol)} className={`mb-1 flex h-auto min-h-14 w-full justify-between gap-2 rounded-md px-3 py-2 ${on ? "bg-brand text-on-brand hover:bg-brand hover:text-on-brand" : "bg-transparent"}`}>
-                  <span className="grid min-w-0 gap-0.5 text-left"><span className="font-bold">{symbol}</span><span className={`text-xs ${on ? "text-on-brand" : "text-muted-foreground"}`}>{setup ? `${setup.dir === "LONG" ? "▲ Calls" : "▼ Puts"} · ${setup.status === "WAIT" ? "Wait" : setup.status === "PRE" ? "Premarket" : "At pullback"}` : row?.dir === "LONG" ? "▲ Calls" : row?.dir === "SHORT" ? "▼ Puts" : extras.includes(symbol) ? "Saved ticker" : "Open chart"}</span><GateBubbles gates={gates} long={setup?.dir === "LONG"} on={on} /></span>
-                  <span className="grid shrink-0 gap-0.5 text-right tabular-nums"><span className="font-semibold">{row?.price != null ? money(row.price) : "—"}</span>{change != null && <span className={`text-xs ${on ? "text-on-brand" : change >= 0 ? "text-long" : "text-short"}`}>{change >= 0 ? "+" : ""}{change.toFixed(2)}%</span>}</span>
+                const st = stateOf(symbol);
+                const long = (setup?.dir ?? row?.dir) === "LONG";
+                const away = setup?.status === "WAIT" && setup.live ? `${Math.abs(setup.live.fromPct).toFixed(1)}% extended` : "";
+                return <Button key={symbol} variant="ghost" aria-pressed={on} data-testid="watch-row" onClick={() => openChart(symbol)} className={`mb-0.5 grid h-auto w-full grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-0.5 rounded-md px-3 py-1.5 text-left ${on ? "bg-brand text-on-brand hover:bg-brand hover:text-on-brand" : "bg-transparent"}`}>
+                  <span className="flex min-w-0 items-center gap-2"><span className="font-bold">{symbol}</span>{st ? <span data-state={st.key} className={`truncate rounded-full px-2 py-px text-[11px] font-bold ${on ? "border border-on-brand text-on-brand" : st.key === "NOW" ? `text-background ${long ? "bg-long" : "bg-short"}` : "border border-pill text-muted-foreground"}`}>{st.word}</span> : <span className={`truncate text-[11px] ${on ? "text-on-brand" : "text-muted-foreground"}`}>{extras.includes(symbol) ? "Saved" : "Open chart"}</span>}</span>
+                  <span className="text-right font-semibold tabular-nums">{row?.price != null ? money(row.price) : "—"}</span>
+                  <span className="flex min-w-0 items-center gap-2"><GateBubbles gates={gates} long={long} on={on} />{away && <span className={`truncate text-[11px] ${on ? "text-on-brand" : "text-muted-foreground"}`}>{away}</span>}</span>
+                  <span className={`text-right text-xs tabular-nums ${on ? "text-on-brand" : change == null ? "" : change >= 0 ? "text-long" : "text-short"}`}>{change != null ? `${change >= 0 ? "+" : ""}${change.toFixed(2)}%` : ""}</span>
                 </Button>;
                   })}
-                  {!shut && pages > 1 && <nav aria-label={`${label} pages`} className="flex items-center justify-center gap-2 py-2">
-                    <Button variant="ghost" size="icon" aria-label={`Previous ${label}`} disabled={at === 0} onClick={() => setWatchPages((p) => ({ ...p, [direction]: at - 1 }))} className={ARROW}><ChevronLeft className="size-4" /></Button>
-                    <span className="text-xs tabular-nums text-muted-foreground">{at + 1} / {pages}</span>
-                    <Button variant="ghost" size="icon" aria-label={`Next ${label}`} disabled={at === pages - 1} onClick={() => setWatchPages((p) => ({ ...p, [direction]: at + 1 }))} className={ARROW}><ChevronRight className="size-4" /></Button>
-                  </nav>}
                 </section>;
               })}
-              {!ripeWatchlist.length && !extras.length && <p className="px-2 py-3 text-[13px] text-muted-foreground">No confirmed ripe tickers yet.</p>}
-            </div>
+              {!all.length && <p className="px-2 py-3 text-[13px] text-muted-foreground">No confirmed ripe tickers yet.</p>}
+                </div>
+                </div>
+              </>;
+            })()}
           </aside>
           <div aria-label="Selected ticker chart" className="grid min-w-0 [&>div]:h-full">
           {bestView === "MAG7" ? (

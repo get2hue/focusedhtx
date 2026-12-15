@@ -28,3 +28,17 @@ export function steadyOrder<T>(previous: readonly Slot<T>[], sorted: readonly Sl
   });
   return out;
 }
+
+export type Readiness = "NOW" | "WAIT";
+/**
+ * Display only: what a watchlist row asks of the user right now, from the scan status and the chart engine's state.
+ * NOW = an entry is on, or price is at its pullback; WAIT = every gate passes but there is nothing to do yet.
+ */
+export function readinessOf(status: "FRESH" | "TAP" | "WAIT" | "PRE" | undefined, engine: string | undefined): { key: Readiness; word: string } | null {
+  if (engine === "TRIGGERED") return { key: "NOW", word: "Entry on" };
+  if (status === "FRESH") return { key: "NOW", word: "At pullback" };
+  if (status === "TAP") return { key: "NOW", word: "8 EMA tap" };
+  if (status === "WAIT") return { key: "WAIT", word: "Wait" };
+  if (status === "PRE") return { key: "WAIT", word: "Premarket" };
+  return engine === "READY" ? { key: "NOW", word: "Get ready" } : null;
+}

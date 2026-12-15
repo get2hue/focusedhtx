@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { steadyOrder, watchPage, type Slot } from "@/lib/elly/watch-page";
+import { readinessOf, steadyOrder, watchPage, type Slot } from "@/lib/elly/watch-page";
 
 it("shows five watchlist tickers at a time without losing later matches", () => {
   const tickers = ["A", "B", "C", "D", "E", "F", "G"];
@@ -29,4 +29,13 @@ describe("EllyD steady watchlist order", () => {
     expect(keys(steadyOrder([slot("A"), slot("B"), slot("C")], [slot("A"), slot("C")]))).toEqual(["A", "C"]);
     expect(keys(steadyOrder([slot("A"), slot("B"), slot("C")], [slot("A"), slot("C")], new Set(["B"])))).toEqual(["A", "B", "C"]);
   });
+});
+
+it("a watchlist row is Act now at its pullback or with an entry on, Waiting while extended or before the open", () => {
+  expect(readinessOf("FRESH", "WATCH")?.key).toBe("NOW");
+  expect(readinessOf("TAP", undefined)?.key).toBe("NOW");
+  expect(readinessOf("WAIT", "TRIGGERED")).toEqual({ key: "NOW", word: "Entry on" });
+  expect(readinessOf("WAIT", "WATCH")?.key).toBe("WAIT");
+  expect(readinessOf("PRE", undefined)?.key).toBe("WAIT");
+  expect(readinessOf(undefined, "NONE")).toBeNull();
 });
