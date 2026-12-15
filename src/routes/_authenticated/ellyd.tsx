@@ -795,7 +795,7 @@ function EllyPage() {
           {!review && bestView !== "EVERY" && gaps.length > 0 && (best.length > 0 || entered.length > 0 || getReady.length > 0 || starting.length > 0) && (
             <div className="grid gap-2">
             <div role="group" aria-label="Live setup callouts" className="grid grid-cols-1 items-start gap-2 md:grid-cols-3">
-              <TradeLane title="Enter now" hint={`First entry of the day, fired in the last ${ELLY_CONFIG.call.freshMin} min, price still near it`} empty="No fresh entry right now." lead>
+              <TradeLane title="Enter now" hint={`Entry fired in the last ${ELLY_CONFIG.call.freshMin} min`} empty="No fresh entry." lead>
                 {enterNow.map(([symbol, e, early]) => {
                   const long = e.dir === "LONG";
                   return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="ENTER" onOpen={() => openChart(symbol)} early={Boolean(early)}
@@ -804,7 +804,7 @@ function EllyPage() {
                     sub={early?.broke ? `Early: ${early.broke.name} broken${early.next ? ` · ${early.next.name} $${money(early.next.price)} still ahead` : ""}` : `Now $${money(bySymbol.get(symbol)?.price)} · ${e.ranPct <= 0 ? "at or better than the entry" : `${Math.round(e.ranPct)}% of the way to Target 1`}`} />;
                 })}
               </TradeLane>
-              <TradeLane title={sessionOpen ? "Get ready" : "Premarket picks"} hint={sessionOpen ? "First pullback of the day on the 10-minute chart, not entered yet" : "Wait for the open, the break and the pullback"} empty={sessionOpen ? "Nothing at its pullback right now." : "No premarket pick."}>
+              <TradeLane title={sessionOpen ? "Get ready" : "Premarket picks"} hint={sessionOpen ? "At its first pullback, not in yet" : "Wait for the open and the break"} empty={sessionOpen ? "Nothing at a pullback." : "No premarket pick."}>
                 {sessionOpen ? getReady.map(([symbol, g, early]) => {
                   const long = g.dir === "LONG", ripeRow = early ? undefined : ripeBySymbol.get(symbol);
                   return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="READY" onOpen={() => openChart(symbol)} early={Boolean(early)}
@@ -819,7 +819,7 @@ function EllyPage() {
                     sub={`Gap ${pct(r.gapPct)}`} />;
                 })}
               </TradeLane>
-              <TradeLane title="Trend starting" hint="First level broken on the 10-minute chart, or about to: catch it before the full break" empty={sessionOpen ? "No trend starting right now." : "Starts after the open."}>
+              <TradeLane title="Trend starting" hint="First level broken, or about to" empty={sessionOpen ? "No trend starting." : "Starts after the open."}>
                 {starting.map(([symbol, r]) => {
                   const long = r.dir === "LONG", turn = r.stage === "TURN";
                   return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage={turn ? "TURN" : "TREND"} onOpen={() => openChart(symbol)} early={!turn}
@@ -831,29 +831,33 @@ function EllyPage() {
               </TradeLane>
             </div>
             {waiting.length > 0 && (
-              <div role="group" aria-label="Extended, wait for the pullback" data-testid="extended" className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
-                <span className="font-bold">Extended, wait for the pullback ({waiting.length})</span>
+              <div role="group" aria-label="Extended, wait for the pullback" data-testid="extended" className="grid grid-cols-[4.75rem_minmax(0,1fr)] items-start gap-x-2 text-[12px] text-muted-foreground">
+                <span className="font-bold leading-6" title="Passes every gate but is away from its pullback: wait">Extended {waiting.length}</span>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-1.5">
                 {waiting.slice(0, ELLY_CONFIG.call.lateShown).map((r) => (
                   <Button key={r.symbol} type="button" variant="ghost" size="sm" onClick={() => openChart(r.symbol)} title={`${r.symbol} ${r.dir === "LONG" ? "calls" : "puts"}: passes every gate but is away from its pullback${r.live ? ` (${r.live.setup === "L" ? `${r.live.triggerName} retest` : "the 8 EMA"} $${money(r.live.trigger)})` : ""}. No entry until it comes back.`}
-                    className="h-6 gap-1 rounded-md border border-pill px-1.5 text-[11.5px] font-semibold text-muted-foreground">
+                    className="h-6 w-full justify-start gap-1 rounded-md border border-pill px-1.5 text-[11.5px] font-semibold text-muted-foreground">
                     <span aria-hidden className={r.dir === "LONG" ? "text-long" : "text-short"}>{r.dir === "LONG" ? "▲" : "▼"}</span>{r.symbol}
-                    <span className="font-normal tabular-nums">day {pct(r.changePct)}</span>
+                    <span className="ml-auto font-normal tabular-nums">{pct(r.changePct)}</span>
                   </Button>
                 ))}
-                {waiting.length > ELLY_CONFIG.call.lateShown && <span>+{waiting.length - ELLY_CONFIG.call.lateShown} more</span>}
+                {waiting.length > ELLY_CONFIG.call.lateShown && <span className="leading-6">+{waiting.length - ELLY_CONFIG.call.lateShown}</span>}
+                </div>
               </div>
             )}
             {tooLate.length > 0 && (
-              <div role="group" aria-label="Too late to chase" data-testid="too-late" className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
-                <span className="font-bold">Already moved, don't chase ({tooLate.length})</span>
+              <div role="group" aria-label="Too late to chase" data-testid="too-late" className="grid grid-cols-[4.75rem_minmax(0,1fr)] items-start gap-x-2 text-[12px] text-muted-foreground">
+                <span className="font-bold leading-6" title="Already moved: don't chase">Moved {tooLate.length}</span>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-1.5">
                 {tooLate.slice(0, ELLY_CONFIG.call.lateShown).map(([symbol, e]) => (
                   <Button key={symbol} type="button" variant="ghost" size="sm" onClick={() => openChart(symbol)} title={`${symbol} ${e.dir === "LONG" ? "calls" : "puts"}: in at $${money(e.entry)} at ${clock(e.at)} ET. ${e.late === "T1" ? "Target 1 already reached" : e.late === "STOP" ? "Price is at its stop" : e.late === "AGAIN" ? "It was already entered this way earlier today; this is a re-entry" : e.late === "EOD" ? "The entry came in the last 15 minutes of the session" : e.late === "RAN" ? `${Math.round(e.ranPct)}% of the way to Target 1` : `Entry was ${Math.round(e.ageMin)} minutes ago`}. Wait for the next pullback.`}
-                    className="h-6 gap-1 rounded-md border border-pill px-1.5 text-[11.5px] font-semibold text-muted-foreground">
+                    className="h-6 w-full justify-start gap-1 rounded-md border border-pill px-1.5 text-[11.5px] font-semibold text-muted-foreground">
                     <span aria-hidden className={e.dir === "LONG" ? "text-long" : "text-short"}>{e.dir === "LONG" ? "▲" : "▼"}</span>{symbol}
-                    <span className="font-normal tabular-nums">{e.late === "T1" ? "T1 hit" : e.late === "STOP" ? "at stop" : e.late === "AGAIN" ? "re-entry" : e.late === "EOD" ? "late in day" : e.late === "RAN" ? `ran ${Math.round(e.ranPct)}%` : `in ${clock(e.at)}`}</span>
+                    <span className="ml-auto font-normal tabular-nums">{e.late === "T1" ? "T1 hit" : e.late === "STOP" ? "at stop" : e.late === "AGAIN" ? "again" : e.late === "EOD" ? "late" : e.late === "RAN" ? `ran ${Math.round(e.ranPct)}%` : clock(e.at)}</span>
                   </Button>
                 ))}
-                {tooLate.length > ELLY_CONFIG.call.lateShown && <span>+{tooLate.length - ELLY_CONFIG.call.lateShown} more</span>}
+                {tooLate.length > ELLY_CONFIG.call.lateShown && <span className="leading-6">+{tooLate.length - ELLY_CONFIG.call.lateShown}</span>}
+                </div>
               </div>
             )}
             </div>
