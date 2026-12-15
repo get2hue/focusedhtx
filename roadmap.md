@@ -202,5 +202,5 @@
 - [x] FoELYDPot: candle countdown timer on each chart and live price refresh.
 - [x] Combined: rename FoELYDPot in page menus and titles; match light cards/charts to the cream reference, preserving dark mode; browser and chart tests verified.
 - [x] Focused + Combined: daily zones from the user's zone sheet (grey zones, blue wick edge), Focused chart only on Combined.
-- [ ] Levels not accurate: zones use the exchange's official high/low, stray prints filtered from the 15-minute history (waiting on which levels the user means).
+- [ ] Zones: user says they do not follow the playbook; rebuild from the original wording (waiting on the user re-attaching the playbook file, the earlier upload can no longer be read).
 - [x] Combined: close any chart so the others grow (default all 3 open); phone layout redesigned.
