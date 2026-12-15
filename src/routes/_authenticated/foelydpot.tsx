@@ -45,6 +45,8 @@ const START_LIST = ["SPY"], MAX_LIST = 30, LIVE_MS = 10_000;
 const MAX_ROWS = 6;
 /** Shows one more ticker; past the limit the one picked longest ago makes room. */
 const pickMore = (now: string[], name: string) => [...now.filter((s) => s !== name), name].slice(-MAX_ROWS);
+/** What the board at the top says about one ticker: the day read plus each open chart's one-line read. */
+type RowRead = DayRead & { elly: string; potter: string };
 type Feed = { symbol: string; five: EBar[]; daily: EBar[]; month: Bar[]; at: number };
 const money = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? "—" : n.toFixed(2));
 const isMarketLive = () => { const n = et(Date.now() / 1000); return n.dow >= 1 && n.dow <= 5 && n.min >= ELLY_CONFIG.pmStart && n.min < ELLY_CONFIG.close; };
@@ -69,8 +71,8 @@ function TrioPage() {
   const [zonesOn, setZonesOn] = useState<string[]>([]);
   const flipZones = useCallback((name: string) => setZonesOn((on) => (on.includes(name) ? on.filter((s) => s !== name) : [...on, name])), []);
   const [chartBg, setChartBg] = useState<ChartBgId>("");
-  const [reads, setReads] = useState<Record<string, DayRead>>({});
-  const onRead = useCallback((name: string, r: DayRead | null) => setReads((old) => { const was = old[name]; if (r ? was?.price === r.price && was.pct === r.pct && was.where === r.where : !was) return old; const next = { ...old }; if (r) next[name] = r; else delete next[name]; return next; }), []);
+  const [reads, setReads] = useState<Record<string, RowRead>>({});
+  const onRead = useCallback((name: string, r: RowRead | null) => setReads((old) => { const was = old[name]; if (r ? !!was && JSON.stringify(was) === JSON.stringify(r) : !was) return old; const next = { ...old }; if (r) next[name] = r; else delete next[name]; return next; }), []);
   const phone = useIsMobile();
 
   useEffect(() => {
@@ -128,21 +130,21 @@ function TrioPage() {
       <main className="mx-auto grid max-w-[1900px] gap-3 px-2 py-2.5 sm:px-5 sm:py-4">
         <section aria-label="Tickers" className="grid min-w-0 gap-2 rounded-lg border border-edge bg-card p-2.5 shadow-box sm:gap-2.5 sm:p-3">
           <h1 className="sr-only">Combined: Focused, EllyD and Potter charts side by side</h1>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <form onSubmit={(e) => { e.preventDefault(); add(); }} role="search" className="flex min-w-0 flex-1 basis-full gap-1.5 sm:max-w-xs sm:basis-0">
-              <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add a ticker, e.g. AAPL" aria-label="Add a ticker" autoCapitalize="characters" className="min-w-0 flex-1 rounded-full border border-pill bg-background px-3.5 py-1.5 text-[14px] text-foreground" />
+          {/* One control line: add, the watchlist, which charts, candle size. */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <form onSubmit={(e) => { e.preventDefault(); add(); }} role="search" className="flex min-w-0 flex-1 basis-full gap-1.5 sm:max-w-56 sm:basis-0">
+              <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add a ticker" aria-label="Add a ticker" autoCapitalize="characters" className="min-w-0 flex-1 rounded-full border border-pill bg-background px-3.5 py-1.5 text-[14px] text-foreground" />
               <button type="submit" className="rounded-full bg-foreground px-4 py-1.5 text-[13.5px] font-semibold text-background">Add</button>
             </form>
-            {/* The day at a glance for every ticker on screen: price, change and its place against yesterday's range. */}
-            <ul aria-label="Day read" className="order-last flex min-w-0 basis-full gap-1.5 overflow-x-auto pb-0.5 2xl:order-none 2xl:flex-1 2xl:basis-0 2xl:pb-0">
-              {shown.map((s) => { const r = reads[s]; return (
-                <li key={s} data-read={s} title={`${s}: today's change and where price sits against yesterday's high and low`} className="flex shrink-0 items-baseline gap-1.5 rounded-full border border-pill px-3 py-1 text-[12.5px] font-semibold tabular-nums">
-                  <span className="font-bold">{s}</span>
-                  {r ? <><span>{money(r.price)}</span>{r.pct != null && <span className={r.pct >= 0 ? "text-long" : "text-short"}>{r.pct >= 0 ? "▲" : "▼"}{Math.abs(r.pct).toFixed(2)}%</span>}{r.where && <span className="text-muted-foreground">{r.where}</span>}</> : <span className="text-muted-foreground">loading…</span>}
+            <ul aria-label="Watchlist" title={`Tap a ticker to show or hide its charts · ${shown.length} of up to ${MAX_ROWS} shown`} className="flex min-w-0 max-w-full flex-1 gap-1.5 overflow-x-auto pb-0.5 md:flex-wrap md:overflow-visible md:pb-0">
+              {list.map((s) => (
+                <li key={s} className={`flex shrink-0 items-center rounded-full ${picked.includes(s) ? "bg-brand text-on-brand" : "bg-muted text-foreground"}`}>
+                  <button type="button" aria-pressed={picked.includes(s)} onClick={() => toggle(s)} className="py-1 pl-3 pr-1.5 text-[13.5px] font-bold">{s}</button>
+                  <button type="button" aria-label={`Remove ${s}`} disabled={list.length < 2} onClick={() => remove(s)} className="grid size-6 place-items-center rounded-full opacity-70 hover:opacity-100 disabled:opacity-25"><X className="size-3.5" aria-hidden /></button>
                 </li>
-              ); })}
+              ))}
             </ul>
-            <div role="group" aria-label="Charts shown" className="hidden items-center gap-1 md:ml-auto md:flex">
+            <div role="group" aria-label="Charts shown" className="hidden items-center gap-1 md:flex">
               <span className="mr-1 text-[12.5px] font-semibold text-muted-foreground">Charts</span>
               {PANELS.map(({ panel, name }) => <button key={panel} type="button" aria-pressed={open.includes(panel)} disabled={open.length === 1 && open[0] === panel} title={open.includes(panel) ? `Close the ${name} chart` : `Open the ${name} chart`} onClick={() => flip(panel)} className={chip(open.includes(panel))}>{name}</button>)}
             </div>
@@ -151,17 +153,10 @@ function TrioPage() {
               {SHARED_SIZES.map((m) => <button key={m} type="button" aria-pressed={sizes.focused === m && sizes.elly === m && sizes.potter === m} onClick={() => setSizes({ focused: m, elly: m, potter: m })} className={chip(sizes.focused === m && sizes.elly === m && sizes.potter === m)}>{m} min</button>)}
             </div>
           </div>
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-            <ul aria-label="Watchlist" className="flex max-w-full gap-1.5 overflow-x-auto pb-0.5 md:flex-wrap md:overflow-visible md:pb-0">
-              {list.map((s) => (
-                <li key={s} className={`flex shrink-0 items-center rounded-full ${picked.includes(s) ? "bg-brand text-on-brand" : "bg-muted text-foreground"}`}>
-                  <button type="button" aria-pressed={picked.includes(s)} onClick={() => toggle(s)} className="py-1 pl-3 pr-1.5 text-[13.5px] font-bold">{s}</button>
-                  <button type="button" aria-label={`Remove ${s}`} disabled={list.length < 2} onClick={() => remove(s)} className="grid size-6 place-items-center rounded-full opacity-70 hover:opacity-100 disabled:opacity-25"><X className="size-3.5" aria-hidden /></button>
-                </li>
-              ))}
-            </ul>
-            <span className="hidden text-[12.5px] font-semibold text-muted-foreground md:inline">Tap to show or hide · {shown.length} of up to {MAX_ROWS} shown</span>
-          </div>
+          {/* The board: every ticker on screen read at a glance, from the same numbers its charts draw. */}
+          <ul aria-label="Day read" className="grid min-w-0 gap-1.5">
+            {shown.map((s) => <ReadRow key={s} symbol={s} read={reads[s]} />)}
+          </ul>
         </section>
 
         {/* Phones: one chart at a time, switched here; the bar stays in reach while scrolling. */}
@@ -177,7 +172,7 @@ function TrioPage() {
 }
 
 /** One ticker's line: its three charts, fed by its own prices. */
-function TickerRow({ symbol, sizes, visible, height, onClose, zonesOn, onZones, bg, onBg, onRead, onSize: setSize, onNotice: setNotice, onFeed }: { symbol: string; /** This line's own zones switch. */ zonesOn: boolean; onZones: (symbol: string) => void; /** The bulb's chart background, one for every chart. */ bg: ChartBgId; onBg: (id: ChartBgId) => void; onRead: (symbol: string, read: DayRead | null) => void; sizes: Sizes; /** Charts drawn on this line, in page order. */ visible: Panel[]; height: number; onClose: ((panel: Panel) => void) | undefined; onSize: (panel: Panel, m: number) => void; onNotice: (text: string) => void; onFeed: (symbol: string, t: number, at: number) => void }) {
+function TickerRow({ symbol, sizes, visible, height, onClose, zonesOn, onZones, bg, onBg, onRead, onSize: setSize, onNotice: setNotice, onFeed }: { symbol: string; /** This line's own zones switch. */ zonesOn: boolean; onZones: (symbol: string) => void; /** The bulb's chart background, one for every chart. */ bg: ChartBgId; onBg: (id: ChartBgId) => void; onRead: (symbol: string, read: RowRead | null) => void; sizes: Sizes; /** Charts drawn on this line, in page order. */ visible: Panel[]; height: number; onClose: ((panel: Panel) => void) | undefined; onSize: (panel: Panel, m: number) => void; onNotice: (text: string) => void; onFeed: (symbol: string, t: number, at: number) => void }) {
   const [mine, setFeed] = useState<Feed | null>(null);
   const [loading, setLoading] = useState(true);
   // Prices: at once, then every ten seconds while the market trades (the 5-minute feed is live; history is kept ten minutes).
@@ -220,7 +215,6 @@ function TickerRow({ symbol, sizes, visible, height, onClose, zonesOn, onZones, 
     return () => { off = true; };
   }, [symbol]);
   const focused = useMemo(() => (mine ? focusedView(mine.five, mine.daily, sizes.focused, zoneHist, mine.at / 1000) : null), [mine, sizes.focused, zoneHist]);
-  useEffect(() => { onRead(symbol, focused ? dayRead(focused) : null); }, [symbol, focused, onRead]);
   useEffect(() => () => onRead(symbol, null), [symbol, onRead]);
   const elly = useMemo(() => (mine && showElly ? ellyView(mine.symbol, mine.five, mine.daily, sizes.elly) : null), [mine, sizes.elly, showElly]);
   const potter = useMemo(() => {
@@ -244,6 +238,11 @@ function TickerRow({ symbol, sizes, visible, height, onClose, zonesOn, onZones, 
 
   const sig = potter?.signal, box = potter?.box;
   const shown = potter ? potter.bars.slice(potter.from) : [];
+  const ellyRead = elly ? `${elly.a.dir === "LONG" ? "Calls · " : elly.a.dir === "SHORT" ? "Puts · " : ""}${elly.a.reason}` : waiting;
+  const potterRead = !potter ? potterWait : sig ? `${sig.status === "TRIGGERED" ? "Fired" : sig.status === "READY" ? "Ready" : "Watch"} · ${sig.dir} · ${sig.setup} · trigger ${money(sig.trigger)}` : box && potter.state === "BOX" && !potter.past ? `Box · price ${potter.price == null ? "at" : potter.price > box.top ? "above the box" : potter.price < box.floor ? "below the box" : potter.price >= box.cb ? "above cost basis" : "below cost basis"}, no setup` : box && potter.past ? `Last ${box.kind === "BOX" ? "box" : "range"} · price ${potter.price == null ? "at it" : potter.price > box.top ? "above it" : potter.price < box.floor ? "below it" : "back inside it"}, no setup` : potter.state === "RANGE" ? "Range, not a box yet" : potter.state === "VOID" ? "Box punched through, levels only" : "No box at this candle size";
+  // The board at the top repeats each open chart's read beside the day read.
+  const day = useMemo(() => (focused ? dayRead(focused) : null), [focused]);
+  useEffect(() => { onRead(symbol, day ? { ...day, elly: showElly && elly ? ellyRead : "", potter: showPotter && potter ? potterRead : "" } : null); }, [symbol, day, showElly, elly, ellyRead, showPotter, potter, potterRead, onRead]);
   return (
     <section aria-label={`${symbol} charts`} data-ticker={symbol} className="grid gap-2">
       <h2 className="px-1 text-xl font-bold tracking-tight">{symbol} <span className="tabular-nums text-muted-foreground">{money(focused?.price ?? potter?.price)}</span></h2>
@@ -260,7 +259,7 @@ function TickerRow({ symbol, sizes, visible, height, onClose, zonesOn, onZones, 
           </ChartCard>}
 
           {showElly && <ChartCard name="EllyD" panel="elly" size={sizes.elly} onSize={setSize} onClose={onClose}
-            read={elly ? `${elly.a.dir === "LONG" ? "Calls · " : elly.a.dir === "SHORT" ? "Puts · " : ""}${elly.a.reason}` : waiting}
+            read={ellyRead}
             facts={elly ? `${levelText(elly.a.levels)}${sizes.elly === 10 ? "" : " · rules read 10-min candles"}` : ""}
             legend={<><span><span className="text-ema-8">▬</span> 8</span><span><span className="text-ema-21">▬</span> 21 EMA</span><span><span className="text-vwap">┅</span> VWAP</span><span><span className="text-long">━</span> PMH</span><span><span className="text-short">━</span> PML</span><span><span className="text-ema-21">━</span> PDH / PDL</span></>}>
             <TrioChart height={height} name={`${symbol} EllyD`} viewKey={`${symbol}:${sizes.elly}`} title={`${symbol} EllyD ${sizes.elly}-minute candles with the 8 EMA, the 21 EMA, VWAP, PDH, PDL, PMH, PML and the day's entries`} empty={waiting || "No session candles yet."}
@@ -271,7 +270,7 @@ function TickerRow({ symbol, sizes, visible, height, onClose, zonesOn, onZones, 
           </ChartCard>}
 
           {showPotter && <ChartCard name="Potter" panel="potter" ext size={sizes.potter} onSize={setSize} onClose={onClose}
-            read={!potter ? potterWait : sig ? `${sig.status === "TRIGGERED" ? "Fired" : sig.status === "READY" ? "Ready" : "Watch"} · ${sig.dir} · ${sig.setup} · trigger ${money(sig.trigger)}` : box && potter.state === "BOX" && !potter.past ? `Box · price ${potter.price == null ? "at" : potter.price > box.top ? "above the box" : potter.price < box.floor ? "below the box" : potter.price >= box.cb ? "above cost basis" : "below cost basis"}, no setup` : box && potter.past ? `Last ${box.kind === "BOX" ? "box" : "range"} · price ${potter.price == null ? "at it" : potter.price > box.top ? "above it" : potter.price < box.floor ? "below it" : "back inside it"}, no setup` : potter.state === "RANGE" ? "Range, not a box yet" : potter.state === "VOID" ? "Box punched through, levels only" : "No box at this candle size"}
+            read={potterRead}
             facts={box ? `Top ${money(box.top)} · CB ${money(box.cb)} · Floor ${money(box.floor)} · ${box.topTouches} / ${box.floorTouches} bounces${sig ? ` · Stop ${money(sig.stop)}${sig.targets[0] ? ` · TP1 ${money(sig.targets[0].price)}` : ""}` : ""}` : ""}
             legend={<><span>▭ box</span><span>┅ cost basis</span><span><span className="text-brand">●</span> bounces</span><span><span className="text-brand">━</span> trigger</span><span><span className="text-short">━</span> stop</span><span><span className="text-long">━</span> targets</span><span>extended hours</span></>}>
             <TrioChart height={height} name={`${symbol} Potter`} viewKey={`${symbol}:${sizes.potter}`} title={`${symbol} Potter ${sizeWord(sizes.potter)} candles with the box, cost basis, bounces, trigger, stop and targets`} empty={potterWait || "Not enough candles for a box yet."}
@@ -281,6 +280,48 @@ function TickerRow({ symbol, sizes, visible, height, onClose, zonesOn, onZones, 
           </ChartCard>}
         </div>
     </section>
+  );
+}
+
+/** A small labelled fact on the board. */
+function Fact({ label, children, title, wide = false }: { label: string; children: ReactNode; title?: string; wide?: boolean }) {
+  return (
+    <span title={title} className={`grid min-w-0 content-center gap-px leading-tight ${wide ? "min-w-40 flex-1 basis-40" : "shrink-0"}`}>
+      <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{label}</span>
+      <span className={`text-[12.5px] font-semibold tabular-nums ${wide ? "truncate" : ""}`}>{children}</span>
+    </span>
+  );
+}
+/** One ticker on the board: price and change, its place in yesterday's range, the next level each way, the 13 EMA side and each open chart's read. Tap the ticker to jump to its charts. */
+function ReadRow({ symbol, read: r }: { symbol: string; read: RowRead | undefined }) {
+  const jump = () => document.querySelector(`[data-ticker="${symbol}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const gap = (l: DayRead["above"]) => (l ? <>{l.name} {money(l.p)} <span className="text-muted-foreground">{l.pct.toFixed(2)}%</span></> : <span className="text-muted-foreground">none</span>);
+  const pos = r?.rangePos == null ? null : Math.max(0, Math.min(1, r.rangePos));
+  return (
+    <li data-read={symbol} className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 rounded-md border border-edge bg-background/60 px-3 py-1.5 md:grid md:grid-cols-[160px_232px_142px_142px_48px] xl:grid-cols-[160px_232px_142px_142px_48px_minmax(0,1fr)]">
+      <button type="button" onClick={jump} title={`Go to the ${symbol} charts`} className="flex shrink-0 items-baseline gap-2 text-left">
+        <span className="text-[15px] font-bold">{symbol}</span>
+        {r ? <><span className="text-[15px] font-bold tabular-nums">{money(r.price)}</span>{r.pct != null && <span className={`text-[13px] font-bold tabular-nums ${r.pct >= 0 ? "text-long" : "text-short"}`}>{r.pct >= 0 ? "▲" : "▼"}{Math.abs(r.pct).toFixed(2)}%</span>}</> : <span className="text-[12.5px] font-semibold text-muted-foreground">loading…</span>}
+      </button>
+      {r && <>
+        {pos == null ? <span className="hidden md:block" /> : <Fact label="Yesterday's range" title={`Price ${r.where}`}>
+          <span className="flex items-center gap-1.5">
+            <span className="text-muted-foreground">{money(r.PDL)}</span>
+            <span data-range aria-hidden className="relative block h-1.5 w-24 rounded-full bg-muted-foreground/25"><span style={{ left: `${pos * 100}%` }} className={`absolute top-1/2 block size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${r.rangePos! > 1 ? "bg-long" : r.rangePos! < 0 ? "bg-short" : "bg-foreground"}`} /></span>
+            <span className="text-muted-foreground">{money(r.PDH)}</span>
+            <span className={r.rangePos! > 1 ? "text-long" : r.rangePos! < 0 ? "text-short" : ""}>{r.rangePos! > 1 ? "above" : r.rangePos! < 0 ? "below" : `${Math.round(pos * 100)}%`}</span>
+          </span>
+        </Fact>}
+        <Fact label="Next level up" title="The nearest of PDH, PDL, PMH and PML over the price, and how far it is">{gap(r.above)}</Fact>
+        <Fact label="Next level down" title="The nearest of PDH, PDL, PMH and PML under the price, and how far it is">{gap(r.below)}</Fact>
+        {r.ema13 ? <Fact label="13 EMA" title="Side of the 13 EMA on the Focused chart"><span className={r.ema13 === "above" ? "text-long" : "text-short"}>{r.ema13}</span></Fact> : <span className="hidden md:block" />}
+        {/* Each open chart's own read: beside the numbers on a wide screen, on a line of their own otherwise. */}
+        {(r.elly || r.potter) && <span className="flex min-w-0 basis-full flex-wrap gap-x-5 gap-y-1 md:col-span-5 md:flex-nowrap xl:col-span-1">
+          {r.elly && <Fact wide label="EllyD" title={r.elly}>{r.elly}</Fact>}
+          {r.potter && <Fact wide label="Potter" title={r.potter}>{r.potter}</Fact>}
+        </span>}
+      </>}
+    </li>
   );
 }
 

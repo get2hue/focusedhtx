@@ -159,15 +159,31 @@ describe("Combined Potter box pick", () => {
 });
 
 describe("Combined day read", () => {
-  const levels = { PDH: 709.5, PDL: 697.33, PMH: null, PML: null };
+  const levels = { PDH: 709.5, PDL: 697.33, PMH: 704.37, PML: 700.29 };
   it("gives the day's change and the side of yesterday's range price is on", () => {
-    expect(dayRead({ price: 688.53, prevClose: 697.43, levels })).toEqual({ price: 688.53, pct: expect.closeTo(-1.276, 2), where: "below PDL 697.33" });
+    expect(dayRead({ price: 688.53, prevClose: 697.43, levels })).toMatchObject({ price: 688.53, pct: expect.closeTo(-1.276, 2), where: "below PDL 697.33" });
     expect(dayRead({ price: 712, prevClose: 700, levels })?.where).toBe("above PDH 709.50");
     expect(dayRead({ price: 700, prevClose: 700, levels })).toMatchObject({ pct: 0, where: "inside 697.33–709.50" });
   });
+  it("names the next level each way and how far it is", () => {
+    const r = dayRead({ price: 702, prevClose: 700, levels })!;
+    expect(r.above).toMatchObject({ name: "PMH", p: 704.37, pct: expect.closeTo(0.3376, 3) });
+    expect(r.below).toMatchObject({ name: "PML", p: 700.29 });
+    expect(r.rangePos).toBeCloseTo((702 - 697.33) / (709.5 - 697.33), 6);
+    // Under every level there is nothing below, and the nearest above is yesterday's low.
+    const under = dayRead({ price: 688.53, prevClose: 697.43, levels })!;
+    expect(under.below).toBeNull();
+    expect(under.above?.name).toBe("PDL");
+    expect(under.rangePos).toBeLessThan(0);
+  });
+  it("gives the side of the 13 EMA from the Focused chart's own line", () => {
+    expect(dayRead({ price: 702, prevClose: 700, levels, emas: [[699, 701.5]] })?.ema13).toBe("above");
+    expect(dayRead({ price: 702, prevClose: 700, levels, emas: [[699, 703]] })?.ema13).toBe("below");
+    expect(dayRead({ price: 702, prevClose: 700, levels })?.ema13).toBeNull();
+  });
   it("says nothing it does not know", () => {
     expect(dayRead({ price: null, prevClose: 700, levels })).toBeNull();
-    expect(dayRead({ price: 700, prevClose: null, levels: { PDH: null, PDL: null, PMH: null, PML: null } })).toEqual({ price: 700, pct: null, where: "" });
+    expect(dayRead({ price: 700, prevClose: null, levels: { PDH: null, PDL: null, PMH: null, PML: null } })).toMatchObject({ price: 700, pct: null, where: "", rangePos: null, above: null, below: null });
   });
 });
 

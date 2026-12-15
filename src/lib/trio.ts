@@ -102,14 +102,28 @@ export function focusedView(fiveMin: readonly EBar[], daily: readonly EBar[], mi
   return { day, bars: keep.map((i) => all[i]!), emas: emaAll.map((e) => keep.map((i) => e[i]!)), levels, price: upTo.at(-1)?.c ?? null, prevClose: prev?.c ?? null, zones };
 }
 
-export type DayRead = { price: number; /** Change since the session before closed, in percent. */ pct: number | null; /** Where price sits against yesterday's range. */ where: string };
-/** One ticker's day at a glance, from the Focused chart's own numbers: price, the day's change, and its place against yesterday's high and low. */
-export function dayRead(v: Pick<FocusedView, "price" | "prevClose" | "levels">): DayRead | null {
-  const { price, prevClose, levels: { PDH, PDL } } = v;
+export type LevelGap = { name: string; p: number; /** Distance from price, in percent of price (always positive). */ pct: number };
+export type DayRead = {
+  price: number; /** Change since the session before closed, in percent. */ pct: number | null; /** Where price sits against yesterday's range. */ where: string;
+  /** Place inside yesterday's range: 0 at PDL, 1 at PDH, beyond them outside it. */ rangePos: number | null; PDH: number | null; PDL: number | null;
+  /** The nearest of PDH / PDL / PMH / PML over and under price: the next levels in the way. */ above: LevelGap | null; below: LevelGap | null;
+  /** Side of the 13 EMA price is on, on the Focused chart's candle size. */ ema13: "above" | "below" | null;
+};
+/** One ticker's day at a glance, from the Focused chart's own numbers only (no new signal): price, the day's change, its place against yesterday's range, the next level each way and its side of the 13 EMA. */
+export function dayRead(v: Pick<FocusedView, "price" | "prevClose" | "levels"> & { emas?: number[][] }): DayRead | null {
+  const { price, prevClose, levels } = v, { PDH, PDL } = levels;
   if (price == null) return null;
   const n = (p: number) => p.toFixed(2);
   const where = PDH != null && price > PDH ? `above PDH ${n(PDH)}` : PDL != null && price < PDL ? `below PDL ${n(PDL)}` : PDH != null && PDL != null ? `inside ${n(PDL)}–${n(PDH)}` : "";
-  return { price, pct: prevClose ? ((price - prevClose) / prevClose) * 100 : null, where };
+  const named = (["PDH", "PDL", "PMH", "PML"] as const).flatMap((name) => { const p = levels[name]; return p == null ? [] : [{ name, p, pct: (Math.abs(p - price) / price) * 100 }]; });
+  const nearest = (side: LevelGap[]) => side.sort((x, y) => x.pct - y.pct)[0] ?? null;
+  const e = v.emas?.[0]?.at(-1);
+  return {
+    price, pct: prevClose ? ((price - prevClose) / prevClose) * 100 : null, where,
+    rangePos: PDH != null && PDL != null && PDH > PDL ? (price - PDL) / (PDH - PDL) : null, PDH, PDL,
+    above: nearest(named.filter((l) => l.p > price)), below: nearest(named.filter((l) => l.p < price)),
+    ema13: e == null || !Number.isFinite(e) ? null : price >= e ? "above" : "below",
+  };
 }
 
 export type Entry = { i: number; up: boolean; price: number; at: number };
