@@ -59,7 +59,7 @@ export function earlyRead(core: Analysis, early: Analysis): EarlyRead | null {
   const nextName = SIDE[d].find((n) => n !== broke.name)!, nextPrice = early.levels[nextName];
   const next = nextPrice != null && sign * (nextPrice - price) > 0 ? { name: nextName, price: nextPrice } : null;
   if (early.state === "TRIGGERED") {
-    const entry = entryRead(early);
+    const entry = entryRead(early, false);
     return entry && { dir: d, stage: entry.late ? "LATE" : "ENTER", broke, next, watch: { name: "entry", at: entry.entry }, awayPct: pctOf(price, entry.entry), entry };
   }
   // From here it is a setup still to come: the core lanes own it once both levels are through.

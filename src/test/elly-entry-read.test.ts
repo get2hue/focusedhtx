@@ -37,6 +37,13 @@ describe("entryRead: is the open entry still enterable", () => {
     const put: OpenTrade = { state: "TRIGGERED", price: 99.2, updated: T0 + 300, plan: { dir: "SHORT", entry: 100, stop: 101, t1: 98 }, alerts: [{ kind: "TRIGGER", t: T0, dir: "SHORT" }] };
     expect(entryRead(put)?.late).toBe("RAN");
   });
+  it("is not enterable once the newest price is back behind yesterday's level or the premarket level", () => {
+    const levels = { PMH: 99.5, PML: 98, PDH: 99.8, PDL: 97 };
+    expect(entryRead({ ...trade(100.1, 5), levels })?.late).toBeNull();
+    expect(entryRead({ ...trade(99.7, 5), levels })?.late).toBe("BACK");
+    const put: OpenTrade = { state: "TRIGGERED", price: 108.11, updated: T0 + 900, plan: { dir: "SHORT", entry: 107.5, stop: 108.3, t1: 106.48 }, alerts: [{ kind: "TRIGGER", t: T0, dir: "SHORT" }], levels: { PMH: 109.2, PML: 108.75, PDH: 110.41, PDL: 108.05 } };
+    expect(entryRead(put)?.late).toBe("BACK");
+  });
   it("reads nothing when no trade is open", () => {
     expect(entryRead({ ...trade(100, 1), state: "WATCH" })).toBeNull();
   });

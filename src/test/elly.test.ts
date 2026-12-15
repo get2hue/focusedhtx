@@ -139,6 +139,28 @@ describe("EllyD replay rules", () => {
   });
 });
 
+describe("EllyD: both levels need a finished 10-minute close", () => {
+  // Calls: the premarket high 100.50 breaks on a 10-minute close; yesterday's high 101.00 is only poked by the newest price.
+  const DAILY_HIGH: EBar[] = [...DAILY.slice(0, 2), { t: at(13, 9, 30), o: 99.5, c: 100, h: 101, l: 99 }];
+  it("a price poking past yesterday's high is not a break: no state, no entry until a 10-minute candle closes beyond it", () => {
+    // 09:40 candle closes 100.70 (above PMH, under PDH). 09:50 candle: first bar 101.20 (past PDH, candle not finished), then back to 100.90.
+    const poke = analyze({ symbol: "TEST", fiveMin: day([100.2, 100.3, 100.6, 100.7, 101.2]), daily: DAILY_HIGH, settings: DEFAULT_SETTINGS });
+    expect(poke.state).toBe("CHOP");
+    expect(poke.dir).toBeNull();
+    const failed = analyze({ symbol: "TEST", fiveMin: day([100.2, 100.3, 100.6, 100.7, 101.2, 100.9, 101.1, 100.95, 101.15, 100.9]), daily: DAILY_HIGH, settings: DEFAULT_SETTINGS });
+    expect(triggers(failed.alerts)).toHaveLength(0);
+  });
+  it("opens once the 10-minute candle has closed beyond yesterday's high too", () => {
+    const r = analyze({ symbol: "TEST", fiveMin: day([100.2, 100.3, 100.6, 100.7, 101.2, 101.3, 101.4]), daily: DAILY_HIGH, settings: DEFAULT_SETTINGS });
+    expect(r.dir).toBe("LONG");
+    expect(r.state).not.toBe("CHOP");
+  });
+  it("a gap over yesterday's high that never trades back still counts", () => {
+    const r = run([100.2, 100.3, 100.7, 100.9, 101.1], DEFAULT_SETTINGS, { daily: DAILY_GAP });
+    expect(r.dir).toBe("LONG");
+  });
+});
+
 describe("EllyD chart lines", () => {
   it("gives every session candle the 8 EMA, the 21 EMA and the session's VWAP", () => {
     const r = run(BASE);

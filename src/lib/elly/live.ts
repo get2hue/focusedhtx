@@ -351,6 +351,7 @@ export type OpenTrade = {
   state: string; price: number | null; updated: number | null;
   plan: { dir: "LONG" | "SHORT"; entry: number; stop: number; t1: number } | null;
   alerts: readonly { kind: string; t: number; dir?: string | null }[];
+  levels?: { PMH: number | null; PML: number | null; PDH: number | null; PDL: number | null };
 };
 export type EntryRead = {
   dir: "LONG" | "SHORT"; at: number; entry: number; stop: number; t1: number;
@@ -359,9 +360,10 @@ export type EntryRead = {
   /** Percent of the way from entry to Target 1 the price has covered; negative = a better price than the entry. */
   ranPct: number;
   /** Why it is too late, or null while it can still be entered. */
-  late: "T1" | "STOP" | "AGAIN" | "EOD" | "RAN" | "OLD" | null;
+  late: "T1" | "STOP" | "BACK" | "AGAIN" | "EOD" | "RAN" | "OLD" | null;
 };
-export function entryRead(a: OpenTrade): EntryRead | null {
+/** `holds` = also require the newest price beyond both levels (the core rules); the early pass trades before the second level goes. */
+export function entryRead(a: OpenTrade, holds = true): EntryRead | null {
   if (a.state !== "TRIGGERED" || !a.plan || a.price == null) return null;
   const trigger = a.alerts.filter((x) => x.kind === "TRIGGER").at(-1);
   if (!trigger) return null;
@@ -369,7 +371,9 @@ export function entryRead(a: OpenTrade): EntryRead | null {
   const ageMin = Math.max(0, ((a.updated ?? trigger.t) - trigger.t) / 60);
   const ranPct = reach > 0 ? (sign * (a.price - entry) / reach) * 100 : 0;
   const { freshMin, chasePct } = ELLY_CONFIG.call;
-  const late = a.alerts.some((x) => x.kind === "TARGET1" && x.t >= trigger.t) ? "T1" : sign * (a.price - stop) <= 0 ? "STOP"
+  // Back behind yesterday's level or the premarket level on the newest price: the break is not holding.
+  const lv = a.levels, behind = lv && holds ? (dir === "LONG" ? [lv.PDH, lv.PMH] : [lv.PDL, lv.PML]).some((L) => L != null && sign * (a.price! - L) <= 0) : false;
+  const late = a.alerts.some((x) => x.kind === "TARGET1" && x.t >= trigger.t) ? "T1" : sign * (a.price - stop) <= 0 ? "STOP" : behind ? "BACK"
     // The move was already traded today: a second entry the same way is a re-entry, not the setup.
     : a.alerts.filter((x) => x.kind === "TRIGGER" && x.dir === dir).length > 1 ? "AGAIN"
     : minuteET(trigger.t) >= ELLY_CONFIG.call.lastEntryMin ? "EOD" : ranPct > chasePct ? "RAN" : ageMin > freshMin ? "OLD" : null;

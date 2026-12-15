@@ -553,16 +553,16 @@ function EllyPage() {
     }
     return out;
   }, [rows, feeds, openTrades, bestSide, bestCap, sessionOpen]);
-  type Entered = [symbol: string, e: EntryRead, early: EarlyRead | null];
-  const entered = useMemo(() => [
-    ...[...openTrades].map(([symbol, e]): Entered => [symbol, e, null]),
-    ...[...earlyReads].flatMap(([symbol, r]): Entered[] => (r.entry ? [[symbol, r.entry, r]] : [])),
-  ].sort((a, b) => b[1].at - a[1].at || a[0].localeCompare(b[0])), [openTrades, earlyReads]);
+  // Enter now and its "Moved" line hold the core rules' entries only: both levels closed through on 10-minute candles.
+  type Entered = [symbol: string, e: EntryRead];
+  const entered = useMemo(() => [...openTrades].map(([symbol, e]): Entered => [symbol, e])
+    .sort((a, b) => b[1].at - a[1].at || a[0].localeCompare(b[0])), [openTrades]);
   const enterNow = useMemo(() => entered.filter(([, e]) => !e.late), [entered]);
   const tooLate = useMemo(() => entered.filter(([, e]) => e.late), [entered]);
-  // Trend starting: first level broken (nearest its pullback first), then the heads-ups still in the middle (nearest their break first).
-  const starting = useMemo(() => [...earlyReads].filter(([, r]) => r.stage === "TREND" || r.stage === "TURN")
-    .sort((a, b) => Number(a[1].stage === "TURN") - Number(b[1].stage === "TURN") || a[1].awayPct - b[1].awayPct || a[0].localeCompare(b[0])), [earlyReads]);
+  // Trend starting: everything with one level broken (early entry, then at its pullback, then away from it, nearest first),
+  // then the heads-ups still in the middle (nearest their break first). None of it is past yesterday's level yet.
+  const starting = useMemo(() => { const order = ["ENTER", "READY", "TREND", "TURN"]; return [...earlyReads].filter(([, r]) => r.stage !== "LATE")
+    .sort((a, b) => order.indexOf(a[1].stage) - order.indexOf(b[1].stage) || a[1].awayPct - b[1].awayPct || a[0].localeCompare(b[0])); }, [earlyReads]);
   // The banner never names a setup whose entry has already run.
   const topPick = topList.find((r) => !rows.some((a) => a.symbol === r.symbol && a.state === "TRIGGERED") && strengthOf(r, tone).score >= (r.status === "PRE" ? ELLY_CONFIG.best.minScorePre : ELLY_CONFIG.best.minScore)) ?? null;
   const shortlistScope = `${epoch}:${clearedAt}:${boardActive}:${sessionOpen}:${bestSide}:${bestCap}:${bestSort === "GAPPED"}`;
@@ -599,14 +599,9 @@ function EllyPage() {
   // Get ready comes from the chart's 10-minute candles alone: READY by the engine and still beyond both levels on the newest price. Shortlist order first, then nearest to the pullback.
   const getReady = useMemo(() => {
     const rank = new Map(callouts.map((r, i) => [r.symbol, i]));
-    // A ticker whose early entry is in hand is not also "getting ready".
-    const full = rows.flatMap((a): [string, ReadyRead, EarlyRead | null][] => { const r = readyRead(a); return r && !earlyReads.get(a.symbol)?.entry && (bestSide === "ALL" || r.dir === bestSide) && (bestCap === "ALL" || capOf(a.symbol) === bestCap) ? [[a.symbol, r, null]] : []; })
+    return rows.flatMap((a): [string, ReadyRead][] => { const r = readyRead(a); return r && (bestSide === "ALL" || r.dir === bestSide) && (bestCap === "ALL" || capOf(a.symbol) === bestCap) ? [[a.symbol, r]] : []; })
       .sort((a, b) => (rank.get(a[0]) ?? 999) - (rank.get(b[0]) ?? 999) || a[1].awayPct - b[1].awayPct || a[0].localeCompare(b[0]));
-    // Early pullbacks follow: the same pullback on the first broken level, before yesterday's level goes.
-    const early = [...earlyReads].flatMap(([symbol, r]): [string, ReadyRead, EarlyRead | null][] => r.stage === "READY" ? [[symbol, { dir: r.dir, watch: r.watch.name === "8 EMA" ? "EMA" : "LEVEL", name: r.watch.name, at: r.watch.at, t1: (r.dir === "LONG" ? bySymbol.get(symbol)?.hod : bySymbol.get(symbol)?.lod) ?? null, awayPct: r.awayPct }, r]] : [])
-      .sort((a, b) => a[1].awayPct - b[1].awayPct || a[0].localeCompare(b[0]));
-    return [...full, ...early];
-  }, [rows, callouts, bestSide, bestCap, earlyReads, bySymbol]);
+  }, [rows, callouts, bestSide, bestCap]);
   // Leaders first, live: when the rules first gave the ticker its side, and its move that way since the open.
   const leadOf = (symbol: string, dir: Dir) => {
     const a = bySymbol.get(symbol), open = a?.candles[0]?.o;
@@ -809,22 +804,22 @@ function EllyPage() {
           {!review && bestView !== "EVERY" && gaps.length > 0 && (best.length > 0 || entered.length > 0 || getReady.length > 0 || starting.length > 0) && (
             <div className="grid gap-2">
             <div role="group" aria-label="Live setup callouts" className="grid grid-cols-1 items-start gap-2 md:grid-cols-3">
-              <TradeLane title="Enter now" hint={`Entry fired in the last ${ELLY_CONFIG.call.freshMin} min`} empty="No fresh entry." lead>
-                {enterShown.map(([symbol, e, early]) => {
+              <TradeLane title="Enter now" hint={`Past both levels · in the last ${ELLY_CONFIG.call.freshMin} min`} empty="No fresh entry." lead>
+                {enterShown.map(([symbol, e]) => {
                   const long = e.dir === "LONG";
-                  return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="ENTER" onOpen={() => openChart(symbol)} early={Boolean(early)}
+                  return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="ENTER" onOpen={() => openChart(symbol)}
                     right={`${clock(e.at)} ET · ${Math.round(e.ageMin)} min ago`}
                     line={`In $${money(e.entry)} · Stop $${money(e.stop)} · Target 1 $${money(e.t1)}`}
-                    sub={early?.broke ? `Early: ${early.broke.name} broken${early.next ? ` · ${early.next.name} $${money(early.next.price)} still ahead` : ""}` : `Now $${money(bySymbol.get(symbol)?.price)} · ${e.ranPct <= 0 ? "at or better than the entry" : `${Math.round(e.ranPct)}% of the way to Target 1`}`} />;
+                    sub={`Now $${money(bySymbol.get(symbol)?.price)} · ${e.ranPct <= 0 ? "at or better than the entry" : `${Math.round(e.ranPct)}% of the way to Target 1`}`} />;
                 })}
               </TradeLane>
-              <TradeLane title={sessionOpen ? "Get ready" : "Premarket picks"} hint={sessionOpen ? "At its first pullback, not in yet" : "Wait for the open and the break"} empty={sessionOpen ? "Nothing at a pullback." : "No premarket pick."}>
-                {sessionOpen ? readyShown.map(([symbol, g, early]) => {
-                  const long = g.dir === "LONG", ripeRow = early ? undefined : ripeBySymbol.get(symbol);
-                  return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="READY" onOpen={() => openChart(symbol)} early={Boolean(early)}
+              <TradeLane title={sessionOpen ? "Get ready" : "Premarket picks"} hint={sessionOpen ? "Past both levels · at first pullback" : "Wait for the open and the break"} empty={sessionOpen ? "Nothing at a pullback." : "No premarket pick."}>
+                {sessionOpen ? readyShown.map(([symbol, g]) => {
+                  const long = g.dir === "LONG", ripeRow = ripeBySymbol.get(symbol);
+                  return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="READY" onOpen={() => openChart(symbol)}
                     right={`$${money(bySymbol.get(symbol)?.price)}`} {...(ripeRow ? { gates: whyOf(ripeRow, tone).gates } : {})}
                     line={`Watch ${g.watch === "LEVEL" ? `${g.name} retest` : "8 EMA tap"} $${money(g.at)}`}
-                    sub={`${g.awayPct.toFixed(2)}% away${early?.next ? ` · ${early.next.name} $${money(early.next.price)} still ahead` : g.t1 != null ? ` · Target 1 $${money(g.t1)} (${long ? "high" : "low"} of day)` : ""}`} />;
+                    sub={`${g.awayPct.toFixed(2)}% away${g.t1 != null ? ` · Target 1 $${money(g.t1)} (${long ? "high" : "low"} of day)` : ""}`} />;
                 }) : prePicks.map((r) => {
                   const long = r.dir === "LONG";
                   return <LaneRow key={r.symbol} symbol={r.symbol} long={long} on={picked === r.symbol} stage="READY" onOpen={() => openChart(r.symbol)}
@@ -833,13 +828,17 @@ function EllyPage() {
                     sub={`Gap ${pct(r.gapPct)}`} />;
                 })}
               </TradeLane>
-              <TradeLane title="Trend starting" hint="First level broken, or about to" empty={sessionOpen ? "No trend starting." : "Starts after the open."}>
+              <TradeLane title="Trend starting" hint={`One level broken · not past yesterday's level`} empty={sessionOpen ? "No trend starting." : "Starts after the open."}>
                 {startShown.map(([symbol, r]) => {
                   const long = r.dir === "LONG", turn = r.stage === "TURN";
                   return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage={turn ? "TURN" : "TREND"} onOpen={() => openChart(symbol)} early={!turn}
                     right={`$${money(bySymbol.get(symbol)?.price)}`}
-                    line={turn ? `Heads-up: ${long ? "off the low, over" : "off the high, under"} the 8 EMA` : `Broke ${LEVEL_WORD[r.broke?.name ?? "PML"]} $${money(r.broke?.price)} at ${r.broke ? clock(r.broke.at) : ""}`}
+                    line={turn ? `Heads-up: ${long ? "off the low, over" : "off the high, under"} the 8 EMA`
+                      : r.entry ? `Early entry $${money(r.entry.entry)} at ${clock(r.entry.at)} · stop $${money(r.entry.stop)}`
+                      : r.stage === "READY" ? `Early pullback: ${r.watch.name} $${money(r.watch.at)} (${r.awayPct.toFixed(2)}%)`
+                      : `Broke ${LEVEL_WORD[r.broke?.name ?? "PML"]} $${money(r.broke?.price)} at ${r.broke ? clock(r.broke.at) : ""}`}
                     sub={turn ? `Needs a 10-min close ${long ? "above" : "below"} ${r.watch.name} $${money(r.watch.at)} (${r.awayPct.toFixed(2)}% away)`
+                      : r.entry || r.stage === "READY" ? `Not a full setup: no 10-min close ${long ? "above PDH" : "below PDL"}${r.next ? ` $${money(r.next.price)}` : ""} yet`
                       : `Pullback: ${r.watch.name} $${money(r.watch.at)} (${r.awayPct.toFixed(2)}%)${r.next ? ` · next ${r.next.name} $${money(r.next.price)}` : ""}`} />;
                 })}
               </TradeLane>
@@ -864,10 +863,10 @@ function EllyPage() {
                 <span className="font-bold leading-6" title="Already moved: don't chase">Moved {tooLate.length}</span>
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-1.5">
                 {tooLate.slice(0, ELLY_CONFIG.call.lateShown).map(([symbol, e]) => (
-                  <Button key={symbol} type="button" variant="ghost" size="sm" onClick={() => openChart(symbol)} title={`${symbol} ${e.dir === "LONG" ? "calls" : "puts"}: in at $${money(e.entry)} at ${clock(e.at)} ET. ${e.late === "T1" ? "Target 1 already reached" : e.late === "STOP" ? "Price is at its stop" : e.late === "AGAIN" ? "It was already entered this way earlier today; this is a re-entry" : e.late === "EOD" ? "The entry came in the last 15 minutes of the session" : e.late === "RAN" ? `${Math.round(e.ranPct)}% of the way to Target 1` : `Entry was ${Math.round(e.ageMin)} minutes ago`}. Wait for the next pullback.`}
+                  <Button key={symbol} type="button" variant="ghost" size="sm" onClick={() => openChart(symbol)} title={`${symbol} ${e.dir === "LONG" ? "calls" : "puts"}: in at $${money(e.entry)} at ${clock(e.at)} ET. ${e.late === "T1" ? "Target 1 already reached" : e.late === "STOP" ? "Price is at its stop" : e.late === "BACK" ? `Price is back ${e.dir === "LONG" ? "under" : "over"} a level it broke` : e.late === "AGAIN" ? "It was already entered this way earlier today; this is a re-entry" : e.late === "EOD" ? "The entry came in the last 15 minutes of the session" : e.late === "RAN" ? `${Math.round(e.ranPct)}% of the way to Target 1` : `Entry was ${Math.round(e.ageMin)} minutes ago`}. Wait for the next pullback.`}
                     className="h-6 w-full justify-start gap-1 rounded-md border border-pill px-1.5 text-[11.5px] font-semibold text-muted-foreground">
                     <span aria-hidden className={e.dir === "LONG" ? "text-long" : "text-short"}>{e.dir === "LONG" ? "▲" : "▼"}</span>{symbol}
-                    <span className="ml-auto font-normal tabular-nums">{e.late === "T1" ? "T1 hit" : e.late === "STOP" ? "at stop" : e.late === "AGAIN" ? "again" : e.late === "EOD" ? "late" : e.late === "RAN" ? `ran ${Math.round(e.ranPct)}%` : clock(e.at)}</span>
+                    <span className="ml-auto font-normal tabular-nums">{e.late === "T1" ? "T1 hit" : e.late === "STOP" ? "at stop" : e.late === "BACK" ? "back in" : e.late === "AGAIN" ? "again" : e.late === "EOD" ? "late" : e.late === "RAN" ? `ran ${Math.round(e.ranPct)}%` : clock(e.at)}</span>
                   </Button>
                 ))}
                 {tooLate.length > ELLY_CONFIG.call.lateShown && <span className="leading-6">+{tooLate.length - ELLY_CONFIG.call.lateShown}</span>}

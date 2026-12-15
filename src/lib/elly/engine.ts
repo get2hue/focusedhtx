@@ -250,13 +250,20 @@ export function analyze({ symbol, fiveMin, daily, oneMin, index, settings: S, do
     }
 
     // ---- gates ----
+    // A level is behind the trade only once a finished 10-minute candle closed beyond it (a recorded break), or the
+    // session gapped over it and has never traded back to it. The newest price sitting past it is not a break.
+    const cleared = (n: LevelName, s: 1 | -1): boolean => {
+      if (breaks[n] != null) return true;
+      const L = lv[n]!;
+      return candles.length > 0 && (s > 0 ? lod > L + tol : hod < L - tol);
+    };
     const usable = (s: 1 | -1): LevelName[] => {
       const names = s > 0 ? UP : DOWN;
       const got = names.filter((n) => breaks[n] != null && (S.levelSet !== "PD_ONLY" || n === names[1]));
       if (!got.length) return [];
       // ALL4: both the PM and the PD level must be cleared in the trade direction.
       // The early pass (`Settings.early`) opens on the first broken level alone.
-      if (S.levelSet === "ALL4" && !S.early && names.some((n) => lv[n] == null || s * (price - lv[n]!) < -tol)) return [];
+      if (S.levelSet === "ALL4" && !S.early && names.some((n) => lv[n] == null || s * (price - lv[n]!) < -tol || !cleared(n, s))) return [];
       return got;
     };
     const dirBlock = (s: 1 | -1): string | null => {

@@ -196,3 +196,4 @@
 - [x] EllyD: align the Extended / Moved rows (annotation 111) and shorten the lane wording.
 - [x] EllyD: Leaders sort (broke first and moved the most) on Previous day, also usable on the live lanes.
 - [x] Matty: redesign from the ground up around the playbook (quick decisions), fix the flattened charts; a chart on every card (user's choice).
+- [x] EllyD: Enter now / Get ready only past both levels on a 10-minute close; one-level setups stay in Trend starting.
