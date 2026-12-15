@@ -469,13 +469,13 @@ function EllyPage() {
   const momentum = useMemo(() => new Map(gaps.map((g) => [g.symbol, intradayMomentum(g)])), [gaps]);
   // Only what the chart confirms is listed: each candidate is re-read through the chart's own rules,
   // then ranked again. The single best of them feeds the live banner.
-  const { topList, dropped, unchecked, awaiting } = useMemo(() => {
-    const ok: Ripe[] = [], awaiting = new Set<string>(); let no = 0, wait = 0;
+  const { topList, dropped, unchecked } = useMemo(() => {
+    const ok: Ripe[] = []; let no = 0, wait = 0;
     for (const r of candidates.slice(0, ELLY_CONFIG.boardCount)) {
       const c = confirmRipe(r, bySymbol.get(r.symbol));
-      if (c === "PENDING") { wait++; awaiting.add(`${r.symbol}:${r.dir}`); } else if (c) ok.push(c); else no++;
+      if (c === "PENDING") wait++; else if (c) ok.push(c); else no++;
     }
-    return { topList: bestOf(ok, tone, Infinity), dropped: no, unchecked: wait, awaiting };
+    return { topList: bestOf(ok, tone, Infinity), dropped: no, unchecked: wait };
   }, [candidates, bySymbol, tone]);
   // The watchlist is wider than the shortlist: every ripe stock the chart confirms, not only those strong enough for "What to trade today".
   const { watchAll, watchAwaiting } = useMemo(() => {
