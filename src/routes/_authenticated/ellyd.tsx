@@ -14,7 +14,7 @@ import { BEST_SORTS, intradayMomentum, sortBest, type BestSort } from "@/lib/ell
 import { DEFAULT_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/lib/elly/config";
 import { knownDayRanges, loadDaily, loadDayRanges, loadFiveMinute, loadGapFeeds } from "@/lib/elly/data";
 import { gapOf, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type Pick } from "@/lib/elly/gaps";
-import { bestOf, boardOf, confirmRipe, groupBest, marketRead, rankLive, rankRipe, SETUP_TYPES, steadyBest, strengthOf, whyOf, type Live, type Ripe, type SetupType, type Why } from "@/lib/elly/live";
+import { bestOf, boardOf, confirmRipe, groupBest, marketRead, rankLive, rankRipe, rankWatch, SETUP_TYPES, steadyBest, strengthOf, whyOf, type Live, type Ripe, type SetupType, type Why } from "@/lib/elly/live";
 import { belongsToBoard, isNewDay, lastOpen, lastStart } from "@/lib/elly/session";
 import { Switch } from "@/components/ui/switch";
 import { MAG7_BOARD, SCAN_UNIVERSE, capOf } from "@/lib/elly/universe";
@@ -48,7 +48,7 @@ type Show = (typeof SHOWS)[number][0];
 const PINNED = ["SPY", "QQQ"];
 const LIST_PER_PAGE = 15;
 /** The dropdown at the top of the page: the curated list by side, or every setup. */
-const VIEWS = [["ALL", "Both"], ["MAG7", "Mag 7 + AVGO"], ["LONG", "Calls"], ["SHORT", "Puts"], ["EVERY", "All setups"]] as const;
+const VIEWS = [["ALL", "Both"], ["MAG7", "Mag 7 + AVGO"], ["ETF", "ETFs · bullish / bearish"], ["LONG", "Calls"], ["SHORT", "Puts"], ["EVERY", "All setups"]] as const;
 const CAPS = [["ALL", "All sizes"], ["LARGE", "Large cap"], ["SMALL", "Small cap"]] as const;
 /** How many cards sit in one row of "What to trade today" at this screen width (matches its grid classes). */
 function useCardCols(): number {
@@ -477,15 +477,29 @@ function EllyPage() {
     }
     return { topList: bestOf(ok, tone, Infinity), dropped: no, unchecked: wait, awaiting };
   }, [candidates, bySymbol, tone]);
+  // The watchlist is wider than the shortlist: every ripe stock the chart confirms, not only those strong enough for "What to trade today".
+  const { watchAll, watchAwaiting } = useMemo(() => {
+    const ok: Ripe[] = [], waiting = new Set<string>(), onBoard = new Set(watchlist);
+    for (const r of ripe) {
+      if (r.status !== "PRE" && !onBoard.has(r.symbol)) continue;
+      const c = confirmRipe(r, bySymbol.get(r.symbol));
+      if (c === "PENDING") waiting.add(`${r.symbol}:${r.dir}`); else if (c) ok.push(c);
+    }
+    return { watchAll: rankWatch(ok, tone), watchAwaiting: waiting };
+  }, [ripe, watchlist, bySymbol, tone]);
+  // Every fund of the list by its move on the day, biggest gain first: where the money is going.
+  const etfRows = useMemo(() => gaps.filter((g) => capOf(g.symbol) === "FUND" && g.prev > 0)
+    .map((g) => ({ symbol: g.symbol, name: g.name, price: g.price, dayPct: ((g.price - g.prev) / g.prev) * 100 }))
+    .sort((a, b) => b.dayPct - a.dayPct), [gaps]);
   const topPick = topList.find((r) => strengthOf(r, tone).score >= (r.status === "PRE" ? ELLY_CONFIG.best.minScorePre : ELLY_CONFIG.best.minScore)) ?? null;
   const shortlistScope = `${epoch}:${clearedAt}:${boardActive}:${sessionOpen}:${bestSide}:${bestCap}:${bestSort === "GAPPED"}`;
   // The watchlist keeps its order through refreshes: only a new setup, or one whose readiness changed, is placed by the sort.
   const watchScope = `${shortlistScope}:${bestSort}`;
   const watchSlots = useMemo(() => {
-    const sorted = sortBest(topList.filter((r) => (bestSide === "ALL" || r.dir === bestSide) && (bestCap === "ALL" || capOf(r.symbol) === bestCap) && (bestSort !== "GAPPED" || r.gapper)), bestSort, momentum)
+    const sorted = sortBest(watchAll.filter((r) => (bestSide === "ALL" || r.dir === bestSide) && (bestCap === "ALL" || capOf(r.symbol) === bestCap) && (bestSort !== "GAPPED" || r.gapper)), bestSort, momentum)
       .map((row): Slot<Ripe> => ({ key: `${row.symbol}:${row.dir}`, sig: row.status === "WAIT" || row.status === "PRE" ? row.status : "READY", row }));
-    return steadyOrder(watchOrder.scope === watchScope ? watchOrder.slots : [], sorted, awaiting);
-  }, [topList, bestSide, bestCap, bestSort, momentum, watchOrder, watchScope, awaiting]);
+    return steadyOrder(watchOrder.scope === watchScope ? watchOrder.slots : [], sorted, watchAwaiting);
+  }, [watchAll, bestSide, bestCap, bestSort, momentum, watchOrder, watchScope, watchAwaiting]);
   useEffect(() => {
     const id = (slots: Slot<Ripe>[]) => slots.map((x) => `${x.key}:${x.sig}`).join(",");
     if (watchOrder.scope !== watchScope || id(watchSlots) !== id(watchOrder.slots)) setWatchOrder({ scope: watchScope, slots: watchSlots });
@@ -735,7 +749,7 @@ function EllyPage() {
         <div ref={detailRef} className="grid scroll-mt-3 items-stretch gap-4 md:grid-cols-[250px_minmax(0,1fr)] lg:grid-cols-[280px_minmax(0,1fr)]">
           <aside aria-label="My watchlist" className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-edge bg-card shadow-box">
             <div className="grid gap-2 border-b border-divider p-3">
-              <div className="flex items-center justify-between gap-2"><h2 className="text-base font-bold">Watchlist</h2><div className="flex items-center gap-1"><span className="text-xs font-semibold tabular-nums text-muted-foreground">{ripeWatchlist.length} ripe</span><Button variant="ghost" size="icon" className="size-7 shrink-0 text-brand" aria-label={watchFiltersFolded ? "Show watchlist filters" : "Hide watchlist filters"} aria-expanded={!watchFiltersFolded} aria-controls="watchlist-controls" onClick={() => setWatchFiltersFolded((value) => !value)}>{watchFiltersFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button></div></div>
+              <div className="flex items-center justify-between gap-2"><h2 className="text-base font-bold">Watchlist</h2><div className="flex items-center gap-1"><span data-testid="watch-count" data-ripe={ripe.length} data-shortlist={topList.length} className="text-xs font-semibold tabular-nums text-muted-foreground">{bestView === "ETF" ? `${etfRows.length} ETFs` : `${ripeWatchlist.length} ripe`}</span><Button variant="ghost" size="icon" className="size-7 shrink-0 text-brand" aria-label={watchFiltersFolded ? "Show watchlist filters" : "Hide watchlist filters"} aria-expanded={!watchFiltersFolded} aria-controls="watchlist-controls" onClick={() => setWatchFiltersFolded((value) => !value)}>{watchFiltersFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button></div></div>
               {watchFiltersFolded && <p className="truncate text-xs text-muted-foreground">{VIEWS.find(([value]) => value === bestView)?.[1]} · {CAPS.find(([value]) => value === bestCap)?.[1]} · {BEST_SORTS.find(([value]) => value === bestSort)?.[1]}</p>}
               <div id="watchlist-controls" hidden={watchFiltersFolded}>
             <div role="group" aria-label="Setup filters" className="grid w-full min-w-0 grid-cols-2 gap-2 [&>*:first-child]:col-span-2">
@@ -743,7 +757,7 @@ function EllyPage() {
               const option = VIEWS.find(([key]) => key === value);
               if (!option) return;
               setBestView(option[0]);
-              if (option[0] === "MAG7") setBestSide("ALL"); else if (option[0] !== "EVERY") setBestSide(option[0]);
+              if (option[0] === "MAG7" || option[0] === "ETF") setBestSide("ALL"); else if (option[0] !== "EVERY") setBestSide(option[0]);
               setBestPage(0);
             }}>
               <SelectTrigger aria-label="Show which tickers" className="h-8 w-full rounded-md border-brand bg-brand text-xs font-semibold text-on-brand">
@@ -782,8 +796,9 @@ function EllyPage() {
             </div>
             {(() => {
               // Every confirmed ticker is listed (no pages): compact rows that say what to do now, scrolling inside the card.
-              const setupOf = new Map(ripeWatchlist.map((r) => [r.symbol, r]));
-              const all = [...new Set([...ripeWatchlist.map((r) => r.symbol), ...extras, ...(picked && bySymbol.has(picked) ? [picked] : [])])];
+              const etf = bestView === "ETF", etfOf = new Map(etfRows.map((g) => [g.symbol, g]));
+              const setupOf = new Map((etf ? watchAll : ripeWatchlist).map((r) => [r.symbol, r]));
+              const all = etf ? etfRows.map((g) => g.symbol) : [...new Set([...ripeWatchlist.map((r) => r.symbol), ...extras, ...(picked && bySymbol.has(picked) ? [picked] : [])])];
               const stateOf = (symbol: string) => readinessOf(setupOf.get(symbol)?.status, bySymbol.get(symbol)?.state);
               const count = (k: Readiness) => all.filter((x) => stateOf(x)?.key === k).length;
               const shown = all.filter((x) => watchShow === "ALL" || stateOf(x)?.key === watchShow);
@@ -796,26 +811,28 @@ function EllyPage() {
                 </div>
                 <div className="relative min-h-[28rem] flex-1">
                 <div data-testid="watch-scroll" className="absolute inset-0 overflow-y-auto px-2 pb-2">
-              {([ ["LONG", "Calls"], ["SHORT", "Puts"], ["SAVED", "Saved tickers"] ] as const).map(([direction, label]) => {
-                const symbols = shown.filter((symbol) => (setupOf.get(symbol)?.dir ?? bySymbol.get(symbol)?.dir ?? "SAVED") === direction);
+              {([ ["LONG", etf ? "Bullish ETFs" : "Calls"], ["SHORT", etf ? "Bearish ETFs" : "Puts"], ["SAVED", "Saved tickers"] ] as ["LONG" | "SHORT" | "SAVED", string][]).map(([direction, label]) => {
+                const symbols = shown.filter((symbol) => (etf ? ((etfOf.get(symbol)?.dayPct ?? 0) >= 0 ? "LONG" : "SHORT") : setupOf.get(symbol)?.dir ?? bySymbol.get(symbol)?.dir ?? "SAVED") === direction);
+                if (etf && direction === "SHORT") symbols.reverse();
                 if (!symbols.length && direction === "SAVED") return null;
                 const shut = watchFolded === direction;
                 return <section key={direction} aria-label={`${label} watchlist`}>
                   <h3 className={`sticky top-0 z-10 mb-1 flex items-center justify-between border-b border-divider bg-card px-3 py-2 text-xs font-bold ${direction === "LONG" ? "text-long" : direction === "SHORT" ? "text-short" : "text-muted-foreground"}`}>{direction === "SAVED" ? <><span>{label}</span><span className="tabular-nums">{symbols.length}</span></> : <button type="button" aria-expanded={!shut} aria-label={`${shut ? "Show" : "Fold"} ${label} list`} onClick={() => setWatchFolded(shut ? null : direction)} className="-mx-3 -my-2 flex flex-1 items-center justify-between gap-2 rounded-md px-3 py-2 hover:bg-muted"><span>{direction === "LONG" ? "▲ " : "▼ "}{label}</span><span className="flex items-center gap-1 tabular-nums">{symbols.length}{shut ? <ChevronDown aria-hidden className="size-3.5" /> : <ChevronUp aria-hidden className="size-3.5" />}</span></button>}</h3>
-                  {!shut && !symbols.length && <p className="px-3 py-2 text-xs text-muted-foreground">{watchShow === "ALL" ? `No ripe ${label.toLowerCase()}.` : `No ${label.toLowerCase()} here right now.`}</p>}
+                  {!shut && !symbols.length && <p className="px-3 py-2 text-xs text-muted-foreground">{etf ? "None right now." : watchShow === "ALL" ? `No ripe ${label.toLowerCase()}.` : `No ${label.toLowerCase()} here right now.`}</p>}
                   {!shut && symbols.map((symbol) => {
                 const row = bySymbol.get(symbol);
-                const change = dayPct.get(symbol);
+                const fund = etf ? etfOf.get(symbol) : undefined;
+                const change = fund?.dayPct ?? dayPct.get(symbol);
                 const setup = setupOf.get(symbol);
                 const on = (picked || selected?.symbol) === symbol;
                 const gates = setup ? whyOf(setup, tone).gates : [];
                 const st = stateOf(symbol);
-                const long = (setup?.dir ?? row?.dir) === "LONG";
+                const long = etf ? direction === "LONG" : (setup?.dir ?? row?.dir) === "LONG";
                 const away = setup?.status === "WAIT" && setup.live ? `${Math.abs(setup.live.fromPct).toFixed(1)}% extended` : "";
                 return <Button key={symbol} variant="ghost" aria-pressed={on} data-testid="watch-row" onClick={() => openChart(symbol)} className={`mb-0.5 grid h-auto w-full grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-0.5 rounded-md px-3 py-1.5 text-left ${on ? "bg-brand text-on-brand hover:bg-brand hover:text-on-brand" : "bg-transparent"}`}>
-                  <span className="flex min-w-0 items-center gap-2"><span className="font-bold">{symbol}</span>{st ? <span data-state={st.key} className={`truncate rounded-full px-2 py-px text-[11px] font-bold ${on ? "border border-on-brand text-on-brand" : st.key === "NOW" ? `text-background ${long ? "bg-long" : "bg-short"}` : "border border-pill text-muted-foreground"}`}>{st.word}</span> : <span className={`truncate text-[11px] ${on ? "text-on-brand" : "text-muted-foreground"}`}>{extras.includes(symbol) ? "Saved" : "Open chart"}</span>}</span>
-                  <span className="text-right font-semibold tabular-nums">{row?.price != null ? money(row.price) : "—"}</span>
-                  <span className="flex min-w-0 items-center gap-2"><GateBubbles gates={gates} long={long} on={on} />{away && <span className={`truncate text-[11px] ${on ? "text-on-brand" : "text-muted-foreground"}`}>{away}</span>}</span>
+                  <span className="flex min-w-0 items-center gap-2"><span className="font-bold">{symbol}</span>{st ? <span data-state={st.key} className={`truncate rounded-full px-2 py-px text-[11px] font-bold ${on ? "border border-on-brand text-on-brand" : st.key === "NOW" ? `text-background ${long ? "bg-long" : "bg-short"}` : "border border-pill text-muted-foreground"}`}>{st.word}</span> : <span className={`truncate text-[11px] ${on ? "text-on-brand" : "text-muted-foreground"}`}>{etf ? "" : extras.includes(symbol) ? "Saved" : "Open chart"}</span>}</span>
+                  <span className="text-right font-semibold tabular-nums">{money(row?.price ?? fund?.price)}</span>
+                  <span className="flex min-w-0 items-center gap-2"><GateBubbles gates={gates} long={setup?.dir === "LONG"} on={on} />{fund && !away && <span className={`truncate text-[11px] ${on ? "text-on-brand" : "text-muted-foreground"}`}>{fund.name}</span>}{away && <span className={`truncate text-[11px] ${on ? "text-on-brand" : "text-muted-foreground"}`}>{away}</span>}</span>
                   <span className={`text-right text-xs tabular-nums ${on ? "text-on-brand" : change == null ? "" : change >= 0 ? "text-long" : "text-short"}`}>{change != null ? `${change >= 0 ? "+" : ""}${change.toFixed(2)}%` : ""}</span>
                 </Button>;
                   })}

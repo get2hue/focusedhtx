@@ -229,18 +229,29 @@ function bestPath(r: Ripe, score: number): BestPath {
     && sign * r.changePct >= runnerMinPct && sign * (r.changePct - r.gapPct) > 0 ? "RUNNER" : null;
 }
 
-export function bestOf(ripe: readonly Ripe[], tone: Market["tone"] | null, max: number = ELLY_CONFIG.best.max): Ripe[] {
+/** Strongest first: setups at their pullback before extended ones, then the count of lined-up conditions, then the move their way. */
+function byStrength(ripe: readonly Ripe[], tone: Market["tone"] | null): Ripe[] {
   const sign = (r: Ripe) => (r.dir === "LONG" ? 1 : -1);
   const score = new Map(ripe.map((r) => [r, strengthOf(r, tone).score]));
-  return ripe
-    .filter((r) => bestPath(r, score.get(r) ?? 0) != null)
-    .sort((a, b) => Number(a.status === "WAIT") - Number(b.status === "WAIT")
+  return [...ripe].sort((a, b) => Number(a.status === "WAIT") - Number(b.status === "WAIT")
       || (score.get(b) ?? 0) - (score.get(a) ?? 0)
       || RIPE_ORDER[a.status] - RIPE_ORDER[b.status]
       || (a.status === "PRE" ? (b.pick?.score ?? 0) - (a.pick?.score ?? 0) : sign(b) * b.changePct - sign(a) * a.changePct)
-      || a.symbol.localeCompare(b.symbol))
-    // The user's cap: only the strongest `max` are listed, however many qualify.
-    .slice(0, max);
+      || a.symbol.localeCompare(b.symbol));
+}
+
+export function bestOf(ripe: readonly Ripe[], tone: Market["tone"] | null, max: number = ELLY_CONFIG.best.max): Ripe[] {
+  // The user's cap: only the strongest `max` are listed, however many qualify.
+  return byStrength(ripe.filter((r) => bestPath(r, strengthOf(r, tone).score) != null), tone).slice(0, max);
+}
+
+/**
+ * The chart-side watchlist: every ripe stock (not only the shortlist's), none dropped. Those that make
+ * "What to trade today" lead, in its order; the other ripe stocks follow, strongest first. Display order only.
+ */
+export function rankWatch(ripe: readonly Ripe[], tone: Market["tone"] | null): Ripe[] {
+  const best = bestOf(ripe, tone, Infinity), on = new Set(best);
+  return [...best, ...byStrength(ripe.filter((r) => !on.has(r)), tone)];
 }
 
 /** Keep qualifying incumbents in place using their newest data; ranked newcomers fill vacancies only. */

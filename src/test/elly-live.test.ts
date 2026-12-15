@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gapOf, rankPicks, type GapFeed } from "@/lib/elly/gaps";
-import { bestOf, boardOf, confirmRipe, groupBest, liveOf, marketRead, rankLive, rankRipe, setupTypeOf, strengthOf, whyOf, type Ripe } from "@/lib/elly/live";
+import { bestOf, boardOf, rankWatch, confirmRipe, groupBest, liveOf, marketRead, rankLive, rankRipe, setupTypeOf, strengthOf, whyOf, type Ripe } from "@/lib/elly/live";
 import { ELLY_CONFIG } from "@/lib/elly/config";
 
 const OPEN = 1_000_000;
