@@ -3716,8 +3716,8 @@
               <button type="button" class="zoom-btn" data-el="zoomOut" aria-label="Zoom ${sym} chart out" title="Zoom out">−</button>
               <button type="button" class="zoom-btn" data-el="zoomIn" aria-label="Zoom ${sym} chart in" title="Zoom in">+</button>
               <button type="button" class="zoom-btn" data-el="zoomRight" aria-label="Move ${sym} chart later" title="Later">›</button>
-              <button type="button" class="zoom-btn" data-el="zoomReset" aria-label="Reset ${sym} chart to the whole day" title="Back to the whole day">Reset</button>
             </span>
+            <button type="button" class="zoom-btn" data-el="zoomReset" aria-label="Reset ${sym} chart to the whole day" title="Back to the whole day" hidden>Reset</button>
           </div>
           <div class="legend">
             <span><i style="background:var(--ema13)"></i>13</span>
@@ -3782,21 +3782,23 @@
       // The chart starts locked on the whole day. Unlocking it turns on the zoom and pan buttons, the scroll wheel and dragging.
       const canvas = tState.dom.canvas;
       const span = () => tState.viewport.endIndex - tState.viewport.startIndex;
-      tState.dom.cardLight.addEventListener("click", () => {
-        if (settings.theme === "dark") settings.frostyCards = !settings.frostyCards;
-        else settings.warmCards = !settings.warmCards;
-        saveJsonStorage(STORAGE_KEYS.settings, settings);
-        applyAppearance();
-      });
       // One switch for every chart: the zones on or off, remembered like the chart look.
       tState.dom.zonesBtn.addEventListener("click", () => {
         settings.showZones = !settings.showZones;
         saveJsonStorage(STORAGE_KEYS.settings, settings);
         applyAppearance();
       });
+      tState.dom.cardLight.addEventListener("click", () => {
+        if (settings.theme === "dark") settings.frostyCards = !settings.frostyCards;
+        else settings.warmCards = !settings.warmCards;
+        saveJsonStorage(STORAGE_KEYS.settings, settings);
+        applyAppearance();
+      });
       tState.dom.zoomLock.addEventListener("click", () => {
+        // Locking keeps the view where it was placed; Reset brings the whole day back.
         tState.zoomOn = !tState.zoomOn;
-        resetView(tState);
+        tState.drag = null;
+        updateZoomUi(tState);
         redrawChartCanvas(sym);
       });
       tState.dom.zoomReset.addEventListener("click", () => { resetView(tState); redrawChartCanvas(sym); });
@@ -4297,12 +4299,12 @@
     const on = !!t.zoomOn;
     t.dom.zoomLock.setAttribute("aria-pressed", String(on));
     t.dom.zoomLock.textContent = on ? "Zoom on" : "Zoom locked";
-    t.dom.zoomLock.title = on ? "Lock the chart back on the whole day" : "Unlock to zoom and pan this chart";
+    t.dom.zoomLock.title = on ? "Lock the chart where it is" : "Unlock to zoom and pan this chart";
     t.dom.zoomSet.hidden = !on;
     t.dom.chartBox.classList.toggle("zoomable", on);
     const def = t.viewDef, vp = t.viewport;
     const atDefault = !vp || !def || isDefaultView(vp, def);
-    t.dom.zoomReset.disabled = atDefault;
+    t.dom.zoomReset.hidden = atDefault;
     t.dom.zoomOut.disabled = atDefault;
     t.dom.zoomIn.disabled = !vp || !def || vp.endIndex - vp.startIndex <= Math.min(def.endIndex - def.startIndex, MIN_VIEW_BARS - 1) + 1e-6;
     t.dom.zoomLeft.disabled = atDefault || vp.startIndex <= def.startIndex + 1e-6;
@@ -4604,8 +4606,8 @@
     t.analysis = analysis;
     const s = chartSeries(t.analysis, t.tf);
     const newDef = { startIndex: s.defaultStart, endIndex: s.defaultEnd };
-    // A chart the user zoomed keeps its view through price updates; a locked one always shows the whole day.
-    t.viewport = t.zoomOn ? followView(t.viewport, t.viewDef, newDef) : { startIndex: newDef.startIndex, endIndex: newDef.endIndex };
+    // A chart the user zoomed keeps its view through price updates, locked or not; Reset returns the whole day.
+    t.viewport = t.viewport && t.viewDef && !isDefaultView(t.viewport, t.viewDef) ? followView(t.viewport, t.viewDef, newDef) : { startIndex: newDef.startIndex, endIndex: newDef.endIndex };
     t.viewDef = newDef;
     updateZoomUi(t);
     redrawPanel(symbol);

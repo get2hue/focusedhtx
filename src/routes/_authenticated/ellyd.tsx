@@ -1554,7 +1554,7 @@ function LevelsChart({ a, extra }: { a: Analysis; extra?: Analysis["alerts"] }) 
   // Candles share the full width: wide early in the day, narrowing as the session fills in.
   const slots = Math.max(14, bars.length + 1);
   const def: ChartView = { startIndex: 0, endIndex: slots - 1 };
-  const view = zoomOn && zoom ? followView(zoom.vp, zoom.def, def) : def;
+  const view = zoom ? followView(zoom.vp, zoom.def, def) : def;
   const zoomed = !isDefaultView(view, def);
   const seen = zoomed ? bars.filter((_, i) => i >= Math.floor(view.startIndex) && i <= Math.ceil(view.endIndex)) : bars;
   const dayHigh = bars.length ? Math.max(...bars.map((b) => b.h)) : 0, dayLow = bars.length ? Math.min(...bars.map((b) => b.l)) : 0;
@@ -1565,7 +1565,7 @@ function LevelsChart({ a, extra }: { a: Analysis; extra?: Analysis["alerts"] }) 
   const reach = (hod - lod) * 0.2 || hod * 0.001 || 1;
   const near = lines.filter((l) => l.p <= hod + reach && l.p >= lod - reach);
   const all = [hod, lod, ...near.map((l) => l.p)];
-  const [lo, hi] = stretchRange(Math.min(...all), Math.max(...all), zoomOn ? stretch : 1);
+  const [lo, hi] = stretchRange(Math.min(...all), Math.max(...all), stretch);
   const y = (p: number) => padY + ((hi - p) / (hi - lo || 1)) * (H - 2 * padY);
   const step = (W - padR - padL) / (view.endIndex - view.startIndex + 1), body = Math.min(26, Math.max(3, step * 0.72));
   // `padL` keeps the first candle off the box edge. Bodies are an odd number of pixels wide so the 1px wick sits dead centre.
@@ -1662,15 +1662,15 @@ function LevelsChart({ a, extra }: { a: Analysis; extra?: Analysis["alerts"] }) 
       )}
       {(
         <div role="group" aria-label={`${a.symbol} chart zoom and pan`} className="flex flex-wrap items-center gap-1">
-          <button type="button" disabled={!drawn} aria-pressed={zoomOn} title={zoomOn ? "Lock the chart back on the whole day" : "Unlock to zoom and pan this chart"} onClick={() => { setZoomOn((on) => !on); setZoom(null); setStretch(1); }} className={`${tool} ${zoomOn ? "border-brand bg-brand text-on-brand hover:text-on-brand" : ""}`}>{zoomOn ? "Zoom on" : "Zoom locked"}</button>
+          <button type="button" disabled={!drawn} aria-pressed={zoomOn} title={zoomOn ? "Lock the chart where it is" : "Unlock to zoom and pan this chart"} onClick={() => setZoomOn((on) => !on)} className={`${tool} ${zoomOn ? "border-brand bg-brand text-on-brand hover:text-on-brand" : ""}`}>{zoomOn ? "Zoom on" : "Zoom locked"}</button>
           {zoomOn && <>
             <button type="button" className={tool} aria-label="Move chart earlier" title="Earlier" disabled={!zoomed || view.startIndex <= def.startIndex + 1e-6} onClick={() => move(panView(view, def, -Math.max(1, span * 0.25)))}>‹</button>
             <button type="button" className={tool} aria-label="Zoom chart out" title="Zoom out" disabled={!zoomed} onClick={() => move(zoomView(view, def, 1 / 1.5))}>−</button>
             <button type="button" className={tool} aria-label="Zoom chart in" title="Zoom in" disabled={span <= Math.min(def.endIndex, MIN_VIEW_BARS - 1) + 1e-6} onClick={() => move(zoomView(view, def, 1.5))}>+</button>
             <button type="button" className={tool} aria-label="Move chart later" title="Later" disabled={!zoomed || view.endIndex >= def.endIndex - 1e-6} onClick={() => move(panView(view, def, Math.max(1, span * 0.25)))}>›</button>
-            <button type="button" className={tool} aria-label="Reset chart to the whole day" title="Back to the whole day" disabled={!zoomed && stretch === 1} onClick={() => { setZoom(null); setStretch(1); }}>Reset</button>
             <span className="ml-1 text-[12px] font-semibold text-muted-foreground">Drag the price scale ↕ for height</span>
           </>}
+          {(zoomed || stretch !== 1) && <button type="button" className={tool} aria-label="Reset chart to the whole day" title="Back to the whole day" onClick={() => { setZoom(null); setStretch(1); }}>Reset</button>}
         </div>
       )}
       <p className="flex flex-wrap gap-x-4 text-[12px] font-semibold text-muted-foreground">

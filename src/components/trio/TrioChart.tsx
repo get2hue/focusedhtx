@@ -46,7 +46,7 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
     return <div ref={holder} className="min-w-0"><p style={{ height: H }} className="grid place-items-center rounded-md bg-chart-surface p-5 text-center text-[13.5px] text-muted-foreground shadow-chart ring-1 ring-inset ring-border">{empty}</p></div>;
   }
   const def: ChartView = { startIndex: 0, endIndex: Math.max(bars.length + 1, 12) - 1 };
-  const view = zoomOn && zoom ? followView(zoom.vp, zoom.def, def) : def;
+  const view = zoom ? followView(zoom.vp, zoom.def, def) : def;
   const zoomed = !isDefaultView(view, def), span = view.endIndex - view.startIndex;
   const first = Math.max(0, Math.floor(view.startIndex)), end = Math.min(bars.length - 1, Math.ceil(view.endIndex));
   const seen = zoomed && end >= first ? bars.slice(first, end + 1) : bars;
@@ -55,7 +55,7 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
   const boxPrices = box ? [box.top, box.floor].filter((p) => p <= hod + reach * 2 && p >= lod - reach * 2) : [];
   const near = levels.filter((l) => l.p <= hod + reach && l.p >= lod - reach);
   const all = [hod, lod, ...boxPrices, ...near.map((l) => l.p)];
-  const [lo, hi] = stretchRange(Math.min(...all), Math.max(...all), zoomOn ? stretch : 1);
+  const [lo, hi] = stretchRange(Math.min(...all), Math.max(...all), stretch);
   const plotH = H - padT - axis - 10;
   const y = (p: number) => padT + ((hi - p) / (hi - lo || 1)) * plotH;
   const plotW = W - padR - padL, step = plotW / (span + 1);
@@ -99,7 +99,7 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
     move(zoomView(view, def, Math.exp(-e.deltaY * unit * 0.0015), view.startIndex + (at - padL) / step - 0.5));
   };
   return (
-    <div ref={holder} className="grid min-w-0 gap-1.5 overflow-hidden">
+    <div ref={holder} className="grid min-w-0 gap-1.5">
       <svg ref={svgRef} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, touchAction: zoomOn ? "pan-y" : undefined }} role="img" aria-label={title}
         onPointerDown={(e) => { if (!zoomOn || e.button > 0) return; const onScale = e.clientX - e.currentTarget.getBoundingClientRect().left >= W - padR; drag.current = { x: e.clientX, y: e.clientY, vp: view, stretch: onScale ? stretch : null }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
         onPointerMove={(e) => { const d = drag.current; if (!zoomOn || !d) return; if (d.stretch != null) setStretch(clampStretch(d.stretch * Math.exp((d.y - e.clientY) * 0.006))); else move(panView(d.vp, def, -(e.clientX - d.x) / step)); }}
@@ -149,7 +149,7 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
         {zoomOn && <rect data-testid="price-scale" x={W - padR} y={0} width={padR} height={H} fill="transparent" style={{ touchAction: "none" }} className="cursor-ns-resize" onDoubleClick={() => setStretch(1)}><title>Drag up or down to change the candles' height · double-click to reset</title></rect>}
       </svg>
       <div role="group" aria-label={`${name} chart zoom and pan`} className="flex flex-wrap items-center gap-1">
-        <button type="button" aria-pressed={zoomOn} title={zoomOn ? "Lock the chart back on all its candles" : "Unlock to zoom, pan and change the candles' height"} onClick={() => { setZoomOn((on) => !on); setZoom(null); setStretch(1); }} className={`${TOOL} ${zoomOn ? "border-brand bg-brand text-on-brand hover:text-on-brand" : ""}`}>{zoomOn ? "Zoom on" : "Zoom locked"}</button>
+        <button type="button" aria-pressed={zoomOn} title={zoomOn ? "Lock the chart where it is" : "Unlock to zoom, pan and change the candles' height"} onClick={() => setZoomOn((on) => !on)} className={`${TOOL} ${zoomOn ? "border-brand bg-brand text-on-brand hover:text-on-brand" : ""}`}>{zoomOn ? "Zoom on" : "Zoom locked"}</button>
         {onZones && <button type="button" aria-pressed={zonesOn} aria-label={zonesOn ? "Hide the zones" : "Show the zones"} title={zonesOn ? "Hide the zones" : "Show the zones"} onClick={onZones} className={`${TOOL} grid place-items-center ${zonesOn ? "border-brand! bg-brand! text-on-brand!" : ""}`}>
           <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1" fill="currentColor" fillOpacity="0.35" stroke="currentColor" strokeWidth="2" /><rect x="3" y="14" width="18" height="5" rx="1" fill="currentColor" fillOpacity="0.35" stroke="currentColor" strokeWidth="2" /></svg>
         </button>}
@@ -160,8 +160,9 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
           <button type="button" className={TOOL} aria-label="Move chart later" title="Later" disabled={!zoomed || view.endIndex >= def.endIndex - 1e-6} onClick={() => move(panView(view, def, Math.max(1, span * 0.25)))}>›</button>
           <button type="button" className={TOOL} aria-label="Candles shorter" title="Shorter candles" disabled={stretch <= 0.25 + 1e-6} onClick={() => setStretch((f) => clampStretch(f / 1.25))}>↧</button>
           <button type="button" className={TOOL} aria-label="Candles taller" title="Taller candles" disabled={stretch >= 8 - 1e-6} onClick={() => setStretch((f) => clampStretch(f * 1.25))}>↥</button>
-          <button type="button" className={TOOL} aria-label="Reset chart" title="Back to the whole chart" disabled={!zoomed && stretch === 1} onClick={() => { setZoom(null); setStretch(1); }}>Reset</button>
         </>}
+        {/* Locking keeps the view where it was placed: Reset stays in reach on a zoomed chart. */}
+        {(zoomed || stretch !== 1) && <button type="button" className={TOOL} aria-label="Reset chart" title="Back to the whole chart" onClick={() => { setZoom(null); setStretch(1); }}>Reset</button>}
       </div>
     </div>
   );

@@ -206,3 +206,5 @@
 - [x] Combined: close any chart so the others grow (default all 3 open); phone layout redesigned.
 - [x] Zones on/off icon under the charts (Focused and Combined), remembered.
 - [x] Combined: floating shadow around the box the user marked.
+- [x] Combined: shadow all around the chart box (all four sides).
+- [x] Zoom: locking keeps the zoomed view; a Reset button shows on a zoomed chart.
