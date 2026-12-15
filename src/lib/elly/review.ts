@@ -11,7 +11,28 @@ export type Caught = {
   result: "T1" | "STOP" | "OPEN";
   /** The furthest the price went the trade's way after the entry, and the day's last price. */
   best: number; bestPct: number; close: number;
+  /** When the rules first saw the trend that way (the first level's break closed), and the day's move that way from the open to the close, percent. */
+  brokeAt: number; dayPct: number;
 };
+
+/** When the rules first gave a ticker this side today: the 10-minute close that broke its first level. Read from the early pass. */
+export const firstBreak = (a: Pick<Analysis, "alerts">, dir: Dir): number | null => a.alerts.find((x) => x.dir === dir)?.t ?? null;
+
+/** Leaders first: the tickers that broke earliest and moved the most their way. Each row gets its place by break time and
+ *  its place by move; the lowest sum leads, the bigger move settles a tie. Rows with no break time go last. Order only. */
+export function leadRank<T>(rows: readonly T[], brokeAt: (row: T) => number | null, movePct: (row: T) => number): T[] {
+  // Rows that tie share a place, so ten tickers breaking on the same candle are told apart by their move alone.
+  const place = (sorted: T[], value: (row: T) => number) => {
+    const out = new Map<T, number>();
+    sorted.forEach((r, i) => { const prev = sorted[i - 1]; out.set(r, prev !== undefined && value(prev) === value(r) ? out.get(prev)! : i); });
+    return out;
+  };
+  const time = (r: T) => brokeAt(r) ?? Infinity;
+  const byTime = place([...rows].sort((a, b) => time(a) - time(b)), time);
+  const byMove = place([...rows].sort((a, b) => movePct(b) - movePct(a)), movePct);
+  const sum = (r: T) => (byTime.get(r) ?? 0) + (byMove.get(r) ?? 0);
+  return [...rows].sort((a, b) => Number(brokeAt(a) == null) - Number(brokeAt(b) == null) || sum(a) - sum(b) || movePct(b) - movePct(a));
+}
 
 /** The newest finished regular session in these bars: today's is left out while it is still trading. */
 export function reviewDay(bars: readonly EBar[], now: number): string | null {
@@ -48,12 +69,13 @@ export function caughtOf(symbol: string, fiveMin: readonly EBar[], daily: EBar[]
   const session = bars.filter((b) => { const e = et(b.t); return e.day === day && e.min >= C.open && e.min < C.close; });
   const last = session.at(-1);
   if (!last) return [];
-  const all = [...firstEntries(analyze({ symbol, fiveMin: bars, daily, settings: DEFAULT_SETTINGS }), false), ...firstEntries(analyze({ symbol, fiveMin: bars, daily, settings: EARLY_SETTINGS }), true)];
+  const first = session[0]!, early = analyze({ symbol, fiveMin: bars, daily, settings: EARLY_SETTINGS });
+  const all = [...firstEntries(analyze({ symbol, fiveMin: bars, daily, settings: DEFAULT_SETTINGS }), false), ...firstEntries(early, true)];
   return (["LONG", "SHORT"] as const).flatMap((dir) => {
     const mine = all.filter((x) => x.dir === dir).sort((a, b) => a.at - b.at || Number(a.early) - Number(b.early))[0];
     if (!mine) return [];
     const after = session.filter((b) => b.t >= mine.at), sign = dir === "LONG" ? 1 : -1;
     const best = after.reduce((m, b) => (dir === "LONG" ? Math.max(m, b.h) : Math.min(m, b.l)), mine.entry);
-    return [{ symbol, ...mine, best, bestPct: (sign * (best - mine.entry) / mine.entry) * 100, close: last.c }];
+    return [{ symbol, ...mine, best, bestPct: (sign * (best - mine.entry) / mine.entry) * 100, close: last.c, brokeAt: firstBreak(early, dir) ?? mine.at, dayPct: (sign * (last.c - first.o) / first.o) * 100 }];
   });
 }
