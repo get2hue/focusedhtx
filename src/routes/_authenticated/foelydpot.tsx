@@ -233,7 +233,7 @@ function TickerRow({ symbol, sizes, visible, height, onClose, onSize: setSize, o
             legend={<><span><span className="text-ema-13">▬</span> 13</span><span><span className="text-ema-48">▬</span> 48</span><span><span className="text-ema-200">▬</span> 200 EMA</span><span><span className="text-short">━</span> PMH / PML</span><span><span className="text-ema-48">━</span> PDH / PDL</span><span><span className="text-zone-edge">▁</span> zones</span></>}>
             <TrioChart height={height} name={`${symbol} Focused`} viewKey={`${symbol}:${sizes.focused}`} title={`${symbol} Focused ${sizes.focused}-minute candles with the 13, 48 and 200 EMA and PDH, PDL, PMH, PML`} empty={waiting || "No session candles yet."}
               bars={focused?.bars ?? []}
-              zones={focused?.zones.map((z) => ({ t: z.t, top: z.top, bottom: z.bottom, edge: z.kind === "R" ? "top" as const : "bottom" as const })) ?? []}
+              zones={focused?.zones.map((z) => ({ t: z.t, top: z.top, bottom: z.bottom, edge: z.kind === "R" ? "top" as const : "bottom" as const, tone: z.wasBroken ? "broken" as const : z.kind === "R" ? "res" as const : "sup" as const })) ?? []}
               lines={focused ? [{ key: "200", values: focused.emas[2] ?? [], cls: "stroke-ema-200" }, { key: "48", values: focused.emas[1] ?? [], cls: "stroke-ema-48" }, { key: "13", values: focused.emas[0] ?? [], cls: "stroke-ema-13", width: 2 }] : []}
               levels={focused ? levelLines(focused.levels, ["stroke-short fill-short", "stroke-short fill-short"], "stroke-ema-48 fill-ema-48") : []} />
           </ChartCard>}

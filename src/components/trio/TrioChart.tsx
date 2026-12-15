@@ -10,8 +10,8 @@ import { clock, et } from "@/lib/elly/engine";
 export type ChartBarLike = { t: number; o: number; h: number; l: number; c: number };
 export type ChartLine = { key: string; values: (number | null)[]; cls: string; width?: number; dash?: string };
 export type ChartLevel = { p: number; label: string; cls: string; dash?: string };
-/** A price zone drawn behind the candles from the candle that made it (`t`) to the newest candle; `edge` is its wick side. */
-export type ChartZone = { t: number; top: number; bottom: number; edge: "top" | "bottom" };
+/** A price zone drawn behind the candles from the candle that made it (`t`) to the newest candle; `edge` is its wick side, `tone` its colour (untouched high, untouched low, or closed over). */
+export type ChartZone = { t: number; top: number; bottom: number; edge: "top" | "bottom"; tone: "res" | "sup" | "broken" };
 export type ChartMark = { i: number; up: boolean; price: number; text: string };
 export type ChartBox = { fromI: number; top: number; floor: number; cb: number; contacts: { i: number; kind: "H" | "L"; price: number }[]; space?: { a: number; b: number } | undefined };
 
@@ -86,7 +86,7 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
     let i = 0;
     while (i + 1 < bars.length && bars[i + 1]!.t <= z.t) i++;
     const from = Math.round(Math.max(0, padL + (i - view.startIndex) * step));
-    return from < zoneEnd ? [{ key: `${z.t}${z.edge}`, from, top, h: Math.max(1, bottom - top), line: Math.round(z.edge === "top" ? top : bottom) }] : [];
+    return from < zoneEnd ? [{ key: `${z.t}${z.edge}`, from, top, h: Math.max(1, bottom - top), tone: z.tone, line: Math.round(z.edge === "top" ? top : bottom), fill: z.tone === "res" ? "fill-zone-res" : z.tone === "sup" ? "fill-zone-sup" : "fill-zone" }] : [];
   });
   const boxX = box ? Math.max(0, Math.round(padL + (box.fromI - view.startIndex) * step)) : 0;
   const move = (next: ChartView) => { const vp = clampView(next, def); setZoom(isDefaultView(vp, def) ? null : { vp, def }); };
@@ -109,7 +109,7 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
         <g clipPath={`url(#${clip})`}>
           {zoneBoxes.map((z) => (
             <g key={z.key} data-zone={z.key} shapeRendering="crispEdges">
-              <rect x={z.from} y={z.top} width={zoneEnd - z.from} height={z.h} className="fill-zone" />
+              <rect x={z.from} y={z.top} width={zoneEnd - z.from} height={z.h} className={z.fill} data-tone={z.tone} />
               <rect x={z.from} y={z.line} width={zoneEnd - z.from} height={1} className="fill-zone-edge" />
             </g>
           ))}

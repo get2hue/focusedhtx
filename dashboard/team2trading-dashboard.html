@@ -1038,6 +1038,8 @@
     pmLevel: "#e53935",
     pdLevel: "#9c27b0",
     zoneFill: "rgba(71, 78, 89, 0.17)",
+    zoneRes: "rgba(226, 84, 84, 0.26)",
+    zoneSup: "rgba(46, 160, 98, 0.26)",
     zoneEdge: "#2f6fed",
     pdZoneFill: "rgba(156, 39, 176, 0.08)",
     pdZoneBorder: "rgba(156, 39, 176, 0.36)",
@@ -1069,6 +1071,8 @@
     candleUp: "#2ed6b2",
     candleDown: "#ff6578",
     zoneFill: "rgba(148, 158, 172, 0.2)",
+    zoneRes: "rgba(255, 110, 122, 0.24)",
+    zoneSup: "rgba(62, 210, 150, 0.22)",
     zoneEdge: "#6ea8ff",
     ema13: "#ffb74d",
     ema48: "#dd87ef",
@@ -2473,7 +2477,8 @@
         if (zBot < plotTop || zTop > plotBottom) continue;
         const zStart = Math.max(plotLeft, indexToX(Math.max(0, findBarIndexByTs(candles, z.t)), vp, m) - slotWidth * 0.5);
         if (zStart >= zoneEnd) continue;
-        ctx.fillStyle = CHART_COLORS.zoneFill;
+        // Untouched: pale red for a high, pale green for a low; grey once a candle has closed over it.
+        ctx.fillStyle = z.wasBroken ? CHART_COLORS.zoneFill : z.kind === "R" ? CHART_COLORS.zoneRes : CHART_COLORS.zoneSup;
         ctx.fillRect(zStart, zTop, zoneEnd - zStart, Math.max(1, zBot - zTop));
         ctx.fillStyle = CHART_COLORS.zoneEdge;
         ctx.fillRect(zStart, Math.round(z.kind === "R" ? zTop : zBot), zoneEnd - zStart, 1);
