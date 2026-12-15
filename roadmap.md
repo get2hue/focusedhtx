@@ -191,3 +191,5 @@
 - [x] Matty: redesign around entries about to happen (heads-up before the close), playbook charts, alerts
 - [x] EllyD: early setups (trend on its first broken level, heads-up before it) in What to trade today, both ways; replay AAPL, SPY, QQQ, IWM, META, AVGO.
 - [x] EllyD: add MSFT to that list (replay it; check it is in the stock list).
+- [x] EllyD: Previous day switch on What to trade today (setups the rules caught on the last finished day).
+- [x] EllyD: align the marked rows (annotation 110) and shorten the wording.

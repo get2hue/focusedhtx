@@ -15,6 +15,7 @@ import { DEFAULT_SETTINGS, EARLY_SETTINGS, ELLY_CONFIG, type LevelSet, type Sett
 import { knownDayRanges, loadDaily, loadDayRanges, loadFiveMinute, loadGapFeeds } from "@/lib/elly/data";
 import { gapOf, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type Pick } from "@/lib/elly/gaps";
 import { earlyBoard, earlyRead, type EarlyRead } from "@/lib/elly/early";
+import { caughtOf, reviewDay, type Caught } from "@/lib/elly/review";
 import { bestOf, boardOf, confirmRipe, entryRead, groupBest, readyRead, marketRead, rankLive, rankRipe, rankWatch, SETUP_TYPES, steadyBest, strengthOf, whyOf, type EntryRead, type Live, type ReadyRead, type Ripe, type SetupType, type Why } from "@/lib/elly/live";
 import { belongsToBoard, isNewDay, lastOpen, lastStart } from "@/lib/elly/session";
 import { Switch } from "@/components/ui/switch";
@@ -83,6 +84,9 @@ const ARROW = "grid size-8 shrink-0 place-items-center rounded-full bg-brand tex
 type Feed = { five: EBar[]; daily: EBar[]; at: number };
 /** A feed is read once: the board is worked out again only for the tickers whose prices changed. */
 const analysed = new WeakMap<Feed, Analysis>(), analysedEarly = new WeakMap<Feed, Analysis>();
+/** A finished day never changes, so each ticker is replayed once per day. */
+const caughtCache = new Map<string, Caught[]>();
+const REVIEW_PER_PAGE = 8;
 const LEVEL_WORD = { PMH: "premarket high", PML: "premarket low", PDH: "yesterday's high", PDL: "yesterday's low" } as const;
 type Movers = { bull: Mover[]; bear: Mover[] };
 /** Feeds and the morning scan are kept while the tab is open, so coming back to this page shows the board at once. */
@@ -224,6 +228,8 @@ function EllyPage() {
   const [chartDraft, setChartDraft] = useState("");
   const [chartError, setChartError] = useState("");
   const [tradeFolded, setTradeFolded] = useState(false);
+  // The switch on "What to trade today": the entries the rules fired on the newest finished session, replayed.
+  const [review, setReview] = useState(false);
   const [watchShow, setWatchShow] = useState<"ALL" | Readiness>("ALL");
   // Calls, Puts and Saved each page on their own.
   const [watchAt, setWatchAt] = useState<Record<string, number>>({});
@@ -462,6 +468,19 @@ function EllyPage() {
     return [a];
   })), [feeds, watchlist, epoch]);
   const bySymbol = useMemo(() => new Map(rows.map((r) => [r.symbol, r])), [rows]);
+  const reviewOf = useMemo(() => {
+    if (!review) return null;
+    const day = reviewDay(feeds["SPY"]?.five ?? [], Date.now() / 1000);
+    if (!day) return { day: "", list: [] as Caught[] };
+    const list = watchlist.flatMap((sym) => {
+      const f = feeds[sym], key = `${sym}:${day}`;
+      if (!f) return [];
+      const hit = caughtCache.get(key) ?? caughtOf(sym, f.five, f.daily, day);
+      caughtCache.set(key, hit);
+      return hit;
+    }).sort((a, b) => a.at - b.at || a.symbol.localeCompare(b.symbol));
+    return { day, list };
+  }, [review, feeds, watchlist]);
   /** The early pass of a board ticker (worked out once per feed), for its chart panel. */
   const earlyOf = (a: Analysis): Analysis | undefined => {
     const f = feeds[a.symbol];
@@ -747,29 +766,33 @@ function EllyPage() {
         <LiveCall fresh={fresh?.plan && topList.some((r) => r.symbol === fresh.symbol && strengthOf(r, tone).score >= ELLY_CONFIG.best.minScore) ? fresh : null} top={marketLive && topPick && (topPick.status === "FRESH" || topPick.status === "TAP") ? topPick : null} row={topPick ? table.get(topPick.symbol) ?? null : null} market={market} live={marketLive} onOpen={openChart} box={box} />
 
         <section aria-label="What to trade today" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
-          <div className="flex flex-wrap items-center gap-3">
-            <h2 className="min-w-0 text-xl font-extrabold">What to trade today</h2>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h2 className="min-w-0 text-xl font-extrabold leading-8">What to trade today</h2>
             {tradeFolded && <div role="group" aria-label="Best tickers summary" className="order-3 flex w-full flex-wrap items-center gap-1.5 md:order-none md:w-auto md:flex-1">{enterNow.map(([symbol, e]) => <Button key={symbol} variant="ghost" size="sm" onClick={() => openChart(symbol)} title={`${symbol} · ${e.dir === "LONG" ? "Calls" : "Puts"} · Enter now`} className={`h-7 rounded-md px-2 text-xs font-bold text-background ${e.dir === "LONG" ? "bg-long hover:bg-long" : "bg-short hover:bg-short"}`}><span aria-hidden>{e.dir === "LONG" ? "▲" : "▼"}</span>{symbol}</Button>)}{best.map((r) => <Button key={r.symbol} variant="ghost" size="sm" onClick={() => openChart(r.symbol)} title={`${r.symbol} · ${r.dir === "LONG" ? "Calls" : "Puts"} · ${r.status === "WAIT" ? "Wait for pullback" : "At the pullback"}`} className={`h-7 rounded-md px-2 text-xs font-bold ${r.dir === "LONG" ? "bg-long/10 text-long" : "bg-short/10 text-short"}`}><span aria-hidden>{r.dir === "LONG" ? "▲" : "▼"}</span>{r.symbol}</Button>)}{!best.length && !enterNow.length && <span className="text-xs text-muted-foreground">No confirmed top setup yet</span>}</div>}
-              {!tradeFolded && <span role="note" aria-label="Bubble legend" data-testid="gate-legend" className="order-3 flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted-foreground lg:order-none lg:w-auto lg:flex-1 lg:justify-end" title="One bubble per gate, in this order. Filled = passed, hollow = not yet.">
-                {(sessionOpen ? ["Outside yesterday's range", "Out of the premarket range", "8 EMA agrees", "Still moving its way"] : ["Premarket beyond yesterday's range", "Gapped or holding its side"]).map((label, i) => (
-                  <span key={label} className="inline-flex items-center gap-1"><span aria-hidden className="grid size-3.5 place-items-center rounded-full bg-muted-foreground text-[9px] font-bold leading-none text-background">{i + 1}</span>{label}</span>
+              {!tradeFolded && !review && <span role="note" aria-label="Bubble legend" data-testid="gate-legend" className="order-3 flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-8 text-muted-foreground md:order-none md:w-auto md:flex-1 md:flex-nowrap md:justify-end md:whitespace-nowrap" title="One bubble per gate, in this order. Filled = passed, hollow = not yet.">
+                {(sessionOpen ? [["Yesterday", "Outside yesterday's range"], ["Premarket", "Out of the premarket range"], ["8 EMA", "8 EMA agrees"], ["Moving", "Still moving its way"]] : [["Yesterday", "Premarket beyond yesterday's range"], ["Gap", "Gapped or holding its side"]]).map(([label, full], i) => (
+                  <span key={label} title={full} className="inline-flex items-center gap-1"><span aria-hidden className="grid size-3.5 place-items-center rounded-full bg-muted-foreground text-[9px] font-bold leading-none text-background">{i + 1}</span>{label}</span>
                 ))}
-                <span className="inline-flex items-center gap-1"><span aria-hidden className="size-2.5 rounded-full bg-muted-foreground" />pass<span aria-hidden className="ml-1 size-2.5 rounded-full border border-muted-foreground" />not yet</span>
+                <span className="inline-flex items-center gap-1"><span aria-hidden className="size-2.5 rounded-full bg-muted-foreground" />pass<span aria-hidden className="ml-1 size-2.5 rounded-full border border-muted-foreground" />no</span>
               </span>}
-            <Button type="button" variant="ghost" size="icon" aria-label={tradeFolded ? "Expand What to trade today" : "Fold What to trade today"} title={tradeFolded ? "Expand What to trade today" : "Fold What to trade today"} aria-expanded={!tradeFolded} aria-controls="trade-today-details" onClick={() => setTradeFolded(!tradeFolded)} className="ml-auto size-8 shrink-0">{tradeFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button>
+            <label className="ml-auto flex h-8 shrink-0 items-center gap-2 whitespace-nowrap text-[12.5px] font-semibold" title="Show the entries the rules fired on the last finished day">
+              <Switch checked={review} onCheckedChange={(on) => { setReview(on); if (on) setTradeFolded(false); }} aria-label="Previous day setups" />Previous day
+            </label>
+            <Button type="button" variant="ghost" size="icon" aria-label={tradeFolded ? "Expand What to trade today" : "Fold What to trade today"} title={tradeFolded ? "Expand What to trade today" : "Fold What to trade today"} aria-expanded={!tradeFolded} aria-controls="trade-today-details" onClick={() => setTradeFolded(!tradeFolded)} className="size-8 shrink-0">{tradeFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button>
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div className="flex basis-full flex-wrap items-center gap-x-1.5 gap-y-1 text-[12.5px] text-muted-foreground">
               <LiveClock at={pulledAt} live={marketLive} />
               <span>
               {gaps.length === 0 ? (scanFailed ? "The scan did not load — trying again shortly" : `Scanning all ${SCAN_UNIVERSE.length}…`)
-                : `· ${lastSession ? `${et(scanAt).day} · ` : ""}${sessionOpen ? `${enterNow.length} to enter · ${getReady.length} getting ready · ${starting.length} starting` : `${best.length} premarket picks`}${unchecked ? ` · ${unchecked} checking` : ""}`}
+                : `· ${lastSession ? `${et(scanAt).day} · ` : ""}${sessionOpen ? review ? "previous day" : `${enterNow.length} enter · ${getReady.length} ready · ${starting.length} starting` : `${best.length} premarket picks`}${unchecked ? ` · ${unchecked} checking` : ""}`}
               </span>
             </div>
           </div>
           <div id="trade-today-details" hidden={tradeFolded} className="grid content-start gap-3 lg:min-h-[8.75rem]">
-          {bestView !== "EVERY" && gaps.length > 0 && best.length === 0 && entered.length === 0 && getReady.length === 0 && starting.length === 0 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : unchecked ? `Checking ${unchecked} setups against their charts…` : "No confirmed setup right now — nothing to trade. The list fills in as prices move; All setups in the dropdown shows every ticker."}</p>}
-          {bestView !== "EVERY" && gaps.length > 0 && (best.length > 0 || entered.length > 0 || getReady.length > 0 || starting.length > 0) && (
+          {review && reviewOf && <ReviewList day={reviewOf.day} list={reviewOf.list} picked={picked} {...(reviewOf.day !== "" && reviewOf.day === et(scanAt).day ? { onOpen: openChart } : {})} />}
+          {!review && bestView !== "EVERY" && gaps.length > 0 && best.length === 0 && entered.length === 0 && getReady.length === 0 && starting.length === 0 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : unchecked ? `Checking ${unchecked} setups against their charts…` : "No confirmed setup right now — nothing to trade. The list fills in as prices move; All setups in the dropdown shows every ticker."}</p>}
+          {!review && bestView !== "EVERY" && gaps.length > 0 && (best.length > 0 || entered.length > 0 || getReady.length > 0 || starting.length > 0) && (
             <div className="grid gap-2">
             <div role="group" aria-label="Live setup callouts" className="grid grid-cols-1 items-start gap-2 md:grid-cols-3">
               <TradeLane title="Enter now" hint={`First entry of the day, fired in the last ${ELLY_CONFIG.call.freshMin} min, price still near it`} empty="No fresh entry right now." lead>
@@ -1318,6 +1341,45 @@ function TradeLane({ title, hint, empty, lead = false, children }: { title: stri
         <button type="button" aria-label={`Previous ${title} page`} className={ARROW} disabled={at === 0} onClick={() => setPage(at - 1)}><ChevronLeft aria-hidden className="size-5" strokeWidth={3} /></button>
         <span role="status" className="text-xs tabular-nums text-muted-foreground">{at + 1} / {pages}</span>
         <button type="button" aria-label={`Next ${title} page`} className={ARROW} disabled={at >= pages - 1} onClick={() => setPage(at + 1)}><ChevronRight aria-hidden className="size-5" strokeWidth={3} /></button>
+      </nav>}
+    </section>
+  );
+}
+
+/** The newest finished day's entries, oldest first: what fired, where, and how it ended. Counts only, never a win rate. */
+function ReviewList({ day, list, picked, onOpen }: { day: string; list: Caught[]; picked: string; onOpen?: (symbol: string) => void }) {
+  const [page, setPage] = useState(0);
+  const pages = Math.max(1, Math.ceil(list.length / REVIEW_PER_PAGE)), at = Math.min(page, pages - 1);
+  const n = (r: Caught["result"]) => list.filter((c) => c.result === r).length;
+  const WORD = { T1: "Target 1 hit", STOP: "Stopped", OPEN: "Open at close" } as const;
+  return (
+    <section aria-label="Previous day setups" data-testid="review" className="grid gap-2">
+      <p role="status" className="text-[13px] text-muted-foreground">
+        {!day ? "No finished day in the prices yet." : <><span className="font-bold text-foreground">{day}</span> · {list.length} entries · {n("T1")} hit Target 1 · {n("STOP")} stopped · {n("OPEN")} open{onOpen ? "" : " · charts show today"}</>}
+      </p>
+      {day && list.length === 0 && <p className="text-[14px] text-muted-foreground">The rules fired no entry that day on these stocks.</p>}
+      <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+        {list.slice(at * REVIEW_PER_PAGE, (at + 1) * REVIEW_PER_PAGE).map((c) => {
+          const long = c.dir === "LONG";
+          return (
+            <Button key={`${c.symbol}:${c.dir}`} type="button" variant="outline" data-symbol={c.symbol} data-result={c.result} disabled={!onOpen} aria-pressed={picked === c.symbol} onClick={() => onOpen?.(c.symbol)}
+              className={`grid h-auto min-w-0 justify-stretch gap-0.5 rounded-md border-[1.5px] border-l-[5px] px-2.5 py-1.5 text-left whitespace-normal disabled:opacity-100 ${long ? "border-l-long" : "border-l-short"} ${picked === c.symbol ? "border-brand bg-muted" : "border-edge bg-chart-warm"}`}>
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className={`text-[16px] font-extrabold leading-none ${long ? "text-long" : "text-short"}`}>{c.symbol}</span>
+                <SideTag long={long} word={long ? "Calls" : "Puts"} />
+                {c.early && <span title="Early: one of the two levels was broken" className="rounded-sm bg-brand px-1 text-[10px] font-extrabold uppercase leading-4 tracking-wide text-on-brand">Early</span>}
+                <span className="ml-auto shrink-0 text-[12px] font-bold tabular-nums text-muted-foreground">{clock(c.at)} ET</span>
+              </span>
+              <span className="truncate text-[12.5px] font-bold tabular-nums">In ${money(c.entry)} · Stop ${money(c.stop)} · Target 1 ${money(c.t1)}</span>
+              <span className="truncate text-[11.5px] tabular-nums text-muted-foreground"><span className={`font-bold ${c.result === "T1" ? "text-long" : c.result === "STOP" ? "text-short" : ""}`}>{WORD[c.result]}</span> · best ${money(c.best)} ({pct(c.bestPct)}) · close ${money(c.close)}</span>
+            </Button>
+          );
+        })}
+      </div>
+      {pages > 1 && <nav aria-label="Previous day pages" className="flex items-center justify-center gap-3 pt-1">
+        <button type="button" aria-label="Previous page of past setups" className={ARROW} disabled={at === 0} onClick={() => setPage(at - 1)}><ChevronLeft aria-hidden className="size-5" strokeWidth={3} /></button>
+        <span role="status" className="text-xs tabular-nums text-muted-foreground">{at + 1} / {pages}</span>
+        <button type="button" aria-label="Next page of past setups" className={ARROW} disabled={at >= pages - 1} onClick={() => setPage(at + 1)}><ChevronRight aria-hidden className="size-5" strokeWidth={3} /></button>
       </nav>}
     </section>
   );
