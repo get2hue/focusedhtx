@@ -6,11 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { dataDate, type DataDate } from "@/lib/data-date";
 import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme, useCrispBox, PageMenu } from "@/components/PageChrome";
-import { SETUP_BET, tradeBrief, type Brief, type Urgency } from "@/lib/matty/brief";
+import { entryRule, nextClose, rankUpcoming, SETUP_BET, tradeBrief, type Brief, type Urgency } from "@/lib/matty/brief";
 import { contractTerm } from "@/lib/matty/contract";
 import { MATTY_CONFIG } from "@/lib/matty/config";
-import { BATCH, loadDaily, loadFiveMinute, loadHourly, preloadFiveMinute, preloadScan } from "@/lib/matty/data";
-import { atr, rankSignals, scanTicker, SETUPS, TF_NAME, toDaily, type Level, type ScanResult, type Setup, type Signal, type Status } from "@/lib/matty/engine";
+import { BATCH, loadDaily, loadFiveMinute, loadHourly, loadLivePrices, preloadFiveMinute, preloadScan } from "@/lib/matty/data";
+import { atr, rankSignals, scanTicker, SETUPS, TF_NAME, toDaily, type Level, type ScanResult, type Setup, type Signal, type Status, type Tf } from "@/lib/matty/engine";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 import { matchesTimeframe, selectedTimeframes, TIMEFRAMES } from "@/lib/matty/timeframe-filter";
 
@@ -43,15 +43,40 @@ const ROWS_STEP = 25;
 /** Tickers scanned at once (each needs two or three downloads). */
 const SCAN_WORKERS = 8;
 const ALL_SET = new Set(POTTER_ALL);
+const NO_LEVELS: Level[] = [];
 const TICKER = /^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/;
 const price = (n: number | null) => (n == null || !Number.isFinite(n) ? "—" : n.toFixed(2));
 const STATUS_WORD: Record<Status, string> = { TRIGGERED: "Fired", READY: "Ready", WATCH: "Watch" };
-/** The three states, each with the one thing to do about it. They never overlap. */
-const STATES: [Status, string, string][] = [
-  ["TRIGGERED", "Fired", "The trigger candle closed. These are the trades."],
-  ["READY", "Ready", "Price is at the level. Wait for the closing candle."],
+/** What the board shows: entries about to happen first, then the ones that just fired; a fired setup whose move is under way is "moved", never an entry. */
+type View = "READY" | "TRIGGERED" | "WATCH" | "MISSED";
+const VIEW_WORD: Record<View, string> = { READY: "Coming up", TRIGGERED: "Just fired", WATCH: "Watch", MISSED: "Already moved" };
+const STATES: [View, string, string][] = [
+  ["READY", "Coming up", "Price is at the level. The entry is the next closing candle."],
+  ["TRIGGERED", "Just fired", "The candle closed and most of the move is still ahead."],
   ["WATCH", "Watch", "Not at the trigger yet. Mark the level, nothing to do."],
 ];
+/** Tickers refreshed every minute while the market is open: anything Ready or Fired, and Watch setups this close (percent) to their trigger. */
+const LIVE_MAX = 80, LIVE_NEAR_PCT = 1, SOUND_KEY = "focused.sound";
+const marketOpen = () => nextClose("5m", Date.now() / 1000) != null;
+const clockET = (t: number) => new Date(t * 1000).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York" });
+/** When the candle that can make the entry closes next. */
+function closeWord(tf: Tf, nowSec: number): string {
+  const at = nextClose(tf, nowSec);
+  if (at == null) return `${TF_NAME[tf]} close, next session`;
+  return `next ${TF_NAME[tf]} close ${tf === "W" ? "Friday " : ""}${clockET(at)} ET`;
+}
+function chime() {
+  try {
+    const ctx = new AudioContext();
+    for (let i = 0; i < 2; i++) {
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.frequency.value = 880; gain.gain.value = 0.15;
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.25); osc.stop(ctx.currentTime + i * 0.25 + 0.16);
+    }
+    window.setTimeout(() => void ctx.close(), 1200);
+  } catch { /* sound is optional */ }
+}
 type SideFilter = "Calls" | "Puts" | "All";
 const URGENCY_TONE: Record<Urgency, string> = {
   NOW: "bg-brand text-on-brand", MOVING: "bg-ready text-background", LATE: "bg-foreground text-background",
@@ -84,7 +109,12 @@ function MattyPage() {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [scannedAt, setScannedAt] = useState(() => lastScan?.scannedAt ?? "");
   const [dated, setDated] = useState<DataDate | null>(() => lastScan?.dated ?? null);
-  const [status, setStatus] = useState<Status>("TRIGGERED");
+  const [status, setStatus] = useState<View>("READY");
+  const [sound, setSound] = useState(false);
+  const [canNotify, setCanNotify] = useState(false);
+  const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
+  const resultsRef = useRef(results), scanningRef = useRef(false), fiveRef = useRef(new Set<string>()), seenReady = useRef<Set<string> | null>(null);
+  resultsRef.current = results;
   const [side, setSide] = useState<SideFilter>("All");
   const [setup, setSetup] = useState<Setup | "All">("All");
   const [cardLimit, setCardLimit] = useState(CARDS_STEP);
@@ -98,11 +128,14 @@ function MattyPage() {
       const saved: unknown = JSON.parse(window.localStorage.getItem(EXTRA_KEY) ?? "null");
       if (Array.isArray(saved)) setExtras([...new Set(saved.filter((s): s is string => typeof s === "string" && TICKER.test(s) && !ALL_SET.has(s)))].slice(0, MAX_EXTRA));
     } catch { /* keep the All list */ }
+    try { setSound(window.localStorage.getItem(SOUND_KEY) === "on"); } catch { /* sound stays off */ }
+    setCanNotify(typeof Notification !== "undefined" && Notification.permission === "granted");
     setReady(true);
   }, []);
 
   const scan = useCallback(async (list: string[]) => {
     const id = ++runId.current;
+    scanningRef.current = true;
     setProgress({ done: 0, total: list.length });
     const now = Math.floor(Date.now() / 1000);
     const found: ScanResult[] = [], bad: string[] = [], stamps: number[] = [];
@@ -133,7 +166,7 @@ function MattyPage() {
           const { daily, hourly } = f;
           let r = f.r;
           if (intraday.has(sym)) {
-            try { r = scanTicker(sym, daily, hourly, await loadFiveMinute(sym), now); } catch { /* keep the result without intraday entries */ }
+            try { r = scanTicker(sym, daily, hourly, await loadFiveMinute(sym), now); fiveRef.current.add(sym); } catch { /* keep the result without intraday entries */ }
           }
           found.push(r);
           stamps.push(Math.max(daily[daily.length - 1]?.t ?? 0, hourly[hourly.length - 1]?.t ?? 0));
@@ -157,6 +190,7 @@ function MattyPage() {
     const dated = dataDate(stamps, Date.now());
     setDated(dated);
     setProgress(null);
+    scanningRef.current = false;
     lastScan = { results: sorted, failed: bad, scannedAt: at, dated };
   }, []);
 
@@ -173,6 +207,29 @@ function MattyPage() {
     return () => window.clearInterval(timer);
   }, [ready, watchlist, scan]);
 
+  // Between scans, the tickers that can enter next get a fresh price every minute: the heads-up must come before the close, not after it.
+  useEffect(() => {
+    if (!ready) return;
+    const pull = async () => {
+      setNowSec(Math.floor(Date.now() / 1000));
+      if (scanningRef.current || !marketOpen() || document.visibilityState !== "visible") return;
+      const hot = resultsRef.current.filter((r) => r.signals.some((x) => x.status !== "WATCH" || Math.abs(r.plan.price - x.trigger) / r.plan.price * 100 <= LIVE_NEAR_PCT)).map((r) => r.plan.ticker).slice(0, LIVE_MAX);
+      if (!hot.length) return;
+      const prices = await loadLivePrices(hot), now = Math.floor(Date.now() / 1000), fresh = new Map<string, ScanResult>();
+      await Promise.all(hot.map(async (sym) => {
+        const live = prices.get(sym);
+        if (live == null) return;
+        try {
+          const [daily, hourly] = await Promise.all([loadDaily(sym), loadHourly(sym)]);
+          fresh.set(sym, scanTicker(sym, daily, hourly, fiveRef.current.has(sym) ? await loadFiveMinute(sym) : [], now, MATTY_CONFIG, live));
+        } catch { /* keeps the scan's result */ }
+      }));
+      if (fresh.size && !scanningRef.current) setResults((prev) => prev.map((r) => fresh.get(r.plan.ticker) ?? r));
+    };
+    const timer = window.setInterval(() => void pull(), 60_000);
+    return () => window.clearInterval(timer);
+  }, [ready]);
+
   const save = (list: string[]) => {
     setExtras(list);
     try { window.localStorage.setItem(EXTRA_KEY, JSON.stringify(list)); } catch { /* storage is optional */ }
@@ -187,26 +244,46 @@ function MattyPage() {
   };
 
   const signals = useMemo(() => rankSignals(results.flatMap((r) => r.signals)), [results]);
-  // The banner: the best fired setup of the scan (the ranking's first), with the contract length it needs.
+  const resultOf = useMemo(() => new Map(results.map((r) => [r.plan.ticker, r])), [results]);
+  const priceOf = useCallback((ticker: string) => resultOf.get(ticker)?.plan.price, [resultOf]);
+  // A fired setup is an entry only while most of its move is still ahead; once it is under way it is "already moved".
+  const views = useMemo(() => new Map(signals.map((x): [Signal, View] => [x, x.status !== "TRIGGERED" ? x.status : tradeBrief(x, priceOf(x.ticker) ?? x.trigger).urgency === "NOW" ? "TRIGGERED" : "MISSED"])), [signals, priceOf]);
+  const upcoming = useMemo(() => rankUpcoming(signals, priceOf), [signals, priceOf]);
+  // The ticket: the best entry that has not happened yet; with none setting up, the best one that just fired.
   const call = useMemo(() => {
-    const s = signals.find((x) => x.status === "TRIGGERED");
-    const plan = s && results.find((r) => r.plan.ticker === s.ticker)?.plan;
+    const s = upcoming[0] ?? signals.find((x) => views.get(x) === "TRIGGERED");
+    const plan = s && resultOf.get(s.ticker)?.plan;
     if (!s || !plan) return null;
     const now = plan.price;
     return { s, now, term: contractTerm(s, now, plan.dayAtr), brief: tradeBrief(s, now) };
-  }, [signals, results]);
+  }, [upcoming, signals, views, resultOf]);
   const showCall = () => {
     if (!call) return;
-    setStatus("TRIGGERED"); setSetup("All"); setSide("All");
+    setStatus(views.get(call.s) ?? "READY"); setSetup("All"); setSide("All");
     selectTfs([]);
     const id = `sig-${call.s.ticker}-${call.s.setup}-${call.s.tf}`.replace(/\s/g, "");
     window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   };
+  // A setup that becomes Ready between two looks is announced: that is the moment to get the order ready.
+  useEffect(() => {
+    if (progress || !signals.length) return;
+    const key = (x: Signal) => `${x.ticker}:${x.setup}:${x.tf}:${x.side}`;
+    const before = seenReady.current;
+    seenReady.current = new Set(upcoming.map(key));
+    if (!before) return;
+    const fresh = upcoming.filter((x) => !before.has(key(x))), first = fresh[0];
+    if (!first) return;
+    const text = `Heads-up: ${first.ticker} ${first.side.toLowerCase()} (${first.setup}). Enter only when ${entryRule(first)}${fresh.length > 1 ? ` · +${fresh.length - 1} more` : ""}`;
+    setNote(text);
+    if (sound) chime();
+    if (canNotify) { try { new Notification(`${first.ticker} ${first.side} setting up`, { body: `Enter only when ${entryRule(first)}` }); } catch { /* notifications are optional */ } }
+  }, [upcoming, signals.length, progress, sound, canNotify]);
   // One board: direction first, then the state, then the setup type.
   const sided = signals.filter((s) => (side === "All" || s.side === side) && matchesTimeframe(s.tf, selectedTfs));
   const bySetup = sided.filter((s) => setup === "All" || s.setup === setup);
-  const shown = bySetup.filter((s) => s.status === status);
-  const stateWord = STATUS_WORD[status];
+  const shown = status === "READY" ? upcoming.filter((s) => bySetup.includes(s)) : bySetup.filter((s) => views.get(s) === status);
+  const missed = bySetup.filter((s) => views.get(s) === "MISSED").length;
+  const stateWord = VIEW_WORD[status];
   const pill = (on: boolean) => `rounded-full border shadow-box px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${on ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`;
 
   return (
@@ -214,11 +291,13 @@ function MattyPage() {
       <header className="page-topbar relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 sm:px-6 sm:py-3">
         <PageSelect page="matty" />
         <p className="order-last min-w-0 basis-full text-[12px] text-muted-foreground sm:text-[12.5px] lg:order-none lg:flex-1 lg:basis-0" role="status">
-          {progress ? `Scanning ${progress.done}/${progress.total}…` : scannedAt ? `Updated ${scannedAt} ET · every 10m when open` : "Loading prices…"}
+          {progress ? `Scanning ${progress.done}/${progress.total}…` : scannedAt ? `Scanned ${scannedAt} ET · full scan every 10m, entries about to happen every minute` : "Loading prices…"}
           {dated && <span data-testid="data-date" className="font-semibold text-foreground"> · Prices {dated.label} · {dated.onDay === dated.total ? `all ${dated.total} tickers` : `${dated.onDay}/${dated.total} on date`}</span>}
         </p>
               <PageMenu>
           <ThemeBulb dark={dark} onToggle={toggleTheme} />
+          <button type="button" aria-pressed={sound} onClick={() => { setSound(!sound); try { window.localStorage.setItem(SOUND_KEY, sound ? "off" : "on"); } catch { /* optional */ } }} className="rounded-full border border-pill bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold sm:px-4">Sound {sound ? "on" : "off"}</button>
+          {!canNotify && <button type="button" onClick={() => { if (typeof Notification === "undefined") { setNote("This browser has no notifications"); return; } void Notification.requestPermission().then((p) => setCanNotify(p === "granted")); }} className="rounded-full border border-pill bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold sm:px-4">Notify me</button>}
           <button type="button" onClick={() => void scan(watchlist)} disabled={Boolean(progress)} className="rounded-full border border-pill bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold disabled:opacity-50 sm:px-4">Scan again</button>
           <Popover>
             <PopoverTrigger asChild>
@@ -249,7 +328,7 @@ function MattyPage() {
       </header>
 
       <main className="mx-auto grid max-w-[1200px] gap-5 px-3 py-4 sm:gap-7 sm:px-6 sm:py-6">
-        {call && <Ticket call={call} scannedAt={scannedAt} onShow={showCall} />}
+        {call && <Ticket call={call} scannedAt={scannedAt} nowSec={nowSec} onShow={showCall} />}
         {!call && progress && <p role="status" className="grid min-h-[8.5rem] place-items-center rounded-lg border border-edge bg-card p-3 text-[14px] font-semibold text-muted-foreground shadow-box">Finding the best setup…</p>}
 
         <section aria-label="Signals" className="grid gap-4">
@@ -259,7 +338,7 @@ function MattyPage() {
                 <h2 className="text-lg font-bold">What to act on</h2>
                 <p className="text-[13.5px] text-muted-foreground" data-testid="board-summary">
                   {progress && !signals.length ? "Scanning…" : shown.length
-                    ? <><strong className="text-foreground">{shown.length} {stateWord.toLowerCase()}</strong>{setup === "All" ? "" : ` ${setup}`}: <span className="text-long">{shown.filter((x) => x.side === "Calls").length} calls</span>, <span className="text-short">{shown.filter((x) => x.side === "Puts").length} puts</span>. Best first.</>
+                    ? <><strong className="text-foreground">{shown.length} {stateWord.toLowerCase()}</strong>{setup === "All" ? "" : ` ${setup}`}: <span className="text-long">{shown.filter((x) => x.side === "Calls").length} calls</span>, <span className="text-short">{shown.filter((x) => x.side === "Puts").length} puts</span>. {status === "READY" ? "Breaking now first, then best." : "Best first."}</>
                     : `Nothing ${stateWord.toLowerCase()} here right now.`}
                 </p>
               </div>
@@ -267,6 +346,17 @@ function MattyPage() {
                 {boardOpen ? <ChevronUp /> : <ChevronDown />}
               </Button>
             </div>
+            <div role="group" aria-label="Setup state" className="grid gap-2 sm:grid-cols-3">
+              {STATES.map(([v, word, hint]) => (
+                <button key={v} type="button" aria-pressed={status === v} onClick={() => { setStatus(v); setCardLimit(CARDS_STEP); }}
+                  className={`grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 rounded-lg border-[1.5px] p-3 text-left ${status === v ? "border-brand bg-brand text-on-brand" : "border-edge bg-background"}`}>
+                  <span className="row-span-2 text-3xl font-bold tabular-nums">{(v === "READY" ? upcoming.filter((x) => bySetup.includes(x)) : bySetup.filter((x) => views.get(x) === v)).length}</span>
+                  <span className="text-[15px] font-bold">{word}</span>
+                  <span className={`text-[12.5px] ${status === v ? "text-on-brand" : "text-muted-foreground"}`}>{hint}</span>
+                </button>
+              ))}
+            </div>
+            {(missed > 0 || status === "MISSED") && <button type="button" aria-pressed={status === "MISSED"} onClick={() => { setStatus(status === "MISSED" ? "READY" : "MISSED"); setCardLimit(CARDS_STEP); }} className="justify-self-start text-[12.5px] font-semibold text-muted-foreground underline underline-offset-2">{status === "MISSED" ? "Back to entries coming up" : `${missed} fired earlier and already moved: not entries, don't chase. Show them`}</button>}
             <div id="matty-board-controls" hidden={!boardOpen}>
             <div className="grid gap-4">
               <div role="group" aria-label="Direction" className="flex w-fit justify-self-end rounded-full border border-pill p-0.5">
@@ -277,16 +367,6 @@ function MattyPage() {
                   </button>
                 ))}
               </div>
-            <div role="group" aria-label="Setup state" className="grid gap-2 sm:grid-cols-3">
-              {STATES.map(([v, word, hint]) => (
-                <button key={v} type="button" aria-pressed={status === v} onClick={() => { setStatus(v); setCardLimit(CARDS_STEP); }}
-                  className={`grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 rounded-lg border-[1.5px] p-3 text-left ${status === v ? "border-brand bg-brand text-on-brand" : "border-edge bg-background"}`}>
-                  <span className="row-span-2 text-3xl font-bold tabular-nums">{bySetup.filter((x) => x.status === v).length}</span>
-                  <span className="text-[15px] font-bold">{word}</span>
-                  <span className={`text-[12.5px] ${status === v ? "text-on-brand" : "text-muted-foreground"}`}>{hint}</span>
-                </button>
-              ))}
-            </div>
             <div className="grid gap-2">
               <div role="group" aria-label="Timeframe" className="flex flex-wrap items-center gap-2">
                 <span className="mr-1 text-[13px] font-bold text-muted-foreground">Timeframe</span>
@@ -299,7 +379,7 @@ function MattyPage() {
                 <span className="mr-1 text-[13px] font-bold text-muted-foreground">Setup</span>
                 {(["All", ...SETUPS] as const).map((v) => (
                   <button key={v} type="button" aria-pressed={setup === v} onClick={() => { setSetup(v); setCardLimit(CARDS_STEP); }} className={pill(setup === v)}>
-                    {v === "All" ? "All setups" : v} <span className="tabular-nums opacity-80">{sided.filter((x) => x.status === status && (v === "All" || x.setup === v)).length}</span>
+                    {v === "All" ? "All setups" : v} <span className="tabular-nums opacity-80">{sided.filter((x) => (status === "READY" ? x.status === "READY" : views.get(x) === status) && (v === "All" || x.setup === v)).length}</span>
                   </button>
                 ))}
               </div>
@@ -318,7 +398,7 @@ function MattyPage() {
             </p>
           )}
           <div className="grid gap-4 lg:grid-cols-2">
-            {shown.slice(0, cardLimit).map((s) => <MemoSignalCard key={`${s.ticker}-${s.setup}-${s.tf}`} s={s} now={results.find((r) => r.plan.ticker === s.ticker)?.plan.price ?? s.trigger} />)}
+            {shown.slice(0, cardLimit).map((s) => <MemoSignalCard key={`${s.ticker}-${s.setup}-${s.tf}`} s={s} now={priceOf(s.ticker) ?? s.trigger} levels={resultOf.get(s.ticker)?.levels ?? NO_LEVELS} closes={s.status === "TRIGGERED" ? "" : closeWord(s.confirmTf, nowSec)} />)}
           </div>
           {shown.length > cardLimit && (
             <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-pill bg-card shadow-box px-5 py-2 text-[13px] font-semibold">

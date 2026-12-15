@@ -24,3 +24,22 @@ export const preloadScan = (symbols: readonly string[]) => preload(symbols, ["ma
 /** The 5-minute feed for the stocks of a batch that need it, in one request instead of one per stock. */
 export const preloadFiveMinute = (symbols: readonly string[]) => preload(symbols, ["potter-m"]);
 export { BATCH, loadFiveMinute, loadHourly };
+
+/** The newest regular-session or premarket price for up to a few dozen stocks (the EllyD scan feed, 20 per request, never kept): the page's one-minute heads-up refresh. */
+export async function loadLivePrices(symbols: readonly string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const batches: string[][] = [];
+  for (let i = 0; i < symbols.length; i += 20) batches.push(symbols.slice(i, i + 20));
+  await Promise.all(batches.map(async (batch) => {
+    try {
+      const resp = await fetch(`/api/public/gappers?symbols=${encodeURIComponent(batch.join(","))}`, { signal: AbortSignal.timeout(12_000) });
+      if (!resp.ok) return;
+      const json = (await resp.json()) as { feeds?: { symbol?: string; c?: (number | null)[] }[] };
+      for (const f of json.feeds ?? []) {
+        const last = (f.c ?? []).filter((v): v is number => typeof v === "number").at(-1);
+        if (f.symbol && last != null) out.set(f.symbol, last);
+      }
+    } catch { /* a batch that fails keeps its last price until the next minute */ }
+  }));
+  return out;
+}
