@@ -195,3 +195,4 @@
 - [x] EllyD: align the marked rows (annotation 110) and shorten the wording.
 - [x] EllyD: align the Extended / Moved rows (annotation 111) and shorten the lane wording.
 - [x] EllyD: Leaders sort (broke first and moved the most) on Previous day, also usable on the live lanes.
+- [x] Matty: redesign from the ground up around the playbook (quick decisions), fix the flattened charts; a chart on every card (user's choice).
