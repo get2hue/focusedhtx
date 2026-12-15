@@ -55,8 +55,8 @@ const RANGE_QUERY: Record<string, string> = {
   "elly-h": "range=1mo&interval=1h",
   // Five regular sessions of 15-minute bars for the Session movers' 15min mini chart.
   "elly-15": "range=5d&interval=15m",
-  // Sixty days of 15-minute bars for the Focused chart's daily zones, extended hours on (the candle after a session's last one is after-hours).
-  "zones-15": "range=60d&interval=15m&includePrePost=true",
+  // Sixty days of regular-session 15-minute bars for the Focused chart's daily zones (older untouched zones).
+  "zones-15": "range=60d&interval=15m",
 };
 
 const YAHOO_HEADERS = {

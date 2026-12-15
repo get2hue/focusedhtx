@@ -202,5 +202,5 @@
 - [x] FoELYDPot: candle countdown timer on each chart and live price refresh.
 - [x] Combined: rename FoELYDPot in page menus and titles; match light cards/charts to the cream reference, preserving dark mode; browser and chart tests verified.
 - [x] Focused + Combined: daily zones from the user's zone sheet (grey zones, blue wick edge), Focused chart only on Combined.
-- [x] Zones redone from the playbook's own wording: map zones + nearest target above and below, after-hours candle as the next candle after the close.
+- [x] Zones rebuilt to match the user's QQQ reference chart: each session's high/low candle, wick to its own body, kept until a candle closes over it.
 - [x] Combined: close any chart so the others grow (default all 3 open); phone layout redesigned.

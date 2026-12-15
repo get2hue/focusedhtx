@@ -7,16 +7,14 @@ import { ZONE_RULES, type ZBar } from "./zones";
 const KEEP_MS = 6 * 60 * 60 * 1000, RETRY_MS = 10 * 60 * 1000;
 const cache = new Map<string, { at: number; bars: ZBar[] }>();
 
-/** Regular-session candles (the last one carrying the first after-hours candle), and only when they really are 15 minutes apart. */
+/** Regular-session candles only, and only when they really are 15 minutes apart. */
 export function zoneBars(bars: readonly { t: number; o: number; h: number; l: number; c: number }[]): ZBar[] {
   const out: ZBar[] = [];
   let steps = 0, quarter = 0;
   for (const b of bars) {
     const e = et(b.t);
+    if (e.min < 570 || e.min >= 960) continue;
     const prev = out[out.length - 1];
-    // Extended hours on: the candle after the session's last one is the first after-hours candle.
-    if (e.min >= 960) { if (prev && prev.day === e.day && !prev.next) prev.next = { o: b.o, c: b.c }; continue; }
-    if (e.min < 570) continue;
     if (prev && prev.day === e.day) { steps++; if (b.t - prev.t === ZONE_RULES.candleSec) quarter++; }
     out.push({ t: b.t, o: b.o, h: b.h, l: b.l, c: b.c, day: e.day });
   }
