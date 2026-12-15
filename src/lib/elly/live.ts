@@ -357,7 +357,7 @@ export type EntryRead = {
   /** Percent of the way from entry to Target 1 the price has covered; negative = a better price than the entry. */
   ranPct: number;
   /** Why it is too late, or null while it can still be entered. */
-  late: "T1" | "RAN" | "OLD" | null;
+  late: "T1" | "STOP" | "RAN" | "OLD" | null;
 };
 export function entryRead(a: OpenTrade): EntryRead | null {
   if (a.state !== "TRIGGERED" || !a.plan || a.price == null) return null;
@@ -367,6 +367,34 @@ export function entryRead(a: OpenTrade): EntryRead | null {
   const ageMin = Math.max(0, ((a.updated ?? trigger.t) - trigger.t) / 60);
   const ranPct = reach > 0 ? (sign * (a.price - entry) / reach) * 100 : 0;
   const { freshMin, chasePct } = ELLY_CONFIG.call;
-  const late = a.alerts.some((x) => x.kind === "TARGET1" && x.t >= trigger.t) ? "T1" : ranPct > chasePct ? "RAN" : ageMin > freshMin ? "OLD" : null;
+  const late = a.alerts.some((x) => x.kind === "TARGET1" && x.t >= trigger.t) ? "T1" : sign * (a.price - stop) <= 0 ? "STOP" : ranPct > chasePct ? "RAN" : ageMin > freshMin ? "OLD" : null;
   return { dir, at: trigger.t, entry, stop, t1, ageMin, ranPct, late };
+}
+
+// ---- get ready: the chart's own READY state, re-checked on the newest price ----
+// Nothing here comes from the scan's 5-minute closes: the engine replays the 10-minute candles and calls READY
+// only after a full level break with price pulling back to the level or the 8 EMA. Listed only while the
+// newest price still holds beyond yesterday's range and the premarket range and the ticker has not stopped out.
+export type ReadyChart = {
+  state: string; dir: "LONG" | "SHORT" | null; price: number | null; premarket: boolean; stopOuts: number; ema8: number | null;
+  levels: { PMH: number | null; PML: number | null; PDH: number | null; PDL: number | null };
+  broken: { name: string; price: number } | null; hod: number | null; lod: number | null;
+};
+export type ReadyRead = {
+  dir: "LONG" | "SHORT";
+  /** The pullback to watch: the broken level or the 8 EMA, whichever the price is nearer. */
+  watch: "LEVEL" | "EMA"; name: string; at: number;
+  /** Target 1 by the sheet: the new high (calls) or low (puts) of the day. */
+  t1: number | null;
+  /** Percent between the price and the pullback point. */
+  awayPct: number;
+};
+export function readyRead(a: ReadyChart): ReadyRead | null {
+  if (a.premarket || a.state !== "READY" || !a.dir || a.price == null || a.ema8 == null || a.stopOuts > 0) return null;
+  const long = a.dir === "LONG", sign = long ? 1 : -1;
+  const pd = long ? a.levels.PDH : a.levels.PDL, pm = long ? a.levels.PMH : a.levels.PML;
+  if (pd == null || pm == null || sign * (a.price - pd) <= 0 || sign * (a.price - pm) <= 0) return null;
+  const level = a.broken && Math.abs(a.price - a.broken.price) < Math.abs(a.price - a.ema8) ? a.broken : null;
+  const at = level ? level.price : a.ema8;
+  return { dir: a.dir, watch: level ? "LEVEL" : "EMA", name: level ? level.name : "8 EMA", at, t1: long ? a.hod : a.lod, awayPct: (Math.abs(a.price - at) / a.price) * 100 };
 }

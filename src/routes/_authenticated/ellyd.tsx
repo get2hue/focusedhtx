@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, Children, useState, type ReactNode } from "react";
 import { type ChartView, clampStretch, clampView, followView, isDefaultView, panView, stretchRange, zoomView, MIN_VIEW_BARS } from "@/lib/chart-view";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Star } from "lucide-react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag, useCrispBox, PageMenu } from "@/components/PageChrome";
@@ -14,7 +14,7 @@ import { BEST_SORTS, intradayMomentum, sortBest, type BestSort } from "@/lib/ell
 import { DEFAULT_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/lib/elly/config";
 import { knownDayRanges, loadDaily, loadDayRanges, loadFiveMinute, loadGapFeeds } from "@/lib/elly/data";
 import { gapOf, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type Pick } from "@/lib/elly/gaps";
-import { bestOf, boardOf, confirmRipe, entryRead, groupBest, marketRead, rankLive, rankRipe, rankWatch, SETUP_TYPES, steadyBest, strengthOf, whyOf, type EntryRead, type Live, type Ripe, type SetupType, type Why } from "@/lib/elly/live";
+import { bestOf, boardOf, confirmRipe, entryRead, groupBest, readyRead, marketRead, rankLive, rankRipe, rankWatch, SETUP_TYPES, steadyBest, strengthOf, whyOf, type EntryRead, type Live, type ReadyRead, type Ripe, type SetupType, type Why } from "@/lib/elly/live";
 import { belongsToBoard, isNewDay, lastOpen, lastStart } from "@/lib/elly/session";
 import { Switch } from "@/components/ui/switch";
 import { MAG7_BOARD, SCAN_UNIVERSE, capOf } from "@/lib/elly/universe";
@@ -533,7 +533,14 @@ function EllyPage() {
   // The groups always lead with their strongest ticker, whatever order the cards below are sorted in.
   const bestGroups = useMemo(() => groupBest(sortBest(bestMatches, bestSort === "GAPPED" ? "GAPPED" : "STRENGTH", momentum)), [bestMatches, bestSort, momentum]);
   const callouts = useMemo(() => sortBest(bestMatches, bestSort === "GAPPED" ? "GAPPED" : "STRENGTH", momentum), [bestMatches, bestSort, momentum]);
-  const getReady = callouts.filter((r) => r.status !== "WAIT"), waiting = callouts.filter((r) => r.status === "WAIT");
+  const prePicks = callouts.filter((r) => r.status === "PRE"), waiting = callouts.filter((r) => r.status === "WAIT");
+  // Get ready comes from the chart's 10-minute candles alone: READY by the engine and still beyond both levels on the newest price. Shortlist order first, then nearest to the pullback.
+  const getReady = useMemo(() => {
+    const rank = new Map(callouts.map((r, i) => [r.symbol, i]));
+    return rows.flatMap((a): [string, ReadyRead][] => { const r = readyRead(a); return r && (bestSide === "ALL" || r.dir === bestSide) && (bestCap === "ALL" || capOf(a.symbol) === bestCap) ? [[a.symbol, r]] : []; })
+      .sort((a, b) => (rank.get(a[0]) ?? 999) - (rank.get(b[0]) ?? 999) || a[1].awayPct - b[1].awayPct || a[0].localeCompare(b[0]));
+  }, [rows, callouts, bestSide, bestCap]);
+  const ripeBySymbol = useMemo(() => new Map(watchAll.map((r) => [r.symbol, r])), [watchAll]);
   const groupOn = bestGroups.some((g) => g.type === bestGroup) ? bestGroup : "ALL";
   const best = useMemo(() => { const rows = sortBest(bestMatches, bestSort, momentum); return groupOn === "ALL" ? rows : rows.filter((r) => whyOf(r, tone).type === groupOn); }, [bestMatches, bestSort, momentum, groupOn, tone]);
   const bestPerPage = ELLY_CONFIG.best.rows * cardCols;
@@ -570,7 +577,7 @@ function EllyPage() {
   const dated = useMemo(() => dataDate(gaps.map((g) => g.at), pulledAt), [gaps, pulledAt]);
   const lastSession = scanAt > 0 && et(scanAt).day !== et(Date.now() / 1000).day;
   // The tickers in view are the ones refreshed every few seconds.
-  onScreen.current = [...new Set([...enterNow.map(([symbol]) => symbol), ...best.map((r) => r.symbol), ...listed.slice(listAt * LIST_PER_PAGE, (listAt + 1) * LIST_PER_PAGE).map((r) => r.symbol), ...PINNED, ...(topPick ? [topPick.symbol] : [])])];
+  onScreen.current = [...new Set([...enterNow.map(([symbol]) => symbol), ...getReady.map(([symbol]) => symbol), ...best.map((r) => r.symbol), ...listed.slice(listAt * LIST_PER_PAGE, (listAt + 1) * LIST_PER_PAGE).map((r) => r.symbol), ...PINNED, ...(topPick ? [topPick.symbol] : [])])];
   pickedRef.current = selected?.symbol ?? "";
   // The newest entry is announced while it is fresh (its 5-minute bar plus the freshness window).
   const nowSec = Date.now() / 1000;
@@ -715,32 +722,36 @@ function EllyPage() {
             </div>
           </div>
           <div id="trade-today-details" hidden={tradeFolded} className="grid content-start gap-3 lg:min-h-[8.75rem]">
-          {bestView !== "EVERY" && gaps.length > 0 && best.length === 0 && openTrades.size === 0 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : unchecked ? `Checking ${unchecked} setups against their charts…` : "No confirmed setup right now — nothing to trade. The list fills in as prices move; All setups in the dropdown shows every ticker."}</p>}
-          {bestView !== "EVERY" && gaps.length > 0 && (best.length > 0 || openTrades.size > 0) && (
+          {bestView !== "EVERY" && gaps.length > 0 && best.length === 0 && openTrades.size === 0 && getReady.length === 0 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : unchecked ? `Checking ${unchecked} setups against their charts…` : "No confirmed setup right now — nothing to trade. The list fills in as prices move; All setups in the dropdown shows every ticker."}</p>}
+          {bestView !== "EVERY" && gaps.length > 0 && (best.length > 0 || openTrades.size > 0 || getReady.length > 0) && (
             <div className="grid gap-2">
             <div role="group" aria-label="Live setup callouts" className="grid grid-cols-1 items-start gap-2 md:grid-cols-3">
-              <TradeLane title="Enter now" hint={`Entry fired in the last ${ELLY_CONFIG.call.freshMin} min, price still near it`} empty="No fresh entry right now." count={enterNow.length} lead>
-                {enterNow.slice(0, ELLY_CONFIG.call.perLane).map(([symbol, e]) => {
+              <TradeLane title="Enter now" hint={`Entry fired in the last ${ELLY_CONFIG.call.freshMin} min, price still near it`} empty="No fresh entry right now." lead>
+                {enterNow.map(([symbol, e]) => {
                   const long = e.dir === "LONG";
                   return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="ENTER" onOpen={() => openChart(symbol)}
-                    right={`${Math.round(e.ageMin)} min ago`}
+                    right={`${clock(e.at)} ET · ${Math.round(e.ageMin)} min ago`}
                     line={`In $${money(e.entry)} · Stop $${money(e.stop)} · Target 1 $${money(e.t1)}`}
                     sub={`Now $${money(bySymbol.get(symbol)?.price)} · ${e.ranPct <= 0 ? "at or better than the entry" : `${Math.round(e.ranPct)}% of the way to Target 1`}`} />;
                 })}
               </TradeLane>
-              <TradeLane title={sessionOpen ? "Get ready" : "Premarket picks"} hint={sessionOpen ? "At the pullback, entry not fired yet" : "Wait for the open, the break and the pullback"} empty="Nothing at its pullback right now." count={getReady.length}>
-                {getReady.slice(0, ELLY_CONFIG.call.perLane).map((r) => {
-                  const long = r.dir === "LONG", l = r.live;
+              <TradeLane title={sessionOpen ? "Get ready" : "Premarket picks"} hint={sessionOpen ? "10-minute chart at its pullback, entry not fired yet" : "Wait for the open, the break and the pullback"} empty={sessionOpen ? "Nothing at its pullback right now." : "No premarket pick."}>
+                {sessionOpen ? getReady.map(([symbol, g]) => {
+                  const long = g.dir === "LONG", ripeRow = ripeBySymbol.get(symbol);
+                  return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="READY" onOpen={() => openChart(symbol)}
+                    right={`$${money(bySymbol.get(symbol)?.price)}`} {...(ripeRow ? { gates: whyOf(ripeRow, tone).gates } : {})}
+                    line={`Watch ${g.watch === "LEVEL" ? `${g.name} retest` : "8 EMA tap"} $${money(g.at)}`}
+                    sub={`${g.awayPct.toFixed(2)}% away${g.t1 != null ? ` · Target 1 $${money(g.t1)} (${long ? "high" : "low"} of day)` : ""}`} />;
+                }) : prePicks.map((r) => {
+                  const long = r.dir === "LONG";
                   return <LaneRow key={r.symbol} symbol={r.symbol} long={long} on={picked === r.symbol} stage="READY" onOpen={() => openChart(r.symbol)}
                     right={`$${money(r.price)}`} gates={whyOf(r, tone).gates}
-                    line={r.status === "PRE" ? (r.pick ? `${Math.abs(r.pick.thruPct).toFixed(1)}% ${long ? "above" : "below"} yesterday's ${long ? "high" : "low"} $${money(r.pick.level)}` : "Premarket pick")
-                      : r.status === "TAP" ? `Watch the 8 EMA $${money(l?.ema8)}: in on the ${long ? "first higher low" : "rejection wick"}`
-                      : l ? `Watch ${l.setup === "L" ? `${l.triggerName} retest` : "8 EMA tap"} $${money(l.trigger)}` : "At the pullback"}
-                    sub={r.status === "PRE" ? `Gap ${pct(r.gapPct)}` : l ? `${l.stop != null ? `Stop ≈ $${money(l.stop)}` : ""}${l.stop != null && l.target != null ? " · " : ""}${l.target != null ? `Target 1 ≈ $${money(l.target)}` : ""}` : ""} />;
+                    line={r.pick ? `${Math.abs(r.pick.thruPct).toFixed(1)}% ${long ? "above" : "below"} yesterday's ${long ? "high" : "low"} $${money(r.pick.level)}` : "Premarket pick"}
+                    sub={`Gap ${pct(r.gapPct)}`} />;
                 })}
               </TradeLane>
-              <TradeLane title="Wait" hint="Strong but extended: no entry until it pulls back" empty="No strong runner waiting." count={waiting.length}>
-                {waiting.slice(0, ELLY_CONFIG.call.perLane).map((r) => {
+              <TradeLane title="Wait" hint="Strong but extended: no entry until it pulls back" empty="No strong runner waiting.">
+                {waiting.map((r) => {
                   const long = r.dir === "LONG", l = r.live;
                   return <LaneRow key={r.symbol} symbol={r.symbol} long={long} on={picked === r.symbol} stage="WAIT" onOpen={() => openChart(r.symbol)}
                     right={`$${money(r.price)}`} gates={whyOf(r, tone).gates}
@@ -753,10 +764,10 @@ function EllyPage() {
               <div role="group" aria-label="Too late to chase" data-testid="too-late" className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
                 <span className="font-bold">Too late to chase ({tooLate.length})</span>
                 {tooLate.slice(0, ELLY_CONFIG.call.lateShown).map(([symbol, e]) => (
-                  <Button key={symbol} type="button" variant="ghost" size="sm" onClick={() => openChart(symbol)} title={`${symbol} ${e.dir === "LONG" ? "calls" : "puts"}: in at $${money(e.entry)} at ${clock(e.at)} ET. ${e.late === "T1" ? "Target 1 already reached" : e.late === "RAN" ? `${Math.round(e.ranPct)}% of the way to Target 1` : `Entry was ${Math.round(e.ageMin)} minutes ago`}. Wait for the next pullback.`}
+                  <Button key={symbol} type="button" variant="ghost" size="sm" onClick={() => openChart(symbol)} title={`${symbol} ${e.dir === "LONG" ? "calls" : "puts"}: in at $${money(e.entry)} at ${clock(e.at)} ET. ${e.late === "T1" ? "Target 1 already reached" : e.late === "STOP" ? "Price is at its stop" : e.late === "RAN" ? `${Math.round(e.ranPct)}% of the way to Target 1` : `Entry was ${Math.round(e.ageMin)} minutes ago`}. Wait for the next pullback.`}
                     className="h-6 gap-1 rounded-md border border-pill px-1.5 text-[11.5px] font-semibold text-muted-foreground">
                     <span aria-hidden className={e.dir === "LONG" ? "text-long" : "text-short"}>{e.dir === "LONG" ? "▲" : "▼"}</span>{symbol}
-                    <span className="font-normal tabular-nums">{e.late === "T1" ? "T1 hit" : e.late === "RAN" ? `ran ${Math.round(e.ranPct)}%` : `in ${clock(e.at)}`}</span>
+                    <span className="font-normal tabular-nums">{e.late === "T1" ? "T1 hit" : e.late === "STOP" ? "at stop" : e.late === "RAN" ? `ran ${Math.round(e.ranPct)}%` : `in ${clock(e.at)}`}</span>
                   </Button>
                 ))}
                 {tooLate.length > ELLY_CONFIG.call.lateShown && <span>+{tooLate.length - ELLY_CONFIG.call.lateShown} more</span>}
@@ -1224,15 +1235,22 @@ function LiveCall({ fresh, top, row, market, onOpen, box }: {
 }
 
 /** One column of "What to trade today": what to do with the tickers in it. */
-function TradeLane({ title, hint, empty, count, lead = false, children }: { title: string; hint: string; empty: string; count: number; lead?: boolean; children: ReactNode }) {
+function TradeLane({ title, hint, empty, lead = false, children }: { title: string; hint: string; empty: string; lead?: boolean; children: ReactNode }) {
+  const [page, setPage] = useState(0);
+  const items = Children.toArray(children), count = items.length, per = ELLY_CONFIG.call.perLane;
+  const pages = Math.max(1, Math.ceil(count / per)), at = Math.min(page, pages - 1);
   return (
     <section aria-label={title} data-lane={title} className={`grid min-w-0 content-start gap-1.5 rounded-lg border-[1.5px] p-2 ${lead && count > 0 ? "border-brand" : "border-edge"}`}>
       <h3 className="grid gap-0.5 px-1">
-        <span className="flex items-baseline gap-2"><span className={`whitespace-nowrap text-[13px] font-extrabold uppercase tracking-wide ${lead && count > 0 ? "text-brand" : ""}`}>{title}</span><span className="text-[13px] font-bold tabular-nums text-muted-foreground">{count}</span></span>
+        <span className="flex items-baseline gap-2"><span className={`whitespace-nowrap text-[13px] font-extrabold uppercase tracking-wide ${lead && count > 0 ? "text-brand" : ""}`}>{title}</span><span data-testid="lane-count" className="text-[13px] font-bold tabular-nums text-muted-foreground">{count}</span></span>
         <span className="truncate text-[11px] font-normal text-muted-foreground" title={hint}>{hint}</span>
       </h3>
-      {count === 0 ? <p className="px-1 py-2 text-[12.5px] text-muted-foreground">{empty}</p> : children}
-      {count > ELLY_CONFIG.call.perLane && <p className="px-1 text-[11.5px] text-muted-foreground">+{count - ELLY_CONFIG.call.perLane} more in the watchlist</p>}
+      {count === 0 ? <p className="px-1 py-2 text-[12.5px] text-muted-foreground">{empty}</p> : items.slice(at * per, (at + 1) * per)}
+      {pages > 1 && <nav aria-label={`${title} pages`} className="flex items-center justify-center gap-3 pt-1">
+        <button type="button" aria-label={`Previous ${title} page`} className={ARROW} disabled={at === 0} onClick={() => setPage(at - 1)}><ChevronLeft aria-hidden className="size-5" strokeWidth={3} /></button>
+        <span role="status" className="text-xs tabular-nums text-muted-foreground">{at + 1} / {pages}</span>
+        <button type="button" aria-label={`Next ${title} page`} className={ARROW} disabled={at >= pages - 1} onClick={() => setPage(at + 1)}><ChevronRight aria-hidden className="size-5" strokeWidth={3} /></button>
+      </nav>}
     </section>
   );
 }

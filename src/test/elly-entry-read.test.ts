@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { entryRead, type OpenTrade } from "@/lib/elly/live";
+import { entryRead, readyRead, type OpenTrade, type ReadyChart } from "@/lib/elly/live";
 
 // Calls in at 100, stop 99, Target 1 at 102; the entry fired at t = 0.
 const trade = (price: number, minutesLater: number, extra: OpenTrade["alerts"] = []): OpenTrade => ({
@@ -38,4 +38,31 @@ describe("entryRead: is the open entry still enterable", () => {
   it("reads nothing when no trade is open", () => {
     expect(entryRead({ ...trade(100, 1), state: "WATCH" })).toBeNull();
   });
+});
+
+// Calls: yesterday's high 100, premarket high 101, price pulling back to the 8 EMA above both.
+const chart = (over: Partial<ReadyChart> = {}): ReadyChart => ({
+  state: "READY", dir: "LONG", price: 102, premarket: false, stopOuts: 0, ema8: 101.9,
+  levels: { PDH: 100, PDL: 95, PMH: 101, PML: 97 }, broken: { name: "PMH", price: 101 }, hod: 103, lod: 99, ...over,
+});
+describe("readyRead: only the chart's own pullbacks are Get ready", () => {
+  it("lists a READY chart holding beyond both levels, watching the nearer pullback point", () => {
+    expect(readyRead(chart())).toMatchObject({ dir: "LONG", watch: "EMA", at: 101.9, t1: 103 });
+    expect(readyRead(chart({ price: 101.1, ema8: 101.6 }))).toMatchObject({ watch: "LEVEL", name: "PMH", at: 101 });
+  });
+  it("drops a chart that is not READY, is premarket, or already stopped out", () => {
+    expect(readyRead(chart({ state: "WATCH" }))).toBeNull();
+    expect(readyRead(chart({ state: "TRIGGERED" }))).toBeNull();
+    expect(readyRead(chart({ premarket: true }))).toBeNull();
+    expect(readyRead(chart({ stopOuts: 1 }))).toBeNull();
+  });
+  it("drops a price back inside yesterday's range or the premarket range", () => {
+    expect(readyRead(chart({ price: 100.9 }))).toBeNull();
+    expect(readyRead(chart({ price: 99.5 }))).toBeNull();
+    expect(readyRead(chart({ dir: "SHORT", price: 96 }))).toBeNull();
+    expect(readyRead(chart({ dir: "SHORT", price: 94.5, ema8: 94.6, broken: { name: "PDL", price: 95 } }))?.t1).toBe(99);
+  });
+});
+it("an entry whose price is at or through its stop is not enterable", () => {
+  expect(entryRead({ state: "TRIGGERED", price: 98.9, updated: 60, plan: { dir: "LONG", entry: 100, stop: 99, t1: 102 }, alerts: [{ kind: "TRIGGER", t: 0 }] })?.late).toBe("STOP");
 });
