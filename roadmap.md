@@ -221,3 +221,4 @@
 - [x] Dark mode: 1px chart border white (light mode stays black).
 - [x] Combined: align the boxes the user pointed at (no picture arrived; fixed the Potter chart sitting lower than the other two — awaiting confirmation that was it).
 - [x] Combined: redesign the ticker bar (annotation 119) — no empty space, decision details per ticker.
+- [x] Combined: board removed, bar consolidated to one line; chips show price, change and each chart's lean, with an agreement pill per ticker (annotation 121, user confirmed the content).

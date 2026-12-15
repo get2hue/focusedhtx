@@ -126,6 +126,22 @@ export function dayRead(v: Pick<FocusedView, "price" | "prevClose" | "levels"> &
   };
 }
 
+/** Which way one chart leans; null while it waits. */
+export type Lean = "long" | "short" | null;
+export type ChartLean = { name: string; lean: Lean };
+export type Agreement = { tone: "long" | "short" | "split" | "none"; text: string };
+/** The Focused chart leans only once price is beyond yesterday's range (over PDH long, under PDL short). */
+export const focusedLean = (price: number | null, levels: Pick<Levels, "PDH" | "PDL">): Lean =>
+  price == null ? null : levels.PDH != null && price > levels.PDH ? "long" : levels.PDL != null && price < levels.PDL ? "short" : null;
+/** Whether the open charts point the same way: a count of their own leans, never a signal of its own. */
+export function agreement(leans: readonly ChartLean[]): Agreement {
+  const of = (side: Lean) => leans.filter((l) => l.lean === side).map((l) => l.name), up = of("long"), down = of("short"), n = leans.length;
+  if (!up.length && !down.length) return { tone: "none", text: n ? "No chart leans yet" : "" };
+  if (up.length && down.length) return { tone: "split", text: `Split · ${up.join(" + ")} long · ${down.join(" + ")} short` };
+  const side = up.length ? "long" : "short", names = up.length ? up : down, rest = n - names.length;
+  return { tone: side, text: rest ? `${names.join(" + ")} ${side} · ${rest} waiting` : n > 1 ? `All ${n} ${side}` : `${names[0]} ${side}` };
+}
+
 export type Entry = { i: number; up: boolean; price: number; at: number };
 export type EllyView = { day: string | null; a: Analysis; bars: Candle[]; e8: number[]; e21: number[]; vwap: (number | null)[]; entries: Entry[] };
 /**

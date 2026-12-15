@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { et, type EBar } from "@/lib/elly/engine";
-import { candleClosesIn, candlesOf, cleanSizes, ellyView, emaOf, focusedView, INITIAL_SIZES, potterBars, potterView, SHARED_SIZES, sessionDay, sizeWord, dayRead, newestStructure, TRIO } from "@/lib/trio";
+import { candleClosesIn, candlesOf, cleanSizes, ellyView, emaOf, focusedView, INITIAL_SIZES, potterBars, potterView, SHARED_SIZES, sessionDay, sizeWord, dayRead, newestStructure, agreement, focusedLean, TRIO } from "@/lib/trio";
 import { CHART_BGS } from "@/lib/chart-bg";
 import type { Structure } from "@/lib/potter/engine";
 import { readFileSync } from "node:fs";
@@ -193,5 +193,24 @@ describe("Chart backgrounds", () => {
     const block = html.slice(html.indexOf("/*CHART_BG_START*/"), html.indexOf("/*CHART_BG_END*/"));
     const theirs = new Function(`${block}; return CHART_BGS;`)() as { id: string; name: string; bg: string; dark?: boolean }[];
     expect(theirs.map((c) => ({ id: c.id, name: c.name, bg: c.bg, dark: !!c.dark }))).toEqual(CHART_BGS.map((c) => ({ ...c })));
+  });
+});
+
+describe("do the charts agree", () => {
+  const lv = { PDH: 256.49, PDL: 250.69 };
+  it("Focused leans only beyond yesterday's range", () => {
+    expect(focusedLean(257, lv)).toBe("long");
+    expect(focusedLean(250.5, lv)).toBe("short");
+    expect(focusedLean(252, lv)).toBeNull();
+    expect(focusedLean(null, lv)).toBeNull();
+  });
+  it("words the count of leans across the open charts", () => {
+    const c = (f: "long" | "short" | null, e: "long" | "short" | null, p: "long" | "short" | null) => agreement([{ name: "Focused", lean: f }, { name: "EllyD", lean: e }, { name: "Potter", lean: p }]);
+    expect(c("long", "long", "long")).toEqual({ tone: "long", text: "All 3 long" });
+    expect(c("short", "short", "short")).toEqual({ tone: "short", text: "All 3 short" });
+    expect(c(null, null, "long")).toEqual({ tone: "long", text: "Potter long · 2 waiting" });
+    expect(c("short", null, "long")).toEqual({ tone: "split", text: "Split · Potter long · Focused short" });
+    expect(c(null, null, null)).toEqual({ tone: "none", text: "No chart leans yet" });
+    expect(agreement([{ name: "Potter", lean: "short" }])).toEqual({ tone: "short", text: "Potter short" });
   });
 });
