@@ -8,12 +8,12 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type R
 const SETTINGS_KEY = "t2t_settings_v1";
 const PAGES = [
   { value: "focused", label: "Focused", to: "/" },
-  { value: "calculator", label: "Calculator", to: "/calculator" },
   { value: "ellyd", label: "EllyD", to: "/ellyd" },
+  { value: "foelydpot", label: "FoELYDPot", to: "/foelydpot" },
   { value: "potter", label: "Potter", to: "/potter" },
   { value: "matty", label: "Matty", to: "/matty" },
-  { value: "foelydpot", label: "FoELYDPot", to: "/foelydpot" },
   { value: "account", label: "Account", to: "/account" },
+  { value: "calculator", label: "Calculator", to: "/calculator" },
 ] as const;
 export type PageName = (typeof PAGES)[number]["value"];
 
