@@ -341,3 +341,32 @@ export function confirmRipe(r: Ripe, a: EngineRead | undefined): Ripe | null | "
   if (a.state === "WATCH") return r.status === "WAIT" ? r : { ...r, status: "WAIT" };
   return r.status === "WAIT" ? { ...r, status: "FRESH" } : r;
 }
+
+// ---- is the entry still enterable: the chart's open trade, read against the clock and the price ----
+// Display only: the engine's entry is unchanged. An open trade is "Enter now" only while it is young and the
+// price still sits near the entry; once it has run toward Target 1, reached it, or aged out, it is too late to chase.
+export type OpenTrade = {
+  state: string; price: number | null; updated: number | null;
+  plan: { dir: "LONG" | "SHORT"; entry: number; stop: number; t1: number } | null;
+  alerts: readonly { kind: string; t: number }[];
+};
+export type EntryRead = {
+  dir: "LONG" | "SHORT"; at: number; entry: number; stop: number; t1: number;
+  /** Minutes from the entry to the newest price bar. */
+  ageMin: number;
+  /** Percent of the way from entry to Target 1 the price has covered; negative = a better price than the entry. */
+  ranPct: number;
+  /** Why it is too late, or null while it can still be entered. */
+  late: "T1" | "RAN" | "OLD" | null;
+};
+export function entryRead(a: OpenTrade): EntryRead | null {
+  if (a.state !== "TRIGGERED" || !a.plan || a.price == null) return null;
+  const trigger = a.alerts.filter((x) => x.kind === "TRIGGER").at(-1);
+  if (!trigger) return null;
+  const { dir, entry, stop, t1 } = a.plan, sign = dir === "LONG" ? 1 : -1, reach = Math.abs(t1 - entry);
+  const ageMin = Math.max(0, ((a.updated ?? trigger.t) - trigger.t) / 60);
+  const ranPct = reach > 0 ? (sign * (a.price - entry) / reach) * 100 : 0;
+  const { freshMin, chasePct } = ELLY_CONFIG.call;
+  const late = a.alerts.some((x) => x.kind === "TARGET1" && x.t >= trigger.t) ? "T1" : ranPct > chasePct ? "RAN" : ageMin > freshMin ? "OLD" : null;
+  return { dir, at: trigger.t, entry, stop, t1, ageMin, ranPct, late };
+}

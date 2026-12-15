@@ -74,6 +74,8 @@ export const ELLY_CONFIG = {
   best: { rows: 2, calloutsPerPage: 4, nearEmaPct: 0.5, minScore: 4, minScorePre: 2, max: 6,
     /** A stock passing every gate but extended from its pullback is still listed (as "wait for the pullback") once it has moved this percent its way on the day. */
     runnerMinPct: 3 },
+  /** "What to trade today" lanes: an open entry is still enterable for this many minutes and until price has covered this percent of the way from entry to Target 1; past either it is "too late to chase". Each lane shows this many rows. */
+  call: { freshMin: 30, chasePct: 35, perLane: 4, lateShown: 8 },
   moversPerPage: 5,
 } as const;
 
