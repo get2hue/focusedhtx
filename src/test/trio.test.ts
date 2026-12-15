@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { et, type EBar } from "@/lib/elly/engine";
-import { candlesOf, cleanSizes, ellyView, emaOf, focusedView, INITIAL_SIZES, potterBars, potterView, SHARED_SIZES, sessionDay, sizeWord } from "@/lib/trio";
+import { candleClosesIn, candlesOf, cleanSizes, ellyView, emaOf, focusedView, INITIAL_SIZES, potterBars, potterView, SHARED_SIZES, sessionDay, sizeWord } from "@/lib/trio";
 
 // Two December sessions of 5-minute bars (04:00–20:00 ET; New York is UTC-5), price drifting up a cent a bar.
 const dayStart = (d: number) => Date.UTC(2026, 11, d, 9, 0) / 1000;
@@ -86,5 +86,27 @@ describe("FoELYDPot Potter 2 hr", () => {
     expect(v.bars.length).toBeGreaterThanOrEqual(20);
     expect(v.bars.every((b) => b.end <= now && b.end - b.t <= 7200)).toBe(true);
     expect(v.price).toBeCloseTo(history.at(-1)!.c);
+  });
+});
+
+describe("FoELYDPot candle countdown", () => {
+  // Tue Dec 15 2026, New York time (UTC-5).
+  const at = (h: number, m: number, s = 0, d = 15) => Date.UTC(2026, 11, d, h + 5, m, s) / 1000;
+  it("counts down to the next close of the picked candle size", () => {
+    expect(candleClosesIn(at(10, 7, 30), 15)).toBe(450);
+    expect(candleClosesIn(at(10, 7, 30), 10)).toBe(150);
+    expect(candleClosesIn(at(10, 7, 30), 5)).toBe(150);
+    expect(candleClosesIn(at(10, 7, 30), 30, true)).toBe(1350);
+    expect(candleClosesIn(at(10, 0, 0), 15)).toBe(900);
+  });
+  it("closes 2-hour candles on even hours", () => {
+    expect(candleClosesIn(at(11, 30), 120, true)).toBe(1800);
+  });
+  it("shows nothing while that chart's market is shut", () => {
+    expect(candleClosesIn(at(9, 0), 15)).toBeNull();
+    expect(candleClosesIn(at(16, 0), 15)).toBeNull();
+    expect(candleClosesIn(at(9, 0), 30, true)).toBe(1800);
+    expect(candleClosesIn(at(20, 0), 30, true)).toBeNull();
+    expect(candleClosesIn(at(11, 0, 0, 12), 15)).toBeNull();
   });
 });

@@ -198,3 +198,5 @@
 - [x] Matty: redesign from the ground up around the playbook (quick decisions), fix the flattened charts; a chart on every card (user's choice).
 - [x] EllyD: Enter now / Get ready only past both levels on a 10-minute close; one-level setups stay in Trend starting.
 - [x] New page FoELYDPot under Matty: Focused, EllyD and Potter charts side by side, candle size per chart, ticker search + watchlist.
+- [x] FoELYDPot: zoom locked by default with unlock (zoom, pan, candle height); every picked ticker on its own line of three charts.
+- [x] FoELYDPot: candle countdown timer on each chart and live price refresh.

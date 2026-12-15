@@ -163,3 +163,15 @@ export function potterView(symbol: string, bars: readonly Bar[], minutes: number
   const from = Math.max(0, n - TRIO.potterShow, Math.min(lead, n - 40));
   return { bars: an.bars, from, box, state: an.state === "UNBOXABLE" ? "NONE" : an.state, signal: an.signal, price };
 }
+
+/**
+ * Seconds until the candle now forming closes, on the New York clock (2-hour candles close on even
+ * hours, as the Potter page cuts them); null outside the hours the chart's candles trade in
+ * (`ext`: Potter's extended hours, 04:00-20:00; otherwise the regular session) and on weekends.
+ */
+export function candleClosesIn(nowSec: number, minutes: number, ext = false): number | null {
+  const e = et(nowSec), from = ext ? C.pmStart : C.open, to = ext ? 1200 : C.close;
+  if (e.dow < 1 || e.dow > 5 || e.min < from || e.min >= to) return null;
+  const sec = e.min * 60 + (Math.floor(nowSec) % 60), period = minutes * 60;
+  return period - (sec % period);
+}

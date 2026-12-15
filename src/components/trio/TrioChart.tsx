@@ -1,7 +1,10 @@
 // One crisp candle chart for the FoELYDPot page. The candles set the price scale, so they stay long;
 // a level far from them is left off the drawing (the page lists its value under the chart).
-import { useId } from "react";
+// It starts locked on all its candles; unlocked, it zooms and pans inside them and the price scale
+// on the right stretches the candles' height (`src/lib/chart-view.ts`, as on EllyD's chart).
+import { useEffect, useId, useRef, useState } from "react";
 import { useCrispBox } from "@/components/PageChrome";
+import { clampStretch, clampView, followView, isDefaultView, MIN_VIEW_BARS, panView, stretchRange, zoomView, type ChartView } from "@/lib/chart-view";
 import { clock, et } from "@/lib/elly/engine";
 
 export type ChartBarLike = { t: number; o: number; h: number; l: number; c: number };
@@ -11,26 +14,50 @@ export type ChartMark = { i: number; up: boolean; price: number; text: string };
 export type ChartBox = { fromI: number; top: number; floor: number; cb: number; contacts: { i: number; kind: "H" | "L"; price: number }[]; space?: { a: number; b: number } | undefined };
 
 const px = (n: number) => (n >= 1000 ? n.toFixed(1) : n.toFixed(2));
+const TOOL = "h-7 min-w-7 rounded-full border border-border bg-muted px-2.5 text-[12.5px] font-semibold text-muted-foreground hover:text-foreground disabled:opacity-40";
 
-export function TrioChart({ title, bars, lines = [], levels = [], marks = [], box, empty }: {
-  title: string; bars: ChartBarLike[]; lines?: ChartLine[]; levels?: ChartLevel[]; marks?: ChartMark[]; box?: ChartBox | undefined; empty: string;
+export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [], marks = [], box, empty }: {
+  title: string; /** Short name for the zoom controls, e.g. "SPY Focused". */ name: string; /** A new ticker or candle size returns the chart to its locked whole view. */ viewKey: string;
+  bars: ChartBarLike[]; lines?: ChartLine[]; levels?: ChartLevel[]; marks?: ChartMark[]; box?: ChartBox | undefined; empty: string;
 }) {
   const [holder, W, snap] = useCrispBox<HTMLDivElement>(420, 200);
   const clip = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const [zoomOn, setZoomOn] = useState(false);
+  const [zoom, setZoom] = useState<{ vp: ChartView; def: ChartView } | null>(null);
+  const [stretch, setStretch] = useState(1);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const drag = useRef<{ x: number; y: number; vp: ChartView; stretch: number | null } | null>(null);
+  useEffect(() => { setZoom(null); setStretch(1); }, [viewKey]);
+  const onWheel = useRef<(e: WheelEvent) => void>(() => {});
+  const last = bars[bars.length - 1], drawn = bars.length >= 2 && !!last;
+  // Wheel zoom needs a non-passive listener (React's onWheel cannot stop the page scrolling).
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const h = (e: WheelEvent) => onWheel.current(e);
+    el.addEventListener("wheel", h, { passive: false });
+    return () => el.removeEventListener("wheel", h);
+  }, [drawn]);
+
   const H = W < 300 ? 420 : 520, padR = 64, padT = 16, axis = 20, padL = 4;
-  const last = bars[bars.length - 1];
-  if (bars.length < 2 || !last) {
+  if (!drawn || !last) {
     return <div ref={holder} className="min-w-0"><p style={{ height: H }} className="grid place-items-center rounded-md bg-chart-surface p-5 text-center text-[13.5px] text-muted-foreground ring-1 ring-inset ring-border">{empty}</p></div>;
   }
-  const hod = Math.max(...bars.map((b) => b.h)), lod = Math.min(...bars.map((b) => b.l));
+  const def: ChartView = { startIndex: 0, endIndex: Math.max(bars.length + 1, 12) - 1 };
+  const view = zoomOn && zoom ? followView(zoom.vp, zoom.def, def) : def;
+  const zoomed = !isDefaultView(view, def), span = view.endIndex - view.startIndex;
+  const first = Math.max(0, Math.floor(view.startIndex)), end = Math.min(bars.length - 1, Math.ceil(view.endIndex));
+  const seen = zoomed && end >= first ? bars.slice(first, end + 1) : bars;
+  const hod = Math.max(...seen.map((b) => b.h)), lod = Math.min(...seen.map((b) => b.l));
   const reach = (hod - lod) * 0.2 || hod * 0.001 || 1;
   const boxPrices = box ? [box.top, box.floor].filter((p) => p <= hod + reach * 2 && p >= lod - reach * 2) : [];
   const near = levels.filter((l) => l.p <= hod + reach && l.p >= lod - reach);
   const all = [hod, lod, ...boxPrices, ...near.map((l) => l.p)];
-  const lo = Math.min(...all), hi = Math.max(...all), plotH = H - padT - axis - 10;
+  const [lo, hi] = stretchRange(Math.min(...all), Math.max(...all), zoomOn ? stretch : 1);
+  const plotH = H - padT - axis - 10;
   const y = (p: number) => padT + ((hi - p) / (hi - lo || 1)) * plotH;
-  const plotW = W - padR - padL, step = plotW / Math.max(bars.length + 1, 12);
-  const x = (i: number) => padL + (i + 0.5) * step;
+  const plotW = W - padR - padL, step = plotW / (span + 1);
+  const x = (i: number) => padL + (i - view.startIndex + 0.5) * step;
   // Bodies are an odd number of pixels wide so the 1px wick sits dead centre.
   const half = Math.max(0, Math.round((Math.min(26, step * 0.72) - 1) / 2));
   const path = (values: (number | null)[]) => {
@@ -38,21 +65,34 @@ export function TrioChart({ title, bars, lines = [], levels = [], marks = [], bo
     values.forEach((v, i) => { if (v == null || !Number.isFinite(v)) { pen = false; return; } d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)} `; pen = true; });
     return d;
   };
-  const labels = near.map((l) => ({ text: `${l.label} ${px(l.p)}`, at: y(l.p), cls: l.cls })).sort((p, q) => p.at - q.at);
+  const labels = near.map((l) => ({ text: `${l.label} ${px(l.p)}`, at: y(l.p), cls: l.cls })).filter((l) => l.at > 4 && l.at < H - axis).sort((p, q) => p.at - q.at);
   for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 12) labels[i]!.at = labels[i - 1]!.at + 12;
   const tagY = Math.max(10, Math.min(H - axis - 10, y(last.c)));
   // Time marks: the clock along a day, the date where a new day begins.
   const every = Math.max(1, Math.ceil(62 / step)), ticks: { i: number; text: string }[] = [];
   let seenDay = "";
-  for (let i = 0; i < bars.length; i += every) {
+  for (let i = first; i <= end; i += every) {
     const day = et(bars[i]!.t).day;
     ticks.push({ i, text: seenDay && day !== seenDay ? `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}` : clock(bars[i]!.t) });
     seenDay = day;
   }
-  const boxX = box ? Math.round(padL + Math.max(0, box.fromI) * step) : 0;
+  const boxX = box ? Math.max(0, Math.round(padL + (box.fromI - view.startIndex) * step)) : 0;
+  const move = (next: ChartView) => { const vp = clampView(next, def); setZoom(isDefaultView(vp, def) ? null : { vp, def }); };
+  onWheel.current = (e) => {
+    if (!zoomOn || !svgRef.current) return;
+    e.preventDefault();
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1, at = e.clientX - svgRef.current.getBoundingClientRect().left;
+    if (at >= W - padR) { setStretch((f) => clampStretch(f * Math.exp(-e.deltaY * unit * 0.0015))); return; }
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { move(panView(view, def, (e.deltaX * unit) / step)); return; }
+    move(zoomView(view, def, Math.exp(-e.deltaY * unit * 0.0015), view.startIndex + (at - padL) / step - 0.5));
+  };
   return (
-    <div ref={holder} className="min-w-0 overflow-hidden">
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={snap} role="img" aria-label={title} className="block select-none rounded-md bg-chart-surface ring-1 ring-inset ring-border">
+    <div ref={holder} className="grid min-w-0 gap-1.5 overflow-hidden">
+      <svg ref={svgRef} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, touchAction: zoomOn ? "pan-y" : undefined }} role="img" aria-label={title}
+        onPointerDown={(e) => { if (!zoomOn || e.button > 0) return; const onScale = e.clientX - e.currentTarget.getBoundingClientRect().left >= W - padR; drag.current = { x: e.clientX, y: e.clientY, vp: view, stretch: onScale ? stretch : null }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
+        onPointerMove={(e) => { const d = drag.current; if (!zoomOn || !d) return; if (d.stretch != null) setStretch(clampStretch(d.stretch * Math.exp((d.y - e.clientY) * 0.006))); else move(panView(d.vp, def, -(e.clientX - d.x) / step)); }}
+        onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
+        className={`block select-none rounded-md bg-chart-surface ring-1 ring-inset ring-border ${zoomOn ? "cursor-grab active:cursor-grabbing" : ""}`}>
         <defs><clipPath id={clip}><rect x={0} y={0} width={W - padR} height={H - axis} /></clipPath></defs>
         <g clipPath={`url(#${clip})`}>
           {box && <>
@@ -61,12 +101,12 @@ export function TrioChart({ title, bars, lines = [], levels = [], marks = [], bo
             <line x1={boxX} x2={W - padR} y1={Math.round(y(box.cb)) + 0.5} y2={Math.round(y(box.cb)) + 0.5} strokeWidth={1} strokeDasharray="5 4" shapeRendering="crispEdges" className="stroke-foreground" />
           </>}
           {near.map((l) => <line key={l.label} x1={0} x2={W - padR} y1={Math.round(y(l.p))} y2={Math.round(y(l.p))} strokeWidth={2} strokeDasharray={l.dash ?? ""} shapeRendering="crispEdges" className={l.cls} />)}
-          {bars.map((b, i) => (
+          {bars.map((b, i) => (i < first - 1 || i > end + 1 ? null : (
             <g key={b.t} shapeRendering="crispEdges" className={b.c >= b.o ? "fill-long" : "fill-short"}>
               <rect x={Math.round(x(i))} y={Math.round(y(b.h))} width={1} height={Math.max(1, Math.round(y(b.l)) - Math.round(y(b.h)))} />
               <rect x={Math.round(x(i)) - half} y={Math.round(y(Math.max(b.o, b.c)))} width={half * 2 + 1} height={Math.max(1, Math.round(Math.abs(y(b.o) - y(b.c))))} />
             </g>
-          ))}
+          )))}
           <g fill="none" strokeLinejoin="round" strokeLinecap="round">
             {lines.map((l) => <path key={l.key} d={path(l.values)} strokeWidth={l.width ?? 1.5} strokeDasharray={l.dash ?? ""} className={l.cls} />)}
           </g>
@@ -84,11 +124,24 @@ export function TrioChart({ title, bars, lines = [], levels = [], marks = [], bo
             );
           })}
         </g>
-        {ticks.map((t) => <text key={t.i} x={t.i ? x(t.i) : 3} y={H - 6} textAnchor={t.i ? "middle" : "start"} className="fill-muted-foreground text-[10px] font-semibold tabular-nums">{t.text}</text>)}
+        {ticks.map((t, n) => <text key={t.i} x={n ? x(t.i) : Math.max(3, x(t.i) - 14)} y={H - 6} textAnchor={n ? "middle" : "start"} className="fill-muted-foreground text-[10px] font-semibold tabular-nums">{t.text}</text>)}
         {labels.map((l) => <text key={l.text} x={W - padR + 4} y={l.at + 3} className={`text-[10px] font-semibold tabular-nums ${l.cls.replace(/stroke-\S+\s*/g, "")}`}>{l.text}</text>)}
         <rect x={W - padR + 2} y={tagY - 9} width={padR - 4} height={18} rx={9} className="fill-foreground" />
         <text x={W - padR / 2} y={tagY + 4} textAnchor="middle" className="fill-background text-[11px] font-bold tabular-nums">{px(last.c)}</text>
+        {zoomOn && <rect data-testid="price-scale" x={W - padR} y={0} width={padR} height={H} fill="transparent" style={{ touchAction: "none" }} className="cursor-ns-resize" onDoubleClick={() => setStretch(1)}><title>Drag up or down to change the candles' height · double-click to reset</title></rect>}
       </svg>
+      <div role="group" aria-label={`${name} chart zoom and pan`} className="flex flex-wrap items-center gap-1">
+        <button type="button" aria-pressed={zoomOn} title={zoomOn ? "Lock the chart back on all its candles" : "Unlock to zoom, pan and change the candles' height"} onClick={() => { setZoomOn((on) => !on); setZoom(null); setStretch(1); }} className={`${TOOL} ${zoomOn ? "border-brand bg-brand text-on-brand hover:text-on-brand" : ""}`}>{zoomOn ? "Zoom on" : "Zoom locked"}</button>
+        {zoomOn && <>
+          <button type="button" className={TOOL} aria-label="Move chart earlier" title="Earlier" disabled={!zoomed || view.startIndex <= def.startIndex + 1e-6} onClick={() => move(panView(view, def, -Math.max(1, span * 0.25)))}>‹</button>
+          <button type="button" className={TOOL} aria-label="Zoom chart out" title="Zoom out" disabled={!zoomed} onClick={() => move(zoomView(view, def, 1 / 1.5))}>−</button>
+          <button type="button" className={TOOL} aria-label="Zoom chart in" title="Zoom in" disabled={span <= Math.min(def.endIndex, MIN_VIEW_BARS - 1) + 1e-6} onClick={() => move(zoomView(view, def, 1.5))}>+</button>
+          <button type="button" className={TOOL} aria-label="Move chart later" title="Later" disabled={!zoomed || view.endIndex >= def.endIndex - 1e-6} onClick={() => move(panView(view, def, Math.max(1, span * 0.25)))}>›</button>
+          <button type="button" className={TOOL} aria-label="Candles shorter" title="Shorter candles" disabled={stretch <= 0.25 + 1e-6} onClick={() => setStretch((f) => clampStretch(f / 1.25))}>↧</button>
+          <button type="button" className={TOOL} aria-label="Candles taller" title="Taller candles" disabled={stretch >= 8 - 1e-6} onClick={() => setStretch((f) => clampStretch(f * 1.25))}>↥</button>
+          <button type="button" className={TOOL} aria-label="Reset chart" title="Back to the whole chart" disabled={!zoomed && stretch === 1} onClick={() => { setZoom(null); setStretch(1); }}>Reset</button>
+        </>}
+      </div>
     </div>
   );
 }
