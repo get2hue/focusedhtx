@@ -6,7 +6,7 @@ import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag, u
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { customMarketSymbol } from "@/lib/market-symbol";
-import { readinessOf, steadyOrder, type Readiness, type Slot } from "@/lib/elly/watch-page";
+import { readinessOf, steadyOrder, WATCH_PAGE_SIZE, watchPage, type Readiness, type Slot } from "@/lib/elly/watch-page";
 import { alignedDir, knownMoverHistory, liftAligned, loadMoverHistory, MOVER_HISTORY, trendsOf, withLive, type Trend, type Trends } from "@/lib/elly/mover-timeframes";
 import { filterMovers, type MoverStage, type MoverSort } from "@/lib/elly/mover-filters";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -49,6 +49,8 @@ const PINNED = ["SPY", "QQQ"];
 const LIST_PER_PAGE = 15;
 /** The dropdown at the top of the page: the curated list by side, or every setup. */
 const VIEWS = [["ALL", "Both"], ["MAG7", "Mag 7 + AVGO"], ["ETF", "ETFs · bullish / bearish"], ["LONG", "Calls"], ["SHORT", "Puts"], ["EVERY", "All setups"]] as const;
+/** The watchlist's one-tap view chips, in reading order (same values as `VIEWS`). */
+const VIEW_CHIPS = [["ALL", "Both", ""], ["LONG", "▲ Calls", "text-long"], ["SHORT", "▼ Puts", "text-short"], ["ETF", "ETFs", ""], ["MAG7", "Mag 7", ""], ["EVERY", "All setups", ""]] as const;
 const CAPS = [["ALL", "All sizes"], ["LARGE", "Large cap"], ["SMALL", "Small cap"]] as const;
 /** How many cards sit in one row of "What to trade today" at this screen width (matches its grid classes). */
 function useCardCols(): number {
@@ -219,6 +221,7 @@ function EllyPage() {
   const [chartError, setChartError] = useState("");
   const [tradeFolded, setTradeFolded] = useState(false);
   const [watchShow, setWatchShow] = useState<"ALL" | Readiness>("ALL");
+  const [watchAt, setWatchAt] = useState(0);
   // Tapping Calls or Puts folds that list so the other one moves up; tapping it again brings it back.
   const [watchFolded, setWatchFolded] = useState<"LONG" | "SHORT" | null>(null);
   const [note, setNote] = useState("");
@@ -264,7 +267,6 @@ function EllyPage() {
   const [bestView, setBestView] = useState<(typeof VIEWS)[number][0]>("ALL");
   const [bestSort, setBestSort] = useState<BestSort>("STRENGTH");
   const [bestCap, setBestCap] = useState<(typeof CAPS)[number][0]>("ALL");
-  const [watchFiltersFolded, setWatchFiltersFolded] = useState(true);
   const [moversFolded, setMoversFolded] = useState(false);
   const [moversSide, setMoversSide] = useState<"ALL" | "LONG" | "SHORT">("ALL");
   const [moversStage, setMoversStage] = useState<MoverStage>("BREAKS");
@@ -749,77 +751,70 @@ function EllyPage() {
         <div ref={detailRef} className="grid scroll-mt-3 items-stretch gap-4 md:grid-cols-[250px_minmax(0,1fr)] lg:grid-cols-[280px_minmax(0,1fr)]">
           <aside aria-label="My watchlist" className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-edge bg-card shadow-box">
             <div className="grid gap-2 border-b border-divider p-3">
-              <div className="flex items-center justify-between gap-2"><h2 className="text-base font-bold">Watchlist</h2><div className="flex items-center gap-1"><span data-testid="watch-count" data-ripe={ripe.length} data-shortlist={topList.length} className="text-xs font-semibold tabular-nums text-muted-foreground">{bestView === "ETF" ? `${etfRows.length} ETFs` : `${ripeWatchlist.length} ripe`}</span><Button variant="ghost" size="icon" className="size-7 shrink-0 text-brand" aria-label={watchFiltersFolded ? "Show watchlist filters" : "Hide watchlist filters"} aria-expanded={!watchFiltersFolded} aria-controls="watchlist-controls" onClick={() => setWatchFiltersFolded((value) => !value)}>{watchFiltersFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button></div></div>
-              {watchFiltersFolded && <p className="truncate text-xs text-muted-foreground">{VIEWS.find(([value]) => value === bestView)?.[1]} · {CAPS.find(([value]) => value === bestCap)?.[1]} · {BEST_SORTS.find(([value]) => value === bestSort)?.[1]}</p>}
-              <div id="watchlist-controls" hidden={watchFiltersFolded}>
-            <div role="group" aria-label="Setup filters" className="grid w-full min-w-0 grid-cols-2 gap-2 [&>*:first-child]:col-span-2">
-            <Select value={bestView} onValueChange={(value) => {
-              const option = VIEWS.find(([key]) => key === value);
-              if (!option) return;
-              setBestView(option[0]);
-              if (option[0] === "MAG7" || option[0] === "ETF") setBestSide("ALL"); else if (option[0] !== "EVERY") setBestSide(option[0]);
-              setBestPage(0);
-            }}>
-              <SelectTrigger aria-label="Show which tickers" className="h-8 w-full rounded-md border-brand bg-brand text-xs font-semibold text-on-brand">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>{VIEWS.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
-            </Select>
-            <Select value={bestCap} onValueChange={(value) => {
-              const option = CAPS.find(([key]) => key === value);
-              if (!option) return;
-              setBestCap(option[0]);
-              setBestPage(0);
-            }}>
-              <SelectTrigger aria-label="Company size" className="h-8 w-full rounded-md border-pill bg-card text-xs font-semibold">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>{CAPS.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
-            </Select>
-            <Select value={bestSort} onValueChange={(value) => {
-              const option = BEST_SORTS.find(([key]) => key === value);
-              if (!option) return;
-              setBestSort(option[0]);
-              setBestPage(0);
-            }}>
-              <SelectTrigger aria-label="Sort qualifying tickers" className="h-8 w-full rounded-md border-pill bg-card text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>{BEST_SORTS.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
-            </Select>
-            </div>
-              <form className="mt-2" onSubmit={(e) => { e.preventDefault(); viewCustomChart(); }}>
-                <Input value={chartDraft} onChange={(e) => { setChartDraft(e.target.value); setChartError(""); }} maxLength={15} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="Add ticker" aria-label="Add watchlist ticker" aria-invalid={Boolean(chartError)} className="h-8 w-full rounded-md border-pill bg-background text-xs shadow-none" />
-                {chartError && <p role="alert" className="mt-2 text-xs text-short">{chartError}</p>}
-              </form>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="flex min-w-0 items-baseline gap-2 text-base font-bold">Watchlist<span data-testid="watch-count" data-ripe={ripe.length} data-shortlist={topList.length} className="truncate text-xs font-semibold tabular-nums text-muted-foreground">{bestView === "ETF" ? `${etfRows.length} ETFs` : `${ripeWatchlist.length} ripe`}</span></h2>
+                <form className="shrink-0" onSubmit={(e) => { e.preventDefault(); viewCustomChart(); }}>
+                  <Input value={chartDraft} onChange={(e) => { setChartDraft(e.target.value); setChartError(""); }} maxLength={15} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="+ Ticker" aria-label="Add watchlist ticker" aria-invalid={Boolean(chartError)} className="h-7 w-24 rounded-full border-pill bg-background px-3 text-xs shadow-none" />
+                </form>
+              </div>
+              {chartError && <p role="alert" className="text-xs text-short">{chartError}</p>}
+              {/* One tap per choice: no dropdown to open before deciding. */}
+              <div role="group" aria-label="Show which tickers" className="grid grid-cols-3 gap-1">
+                {VIEW_CHIPS.map(([value, label, tone]) => { const on = bestView === value; return (
+                  <button key={value} type="button" aria-pressed={on} onClick={() => {
+                    setBestView(value);
+                    if (value === "MAG7" || value === "ETF") setBestSide("ALL"); else if (value !== "EVERY") setBestSide(value);
+                    setBestPage(0); setWatchAt(0);
+                  }} className={`h-8 rounded-md border px-1 text-xs font-bold ${on ? "border-brand bg-brand text-on-brand" : `border-pill bg-card hover:bg-muted ${tone}`}`}>{label}</button>
+                ); })}
+              </div>
+              <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2">
+                <div role="group" aria-label="Company size" className="flex rounded-md border border-pill p-0.5">
+                  {CAPS.map(([value, label]) => <button key={value} type="button" aria-pressed={bestCap === value} title={label} onClick={() => { setBestCap(value); setBestPage(0); setWatchAt(0); }} className={`rounded px-2 py-1 text-[11px] font-semibold ${bestCap === value ? "bg-foreground text-background" : "text-muted-foreground hover:bg-muted"}`}>{value === "ALL" ? "All" : value === "LARGE" ? "Large" : "Small"}</button>)}
+                </div>
+                <Select value={bestSort} onValueChange={(value) => {
+                  const option = BEST_SORTS.find(([key]) => key === value);
+                  if (!option) return;
+                  setBestSort(option[0]);
+                  setBestPage(0); setWatchAt(0);
+                }}>
+                  <SelectTrigger aria-label="Sort qualifying tickers" className="h-8 w-full min-w-0 rounded-md border-pill bg-card text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>{BEST_SORTS.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+                </Select>
               </div>
             </div>
             {(() => {
-              // Every confirmed ticker is listed (no pages): compact rows that say what to do now, scrolling inside the card.
+              // Every confirmed ticker is listed, ten to a page across the sections: compact rows that say what to do now.
               const etf = bestView === "ETF", etfOf = new Map(etfRows.map((g) => [g.symbol, g]));
               const setupOf = new Map((etf ? watchAll : ripeWatchlist).map((r) => [r.symbol, r]));
               const all = etf ? etfRows.map((g) => g.symbol) : [...new Set([...ripeWatchlist.map((r) => r.symbol), ...extras, ...(picked && bySymbol.has(picked) ? [picked] : [])])];
               const stateOf = (symbol: string) => readinessOf(setupOf.get(symbol)?.status, bySymbol.get(symbol)?.state);
               const count = (k: Readiness) => all.filter((x) => stateOf(x)?.key === k).length;
               const shown = all.filter((x) => watchShow === "ALL" || stateOf(x)?.key === watchShow);
+              const sideOf = (symbol: string) => etf ? ((etfOf.get(symbol)?.dayPct ?? 0) >= 0 ? "LONG" : "SHORT") : setupOf.get(symbol)?.dir ?? bySymbol.get(symbol)?.dir ?? "SAVED";
+              const groupOf = (direction: string) => { const list = shown.filter((x) => sideOf(x) === direction); return etf && direction === "SHORT" ? list.reverse() : list; };
+              const flat = (["LONG", "SHORT", "SAVED"] as const).flatMap((d) => (watchFolded === d ? [] : groupOf(d)));
+              const pages = Math.max(1, Math.ceil(flat.length / WATCH_PAGE_SIZE)), at = Math.min(watchAt, pages - 1);
+              const onPage = new Set(watchPage(flat, at));
               return <>
                 <div role="group" aria-label="Show which setups" className="grid grid-cols-3 gap-1 border-b border-divider p-2">
                   {([["ALL", "All", all.length], ["NOW", "Act now", count("NOW")], ["WAIT", "Waiting", count("WAIT")]] as const).map(([key, label, n]) =>
-                    <button key={key} type="button" aria-pressed={watchShow === key} onClick={() => setWatchShow(key)} className={`grid rounded-md border px-1 py-1.5 text-center leading-tight ${watchShow === key ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-foreground hover:bg-muted"}`}>
+                    <button key={key} type="button" aria-pressed={watchShow === key} onClick={() => { setWatchShow(key); setWatchAt(0); }} className={`grid rounded-md border px-1 py-1.5 text-center leading-tight ${watchShow === key ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-foreground hover:bg-muted"}`}>
                       <span className="text-base font-extrabold tabular-nums">{n}</span><span className={`text-[11px] font-semibold ${watchShow === key ? "text-on-brand" : "text-muted-foreground"}`}>{label}</span>
                     </button>)}
                 </div>
                 <div className="relative min-h-[28rem] flex-1">
                 <div data-testid="watch-scroll" className="absolute inset-0 overflow-y-auto px-2 pb-2">
               {([ ["LONG", etf ? "Bullish ETFs" : "Calls"], ["SHORT", etf ? "Bearish ETFs" : "Puts"], ["SAVED", "Saved tickers"] ] as ["LONG" | "SHORT" | "SAVED", string][]).map(([direction, label]) => {
-                const symbols = shown.filter((symbol) => (etf ? ((etfOf.get(symbol)?.dayPct ?? 0) >= 0 ? "LONG" : "SHORT") : setupOf.get(symbol)?.dir ?? bySymbol.get(symbol)?.dir ?? "SAVED") === direction);
-                if (etf && direction === "SHORT") symbols.reverse();
+                const symbols = groupOf(direction);
                 if (!symbols.length && direction === "SAVED") return null;
                 const shut = watchFolded === direction;
                 return <section key={direction} aria-label={`${label} watchlist`}>
                   <h3 className={`sticky top-0 z-10 mb-1 flex items-center justify-between border-b border-divider bg-card px-3 py-2 text-xs font-bold ${direction === "LONG" ? "text-long" : direction === "SHORT" ? "text-short" : "text-muted-foreground"}`}>{direction === "SAVED" ? <><span>{label}</span><span className="tabular-nums">{symbols.length}</span></> : <button type="button" aria-expanded={!shut} aria-label={`${shut ? "Show" : "Fold"} ${label} list`} onClick={() => setWatchFolded(shut ? null : direction)} className="-mx-3 -my-2 flex flex-1 items-center justify-between gap-2 rounded-md px-3 py-2 hover:bg-muted"><span>{direction === "LONG" ? "▲ " : "▼ "}{label}</span><span className="flex items-center gap-1 tabular-nums">{symbols.length}{shut ? <ChevronDown aria-hidden className="size-3.5" /> : <ChevronUp aria-hidden className="size-3.5" />}</span></button>}</h3>
                   {!shut && !symbols.length && <p className="px-3 py-2 text-xs text-muted-foreground">{etf ? "None right now." : watchShow === "ALL" ? `No ripe ${label.toLowerCase()}.` : `No ${label.toLowerCase()} here right now.`}</p>}
-                  {!shut && symbols.map((symbol) => {
+                  {!shut && symbols.filter((x) => onPage.has(x)).map((symbol) => {
                 const row = bySymbol.get(symbol);
                 const fund = etf ? etfOf.get(symbol) : undefined;
                 const change = fund?.dayPct ?? dayPct.get(symbol);
@@ -839,6 +834,11 @@ function EllyPage() {
                 </section>;
               })}
               {!all.length && <p className="px-2 py-3 text-[13px] text-muted-foreground">No confirmed ripe tickers yet.</p>}
+              {pages > 1 && <nav aria-label="Watchlist pages" className="flex items-center justify-center gap-3 py-3">
+                <Button variant="ghost" size="icon" aria-label="Previous watchlist page" disabled={at === 0} onClick={() => setWatchAt(at - 1)} className={ARROW}><ChevronLeft className="size-4" /></Button>
+                <span className="text-xs tabular-nums text-muted-foreground">{at + 1} / {pages}</span>
+                <Button variant="ghost" size="icon" aria-label="Next watchlist page" disabled={at === pages - 1} onClick={() => setWatchAt(at + 1)} className={ARROW}><ChevronRight className="size-4" /></Button>
+              </nav>}
                 </div>
                 </div>
               </>;
