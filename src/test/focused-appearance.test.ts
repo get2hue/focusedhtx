@@ -16,8 +16,8 @@ const loadSettings = new Function("saved", `
   ${initialization}
   return { settings, zonesShown };
 `) as (saved: Record<string, unknown>) => { settings: Saved; zonesShown: (sym: string) => boolean };
-type Look = { colors: Record<string, string>; bg: string; tone: string };
-const palette = new Function("theme", "pick", `${chartBg}; return chartPalette(theme, pick, { bg: "L", candleUp: "lightUp", axisText: "lightText" }, { bg: "D", candleUp: "darkUp", axisText: "darkText" });`) as (theme: string, pick: string) => Look;
+type Look = { colors: Record<string, string | null>; bg: string; tone: string };
+const palette = new Function("theme", "pick", `${chartBg}; return chartPalette(theme, pick, { bg: "L", candleUp: "lightUp", candleEdge: "#000000", axisText: "lightText" }, { bg: "D", candleUp: "darkUp", candleEdge: null, axisText: "darkText" });`) as (theme: string, pick: string) => Look;
 
 it("returns every Focused card to the look's own finish once the bulb only colours the chart", () => {
   expect(loadSettings({}).settings.warmCards).toBe(true);
@@ -62,6 +62,13 @@ it("draws on the picked background with readable chart colours in either theme",
   expect(palette("dark", "").colors).toMatchObject({ bg: "#000000", axisBg: "#000000", candleUp: "darkUp" });
   expect(palette("light", "").colors["bg"]).toBe("#eef2f6");
   expect(palette("light", "nonsense").bg).toBe("");
+});
+
+it("uses black candle borders and wicks only on light chart backgrounds", () => {
+  expect(palette("light", "").colors["candleEdge"]).toBe("#000000");
+  expect(palette("dark", "grey").colors["candleEdge"]).toBe("#000000");
+  expect(palette("dark", "").colors["candleEdge"]).toBeNull();
+  expect(palette("light", "slate").colors["candleEdge"]).toBeNull();
 });
 
 it("keeps an unknown saved background from sticking", () => {

@@ -826,6 +826,10 @@
     /* Phone tap targets: small controls get a finger-sized height. */
     .topbar-tools .seg-btn { padding: 7px 12px; }
     .zoom-btn { padding: 8px 12px; }
+    /* The timeframe pill and both chart icons share the same outer height and centre line. */
+    .chart-foot .tf-tabs { height: 36px; }
+    .chart-foot .tf-tab { display: grid; place-items: center; }
+    .chart-foot .card-light { width: 36px; height: 36px; padding: 8px; align-self: center; }
     .link-btn { padding: 8px 4px; }
   }
 </style>
@@ -1083,7 +1087,7 @@
     entryShort: "#ff5967",
     candleUp: "#2ed6b2",
     candleDown: "#ff6578",
-    candleEdge: "#ffffff",
+    candleEdge: null,
     zoneFill: "rgba(148, 158, 172, 0.2)",
     zoneRes: "rgba(255, 110, 122, 0.24)",
     zoneSup: "rgba(62, 210, 150, 0.22)",
@@ -2613,24 +2617,27 @@
       const yCl = priceToY(c.close, range, plotTop, plotHeight);
 
       // Wick and body are placed on whole screen pixels, so their edges stay sharp.
+      const edge = CHART_COLORS.candleEdge;
+      const borderX = edge ? Math.max(1, Math.round(snapPx)) : 0;
+      const borderY = edge ? Math.max(1, Math.round(snapY)) : 0;
       const wickPx = Math.max(1, Math.round((tight ? 1 : Math.max(1.2, Math.min(2, slotWidth * 0.11))) * snapPx));
       let bodyPx = Math.max(wickPx, Math.round(bodyWidth * snapPx));
+      // Light backgrounds: every body, even a doji, is large enough for a one-screen-pixel black border.
+      if (edge) bodyPx = Math.max(bodyPx, borderX * 2 + 1);
       if ((bodyPx - wickPx) % 2) bodyPx += 1; // keeps the wick exactly in the middle
       const bodyLeft = Math.round(indexToX(i, vp, m) * snapPx - bodyPx / 2);
       const wickTop = Math.round(yH * snapY), wickBot = Math.max(wickTop + 1, Math.round(yL * snapY));
-      // The wick and the body's border take the outline colour (black; white on a dark chart background).
-      ctx.fillStyle = CHART_COLORS.candleEdge;
+      // Dark backgrounds retain the original green/red wicks and unoutlined bodies.
+      ctx.fillStyle = edge || col;
       ctx.globalAlpha = tight ? 0.85 : 1;
       ctx.fillRect((bodyLeft + (bodyPx - wickPx) / 2) / snapPx, wickTop / snapY, wickPx / snapPx, (wickBot - wickTop) / snapY);
       ctx.globalAlpha = 1;
 
       const topPx = Math.round(Math.min(yO, yCl) * snapY);
-      const hPx = Math.max(Math.round(1.5 * snapY), Math.round(Math.abs(yCl - yO) * snapY));
-      // A body too small to hold a border keeps its own colour, so its direction stays readable.
-      const edged = bodyPx >= 3 && hPx >= 3;
-      ctx.fillStyle = edged ? CHART_COLORS.candleEdge : col;
+      const hPx = Math.max(edge ? borderY * 2 + 1 : Math.round(1.5 * snapY), Math.round(Math.abs(yCl - yO) * snapY));
+      ctx.fillStyle = edge || col;
       ctx.fillRect(bodyLeft / snapPx, topPx / snapY, bodyPx / snapPx, hPx / snapY);
-      if (edged) { ctx.fillStyle = col; ctx.fillRect((bodyLeft + 1) / snapPx, (topPx + 1) / snapY, (bodyPx - 2) / snapPx, (hPx - 2) / snapY); }
+      if (edge) { ctx.fillStyle = col; ctx.fillRect((bodyLeft + borderX) / snapPx, (topPx + borderY) / snapY, (bodyPx - borderX * 2) / snapPx, (hPx - borderY * 2) / snapY); }
     }
 
     // 1i. Entries are not drawn on the chart at all; the card and the alert banner spell them out.

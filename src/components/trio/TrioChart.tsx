@@ -68,7 +68,7 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
   const plotW = W - padR - padL, step = plotW / (span + 1);
   const x = (i: number) => padL + (i - view.startIndex + 0.5) * step;
   // Bodies are an odd number of pixels wide so the 1px wick sits dead centre.
-  const half = Math.max(0, Math.round((Math.min(26, step * 0.72) - 1) / 2));
+  const half = Math.max(outline ? 1 : 0, Math.round((Math.min(26, step * 0.72) - 1) / 2));
   const path = (values: (number | null)[]) => {
     let d = "", pen = false;
     values.forEach((v, i) => { if (v == null || !Number.isFinite(v)) { pen = false; return; } d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)} `; pen = true; });
@@ -132,9 +132,9 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
             <g key={b.t} shapeRendering="crispEdges" className={b.c >= b.o ? "fill-long" : "fill-short"}>
               <rect x={Math.round(x(i))} y={Math.round(y(b.h))} width={1} height={Math.max(1, Math.round(y(b.l)) - Math.round(y(b.h)))} className={outline ? "fill-candle-edge" : undefined} />
               {(() => {
-                // Outlined: an edge-coloured body with the candle's colour inset by a pixel; a body too small for a border keeps its colour.
-                const bx = Math.round(x(i)) - half, by = Math.round(y(Math.max(b.o, b.c))), bw = half * 2 + 1, bh = Math.max(1, Math.round(Math.abs(y(b.o) - y(b.c))));
-                const edged = outline && bw >= 3 && bh >= 3;
+                // Outlined: every body has a one-pixel edge, even a doji; the candle's colour stays inside it.
+                const bx = Math.round(x(i)) - half, by = Math.round(y(Math.max(b.o, b.c))), bw = half * 2 + 1, bh = Math.max(outline ? 3 : 1, Math.round(Math.abs(y(b.o) - y(b.c))));
+                const edged = outline;
                 return <><rect x={bx} y={by} width={bw} height={bh} className={edged ? "fill-candle-edge" : undefined} data-edge={edged || undefined} />{edged && <rect x={bx + 1} y={by + 1} width={bw - 2} height={bh - 2} />}</>;
               })()}
             </g>

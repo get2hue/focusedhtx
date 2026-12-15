@@ -223,3 +223,5 @@
 - [x] Combined: redesign the ticker bar (annotation 119) — no empty space, decision details per ticker.
 - [x] Combined: board removed, bar consolidated to one line; chips show price, change and each chart's lean, with an agreement pill per ticker (annotation 121, user confirmed the content).
 - [x] Focused charts (Focused page + Combined's Focused chart): candle borders and wicks black (white on dark chart backgrounds).
+- [x] Focused + Combined candles: black borders and wicks on light chart backgrounds, including tiny bodies; original coloured candles on dark backgrounds.
+- [x] Focused mobile: align the chart control icons.

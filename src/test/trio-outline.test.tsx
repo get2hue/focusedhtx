@@ -1,13 +1,14 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { TrioChart } from "@/components/trio/TrioChart";
+import { outlinedCandles } from "@/lib/chart-bg";
 
 // The test browser has no ResizeObserver; the chart then keeps its starting width.
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
 
 // Ten wide-bodied candles, alternating up and down.
 const bars = Array.from({ length: 10 }, (_, i) => ({ t: 1_800_000_000 + i * 900, o: 100 + (i % 2 ? 4 : 0), h: 106, l: 98, c: 100 + (i % 2 ? 0 : 4) }));
-const chart = (outline: boolean) => render(<TrioChart title="t" name="n" viewKey="k" bars={bars} empty="none" outline={outline} />).container;
+const chart = (outline: boolean, candles = bars) => render(<TrioChart title="t" name="n" viewKey="k" bars={candles} empty="none" outline={outline} />).container;
 
 describe("candle outline (the Focused chart)", () => {
   it("draws borders and wicks in the outline colour", () => {
@@ -19,9 +20,26 @@ describe("candle outline (the Focused chart)", () => {
       expect(r.nextElementSibling?.getAttribute("class")).toBeNull(); // the body keeps the candle's own colour inside
     });
   });
+  it("keeps a black border and a coloured centre on the tiniest candles", () => {
+    const tiny = Array.from({ length: 200 }, (_, i) => ({ t: 1_800_000_000 + i * 120, o: 100, h: 102, l: 98, c: 100 }));
+    const edged = chart(true, tiny).querySelectorAll("rect[data-edge]");
+    expect(edged.length).toBe(tiny.length);
+    edged.forEach((r) => {
+      expect(Number(r.getAttribute("width"))).toBeGreaterThanOrEqual(3);
+      expect(Number(r.getAttribute("height"))).toBeGreaterThanOrEqual(3);
+      expect(Number(r.nextElementSibling?.getAttribute("width"))).toBeGreaterThanOrEqual(1);
+      expect(Number(r.nextElementSibling?.getAttribute("height"))).toBeGreaterThanOrEqual(1);
+    });
+  });
   it("leaves the other charts' candles as they were", () => {
     const c = chart(false);
     expect(c.querySelectorAll("rect[data-edge]").length).toBe(0);
     expect(c.querySelectorAll(".fill-candle-edge").length).toBe(0);
+  });
+  it("outlines light backgrounds and restores the original candles on dark backgrounds", () => {
+    expect(outlinedCandles(false, "")).toBe(true);
+    expect(outlinedCandles(true, "grey")).toBe(true);
+    expect(outlinedCandles(true, "")).toBe(false);
+    expect(outlinedCandles(false, "slate")).toBe(false);
   });
 });

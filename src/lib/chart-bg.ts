@@ -8,3 +8,8 @@ export const CHART_BGS = [
 ] as const;
 export type ChartBgId = (typeof CHART_BGS)[number]["id"];
 export const isChartBg = (v: unknown): v is ChartBgId => CHART_BGS.some((c) => c.id === v);
+/** Black candle borders and wicks belong on light chart backgrounds only; dark ones keep the original green/red candles. */
+export const outlinedCandles = (pageDark: boolean, bg: ChartBgId): boolean => {
+  const pick = CHART_BGS.find((c) => c.id === bg && c.id);
+  return pick ? !pick.dark : !pageDark;
+};
