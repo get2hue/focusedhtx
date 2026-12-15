@@ -37,10 +37,17 @@ it("shows zones only on the charts switched on", () => {
   expect(zonesShown("SPY")).toBe(false);
 });
 
-it("offers the three chart backgrounds the user asked for: a light one, a darker one that is not black, and #d1d4dc", () => {
+it("uses the user's pale blue-grey as the chart's default colour in the light look", () => {
+  expect(palette("light", "").colors).toMatchObject({ bg: "#eef2f6", axisBg: "#eef2f6", sessionRegular: "#eef2f6" });
+  expect(html).toContain("--chart-bg: #eef2f6; --chart-std: #eef2f6;");
+  // An earlier "light" pick was this same colour: it falls back to the default.
+  expect(loadSettings({ chartBg: "light" }).settings.chartBg).toBe("");
+});
+
+it("offers cream, a darker one that is not black, and #d1d4dc beside the default", () => {
   expect(palette("light", "grey").bg).toBe("#d1d4dc");
-  const light = palette("light", "light"), slate = palette("light", "slate");
-  expect(light.bg).not.toBe("#f9efdd");
+  const light = palette("light", "cream"), slate = palette("light", "slate");
+  expect(light.bg).toBe("#f9efdd");
   expect(light.tone).toBe("light");
   expect(slate.tone).toBe("dark");
   expect(slate.bg).not.toMatch(/^#0{3,6}$/);
@@ -53,7 +60,7 @@ it("draws on the picked background with readable chart colours in either theme",
   expect(palette("dark", "grey").colors).toMatchObject({ bg: "#d1d4dc", candleUp: "lightUp" });
   // No pick: the look's own background.
   expect(palette("dark", "").colors["bg"]).toBe("D");
-  expect(palette("light", "").colors["bg"]).toBe("#f9efdd");
+  expect(palette("light", "").colors["bg"]).toBe("#eef2f6");
   expect(palette("light", "nonsense").bg).toBe("");
 });
 

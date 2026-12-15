@@ -33,7 +33,7 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
   const tone = CHART_BGS.find((c) => c.id === bg && c.id);
   // A picked background brings the colours that read on it, whatever the page's look.
   const toneCls = tone ? (tone.dark ? "chart-tone-dark" : "chart-tone-light") : "";
-  const surface = tone ? ({ "--chart-surface": tone.bg } as CSSProperties) : {};
+  const surface = { "--chart-surface": tone ? tone.bg : "var(--chart-std)" } as CSSProperties;
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{ x: number; y: number; vp: ChartView; stretch: number | null } | null>(null);
   useEffect(() => { setZoom(null); setStretch(1); }, [viewKey]);
@@ -166,7 +166,7 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
         </button>}
         {onBg && <button type="button" aria-pressed={!!tone} aria-expanded={bgOpen} aria-label="Chart background colour" title="Chart background colour" onClick={() => setBgOpen((on) => !on)} className={`${TOOL} grid place-items-center ${tone ? "border-brand! bg-brand! text-on-brand!" : ""}`}><Lightbulb className="size-[15px]" aria-hidden /></button>}
         {onBg && bgOpen && <span role="group" aria-label="Chart background colour" className="flex items-center gap-1.5 rounded-full border border-border bg-muted px-2 py-1">
-          {CHART_BGS.map((c) => <button key={c.id} type="button" aria-pressed={bg === c.id} aria-label={`${c.name} chart background`} title={c.name} onClick={() => { onBg(c.id); setBgOpen(false); }} style={c.bg ? { background: c.bg } : undefined} className={`size-5 rounded-full border border-black ${c.bg ? "" : "bg-card"} ${bg === c.id ? "outline-2 outline-offset-1 outline-brand" : ""}`} />)}
+          {CHART_BGS.map((c) => <button key={c.id} type="button" aria-pressed={bg === c.id} aria-label={`${c.name} chart background`} title={c.name} onClick={() => { onBg(c.id); setBgOpen(false); }} style={c.bg ? { background: c.bg } : undefined} className={`size-5 rounded-full border border-black ${c.bg ? "" : "bg-(--chart-std)"} ${bg === c.id ? "outline-2 outline-offset-1 outline-brand" : ""}`} />)}
         </span>}
         {zoomOn && <>
           <button type="button" className={TOOL} aria-label="Move chart earlier" title="Earlier" disabled={!zoomed || view.startIndex <= def.startIndex + 1e-6} onClick={() => move(panView(view, def, -Math.max(1, span * 0.25)))}>‹</button>

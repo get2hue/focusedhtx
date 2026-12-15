@@ -190,6 +190,8 @@
   /* Match the reference's warm cream cards and chart insets in light mode. */
   --chart-surface: var(--card);
   --chart-warm: var(--card);
+  /* Focused and Combined charts: the user's default chart colour (#eef2f6), inside the black frame only. */
+  --chart-std: oklch(0.9597 0.0058 247.9);
 }
 
 .dark, .chart-tone-dark {
@@ -252,6 +254,7 @@
   --level-pm: oklch(0.76 0.17 20);
   --level-pd: oklch(0.77 0.17 316);
   --chart-warm: var(--chart-surface);
+  --chart-std: var(--chart-surface);
 }
 
 @layer base {

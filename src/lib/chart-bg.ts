@@ -1,8 +1,8 @@
-// The bulb's chart backgrounds on Combined: the look's own colour, or one of the user's three (a light
-// one, a darker one that is not black, and #d1d4dc). Kept equal to the Focused page's `CHART_BGS` by a test.
+// The bulb's chart backgrounds on Combined: the standard one (`--chart-std`: the pale blue-grey the user made
+// the default in the light look), or the card's cream, a darker slate that is not black, and #d1d4dc. Kept equal to the Focused page's `CHART_BGS` by a test.
 export const CHART_BGS = [
   { id: "", name: "Standard", bg: "", dark: false },
-  { id: "light", name: "Light", bg: "#eef2f6", dark: false },
+  { id: "cream", name: "Cream", bg: "#f9efdd", dark: false },
   { id: "slate", name: "Darker", bg: "#39434f", dark: true },
   { id: "grey", name: "#d1d4dc", bg: "#d1d4dc", dark: false },
 ] as const;
