@@ -55,8 +55,8 @@ const RANGE_QUERY: Record<string, string> = {
   "elly-h": "range=1mo&interval=1h",
   // Five regular sessions of 15-minute bars for the Session movers' 15min mini chart.
   "elly-15": "range=5d&interval=15m",
-  // Sixty days of regular-session 15-minute bars for the Focused chart's daily zones (older unbroken zones).
-  "zones-15": "range=60d&interval=15m",
+  // Sixty days of 15-minute bars for the Focused chart's daily zones, extended hours on (the candle after a session's last one is after-hours).
+  "zones-15": "range=60d&interval=15m&includePrePost=true",
 };
 
 const YAHOO_HEADERS = {
@@ -108,8 +108,15 @@ async function cachedChart(symbol: string, range: string): Promise<Response> {
 }
 
 const nyDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" });
+const nyClock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+/** Regular trading hours, 09:30 to 16:00 New York time. */
+function inRegularHours(t: number): boolean {
+  const [h, m] = nyClock.format(t * 1000).split(":").map(Number);
+  const min = (h ?? 0) * 60 + (m ?? 0);
+  return min >= 570 && min < 960;
+}
 /**
- * The zones' 15-minute history with every candle held inside its day's official high and low (three
+ * The zones' 15-minute history with every regular-session candle held inside its day's official high and low (three
  * months of exchange daily bars): a stray print in the candle feed would otherwise become a zone.
  */
 async function zoneChart(symbol: string): Promise<Response> {
@@ -121,7 +128,8 @@ async function zoneChart(symbol: string): Promise<Response> {
     const q = fine.indicators.quote[0]!, dq = day.indicators.quote[0]!, range = new Map<string, [number, number]>();
     day.timestamp.forEach((t, i) => { const h = dq.high[i], l = dq.low[i]; if (typeof h === "number" && typeof l === "number" && h >= l) range.set(nyDay.format(t * 1000), [l, h]); });
     fine.timestamp.forEach((t, i) => {
-      const r = range.get(nyDay.format(t * 1000));
+      // Extended-hours candles trade outside the day's official range: left as they are.
+      const r = inRegularHours(t) ? range.get(nyDay.format(t * 1000)) : undefined;
       if (!r) return;
       for (const k of ["open", "high", "low", "close"] as const) { const v = q[k][i]; if (typeof v === "number") q[k][i] = Math.min(r[1], Math.max(r[0], v)); }
     });

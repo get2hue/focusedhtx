@@ -1522,9 +1522,9 @@
     candleSec: 900,
   };
 
-  /** The wick of candle `i` to the body of the next candle of its session (its own body on the session's last candle). */
+  /** The wick of candle `i` to the body of the next 15-minute candle: the session's next one, the first after-hours candle after the last one (its own body only when that is missing). */
   function zoneAt(bars, i, kind, map) {
-    const b = bars[i], after = bars[i + 1], n = after && after.day === b.day ? after : b, min = ZONE_RULES.minHeightPct / 100;
+    const b = bars[i], after = bars[i + 1], n = after && after.day === b.day ? after : b.next ?? b, min = ZONE_RULES.minHeightPct / 100;
     if (kind === "R") {
       const edge = Math.max(n.o, n.c);
       return { kind, map, top: b.h, bottom: edge >= b.h ? b.h * (1 - min) : edge, t: b.t, role: "R", broken: false, wasBroken: false };
@@ -1552,8 +1552,9 @@
   /**
    * The zones to draw for the session `today`. `bars` are confirmed regular-session 15-minute candles,
    * oldest first, of every session in hand (today's included). First yesterday's two map zones (always),
-   * then the target zones: rejections above yesterday's high and bounces below yesterday's low that
-   * were never broken before today's open; a zone that breaks today stays, with its role flipped.
+   * then the two target zones: the nearest above and the nearest below the price, out of the rejections
+   * above yesterday's high and bounces below yesterday's low that were never broken before today's open
+   * (the newer of two that overlap); a zone that breaks today stays in play, with its role flipped.
    * `official` is the exchange's own high and low for yesterday: when given, they are the map zones'
    * wick edges and yesterday's range (candle feeds can be a few cents off).
    */
@@ -1590,7 +1591,15 @@
       }
     }
     if (ti === bars.length) targets = targets.filter((z) => !z.wasBroken);
-    return [...map, ...targets];
+    // Price travels zone to zone: of the target zones only the nearest above and the nearest below the
+    // last confirmed close are drawn (a zone holding the price counts on the side of its current role).
+    const price = bars[bars.length - 1].c;
+    let above, below;
+    for (const z of targets) {
+      if (z.bottom > price || (z.top > price && z.role === "R")) { if (!above || z.bottom < above.bottom) above = z; }
+      else if (!below || z.top > below.top) below = z;
+    }
+    return [...map, ...(above ? [above] : []), ...(below ? [below] : [])];
   }
   /*DAILY_ZONES_END*/
 
@@ -2308,7 +2317,13 @@
       supportZone,
       // Drawn zones only (the user's zone sheet): confirmed regular-session 15min candles, older sessions from the 60-day history.
       dailyZones: (() => {
-        const live = bars15m.filter((b) => b.session === "regular" && b.closed).map((b) => ({ t: b.ts, o: b.open, h: b.high, l: b.low, c: b.close, day: b.dateKey }));
+        const live = [];
+        for (const b of bars15m) {
+          const prev = live[live.length - 1];
+          if (b.session === "regular" && b.closed) live.push({ t: b.ts, o: b.open, h: b.high, l: b.low, c: b.close, day: b.dateKey });
+          // Extended hours on: the candle after a session's last one is its first after-hours candle.
+          else if (b.session === "afterhours" && prev && prev.day === b.dateKey && !prev.next) prev.next = { o: b.open, c: b.close };
+        }
         const first = live.length ? live[0].day : null;
         return dailyZones(first && zoneHist ? zoneHist.filter((b) => b.day < first).concat(live) : live, todayDate, { high: pdh, low: pdl });
       })(),
@@ -3273,7 +3288,7 @@
 
   // ---------- Free Yahoo Finance Fetch Chain + Relays + Cache ----------
   function buildYahooRoutes(symbol, range) {
-    const yq = range === "daily" ? "range=10d&interval=1d" : range === "zones-15" ? "range=60d&interval=15m" : `range=${range}&interval=1m&includePrePost=true`;
+    const yq = range === "daily" ? "range=10d&interval=1d" : range === "zones-15" ? "range=60d&interval=15m&includePrePost=true" : `range=${range}&interval=1m&includePrePost=true`;
     const q1 = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?${yq}`;
     const q2 = `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?${yq}`;
     const routes = [];
@@ -3396,8 +3411,10 @@
       const o = q.open[i], h = q.high[i], l = q.low[i], c = q.close[i];
       if (![ts, o, h, l, c].every(Number.isFinite)) return;
       const p = getEtParts(ts);
-      if (p.minOfDay < 570 || p.minOfDay >= 960) return;
       const prev = out[out.length - 1];
+      // Extended hours on: the candle after the session's last one is the first after-hours candle.
+      if (p.minOfDay >= 960) { if (prev && prev.day === p.dateKey && !prev.next) prev.next = { o, c }; return; }
+      if (p.minOfDay < 570) return;
       if (prev && prev.day === p.dateKey) { steps++; if (ts - prev.t === ZONE_RULES.candleSec) quarter++; }
       out.push({ t: ts, o, h, l, c, day: p.dateKey });
     });

@@ -98,7 +98,13 @@ export function focusedView(fiveMin: readonly EBar[], daily: readonly EBar[], mi
     levels.PMH = Math.max(levels.PMH ?? b.h, b.h); levels.PML = Math.min(levels.PML ?? b.l, b.l);
   }
   const quarters = candlesOf(upTo.filter((b) => inSession(et(b.t).min)), ZONE_RULES.candleSec / 60).filter((b) => b.t + ZONE_RULES.candleSec <= nowSec);
-  const zones = dailyZones(withZoneHistory(history, quarters), day, { high: levels.PDH, low: levels.PDL });
+  const live: ZBar[] = quarters.map((q) => ({ t: q.t, o: q.o, h: q.h, l: q.l, c: q.c, day: q.day }));
+  // Extended hours on: the candle after a session's last one is its first after-hours 15-minute candle.
+  for (const late of candlesOf(upTo.filter((b) => et(b.t).min >= C.close), ZONE_RULES.candleSec / 60)) {
+    const last = live.filter((q) => q.day === late.day).at(-1);
+    if (last && !last.next && late.t > last.t && late.t + ZONE_RULES.candleSec <= nowSec) last.next = { o: late.o, c: late.c };
+  }
+  const zones = dailyZones(withZoneHistory(history, live), day, { high: levels.PDH, low: levels.PDL });
   return { day, bars: keep.map((i) => all[i]!), emas: emaAll.map((e) => keep.map((i) => e[i]!)), levels, price: upTo.at(-1)?.c ?? null, zones };
 }
 

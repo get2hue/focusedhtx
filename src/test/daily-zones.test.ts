@@ -22,7 +22,7 @@ describe.each([["Focused", inline.dailyZones], ["Combined", shared.dailyZones]])
     const [pdh] = pd([]);
     expect(pdh).toMatchObject({ kind: "R", map: true, top: 105, bottom: 103.5, t: yesterday[2]!.t, broken: false });
   });
-  it("yesterday's low on the session's last candle uses its own body", () => {
+  it("yesterday's low on the session's last candle uses its own body when no after-hours candle follows", () => {
     const [, pdl] = pd([]);
     expect(pdl).toMatchObject({ kind: "S", map: true, top: 98.6, bottom: 98, t: yesterday[7]!.t });
   });
@@ -57,6 +57,17 @@ describe.each([["Focused", inline.dailyZones], ["Combined", shared.dailyZones]])
   });
   // An older session, both swings outside yesterday's range: a rejection at 110 and a bounce at 95.
   const older = (day: string, high = 110) => session(day, [[107, 107.5, 106.5, 107], [107, 108, 106.8, 107.8], [107.8, high, 107.5, 109], [108.6, 109, 108, 108.2], [108, 108.4, 96.5, 97], [97, 97.3, 96.4, 96.6], [96.6, 96.8, 95, 96], [96.2, 97, 96, 96.8], [96.8, 99, 96.6, 98.8], [98.8, 100.5, 98.6, 100.2]]);
+  it("extended hours on: the candle after the session's last one is the first after-hours candle", () => {
+    const y = yesterday.map((b, i) => (i === 7 ? { ...b, next: { o: 98.7, c: 99.4 } } : b));
+    const [, pdl] = dailyZones([...y], TODAY);
+    expect(pdl).toMatchObject({ kind: "S", top: 98.7, bottom: 98 });
+  });
+  it("draws only the nearest target zone above and the nearest below the price", () => {
+    // Two older sessions leave rejections at 110 and 113.5 and bounces at 95 and 92; the price is 98.6.
+    const far = session("2026-12-08", [[111, 111.5, 110.6, 111], [111, 112, 110.8, 111.8], [111.8, 113.5, 111.5, 112.6], [112.2, 112.5, 111.8, 112], [112, 112.2, 93.5, 94], [94, 94.3, 93.4, 93.6], [93.6, 93.8, 92, 93], [93.2, 94, 93, 93.8], [93.8, 96, 93.6, 95.8], [95.8, 97.5, 95.6, 97.2]]);
+    const zones = pd([], [...far, ...older("2026-12-10")]);
+    expect(zones.slice(2).map((z) => [z.kind, z.top, z.bottom])).toEqual([["R", 110, 108.6], ["S", 96.2, 95]]);
+  });
   it("keeps unbroken target zones from older sessions", () => {
     const zones = pd([], older("2026-12-10"));
     expect(zones.slice(2).map((z) => [z.kind, z.top, z.bottom])).toEqual([["R", 110, 108.6], ["S", 96.2, 95]]);
