@@ -2,8 +2,10 @@
 // a level far from them is left off the drawing (the page lists its value under the chart).
 // It starts locked on all its candles; unlocked, it zooms and pans inside them and the price scale
 // on the right stretches the candles' height (`src/lib/chart-view.ts`, as on EllyD's chart).
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { Lightbulb } from "lucide-react";
 import { useCrispBox } from "@/components/PageChrome";
+import { CHART_BGS, type ChartBgId } from "@/lib/chart-bg";
 import { clampStretch, clampView, followView, isDefaultView, MIN_VIEW_BARS, panView, stretchRange, zoomView, type ChartView } from "@/lib/chart-view";
 import { clock, et } from "@/lib/elly/engine";
 
@@ -13,20 +15,25 @@ export type ChartLevel = { p: number; label: string; cls: string; dash?: string 
 /** A price zone drawn behind the candles from the candle that made it (`t`) to the newest candle; `edge` is its wick side, `tone` its colour (untouched high, untouched low, or closed over). */
 export type ChartZone = { t: number; top: number; bottom: number; edge: "top" | "bottom"; tone: "res" | "sup" | "broken" };
 export type ChartMark = { i: number; up: boolean; price: number; text: string };
-export type ChartBox = { fromI: number; top: number; floor: number; cb: number; contacts: { i: number; kind: "H" | "L"; price: number }[]; space?: { a: number; b: number } | undefined };
+export type ChartBox = { /** Last candle of a box that has ended: it is drawn over its own candles only, its walls carried on as thin lines. */ toI?: number | undefined; fromI: number; top: number; floor: number; cb: number; contacts: { i: number; kind: "H" | "L"; price: number }[]; space?: { a: number; b: number } | undefined };
 
 const px = (n: number) => (n >= 1000 ? n.toFixed(1) : n.toFixed(2));
 const TOOL = "h-7 min-w-7 rounded-full border border-border bg-muted px-2.5 text-[12.5px] font-semibold text-muted-foreground hover:text-foreground disabled:opacity-40";
 
-export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [], marks = [], zones = [], zonesOn = true, onZones, box, empty, height }: {
+export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [], marks = [], zones = [], zonesOn = false, onZones, bg = "", onBg, box, empty, height }: {
   title: string; /** Short name for the zoom controls, e.g. "SPY Focused". */ name: string; /** A new ticker or candle size returns the chart to its locked whole view. */ viewKey: string;
-  bars: ChartBarLike[]; lines?: ChartLine[]; levels?: ChartLevel[]; marks?: ChartMark[]; zones?: ChartZone[]; /** The zones switch: shown under the chart when `onZones` is given. */ zonesOn?: boolean; onZones?: (() => void) | undefined; box?: ChartBox | undefined; empty: string; /** Chart height in pixels (the page sets it by how many charts share the line). */ height?: number;
+  bars: ChartBarLike[]; lines?: ChartLine[]; levels?: ChartLevel[]; marks?: ChartMark[]; zones?: ChartZone[]; /** The zones switch: shown under the chart when `onZones` is given. */ zonesOn?: boolean; onZones?: (() => void) | undefined; /** The bulb: the chart background picked for the page's charts (inside the frame only); shown when `onBg` is given. */ bg?: ChartBgId; onBg?: ((id: ChartBgId) => void) | undefined; box?: ChartBox | undefined; empty: string; /** Chart height in pixels (the page sets it by how many charts share the line). */ height?: number;
 }) {
   const [holder, W, snap] = useCrispBox<HTMLDivElement>(420, 200);
   const clip = useId().replace(/[^a-zA-Z0-9]/g, "");
   const [zoomOn, setZoomOn] = useState(false);
   const [zoom, setZoom] = useState<{ vp: ChartView; def: ChartView } | null>(null);
   const [stretch, setStretch] = useState(1);
+  const [bgOpen, setBgOpen] = useState(false);
+  const tone = CHART_BGS.find((c) => c.id === bg && c.id);
+  // A picked background brings the colours that read on it, whatever the page's look.
+  const toneCls = tone ? (tone.dark ? "chart-tone-dark" : "chart-tone-light") : "";
+  const surface = tone ? ({ "--chart-surface": tone.bg } as CSSProperties) : {};
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{ x: number; y: number; vp: ChartView; stretch: number | null } | null>(null);
   useEffect(() => { setZoom(null); setStretch(1); }, [viewKey]);
@@ -43,7 +50,7 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
 
   const H = height ?? (W < 300 ? 420 : 520), padR = 64, padT = 16, axis = 20, padL = 4;
   if (!drawn || !last) {
-    return <div ref={holder} className="min-w-0"><p style={{ height: H }} className="grid place-items-center rounded-md bg-chart-surface p-5 text-center text-[13.5px] text-muted-foreground shadow-chart ring-1 ring-inset ring-border">{empty}</p></div>;
+    return <div ref={holder} className="min-w-0"><p style={{ height: H, ...surface }} className={`grid place-items-center rounded-md border border-black bg-chart-surface p-5 text-center text-[13.5px] text-muted-foreground ${toneCls}`}>{empty}</p></div>;
   }
   const def: ChartView = { startIndex: 0, endIndex: Math.max(bars.length + 1, 12) - 1 };
   const view = zoom ? followView(zoom.vp, zoom.def, def) : def;
@@ -89,6 +96,7 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
     return from < zoneEnd ? [{ key: `${z.t}${z.edge}`, from, top, h: Math.max(1, bottom - top), tone: z.tone, line: Math.round(z.edge === "top" ? top : bottom), fill: z.tone === "res" ? "fill-zone-res" : z.tone === "sup" ? "fill-zone-sup" : "fill-zone" }] : [];
   });
   const boxX = box ? Math.max(0, Math.round(padL + (box.fromI - view.startIndex) * step)) : 0;
+  const boxEnd = box?.toI != null ? Math.max(boxX + 1, Math.min(W - padR, Math.round(padL + (box.toI - view.startIndex + 1) * step))) : W - padR;
   const move = (next: ChartView) => { const vp = clampView(next, def); setZoom(isDefaultView(vp, def) ? null : { vp, def }); };
   onWheel.current = (e) => {
     if (!zoomOn || !svgRef.current) return;
@@ -100,11 +108,11 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
   };
   return (
     <div ref={holder} className="grid min-w-0 gap-1.5">
-      <svg ref={svgRef} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, touchAction: zoomOn ? "pan-y" : undefined }} role="img" aria-label={title}
+      <svg ref={svgRef} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface, touchAction: zoomOn ? "pan-y" : undefined }} role="img" aria-label={title}
         onPointerDown={(e) => { if (!zoomOn || e.button > 0) return; const onScale = e.clientX - e.currentTarget.getBoundingClientRect().left >= W - padR; drag.current = { x: e.clientX, y: e.clientY, vp: view, stretch: onScale ? stretch : null }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
         onPointerMove={(e) => { const d = drag.current; if (!zoomOn || !d) return; if (d.stretch != null) setStretch(clampStretch(d.stretch * Math.exp((d.y - e.clientY) * 0.006))); else move(panView(d.vp, def, -(e.clientX - d.x) / step)); }}
         onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
-        className={`block select-none rounded-md bg-chart-surface shadow-chart ring-1 ring-inset ring-border ${zoomOn ? "cursor-grab active:cursor-grabbing" : ""}`}>
+        className={`block select-none rounded-md bg-chart-surface ${toneCls} ${zoomOn ? "cursor-grab active:cursor-grabbing" : ""}`}>
         <defs><clipPath id={clip}><rect x={0} y={0} width={W - padR} height={H - axis} /></clipPath></defs>
         <g clipPath={`url(#${clip})`}>
           {zoneBoxes.map((z) => (
@@ -115,8 +123,9 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
           ))}
           {box && <>
             {box.space && <rect x={0} width={W - padR} y={Math.round(Math.min(y(box.space.a), y(box.space.b)))} height={Math.max(1, Math.round(Math.abs(y(box.space.a) - y(box.space.b))))} className="fill-brand/10" />}
-            <rect x={boxX + 0.5} y={Math.round(y(box.top)) + 0.5} width={Math.max(1, W - padR - boxX - 1)} height={Math.max(1, Math.round(y(box.floor) - y(box.top)))} strokeWidth={1} className="fill-foreground/5 stroke-foreground/60" />
-            <line x1={boxX} x2={W - padR} y1={Math.round(y(box.cb)) + 0.5} y2={Math.round(y(box.cb)) + 0.5} strokeWidth={1} strokeDasharray="5 4" shapeRendering="crispEdges" className="stroke-foreground" />
+            <rect x={boxX + 0.5} y={Math.round(y(box.top)) + 0.5} width={Math.max(1, boxEnd - boxX - 1)} height={Math.max(1, Math.round(y(box.floor) - y(box.top)))} strokeWidth={1} className="fill-foreground/5 stroke-foreground/60" />
+            {boxEnd < W - padR && [box.top, box.floor].map((p) => <line key={p} data-wall x1={boxEnd} x2={W - padR} y1={Math.round(y(p)) + 0.5} y2={Math.round(y(p)) + 0.5} strokeWidth={1} strokeDasharray="2 4" shapeRendering="crispEdges" className="stroke-foreground/50" />)}
+            <line x1={boxX} x2={boxEnd} y1={Math.round(y(box.cb)) + 0.5} y2={Math.round(y(box.cb)) + 0.5} strokeWidth={1} strokeDasharray="5 4" shapeRendering="crispEdges" className="stroke-foreground" />
           </>}
           {near.map((l) => <line key={l.label} x1={0} x2={W - padR} y1={Math.round(y(l.p))} y2={Math.round(y(l.p))} strokeWidth={2} strokeDasharray={l.dash ?? ""} shapeRendering="crispEdges" className={l.cls} />)}
           {bars.map((b, i) => (i < first - 1 || i > end + 1 ? null : (
@@ -146,13 +155,19 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
         {labels.map((l) => <text key={l.text} x={W - padR + 4} y={l.at + 3} className={`text-[10px] font-semibold tabular-nums ${l.cls.replace(/stroke-\S+\s*/g, "")}`}>{l.text}</text>)}
         <rect x={W - padR + 2} y={tagY - 9} width={padR - 4} height={18} rx={9} className="fill-foreground" />
         <text x={W - padR / 2} y={tagY + 4} textAnchor="middle" className="fill-background text-[11px] font-bold tabular-nums">{px(last.c)}</text>
+        {/* The frame: one black pixel all round, on top of everything, no shadow. */}
+        <rect data-frame x={0.5} y={0.5} width={W - 1} height={H - 1} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-black" />
         {zoomOn && <rect data-testid="price-scale" x={W - padR} y={0} width={padR} height={H} fill="transparent" style={{ touchAction: "none" }} className="cursor-ns-resize" onDoubleClick={() => setStretch(1)}><title>Drag up or down to change the candles' height · double-click to reset</title></rect>}
       </svg>
       <div role="group" aria-label={`${name} chart zoom and pan`} className="flex flex-wrap items-center gap-1">
         <button type="button" aria-pressed={zoomOn} title={zoomOn ? "Lock the chart where it is" : "Unlock to zoom, pan and change the candles' height"} onClick={() => setZoomOn((on) => !on)} className={`${TOOL} ${zoomOn ? "border-brand bg-brand text-on-brand hover:text-on-brand" : ""}`}>{zoomOn ? "Zoom on" : "Zoom locked"}</button>
-        {onZones && <button type="button" aria-pressed={zonesOn} aria-label={zonesOn ? "Hide the zones" : "Show the zones"} title={zonesOn ? "Hide the zones" : "Show the zones"} onClick={onZones} className={`${TOOL} grid place-items-center ${zonesOn ? "border-brand! bg-brand! text-on-brand!" : ""}`}>
+        {onZones && <button type="button" aria-pressed={zonesOn} aria-label={`${zonesOn ? "Hide" : "Show"} the zones on the ${name} chart`} title={zonesOn ? "Hide the zones on this chart" : "Show the zones on this chart"} onClick={onZones} className={`${TOOL} grid place-items-center ${zonesOn ? "border-brand! bg-brand! text-on-brand!" : ""}`}>
           <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1" fill="currentColor" fillOpacity="0.35" stroke="currentColor" strokeWidth="2" /><rect x="3" y="14" width="18" height="5" rx="1" fill="currentColor" fillOpacity="0.35" stroke="currentColor" strokeWidth="2" /></svg>
         </button>}
+        {onBg && <button type="button" aria-pressed={!!tone} aria-expanded={bgOpen} aria-label="Chart background colour" title="Chart background colour" onClick={() => setBgOpen((on) => !on)} className={`${TOOL} grid place-items-center ${tone ? "border-brand! bg-brand! text-on-brand!" : ""}`}><Lightbulb className="size-[15px]" aria-hidden /></button>}
+        {onBg && bgOpen && <span role="group" aria-label="Chart background colour" className="flex items-center gap-1.5 rounded-full border border-border bg-muted px-2 py-1">
+          {CHART_BGS.map((c) => <button key={c.id} type="button" aria-pressed={bg === c.id} aria-label={`${c.name} chart background`} title={c.name} onClick={() => { onBg(c.id); setBgOpen(false); }} style={c.bg ? { background: c.bg } : undefined} className={`size-5 rounded-full border border-black ${c.bg ? "" : "bg-card"} ${bg === c.id ? "outline-2 outline-offset-1 outline-brand" : ""}`} />)}
+        </span>}
         {zoomOn && <>
           <button type="button" className={TOOL} aria-label="Move chart earlier" title="Earlier" disabled={!zoomed || view.startIndex <= def.startIndex + 1e-6} onClick={() => move(panView(view, def, -Math.max(1, span * 0.25)))}>‹</button>
           <button type="button" className={TOOL} aria-label="Zoom chart out" title="Zoom out" disabled={!zoomed} onClick={() => move(zoomView(view, def, 1 / 1.5))}>−</button>

@@ -10,8 +10,8 @@ export const TRIO = {
   /** Candle sizes (minutes) each chart offers, and the one it opens on. */
   focused: { choices: [5, 10, 15], initial: 15 },
   elly: { choices: [5, 10, 15], initial: 10 },
-  /** 120 = the 2-hour candles of the Potter page, built from its hourly history. */
-  potter: { choices: [10, 15, 30, 120], initial: 30 },
+  /** 60, 120 and 240 = the 1, 2 and 4-hour candles of the Potter page, built from its hourly history. */
+  potter: { choices: [10, 15, 30, 60, 120, 240], initial: 30 },
   /** Focused's three moving averages. */
   focusedEmas: [13, 48, 200],
   /** The Potter chart shows at most this many candles, and this many before the box begins. */
@@ -70,7 +70,7 @@ export function sessionDay(five: readonly EBar[]): string | null {
   return null;
 }
 
-export type FocusedView = { day: string | null; bars: Candle[]; emas: number[][]; levels: Levels; price: number | null; zones: Zone[] };
+export type FocusedView = { day: string | null; bars: Candle[]; emas: number[][]; levels: Levels; price: number | null; /** The close of the session before, for the day's change. */ prevClose: number | null; zones: Zone[] };
 /**
  * Focused's chart: the session's candles with the 13 / 48 / 200 EMA, the four levels and the daily
  * zones. The zones always read confirmed 15-minute candles (closed by `nowSec`), whatever size is
@@ -79,7 +79,7 @@ export type FocusedView = { day: string | null; bars: Candle[]; emas: number[][]
 export function focusedView(fiveMin: readonly EBar[], daily: readonly EBar[], minutes: number, history: readonly ZBar[] = [], nowSec = Infinity): FocusedView {
   const five = withoutAfterHours(fiveMin), day = sessionDay(five);
   const levels: Levels = { PDH: null, PDL: null, PMH: null, PML: null };
-  if (!day) return { day, bars: [], emas: [], levels, price: null, zones: [] };
+  if (!day) return { day, bars: [], emas: [], levels, price: null, prevClose: null, zones: [] };
   const upTo = five.filter((b) => et(b.t).day <= day);
   const all = candlesOf(upTo, minutes), closes = all.map((b) => b.c);
   const emaAll = TRIO.focusedEmas.map((p) => emaOf(closes, p));
@@ -99,7 +99,17 @@ export function focusedView(fiveMin: readonly EBar[], daily: readonly EBar[], mi
   }
   const quarters = candlesOf(upTo.filter((b) => inSession(et(b.t).min)), ZONE_RULES.candleSec / 60).filter((b) => b.t + ZONE_RULES.candleSec <= nowSec);
   const zones = dailyZones(withZoneHistory(history, quarters), day, { high: levels.PDH, low: levels.PDL });
-  return { day, bars: keep.map((i) => all[i]!), emas: emaAll.map((e) => keep.map((i) => e[i]!)), levels, price: upTo.at(-1)?.c ?? null, zones };
+  return { day, bars: keep.map((i) => all[i]!), emas: emaAll.map((e) => keep.map((i) => e[i]!)), levels, price: upTo.at(-1)?.c ?? null, prevClose: prev?.c ?? null, zones };
+}
+
+export type DayRead = { price: number; /** Change since the session before closed, in percent. */ pct: number | null; /** Where price sits against yesterday's range. */ where: string };
+/** One ticker's day at a glance, from the Focused chart's own numbers: price, the day's change, and its place against yesterday's high and low. */
+export function dayRead(v: Pick<FocusedView, "price" | "prevClose" | "levels">): DayRead | null {
+  const { price, prevClose, levels: { PDH, PDL } } = v;
+  if (price == null) return null;
+  const n = (p: number) => p.toFixed(2);
+  const where = PDH != null && price > PDH ? `above PDH ${n(PDH)}` : PDL != null && price < PDL ? `below PDL ${n(PDL)}` : PDH != null && PDL != null ? `inside ${n(PDL)}–${n(PDH)}` : "";
+  return { price, pct: prevClose ? ((price - prevClose) / prevClose) * 100 : null, where };
 }
 
 export type Entry = { i: number; up: boolean; price: number; at: number };
@@ -140,7 +150,24 @@ export function ellyView(symbol: string, fiveMin: readonly EBar[], daily: readon
   return { day, a, bars, e8, e21, vwap, entries };
 }
 
-export type PotterView = { bars: TfBar[]; from: number; box: Structure | null; state: "BOX" | "RANGE" | "VOID" | "NONE"; signal: Signal | null; price: number | null };
+/** `past`: the box drawn is the newest finished one, not a live pick of the engine's; it is drawn over its own candles only. */
+export type PotterView = { bars: TfBar[]; from: number; box: Structure | null; state: "BOX" | "RANGE" | "VOID" | "NONE"; past: boolean; signal: Signal | null; price: number | null };
+/** Candle sizes from an hour up, cut as the Potter page cuts them. */
+const HOUR_TF: Record<number, Tf> = { 60: "1H", 120: "2H", 240: "4H" };
+/**
+ * The newest structure formed after `pick` ended (after everything, with no pick): the one whose candles
+ * end last, a box before a range on the same candles. The engine keeps an old wide range as its pick
+ * for as long as price is within its height of it, long after newer boxes formed and broke; the chart
+ * shows the latest consolidation instead. Null when `pick` is already the newest.
+ */
+export function newestStructure(structures: readonly Structure[], pick: Structure | null): Structure | null {
+  let best: Structure | null = null;
+  for (const s of structures) {
+    if (s === pick || (pick && s.startI <= pick.endI)) continue;
+    if (!best || s.endI > best.endI || (s.endI === best.endI && s.kind === "BOX" && best.kind !== "BOX")) best = s;
+  }
+  return best;
+}
 /** Candles of `minutes` with their closing time, cut as the Potter engine cuts its own. */
 export function potterBars(bars: readonly Bar[], minutes: number): TfBar[] {
   const sec = minutes * 60, out: TfBar[] = [];
@@ -158,22 +185,24 @@ export function potterBars(bars: readonly Bar[], minutes: number): TfBar[] {
  * live bars on the end).
  */
 export function potterView(symbol: string, bars: readonly Bar[], minutes: number, nowSec: number, history: readonly Bar[] = bars): PotterView {
-  const hours = minutes >= 60, src = hours ? history : bars;
-  const closed = (hours ? aggregate([...src], "2H") : potterBars(bars, minutes)).filter((b) => b.end <= nowSec), price = bars.at(-1)?.c ?? null;
-  if (closed.length < 20 || price == null) return { bars: closed, from: 0, box: null, state: "NONE", signal: null, price };
-  // The engine only names the candle size in its wording, which this page never shows.
-  const label: Tf = hours ? "2H" : minutes >= 30 ? "30m" : "15m";
+  const tf = HOUR_TF[minutes], src = tf ? history : bars;
+  const closed = (tf ? aggregate([...src], tf) : potterBars(bars, minutes)).filter((b) => b.end <= nowSec), price = bars.at(-1)?.c ?? null;
+  if (closed.length < 20 || price == null) return { bars: closed, from: 0, box: null, state: "NONE", past: false, signal: null, price };
+  // Under an hour the engine only names the candle size in its wording, which this page never shows.
+  const label: Tf = tf ?? (minutes >= 30 ? "30m" : "15m");
   const an = analyzeTf(symbol, label, closed, price);
   applyHourlyEntries(symbol, [an], aggregate([...src], "1H").filter((b) => b.end <= nowSec), price);
-  const n = an.bars.length, box = an.box;
+  // With no live box and no setup, the newest finished structure is the one to look at, not an old range still in reach.
+  const newer = an.state !== "BOX" && !an.signal ? newestStructure(an.structures, an.box) : null;
+  const n = an.bars.length, box = newer ?? an.box;
   const lead = box ? Math.min(box.impulse?.fromI ?? box.startI, box.startI) - TRIO.potterLead : n - 60;
   const from = Math.max(0, n - TRIO.potterShow, Math.min(lead, n - 40));
-  return { bars: an.bars, from, box, state: an.state === "UNBOXABLE" ? "NONE" : an.state, signal: an.signal, price };
+  return { bars: an.bars, from, box, state: newer ? newer.kind : an.state === "UNBOXABLE" ? "NONE" : an.state, past: !!newer, signal: an.signal, price };
 }
 
 /**
- * Seconds until the candle now forming closes, on the New York clock (2-hour candles close on even
- * hours, as the Potter page cuts them); null outside the hours the chart's candles trade in
+ * Seconds until the candle now forming closes, on the New York clock (1, 2 and 4-hour candles close on
+ * the hour, the even hours and every fourth hour, as the Potter page cuts them); null outside the hours the chart's candles trade in
  * (`ext`: Potter's extended hours, 04:00-20:00; otherwise the regular session) and on weekends.
  */
 export function candleClosesIn(nowSec: number, minutes: number, ext = false): number | null {

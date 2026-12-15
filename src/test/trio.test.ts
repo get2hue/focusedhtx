@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { et, type EBar } from "@/lib/elly/engine";
-import { candleClosesIn, candlesOf, cleanSizes, ellyView, emaOf, focusedView, INITIAL_SIZES, potterBars, potterView, SHARED_SIZES, sessionDay, sizeWord } from "@/lib/trio";
+import { candleClosesIn, candlesOf, cleanSizes, ellyView, emaOf, focusedView, INITIAL_SIZES, potterBars, potterView, SHARED_SIZES, sessionDay, sizeWord, dayRead, newestStructure, TRIO } from "@/lib/trio";
+import { CHART_BGS } from "@/lib/chart-bg";
+import type { Structure } from "@/lib/potter/engine";
+import { readFileSync } from "node:fs";
 
 // Two December sessions of 5-minute bars (04:00–20:00 ET; New York is UTC-5), price drifting up a cent a bar.
 const dayStart = (d: number) => Date.UTC(2026, 11, d, 9, 0) / 1000;
@@ -108,5 +111,71 @@ describe("FoELYDPot candle countdown", () => {
     expect(candleClosesIn(at(9, 0), 30, true)).toBe(1800);
     expect(candleClosesIn(at(20, 0), 30, true)).toBeNull();
     expect(candleClosesIn(at(11, 0, 0, 12), 15)).toBeNull();
+  });
+});
+
+describe("Combined Potter hours", () => {
+  it("offers 1 hr, 2 hr and 4 hr on the Potter chart, after the minute sizes", () => {
+    expect([...TRIO.potter.choices]).toEqual([10, 15, 30, 60, 120, 240]);
+    expect(cleanSizes({ potter: 60 }).potter).toBe(60);
+    expect(cleanSizes({ potter: 240 }).potter).toBe(240);
+    expect(sizeWord(60)).toBe("1 hr");
+    expect(sizeWord(240)).toBe("4 hr");
+  });
+  it("closes 1-hour candles on the hour and 4-hour candles every fourth hour", () => {
+    const at = (h: number, m: number) => Date.UTC(2026, 11, 15, h + 5, m, 0) / 1000;
+    expect(candleClosesIn(at(10, 45), 60, true)).toBe(900);
+    expect(candleClosesIn(at(10, 45), 240, true)).toBe(4500);
+  });
+  it("cuts 1-hour and 4-hour candles from the history, closed candles only", () => {
+    const history = [...session(8, 94), ...session(9, 95), ...session(10, 96), ...session(11, 98), ...session(14, 100), ...session(15, 102, 660)];
+    const now = history.at(-1)!.t + 300;
+    for (const [m, sec] of [[60, 3600], [240, 14400]] as const) {
+      const v = potterView("X", history.slice(-200), m, now, history);
+      expect(v.bars.length).toBeGreaterThan(0);
+      expect(v.bars.every((b) => b.end <= now && b.end - b.t <= sec)).toBe(true);
+    }
+  });
+});
+
+describe("Combined Potter box pick", () => {
+  const st = (kind: "BOX" | "RANGE", startI: number, endI: number) => ({ kind, startI, endI }) as Structure;
+  it("shows the newest finished box instead of an old range price is still within reach of", () => {
+    // SPY 2 hr, Dec 15: the engine held a Nov 23-25 range while boxes formed and broke on Dec 9 and Dec 11-14.
+    const old = st("RANGE", 10, 30), mid = st("BOX", 120, 140), sameRange = st("RANGE", 160, 178), last = st("BOX", 160, 180);
+    expect(newestStructure([old, mid, sameRange, last], old)).toBe(last);
+  });
+  it("prefers the box when a range ends on the same candle", () => {
+    const range = st("RANGE", 50, 80), box = st("BOX", 55, 80);
+    expect(newestStructure([box, range], null)).toBe(box);
+    expect(newestStructure([range, box], null)).toBe(box);
+  });
+  it("keeps the engine's pick when nothing formed after it", () => {
+    const earlier = st("BOX", 5, 20), pick = st("RANGE", 40, 90);
+    expect(newestStructure([earlier, pick], pick)).toBeNull();
+    // A structure that overlaps the pick did not form after it.
+    expect(newestStructure([earlier, pick, st("BOX", 60, 95)], pick)).toBeNull();
+  });
+});
+
+describe("Combined day read", () => {
+  const levels = { PDH: 709.5, PDL: 697.33, PMH: null, PML: null };
+  it("gives the day's change and the side of yesterday's range price is on", () => {
+    expect(dayRead({ price: 688.53, prevClose: 697.43, levels })).toEqual({ price: 688.53, pct: expect.closeTo(-1.276, 2), where: "below PDL 697.33" });
+    expect(dayRead({ price: 712, prevClose: 700, levels })?.where).toBe("above PDH 709.50");
+    expect(dayRead({ price: 700, prevClose: 700, levels })).toMatchObject({ pct: 0, where: "inside 697.33–709.50" });
+  });
+  it("says nothing it does not know", () => {
+    expect(dayRead({ price: null, prevClose: 700, levels })).toBeNull();
+    expect(dayRead({ price: 700, prevClose: null, levels: { PDH: null, PDL: null, PMH: null, PML: null } })).toEqual({ price: 700, pct: null, where: "" });
+  });
+});
+
+describe("Chart backgrounds", () => {
+  it("are the same choices on Combined and on the Focused page", () => {
+    const html = readFileSync("dashboard/team2trading-dashboard.html", "utf8");
+    const block = html.slice(html.indexOf("/*CHART_BG_START*/"), html.indexOf("/*CHART_BG_END*/"));
+    const theirs = new Function(`${block}; return CHART_BGS;`)() as { id: string; name: string; bg: string; dark?: boolean }[];
+    expect(theirs.map((c) => ({ id: c.id, name: c.name, bg: c.bg, dark: !!c.dark }))).toEqual(CHART_BGS.map((c) => ({ ...c })));
   });
 });

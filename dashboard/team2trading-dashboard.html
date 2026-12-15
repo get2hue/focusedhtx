@@ -233,7 +233,7 @@
   .view-focus .layout { max-width: none; grid-template-columns: minmax(0, 1fr) 260px; grid-template-areas: "panels watch" "panels activity"; }
   .view-grid.view-focus .charts-grid { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
   @media (max-width: 899px) { .view-focus .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "watch" "panels" "activity"; } }
-  .view-grid .ticker-panel { order: var(--ord, 0); display: grid; grid-template-rows: subgrid; grid-row: span 5; row-gap: 18px; }
+  .view-grid .ticker-panel { order: var(--ord, 0); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: span 5; row-gap: 18px; }
   .view-grid .ticker-panel.off { display: none; }
   /* Divider lines between cards: one down each column gap, one under each row. */
   .view-grid .charts-grid { --cg: 32px; overflow-x: clip; }
@@ -601,7 +601,16 @@
   .ticker-panel, .view-grid .ticker-panel { background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 16px; box-shadow: var(--card-shadow); }
   .view-grid .ticker-panel::before, .view-grid .ticker-panel::after { display: none; }
   .view-grid .charts-grid { --cg: 20px; gap: 20px var(--cg); }
-  .chart-box { box-shadow: none; border: 1px solid var(--chart-border); border-radius: 10px; background: var(--chart-bg); }
+  /* The chart sits in a plain 1px black frame, no shadow (the user's choice); the bulb's colour fills only inside it. */
+  .chart-box { box-shadow: none; border: 1px solid #000; border-radius: 10px; background: var(--chart-bg); }
+  .chart-box .chart-empty { background: var(--chart-bg); }
+  :root[data-chart-tone="dark"] .chart-box { --text: #f4f6f9; --text-muted: #c0cad7; --overlay: #303b49; --pill-border: #718298; color: var(--text); }
+  :root[data-chart-tone="light"] .chart-box { --text: #14181d; --text-muted: #55606b; --overlay: rgba(255,255,255,0.86); --pill-border: #9aa1ab; color: var(--text); }
+  .chart-foot { position: relative; }
+  .bg-menu { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 5; display: flex; gap: 6px; padding: 6px; border-radius: 999px; background: var(--surface); border: 1px solid var(--divider); box-shadow: var(--shadow); }
+  .bg-menu[hidden] { display: none; }
+  .bg-swatch { width: 26px; height: 26px; border-radius: 50%; border: 1px solid #000; padding: 0; }
+  .bg-swatch[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 1px; }
   .decision { box-shadow: none; border-width: 1px; border-color: var(--decision-border); background: var(--decision-bg); }
   /* One compact read: state, context, then prices; shared rows keep charts aligned. */
   .decision, .view-grid .decision, .view-compact .decision { padding: 8px 10px; gap: 4px; }
@@ -1087,6 +1096,25 @@
     tagText: "#1c222c",
     pillBorder: "#717985",
   };
+
+  /*CHART_BG_START*/
+  // The bulb's chart backgrounds: the look's own colour, or one of the user's three. Only the inside of the
+  // chart frame changes; a dark choice takes the dark chart colours so candles, lines and prices stay readable.
+  const CHART_BGS = [
+    { id: "", name: "Standard", bg: "" },
+    { id: "light", name: "Light", bg: "#eef2f6", pre: "#e2e8ee", rule: "#cfd6de", dark: false },
+    { id: "slate", name: "Darker", bg: "#39434f", pre: "#465260", rule: "#5d6b7c", dark: true },
+    { id: "grey", name: "#d1d4dc", bg: "#d1d4dc", pre: "#c4c8d2", rule: "#b3b8c4", dark: false },
+  ];
+  function chartPalette(theme, chartBg, light, dark) {
+    const pick = CHART_BGS.find((c) => c.id === chartBg && c.id) || null;
+    const useDark = pick ? pick.dark : theme === "dark";
+    const colors = Object.assign({}, light, useDark ? dark : {});
+    if (pick) Object.assign(colors, { bg: pick.bg, sessionRegular: pick.bg, axisBg: pick.bg, sessionPremarket: pick.pre, axisRule: pick.rule }, pick.dark ? {} : { axisText: "#5f6772" });
+    else if (theme !== "dark") Object.assign(colors, { bg: "#f9efdd", sessionRegular: "#f9efdd", axisBg: "#f9efdd", axisRule: "#ded5c3" });
+    return { colors, bg: pick ? pick.bg : "", tone: pick ? (pick.dark ? "dark" : "light") : "" };
+  }
+  /*CHART_BG_END*/
 
   /*ALL_SORT_START*/
   // Order of the All list: breaks still holding go first, and among them the earliest first 15-minute break after the open;
@@ -2403,7 +2431,7 @@
     return analysis.series[settings.filters.gap ? `${tf}+pm` : tf] || analysis.series[tf];
   }
 
-  function renderChart(ctx, analysis, tf, vp, width, height, crosshair, livePinPrice) {
+  function renderChart(ctx, analysis, tf, vp, width, height, crosshair, livePinPrice, zonesOn) {
     const series = chartSeries(analysis, tf);
     const candles = series.candles;
     const m = computeMetrics(candles, vp, width, height);
@@ -2470,7 +2498,7 @@
 
     // 1d. Daily zones, behind everything: grey box from the candle that made it to the current bar, clipped
     // at the chart edge (they never set the price scale), a thin blue line on the wick edge, no label.
-    if (settings.showZones && tf !== "2m" && candles.length && analysis.dailyZones) {
+    if (zonesOn && tf !== "2m" && candles.length && analysis.dailyZones) {
       const zoneEnd = Math.min(plotRight, indexToX(candles.length - 1, vp, m) + slotWidth * 0.5);
       for (const z of analysis.dailyZones) {
         const zTop = priceToY(z.top, range, plotTop, plotHeight), zBot = priceToY(z.bottom, range, plotTop, plotHeight);
@@ -2805,9 +2833,11 @@
     chartType: "candle",
     theme: "light",
     warmCards: true,
-    warmCardsVersion: 1,
+    warmCardsVersion: 2,
     frostyCards: false,
-    showZones: true,
+    // The bulb's chart background ("" = the look's own) and the tickers whose zones are switched on (none to begin with).
+    chartBg: "",
+    zonesOn: {},
     groupFolded: false,
     mini: false,
     topFolded: false,
@@ -2817,12 +2847,18 @@
   };
   const savedSettings = loadJsonStorage(STORAGE_KEYS.settings, {});
   const settings = Object.assign({}, DEFAULT_SETTINGS, savedSettings);
-  // Adopt the cream default once; subsequent bulb choices remain remembered.
+  // The bulb now colours the chart only, so every card returns to the look's own finish once.
   if (savedSettings.warmCardsVersion !== DEFAULT_SETTINGS.warmCardsVersion) {
     settings.warmCards = true;
+    settings.frostyCards = false;
     settings.warmCardsVersion = DEFAULT_SETTINGS.warmCardsVersion;
     saveJsonStorage(STORAGE_KEYS.settings, settings);
   }
+  if (!CHART_BGS.some((c) => c.id === settings.chartBg)) settings.chartBg = "";
+  if (!settings.zonesOn || typeof settings.zonesOn !== "object" || Array.isArray(settings.zonesOn)) settings.zonesOn = {};
+  delete settings.showZones;
+  // Zones are per chart and start off: only a ticker switched on by its own button draws them.
+  const zonesShown = (sym) => settings.zonesOn[sym] === true;
   // Only whole multiples of a 15-minute candle are allowed, so every pull lands on a candle close.
   if (![900, 1800, 3600].includes(settings.refreshSec)) settings.refreshSec = MIN_REFRESH_SEC;
   if (!LIVE_CHOICES.includes(settings.liveSec)) settings.liveSec = 60;
@@ -3702,8 +3738,9 @@
             <button type="button" class="tf-tab" data-tf="5m" role="tab" aria-selected="false">5m · Entries</button>
             <button type="button" class="tf-tab" data-tf="2m" role="tab" aria-selected="false">2m · Entries</button>
           </div>
-          <button type="button" class="zoom-btn card-light" data-el="cardLight" aria-label="${settings.theme === 'dark' ? 'Frostier background for all cards' : 'Warm background for all cards'}" aria-pressed="${Boolean(settings.theme === 'dark' ? settings.frostyCards : settings.warmCards)}" title="${settings.theme === 'dark' ? 'Frostier background for all cards' : 'Warm background for all cards'}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 22h4M15 14c.2-1 .7-1.7 1.5-2.5a6 6 0 1 0-9 0c.8.8 1.3 1.5 1.5 2.5"/></svg></button>
-          <button type="button" class="zoom-btn card-light" data-el="zonesBtn" aria-label="${settings.showZones ? 'Hide the zones on all charts' : 'Show the zones on all charts'}" aria-pressed="${Boolean(settings.showZones)}" title="${settings.showZones ? 'Hide the zones on all charts' : 'Show the zones on all charts'}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/><rect x="3" y="14" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/></svg></button>
+          <button type="button" class="zoom-btn card-light" data-el="cardLight" aria-label="Chart background colour" aria-haspopup="true" aria-expanded="false" aria-pressed="${Boolean(settings.chartBg)}" title="Chart background colour"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 22h4M15 14c.2-1 .7-1.7 1.5-2.5a6 6 0 1 0-9 0c.8.8 1.3 1.5 1.5 2.5"/></svg></button>
+          <button type="button" class="zoom-btn card-light" data-el="zonesBtn" aria-label="${zonesShown(sym) ? 'Hide' : 'Show'} the zones on the ${sym} chart" aria-pressed="${zonesShown(sym)}" title="${zonesShown(sym) ? 'Hide' : 'Show'} the zones on this chart"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/><rect x="3" y="14" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/></svg></button>
+          <div class="bg-menu" data-el="bgMenu" role="group" aria-label="Chart background colour" hidden>${CHART_BGS.map((c) => `<button type="button" class="bg-swatch" data-bg="${c.id}" aria-pressed="${settings.chartBg === c.id}" aria-label="${c.name} chart background" title="${c.name}" style="background:${c.bg || "var(--card)"}"></button>`).join("")}</div>
         </div>
 
         <details class="setups">
@@ -3741,7 +3778,7 @@
         fresh: q("fresh"),
         freshText: q("freshText"),
         freshRetry: q("freshRetry"),
-        zoomLock: q("zoomLock"), cardLight: q("cardLight"), zonesBtn: q("zonesBtn"), zoomSet: q("zoomSet"), zoomLeft: q("zoomLeft"), zoomOut: q("zoomOut"), zoomIn: q("zoomIn"), zoomRight: q("zoomRight"), zoomReset: q("zoomReset"),
+        zoomLock: q("zoomLock"), cardLight: q("cardLight"), zonesBtn: q("zonesBtn"), bgMenu: q("bgMenu"), zoomSet: q("zoomSet"), zoomLeft: q("zoomLeft"), zoomOut: q("zoomOut"), zoomIn: q("zoomIn"), zoomRight: q("zoomRight"), zoomReset: q("zoomReset"),
         livePin: q("livePin"),
         sessionBadge: q("sessionBadge"),
         decision: q("decision"),
@@ -3782,15 +3819,25 @@
       // The chart starts locked on the whole day. Unlocking it turns on the zoom and pan buttons, the scroll wheel and dragging.
       const canvas = tState.dom.canvas;
       const span = () => tState.viewport.endIndex - tState.viewport.startIndex;
-      // One switch for every chart: the zones on or off, remembered like the chart look.
+      // Each chart has its own zones switch, remembered per ticker.
       tState.dom.zonesBtn.addEventListener("click", () => {
-        settings.showZones = !settings.showZones;
+        if (zonesShown(sym)) delete settings.zonesOn[sym];
+        else settings.zonesOn[sym] = true;
         saveJsonStorage(STORAGE_KEYS.settings, settings);
         applyAppearance();
       });
+      // The bulb opens the chart-background choices; a pick colours every chart, inside its frame only.
       tState.dom.cardLight.addEventListener("click", () => {
-        if (settings.theme === "dark") settings.frostyCards = !settings.frostyCards;
-        else settings.warmCards = !settings.warmCards;
+        const open = tState.dom.bgMenu.hidden;
+        document.querySelectorAll('[data-el="bgMenu"]').forEach((menu) => { menu.hidden = true; });
+        tState.dom.bgMenu.hidden = !open;
+        applyAppearance();
+      });
+      tState.dom.bgMenu.addEventListener("click", (event) => {
+        const swatch = event.target.closest(".bg-swatch");
+        if (!swatch) return;
+        settings.chartBg = swatch.dataset.bg || "";
+        tState.dom.bgMenu.hidden = true;
         saveJsonStorage(STORAGE_KEYS.settings, settings);
         applyAppearance();
       });
@@ -3958,7 +4005,7 @@
 
     const series = chartSeries(t.analysis, t.tf);
     if (!t.viewport || !t.viewDef) resetView(t);
-    t.metrics = renderChart(ctx, t.analysis, t.tf, t.viewport, w, h, t.crosshair, t.livePinPrice);
+    t.metrics = renderChart(ctx, t.analysis, t.tf, t.viewport, w, h, t.crosshair, t.livePinPrice, zonesShown(sym));
 
     // No candle readout on hover: only the thin crosshair with its price and time.
   }
@@ -5070,20 +5117,25 @@
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     document.documentElement.dataset.warmCards = String(Boolean(settings.warmCards));
     document.documentElement.dataset.frostyCards = String(Boolean(settings.frostyCards));
-    Object.assign(CHART_COLORS, LIGHT_CHART_COLORS, dark ? DARK_CHART_COLORS : {});
-    if (!dark && settings.warmCards) Object.assign(CHART_COLORS, { bg: "#f9efdd", sessionRegular: "#f9efdd", axisBg: "#f9efdd", axisRule: "#ded5c3" });
+    const look = chartPalette(settings.theme, settings.chartBg, LIGHT_CHART_COLORS, DARK_CHART_COLORS);
+    Object.assign(CHART_COLORS, look.colors);
+    // The frame's inside takes the same colour as the canvas, and its overlay text follows the tone.
+    if (look.bg) document.documentElement.style.setProperty("--chart-bg", look.bg);
+    else document.documentElement.style.removeProperty("--chart-bg");
+    document.documentElement.dataset.chartTone = look.tone;
     document.querySelectorAll('[data-el="cardLight"]').forEach((button) => {
-      const label = dark ? "Frostier background for all cards" : "Warm background for all cards";
-      button.setAttribute("aria-pressed", String(Boolean(dark ? settings.frostyCards : settings.warmCards)));
-      button.setAttribute("aria-label", label);
-      button.title = label;
+      const menu = button.parentElement.querySelector('[data-el="bgMenu"]');
+      button.setAttribute("aria-pressed", String(Boolean(settings.chartBg)));
+      button.setAttribute("aria-expanded", String(Boolean(menu && !menu.hidden)));
     });
-    document.querySelectorAll('[data-el="zonesBtn"]').forEach((button) => {
-      const label = settings.showZones ? "Hide the zones on all charts" : "Show the zones on all charts";
-      button.setAttribute("aria-pressed", String(Boolean(settings.showZones)));
-      button.setAttribute("aria-label", label);
-      button.title = label;
-    });
+    document.querySelectorAll(".bg-swatch").forEach((swatch) => swatch.setAttribute("aria-pressed", String((swatch.dataset.bg || "") === settings.chartBg)));
+    for (const [sym, t] of Object.entries(state.tickers)) {
+      if (!t || !t.dom || !t.dom.zonesBtn) continue;
+      const on = zonesShown(sym);
+      t.dom.zonesBtn.setAttribute("aria-pressed", String(on));
+      t.dom.zonesBtn.setAttribute("aria-label", `${on ? "Hide" : "Show"} the zones on the ${sym} chart`);
+      t.dom.zonesBtn.title = `${on ? "Hide" : "Show"} the zones on this chart`;
+    }
     const line = settings.chartType === "line";
     document.getElementById("chartCandleBtn").setAttribute("aria-pressed", String(!line));
     document.getElementById("chartLineBtn").setAttribute("aria-pressed", String(line));

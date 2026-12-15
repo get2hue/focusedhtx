@@ -208,3 +208,12 @@
 - [x] Combined: floating shadow around the box the user marked.
 - [x] Combined: shadow all around the chart box (all four sides).
 - [x] Zoom: locking keeps the zoomed view; a Reset button shows on a zoomed chart.
+
+## Open (Dec 15 22:50)
+- [x] Focused + Combined charts: remove the shadow, 1px black border on every chart box.
+- [x] Focused: charts not resizing with the window (cards cut off, screenshots 42/43).
+- [x] Zones off by default.
+- [x] Bulb changes only the chart background inside the border; three colours to pick (a light one, a darker one that is not black, #d1d4dc).
+- [x] Combined: use the empty space in the ticker bar for a useful detail.
+- [x] Combined Potter chart: 2 hr plots wrong boxes — fix; add 1 hr and 4 hr.
+- [x] Zone show/hide per chart (independent), under each chart.

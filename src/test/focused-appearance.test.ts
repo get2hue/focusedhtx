@@ -3,40 +3,61 @@ import { resolve } from "node:path";
 import { expect, it } from "vitest";
 
 const html = readFileSync(resolve(process.cwd(), "dashboard/team2trading-dashboard.html"), "utf8");
-const initialization = html.slice(html.indexOf("  const DEFAULT_SETTINGS ="), html.indexOf("  // Only whole multiples"));
+const between = (from: string, to: string) => html.slice(html.indexOf(from), html.indexOf(to));
+const chartBg = between("/*CHART_BG_START*/", "/*CHART_BG_END*/");
+const initialization = between("  const DEFAULT_SETTINGS =", "  // Only whole multiples");
+type Saved = { warmCards: boolean; frostyCards: boolean; chartBg: string; zonesOn: Record<string, boolean>; showZones?: boolean };
 const loadSettings = new Function("saved", `
   const MIN_REFRESH_SEC = 900, CORE_SYMBOLS = ["SPY", "QQQ", "IWM"];
   const STORAGE_KEYS = { settings: "test" };
   const loadJsonStorage = () => saved;
   const saveJsonStorage = () => {};
+  ${chartBg}
   ${initialization}
-  return settings;
-`) as (saved: Record<string, unknown>) => { warmCards: boolean; warmCardsVersion: number };
+  return { settings, zonesShown };
+`) as (saved: Record<string, unknown>) => { settings: Saved; zonesShown: (sym: string) => boolean };
+type Look = { colors: Record<string, string>; bg: string; tone: string };
+const palette = new Function("theme", "pick", `${chartBg}; return chartPalette(theme, pick, { bg: "L", candleUp: "lightUp", axisText: "lightText" }, { bg: "D", candleUp: "darkUp", axisText: "darkText" });`) as (theme: string, pick: string) => Look;
 
-it("defaults all Focused cards to cream, including previously saved appearances", () => {
-  expect(loadSettings({}).warmCards).toBe(true);
-  expect(loadSettings({ warmCards: false }).warmCards).toBe(true);
+it("returns every Focused card to the look's own finish once the bulb only colours the chart", () => {
+  expect(loadSettings({}).settings.warmCards).toBe(true);
+  expect(loadSettings({ warmCards: false, frostyCards: true, warmCardsVersion: 1 }).settings).toMatchObject({ warmCards: true, frostyCards: false });
 });
 
-it("remembers the bulb choice to return to the original color after adopting cream", () => {
-  expect(loadSettings({ warmCards: false, warmCardsVersion: 1 }).warmCards).toBe(false);
-  expect(loadSettings({ warmCards: true, warmCardsVersion: 1 }).warmCards).toBe(true);
+it("starts with the zones off on every chart, whatever the old all-charts switch said", () => {
+  const { settings, zonesShown } = loadSettings({ showZones: true });
+  expect(settings.zonesOn).toEqual({});
+  expect(settings.showZones).toBeUndefined();
+  expect(zonesShown("SPY")).toBe(false);
 });
 
-it("toggles dark frosting independently of the light-mode cream choice", () => {
-  const handler = html.slice(html.indexOf('      tState.dom.cardLight.addEventListener("click", () => {'), html.indexOf('      tState.dom.zoomLock.addEventListener'));
-  const toggle = new Function("settings", `
-    const tState = { dom: { cardLight: { addEventListener: (_event, callback) => callback() } } };
-    const STORAGE_KEYS = { settings: "test" };
-    const saveJsonStorage = () => {}, applyAppearance = () => {};
-    ${handler}
-  `) as (settings: { theme: string; warmCards: boolean; frostyCards: boolean }) => void;
-  const settings = { theme: "dark", warmCards: true, frostyCards: false };
-  toggle(settings);
-  expect(settings).toEqual({ theme: "dark", warmCards: true, frostyCards: true });
-  toggle(settings);
-  expect(settings.frostyCards).toBe(false);
-  settings.theme = "light";
-  toggle(settings);
-  expect(settings).toEqual({ theme: "light", warmCards: false, frostyCards: false });
+it("shows zones only on the charts switched on", () => {
+  const { zonesShown } = loadSettings({ zonesOn: { QQQ: true } });
+  expect(zonesShown("QQQ")).toBe(true);
+  expect(zonesShown("SPY")).toBe(false);
+});
+
+it("offers the three chart backgrounds the user asked for: a light one, a darker one that is not black, and #d1d4dc", () => {
+  expect(palette("light", "grey").bg).toBe("#d1d4dc");
+  const light = palette("light", "light"), slate = palette("light", "slate");
+  expect(light.bg).not.toBe("#f9efdd");
+  expect(light.tone).toBe("light");
+  expect(slate.tone).toBe("dark");
+  expect(slate.bg).not.toMatch(/^#0{3,6}$/);
+  expect(new Set([light.bg, slate.bg, "#d1d4dc"]).size).toBe(3);
+});
+
+it("draws on the picked background with readable chart colours in either theme", () => {
+  // A dark background takes the dark chart colours even in the light look, and the other way round.
+  expect(palette("light", "slate").colors).toMatchObject({ bg: "#39434f", axisBg: "#39434f", candleUp: "darkUp", axisText: "darkText" });
+  expect(palette("dark", "grey").colors).toMatchObject({ bg: "#d1d4dc", candleUp: "lightUp" });
+  // No pick: the look's own background.
+  expect(palette("dark", "").colors["bg"]).toBe("D");
+  expect(palette("light", "").colors["bg"]).toBe("#f9efdd");
+  expect(palette("light", "nonsense").bg).toBe("");
+});
+
+it("keeps an unknown saved background from sticking", () => {
+  expect(loadSettings({ chartBg: "purple" }).settings.chartBg).toBe("");
+  expect(loadSettings({ chartBg: "grey" }).settings.chartBg).toBe("grey");
 });
