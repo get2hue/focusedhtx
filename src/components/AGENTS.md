@@ -1,1 +1,2 @@
 - React-page charts draw at their measured size on whole device pixels (`useCrispBox` in `PageChrome.tsx`: Potter, Matty, EllyD `MoverLine`; EllyD `LevelsChart` its own), whole-pixel candles, `ring-inset` not `border`; `LevelsChart` also nudges itself onto whole device pixels (`nudge`). Why: stretched, bordered or half-pixel-offset SVGs blur.
+- `MoverLine` inside a `Button` needs `[&_svg]:!size-auto`. Why: the button's icon rule shrinks any svg to 16px.
