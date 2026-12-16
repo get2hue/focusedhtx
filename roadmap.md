@@ -285,3 +285,7 @@
 - [x] EllyD: the marked section is not populating — find why and fix
 - [x] EllyD: New day switch does nothing and the list is not sorted by the picked criteria
 - [x] Inverted charts and candles look blurry on every page — make them crisp
+- [x] EllyD watchlists: PMH / PDH / PML / PDL break bars on every ticker row
+- [x] EllyD chart: legend and "10-minute candles" note on one line
+- [x] EllyD Session movers: remove the level prices line (PDH … · PMH …) from each row
+- [x] EllyD Session movers: show the 'Above PDH + PMH' read as break bars (loading-pill style)

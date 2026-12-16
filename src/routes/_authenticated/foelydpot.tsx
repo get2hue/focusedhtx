@@ -15,7 +15,8 @@ import { cleanBars, withHalfHours, type Bar } from "@/lib/potter/engine";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { loadZoneHistory } from "@/lib/zones-data";
 import type { ZBar } from "@/lib/zones";
-import { agreement, breakMeter, METER_SEGMENTS, candleClosesIn, cleanSizes, dayRead, ellyView, focusedLean, focusedView, INITIAL_SIZES, potterView, SHARED_SIZES, sizeWord, TRIO, type ChartLean, type Levels, type Panel, type Sizes } from "@/lib/trio";
+import { BreakBars } from "@/components/BreakBars";
+import { agreement, candleClosesIn, cleanSizes, dayRead, ellyView, focusedLean, focusedView, INITIAL_SIZES, potterView, SHARED_SIZES, sizeWord, TRIO, type ChartLean, type Levels, type Panel, type Sizes } from "@/lib/trio";
 
 const TITLE = "Combined — Focused, EllyD and Potter side by side";
 const DESCRIPTION = "One ticker on three charts at once: the Focused chart, the EllyD chart and the Potter box chart, each on the candle size you pick.";
@@ -53,31 +54,6 @@ const pickMore = (now: string[], name: string) => [...now.filter((s) => s !== na
 type RowRead = { price: number; pct: number | null; levels: Levels; leans: (ChartLean & { note: string })[] };
 const LEAN_DOT = { long: "bg-long text-background", short: "bg-short text-background", wait: "bg-muted-foreground/20 text-muted-foreground" };
 const AGREE_TONE = { long: "bg-long/15 text-long", short: "bg-short/15 text-short", split: "bg-ready/25 text-foreground", none: "bg-muted text-muted-foreground" };
-/** One break bar: eight segments filling toward a level, full with a dot once price is through it (green for a high, red for a low). */
-function Meter({ label, filled, broken, up, away, small = false }: { label: string; filled: number; broken: boolean; up: boolean; away: number; small?: boolean }) {
-  const on = up ? "bg-long" : "bg-short", off = up ? "border border-long/45" : "border border-short/45";
-  return (
-    <span data-meter={label} data-filled={filled} data-broken={broken} title={broken ? `${label} broken` : `${label} break: ${filled} of ${METER_SEGMENTS} · ${away.toFixed(2)}% away`} className="inline-flex shrink-0 items-center gap-1">
-      {!small && <span className={`text-[11px] font-bold ${up ? "text-long" : "text-short"}`}>{label}</span>}
-      <span aria-hidden className={`size-1.5 rounded-full ${broken ? on : "opacity-0"}`} />
-      <span aria-hidden className={`flex gap-px ${broken ? "" : "opacity-80"}`}>{Array.from({ length: METER_SEGMENTS }, (_, i) => <span key={i} className={`${small ? "h-3 w-[3px]" : "h-3.5 w-1.5"} rounded-[1px] ${i < filled ? on : off}`} />)}</span>
-      <span className="sr-only">{broken ? `${label} broken` : `${filled} of ${METER_SEGMENTS} toward ${label}`}</span>
-    </span>
-  );
-}
-/** The break bars of one ticker: yesterday's high and low, and (in full) the premarket high and low. */
-function BreakBars({ price, levels, small = false }: { price: number; levels: Levels; small?: boolean }) {
-  const pd = breakMeter(price, levels.PDH, levels.PDL), pm = small ? null : breakMeter(price, levels.PMH, levels.PML);
-  if (!pd && !pm) return null;
-  return (
-    <span data-testid="break-bars" className={small ? "inline-flex items-center gap-0.5 whitespace-nowrap" : "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1"}>
-      {pm && <Meter label="PMH" filled={pm.up} broken={pm.upBroken} up away={pm.upPct} />}
-      {pd && <Meter label="PDH" filled={pd.up} broken={pd.upBroken} up away={pd.upPct} small={small} />}
-      {pm && <Meter label="PML" filled={pm.down} broken={pm.downBroken} up={false} away={pm.downPct} />}
-      {pd && <Meter label="PDL" filled={pd.down} broken={pd.downBroken} up={false} away={pd.downPct} small={small} />}
-    </span>
-  );
-}
 const change = (pct: number | null) => (pct == null ? null : <span className={pct >= 0 ? "text-long" : "text-short"}>{pct >= 0 ? "▲" : "▼"}{Math.abs(pct).toFixed(2)}%</span>);
 type Feed = { symbol: string; five: EBar[]; daily: EBar[]; month: Bar[]; at: number };
 const money = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? "—" : n.toFixed(2));

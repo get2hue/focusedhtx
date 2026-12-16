@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, Children, useState, type React
 import { type ChartView, clampStretch, clampView, followView, isDefaultView, panView, stretchRange, zoomView, MIN_VIEW_BARS } from "@/lib/chart-view";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Star } from "lucide-react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag, useCrispBox, PageMenu } from "@/components/PageChrome";
+import { BreakBars, type BreakLevels } from "@/components/BreakBars";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
 import { ChartInvertButton } from "@/components/ChartInvertButton";
 import { INVERT_BG, INVERT_CANDLE, INVERT_LINES, invertEdge, invertY, useChartInvert } from "@/lib/chart-invert";
@@ -305,6 +306,9 @@ function EllyPage() {
   const [moversStage, setMoversStage] = useState<MoverStage>("BREAKS");
   const [moversSort, setMoversSort] = useState<MoverSort>("MOVE");
   const [moversCap, setMoversCap] = useState<"ALL" | "SMALL" | "LARGE">("ALL");
+  // What the break bars read: the scan row and the exchange's daily range of every ticker (display only).
+  const gapBy = useMemo(() => new Map(gaps.map((g) => [g.symbol, g])), [gaps]);
+  const dayRanges: Record<string, DayRange | undefined> = knownDayRanges(gaps.map((g) => g.symbol), et(scanAt).day);
   const moversRows = filterMovers(gaps, [...movers.bull, ...movers.bear], knownDayRanges(gaps.map((g) => g.symbol), et(scanAt).day), moversStage, moversSide, moversCap, moversSort);
   const [watchOrder, setWatchOrder] = useState<{ scope: string; slots: Slot<Ripe>[] }>({ scope: "", slots: [] });
   const [shortlist, setShortlist] = useState<{ scope: string; keys: string[] }>({ scope: "", keys: [] });
@@ -650,7 +654,7 @@ function EllyPage() {
   // One list: every stock that passes the gates, SPY and QQQ, hand-added tickers and any open entry.
   const table = useMemo(() => {
     const ripeBy = new Map(ripe.map((r) => [r.symbol, r])), liveBy = new Map(live.map((l) => [l.symbol, l]));
-    const pickBy = new Map(picks.map((p) => [p.symbol, p])), gapBy = new Map(gaps.map((g) => [g.symbol, g]));
+    const pickBy = new Map(picks.map((p) => [p.symbol, p]));
     const mine = new Set([...PINNED, ...extras, ...peek]);
     const almost = sessionOpen ? live.filter((l) => l.tier === "WATCH").map((l) => l.symbol) : watch.map((p) => p.symbol);
     const open = rows.filter((a) => a.state === "TRIGGERED" || a.state === "READY").map((a) => a.symbol);
@@ -662,7 +666,7 @@ function EllyPage() {
       if (row) out.set(sym, row);
     });
     return out;
-  }, [ripe, live, picks, gaps, watch, rows, bySymbol, dayPct, extras, peek, sessionOpen]);
+  }, [ripe, live, picks, gapBy, watch, rows, bySymbol, dayPct, extras, peek, sessionOpen]);
   const query = draft.trim().toUpperCase();
   const listed = useMemo(() => {
     const size = (n: number | null) => Math.abs(n ?? 0);
@@ -869,7 +873,7 @@ function EllyPage() {
           </div>
         </section>
 
-        <div ref={detailRef} className={`grid scroll-mt-3 items-stretch gap-4 ${watchShut ? "md:grid-cols-[2.75rem_minmax(0,1fr)]" : "md:grid-cols-[250px_minmax(0,1fr)] lg:grid-cols-[280px_minmax(0,1fr)]"}`}>
+        <div ref={detailRef} className={`grid scroll-mt-3 items-stretch gap-4 ${watchShut ? "md:grid-cols-[2.75rem_minmax(0,1fr)]" : "md:grid-cols-[270px_minmax(0,1fr)] lg:grid-cols-[280px_minmax(0,1fr)]"}`}>
           {watchShut ? (
             <aside aria-label="My watchlist" data-shut className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-edge bg-card px-3 py-1.5 shadow-box md:flex-col md:justify-start md:px-1 md:py-2">
               <Button variant="ghost" size="icon" aria-label="Show the watchlist" title="Show the watchlist" aria-expanded={false} onClick={() => { setWatchShut(false); store(SHUT_KEY, "0"); }} className="order-last size-8 shrink-0 text-brand md:order-none"><ChevronRight aria-hidden className="hidden size-5 md:block" /><ChevronDown aria-hidden className="size-5 md:hidden" /></Button>
@@ -961,12 +965,12 @@ function EllyPage() {
                 const gates = setup ? whyOf(setup, tone).gates : [];
                 const st = stateOf(symbol);
                 const long = etf ? direction === "LONG" : (setup?.dir ?? row?.dir) === "LONG";
+                const levels = barLevels(row, gapBy.get(symbol), dayRanges[symbol]), barPrice = row?.price ?? fund?.price ?? gapBy.get(symbol)?.price ?? null;
                 const away = setup?.status === "WAIT" && setup.live ? `${Math.abs(setup.live.fromPct).toFixed(1)}% extended` : "";
                 return <Button key={symbol} variant="ghost" aria-pressed={on} data-testid="watch-row" onClick={() => openChart(symbol)} className={`mb-0.5 grid h-[3.125rem] w-full grid-cols-[minmax(0,1fr)_auto] content-center gap-x-2 gap-y-0.5 overflow-hidden rounded-md px-3 py-1.5 text-left ${on ? "bg-brand text-on-brand hover:bg-brand hover:text-on-brand" : "bg-transparent"}`}>
                   <span className="flex min-w-0 items-center gap-2"><span className="font-bold">{symbol}</span>{st ? <span data-state={st.key} className={`truncate rounded-full px-2 py-px text-[11px] font-bold ${on ? "border border-on-brand text-on-brand" : st.key === "NOW" ? `text-background ${long ? "bg-long" : "bg-short"}` : "border border-pill text-muted-foreground"}`}>{st.word}</span> : <span className={`truncate text-[11px] ${on ? "text-on-brand" : "text-muted-foreground"}`}>{etf ? "" : extras.includes(symbol) ? "Saved" : "Open chart"}</span>}</span>
-                  <span className="text-right font-semibold tabular-nums">{money(row?.price ?? fund?.price ?? (everyView ? table.get(symbol)?.price : undefined))}</span>
-                  <span className="flex min-w-0 items-center gap-2"><GateBubbles gates={gates} long={setup?.dir === "LONG"} on={on} />{fund && !away && <span className={`truncate text-[11px] ${on ? "text-on-brand" : "text-muted-foreground"}`}>{fund.name}</span>}{away && <span className={`truncate text-[11px] ${on ? "text-on-brand" : "text-muted-foreground"}`}>{away}</span>}</span>
-                  <span className={`text-right text-xs tabular-nums ${on ? "text-on-brand" : change == null ? "" : change >= 0 ? "text-long" : "text-short"}`}>{change != null ? `${change >= 0 ? "+" : ""}${change.toFixed(2)}%` : ""}</span>
+                  <span className="flex items-baseline gap-1.5 text-right font-semibold tabular-nums">{money(row?.price ?? fund?.price ?? (everyView ? table.get(symbol)?.price : undefined))}<span className={`text-[11px] font-semibold tabular-nums ${on ? "text-on-brand" : change == null ? "" : change >= 0 ? "text-long" : "text-short"}`}>{change != null ? `${change >= 0 ? "+" : ""}${change.toFixed(2)}%` : ""}</span></span>
+                  <span data-testid="watch-bars" title={[gates.map((g) => `${g.ok ? "✓" : "–"} ${g.label}`).join(" · "), away, fund?.name].filter(Boolean).join(" · ")} className="col-span-2 flex h-3 min-w-0 items-center">{levels && barPrice != null && <BreakBars price={barPrice} levels={levels} fit plain={on} />}</span>
                 </Button>;
                   })}</div>}
                   {!shut && (pages > 1 || direction !== "SAVED") && <nav aria-label={`${label} pages`} aria-hidden={pages < 2} className={`flex items-center justify-center gap-3 py-2 ${pages > 1 ? "" : "invisible"}`}>
@@ -1017,7 +1021,7 @@ function EllyPage() {
             <Button size="sm" variant="ghost" onClick={() => chooseMovers({ side: "SHORT" })} aria-pressed={moversSide === "SHORT"} className={moversSide === "SHORT" ? "bg-short text-on-brand hover:bg-short/90 hover:text-on-brand" : "text-short"}>▼ Bearish</Button>
           </div>
           <div id="session-movers-body" hidden={moversFolded} className="px-4 pb-4 sm:px-5">
-            <MoverList key={`${moversSide}:${moversStage}:${moversSort}:${moversCap}`} stage={moversStage} title={moversSide === "ALL" ? "Session" : moversSide === "LONG" ? "Bullish" : "Bearish"} list={moversRows} gaps={gaps} picked={selected?.symbol ?? ""} onOpen={openChart} saved={extras} onStar={toggleSaved} bg={chartBg} />
+            <MoverList key={`${moversSide}:${moversStage}:${moversSort}:${moversCap}`} stage={moversStage} title={moversSide === "ALL" ? "Session" : moversSide === "LONG" ? "Bullish" : "Bearish"} list={moversRows} gaps={gaps} ranges={dayRanges} picked={selected?.symbol ?? ""} onOpen={openChart} saved={extras} onStar={toggleSaved} bg={chartBg} />
             <section aria-label="Starred watchlist" className="mt-4 border-t border-divider pt-3">
               <h3 className="flex items-center gap-2 text-sm font-bold"><Star aria-hidden className="size-4 text-brand" fill="currentColor" />Watchlist <span className="text-xs font-semibold tabular-nums text-muted-foreground">{extras.length}</span></h3>
               {extras.length === 0 ? <p className="mt-1 text-[13px] text-muted-foreground">Tap a star on any ticker above to keep it here.</p> : (
@@ -1160,6 +1164,15 @@ function Detail({ a, early, box, levelSet, dark, bg, onBg, onRemove, frames = tr
 }
 
 
+/** The four levels behind a ticker's break bars: the chart's own (exact) when its candles are loaded, else the
+ * exchange's daily range with the scan's premarket range, else the scan's 5-minute stand-ins. Display only. */
+function barLevels(a: Analysis | undefined, g: Gap | undefined, exact: DayRange | null | undefined): BreakLevels | null {
+  if (a && a.levels.PDH != null && a.levels.PDL != null) return a.levels;
+  if (!g) return null;
+  const PDH = exact?.pdh ?? g.yHi, PDL = exact?.pdl ?? g.yLo;
+  return PDH == null || PDL == null ? null : { PDH, PDL, PMH: g.pmHi, PML: g.pmLo };
+}
+
 /** The gates a listed ticker was run through, one bubble each: filled = passed. Hover or long-press names them. */
 function GateBubbles({ gates, long, on = false }: { gates: Why["gates"]; long: boolean; on?: boolean }) {
   if (!gates.length) return null;
@@ -1181,7 +1194,7 @@ function orderMovers(list: Mover[]) {
 }
 
 /** One side of the day's movers: each stock with its move, the levels it closed beyond and today's session as a line. */
-function MoverList({ title, list: filtered, gaps, picked, onOpen, stage, saved, onStar, bg }: { title: string; list: Mover[]; gaps: Gap[]; picked: string; onOpen: (symbol: string) => void; stage: MoverStage; saved: string[]; onStar: (symbol: string) => void; bg: ChartBgId }) {
+function MoverList({ title, list: filtered, gaps, ranges, picked, onOpen, stage, saved, onStar, bg }: { title: string; list: Mover[]; gaps: Gap[]; ranges: Record<string, DayRange | undefined>; picked: string; onOpen: (symbol: string) => void; stage: MoverStage; saved: string[]; onStar: (symbol: string) => void; bg: ChartBgId }) {
   const [page, setPage] = useState(0);
   // The lines redraw and the top setups move up as each stock's history (days and weeks of it) arrives.
   const [, setHistoryTick] = useState(0);
@@ -1216,7 +1229,7 @@ function MoverList({ title, list: filtered, gaps, picked, onOpen, stage, saved, 
               {(["m15", "h1", "h4"] as const).map((frame) => (
                 <span key={frame} className={`block w-full min-w-0 py-1 [&_svg]:!size-auto ${frame === "m15" ? "max-sm:col-start-2" : ""}`}><MoverLine symbol={m.symbol} points={history ? withLive(history[frame === "m15" ? "today" : frame], m.price) : []} frame={frame} trend={t?.[frame] ?? "FLAT"} bg={bg} /></span>
               ))}
-              <span className="col-start-2 -col-end-1 mt-1 min-w-0 sm:col-auto sm:mt-0 sm:text-right"><span className={`block text-xs font-bold ${tone}`}>{stage === "GAPS" ? `Gap ${pct(gaps.find((g) => g.symbol === m.symbol)?.gapPct ?? 0)}` : stage === "LEVELS" ? up ? "Above PDH" : "Below PDL" : up ? "Above PDH + PMH" : "Below PDL + PML"}</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">{stage === "BREAKS" ? "Since" : "Updated"} {clock(m.since)} ET</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">{up ? "PDH" : "PDL"} {money(m.pd)} · {up ? "PMH" : "PML"} {money(m.pm)}</span></span>
+              <span className="col-start-2 -col-end-1 mt-1 min-w-0 sm:col-auto sm:mt-0 sm:text-right">{stage === "GAPS" && <span className={`mb-1 block text-xs font-bold ${tone}`}>Gap {pct(gaps.find((g) => g.symbol === m.symbol)?.gapPct ?? 0)}</span>}{(() => { const lv = barLevels(undefined, gaps.find((g) => g.symbol === m.symbol), ranges[m.symbol]); return lv ? <span data-testid="mover-bars" className="block sm:ml-auto sm:max-w-[13rem]"><BreakBars price={m.price} levels={lv} fit pairs /></span> : <span className={`block text-xs font-bold ${tone}`}>{stage === "LEVELS" ? up ? "Above PDH" : "Below PDL" : up ? "Above PDH + PMH" : "Below PDL + PML"}</span>; })()}<span className="mt-1 block text-xs tabular-nums text-muted-foreground">{stage === "BREAKS" ? "Since" : "Updated"} {clock(m.since)} ET</span></span>
             </Button>
             <Button variant="ghost" size="icon" onClick={() => onStar(m.symbol)} aria-pressed={saved.includes(m.symbol)} aria-label={saved.includes(m.symbol) ? `Remove ${m.symbol} from watchlist` : `Add ${m.symbol} to watchlist`} title={saved.includes(m.symbol) ? "Remove from watchlist" : "Add to watchlist"} className={`size-9 shrink-0 ${saved.includes(m.symbol) ? "text-brand hover:text-brand" : "text-muted-foreground"}`}><Star aria-hidden className="size-5" {...(saved.includes(m.symbol) ? { fill: "currentColor" } : {})} /></Button>
           </li>
@@ -1685,8 +1698,8 @@ function LevelsChart({ a, extra, dark, bg: pickedBg, onBg }: { a: Analysis; extr
           {(zoomed || stretch !== 1) && <button type="button" className={tool} aria-label="Reset chart to the whole day" title="Back to the whole day" onClick={() => { setZoom(null); setStretch(1); }}>Reset</button>}
         </div>
       )}
-      <p className="flex flex-wrap gap-x-4 text-[12px] font-semibold text-muted-foreground">
-        <span><span className="text-ema-8">▬</span> 8 EMA</span><span><span className="text-ema-21">▬</span> 21 EMA</span><span><span className="text-vwap">┅</span> VWAP</span><span><span className="text-ema-21">━</span> PDH / PDL</span><span><span className="text-long">━</span> PMH</span><span><span className="text-short">━</span> PML</span><span><span className="text-long">▲</span> calls entry</span><span><span className="text-short">▼</span> puts entry</span><span>10-minute candles · 09:30–16:00 ET</span>
+      <p data-testid="chart-legend" className="flex flex-nowrap gap-x-3 overflow-hidden whitespace-nowrap text-[11.5px] font-semibold text-muted-foreground [&>span]:shrink-0">
+        <span><span className="text-ema-8">▬</span> 8 EMA</span><span><span className="text-ema-21">▬</span> 21 EMA</span><span><span className="text-vwap">┅</span> VWAP</span><span><span className="text-ema-21">━</span> PDH / PDL</span><span><span className="text-long">━</span> PMH</span><span><span className="text-short">━</span> PML</span><span><span className="text-long">▲</span> calls entry</span><span><span className="text-short">▼</span> puts entry</span><span>10m · 09:30–16:00 ET</span>
       </p>
     </div>
   );
