@@ -3707,7 +3707,15 @@
       b.classList.toggle("active", active);
       b.setAttribute("aria-selected", String(active));
     });
-    resetView(t);
+    if (t.analysis) {
+      const s = chartSeries(t.analysis, tf);
+      const newDef = { startIndex: s.defaultStart, endIndex: s.defaultEnd };
+      t.viewport = t.viewport && t.viewDef ? remapView(t.viewport, t.viewDef, newDef) : { ...newDef };
+      t.viewDef = newDef;
+      t.crosshair = null;
+      t.drag = null;
+      updateZoomUi(t);
+    }
     redrawPanel(sym);
   }
 
@@ -4347,6 +4355,18 @@
     if (!vp || !oldDef || isDefaultView(vp, oldDef)) return { startIndex: newDef.startIndex, endIndex: newDef.endIndex };
     const shift = vp.endIndex >= oldDef.endIndex - 1e-6 ? newDef.endIndex - vp.endIndex : 0;
     return clampView({ startIndex: vp.startIndex + shift, endIndex: vp.endIndex + shift }, newDef);
+  }
+  // Changing candle size keeps the relative zoom and position, even while locked.
+  function remapView(vp, oldDef, newDef) {
+    if (isDefaultView(vp, oldDef)) return { startIndex: newDef.startIndex, endIndex: newDef.endIndex };
+    const oldFull = oldDef.endIndex - oldDef.startIndex, newFull = newDef.endIndex - newDef.startIndex;
+    if (!(oldFull > 0) || !(newFull > 0)) return { startIndex: newDef.startIndex, endIndex: newDef.endIndex };
+    const oldSpan = vp.endIndex - vp.startIndex;
+    const span = Math.max(Math.min(newFull, MIN_VIEW_BARS - 1), Math.min(newFull, newFull * (oldSpan / oldFull)));
+    const centre = ((vp.startIndex + vp.endIndex) / 2 - oldDef.startIndex) / oldFull;
+    const atLeft = Math.abs(vp.startIndex - oldDef.startIndex) < 1e-6, atRight = Math.abs(vp.endIndex - oldDef.endIndex) < 1e-6;
+    const start = atLeft ? newDef.startIndex : atRight ? newDef.endIndex - span : newDef.startIndex + centre * newFull - span / 2;
+    return clampView({ startIndex: start, endIndex: start + span }, newDef);
   }
   /*CHART_VIEW_END*/
 

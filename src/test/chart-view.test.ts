@@ -12,8 +12,9 @@ type Fns = {
   panView: (vp: View, def: View, bars: number) => View;
   followView: (vp: View | null, oldDef: View | null, newDef: View) => View;
   isDefaultView: (vp: View, def: View) => boolean;
+  remapView: (vp: View, oldDef: View, newDef: View) => View;
 };
-const inline = new Function(`${source}; return { clampView, zoomView, panView, followView, isDefaultView };`)() as Fns;
+const inline = new Function(`${source}; return { clampView, zoomView, panView, followView, isDefaultView, remapView };`)() as Fns;
 
 const day: View = { startIndex: 0, endIndex: 25 }; // 26 fifteen-minute candles
 
@@ -53,12 +54,37 @@ describe.each([["Focused", inline], ["EllyD", shared as Fns]])("%s chart zoom an
   });
 });
 
-describe("Combined candle-size changes", () => {
+describe.each([["Focused", inline], ["Combined", shared]])("%s candle-size changes", (_name, { remapView }) => {
   it("keeps the relative zoom and position when the new size has fewer candles", () => {
     const fiveMinute: View = { startIndex: 0, endIndex: 79 }, fifteenMinute: View = { startIndex: 0, endIndex: 25 };
-    const middle = shared.remapView({ startIndex: 19.75, endIndex: 59.25 }, fiveMinute, fifteenMinute);
+    const middle = remapView({ startIndex: 19.75, endIndex: 59.25 }, fiveMinute, fifteenMinute);
     expect(middle.endIndex - middle.startIndex).toBeCloseTo(12.5);
     expect(middle.startIndex).toBeCloseTo(6.25);
-    expect(shared.remapView({ startIndex: 39.5, endIndex: 79 }, fiveMinute, fifteenMinute)).toEqual({ startIndex: 12.5, endIndex: 25 });
+    expect(remapView({ startIndex: 39.5, endIndex: 79 }, fiveMinute, fifteenMinute)).toEqual({ startIndex: 12.5, endIndex: 25 });
+  });
+});
+
+describe("Focused timeframe control", () => {
+  it.each([true, false])("keeps zoom and position through 15m/5m/2m switches (unlocked=%s)", (zoomOn) => {
+    const series = { "15m": { defaultStart: 0, defaultEnd: 25 }, "5m": { defaultStart: 0, defaultEnd: 79 }, "2m": { defaultStart: 0, defaultEnd: 199 } };
+    const t = {
+      tf: "15m", zoomOn, analysis: { series },
+      viewDef: { startIndex: 0, endIndex: 25 }, viewport: { startIndex: 6.25, endIndex: 18.75 },
+      crosshair: {}, drag: {},
+      dom: { panel: { classList: { toggle: () => {} }, querySelectorAll: () => [] } },
+    };
+    const handler = html.split("function setPanelTf(sym, tf) {")[1]?.split("function buildPanel")[0] ?? "";
+    const setTf = new Function("state", "chartSeries", "updateZoomUi", "redrawPanel", `${source}; function setPanelTf(sym, tf) {${handler}; return setPanelTf;`)(
+      { tickers: { SPY: t } }, (a: typeof t.analysis, tf: keyof typeof series) => a.series[tf], () => {}, () => {},
+    ) as (sym: string, tf: string) => void;
+    for (const tf of ["5m", "2m", "15m"] as const) {
+      setTf("SPY", tf);
+      const full = series[tf].defaultEnd;
+      expect(t.viewport.startIndex / full).toBeCloseTo(0.25);
+      expect(t.viewport.endIndex / full).toBeCloseTo(0.75);
+      expect(t.zoomOn).toBe(zoomOn);
+      expect(t.crosshair).toBeNull();
+      expect(t.drag).toBeNull();
+    }
   });
 });
