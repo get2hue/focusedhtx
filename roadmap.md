@@ -242,5 +242,5 @@
 - [x] Focused: use one concise market-read line—bias, price versus 13 EMA, and level location; open adds only day-range position.
 - [x] Focused: stretch chart height modestly and keep the canvas bitmap sharp at the new height and on window resizes.
 - [x] All charts: remove automatic numeric price ticks and level arrows; retain only the current-price pill and named level codes on the narrow scale.
-- [x] Focused: match PMH/PML/PDH/PDL line and label colors to the user's latest reference image.
+- [x] Focused: keep the original level line colors; place matching color fills behind white PMH/PML/PDH/PDL label text like the reference.
 - [x] Focused: diagnose and restore live price loading reported as "no data" before further styling.

@@ -154,7 +154,7 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
           })}
         </g>
         {ticks.map((t, n) => <text key={t.i} x={n ? x(t.i) : Math.max(3, x(t.i) - 14)} y={H - 6} textAnchor={n ? "middle" : "start"} className="fill-muted-foreground text-[10px] font-semibold tabular-nums">{t.text}</text>)}
-        {labels.map((l) => <text key={l.label} x={W - padR + 4} y={l.at + 3} className={`text-[10px] font-bold tabular-nums ${l.cls.replace(/stroke-\S+\s*/g, "")}`}>{l.label}</text>)}
+        {labels.map((l) => <g key={l.label}><rect x={W - padR + 1} y={l.at - 8} width={padR - 2} height={16} rx={2} className={l.cls.replace(/stroke-\S+\s*/g, "")} /><text x={W - padR / 2} y={l.at + 3} textAnchor="middle" className="fill-white text-[9.5px] font-bold tabular-nums">{l.label}</text></g>)}
         <rect x={W - padR + 2} y={tagY - 9} width={padR - 4} height={18} rx={9} className="fill-foreground" />
         <text x={W - padR / 2} y={tagY + 4} textAnchor="middle" className="fill-background text-[10px] font-bold tabular-nums">{px(last.c)}</text>
         {/* The frame: one black pixel all round, on top of everything, no shadow. */}

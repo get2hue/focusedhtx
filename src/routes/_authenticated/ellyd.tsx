@@ -1670,7 +1670,7 @@ function LevelsChart({ a, extra, dark, bg, onBg }: { a: Analysis; extra?: Analys
           </g>
         ))}
         </g>
-        {labels.map((l) => <text key={l.label} x={W - padR + 4} y={l.at + 3} className={`text-[10px] font-bold tabular-nums ${l.cls.replace(/stroke-\S+\s*/, "")}`}>{l.label}</text>)}
+        {labels.map((l) => <g key={l.label}><rect x={W - padR + 1} y={l.at - 8} width={padR - 2} height={16} rx={2} className={l.cls.replace(/stroke-\S+\s*/, "")} /><text x={W - padR / 2} y={l.at + 3} textAnchor="middle" className="fill-white text-[9.5px] font-bold tabular-nums">{l.label}</text></g>)}
         {x(bars.length - 1) < W - padR && y(last.c) === tagY && <line x1={Math.max(0, x(bars.length - 1))} x2={W - padR} y1={tagY} y2={tagY} strokeWidth={1} strokeDasharray="1 3" className="stroke-foreground" />}
         <rect x={W - padR + 2} y={tagY - 9} width={padR - 6} height={18} rx={9} className="fill-foreground" />
         <text x={W - padR / 2 - 1} y={tagY + 4} textAnchor="middle" className="fill-background text-[9px] font-bold tabular-nums">{money(last.c)}</text>

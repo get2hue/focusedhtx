@@ -1064,10 +1064,10 @@
     ema13: "#ff9800",
     ema48: "#9c27b0",
     ema200: "#e53935",
-    pmhLevel: "#397218",
-    pmlLevel: "#e76355",
-    pdhLevel: "#ed9c23",
-    pdlLevel: "#8d3eae",
+    pmhLevel: "#e53935",
+    pmlLevel: "#e53935",
+    pdhLevel: "#9c27b0",
+    pdlLevel: "#9c27b0",
     zoneFill: "rgba(71, 78, 89, 0.17)",
     zoneRes: "rgba(226, 84, 84, 0.26)",
     zoneSup: "rgba(46, 160, 98, 0.26)",
@@ -1108,9 +1108,9 @@
     zoneEdge: "#6ea8ff",
     ema13: "#ffb74d",
     ema48: "#dd87ef",
-    pdhLevel: "#f2b34b",
+    pdhLevel: "#dd87ef",
     pdlLevel: "#dd87ef",
-    pmhLevel: "#7bc95b",
+    pmhLevel: "#ff8592",
     pmlLevel: "#ff8592",
     ema200: "#ff8592",
     flagBullStroke: "#1fc7a8",
@@ -2770,7 +2770,7 @@
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
       if (tag.id === "curr") {
-        // The current price is the only filled tag.
+        // The current price keeps its dark outlined pill.
         ctx.fillStyle = tag.color;
         ctx.beginPath();
         if (ctx.roundRect) ctx.roundRect(plotRight + 2, yT, axisWidth - 6, 17, 8.5);
@@ -2798,11 +2798,17 @@
         ctx.fillText(tag.price.toFixed(2), plotRight + axisWidth / 2, tag.y + 0.5);
         ctx.textAlign = "left";
       } else {
-        // The full level code sits on the narrow scale at its line; no repeated level price.
+        // Original level colour becomes the label's background, with white code text like the reference.
         ctx.fillStyle = tag.color;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(plotRight + 1, Math.round(tag.y - 8), axisWidth - 2, 16, 2);
+        else ctx.rect(plotRight + 1, Math.round(tag.y - 8), axisWidth - 2, 16);
+        ctx.fill();
+        ctx.fillStyle = CHART_COLORS.tagText;
+        ctx.textAlign = "center";
+        ctx.font = "700 9.5px ui-monospace, monospace";
+        ctx.fillText(tag.label, plotRight + axisWidth / 2, tag.y + 0.5);
         ctx.textAlign = "left";
-        ctx.font = "700 10px ui-monospace, monospace";
-        ctx.fillText(tag.label, plotRight + 4, tag.y + 0.5);
       }
     }
 
