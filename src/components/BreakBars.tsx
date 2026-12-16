@@ -32,3 +32,25 @@ export function BreakBars({ price, levels, small = false, fit = false, pairs = f
     </span>
   );
 }
+
+/** One slim track per ticker: the four levels as ticks (lows red, highs green), the band between them shaded, and the
+ * price as a dot — right of the green ticks = through both highs, left of the red ones = through both lows; the gap
+ * shows how far it has run. Display only. `plain`: on a selected row everything takes the row's text colour. */
+export function LevelTrack({ price, levels, plain = false }: { price: number; levels: BreakLevels; plain?: boolean }) {
+  const marks = (["PDL", "PML", "PMH", "PDH"] as const).flatMap((name) => { const p = levels[name]; return p == null ? [] : [{ name, p, high: name.endsWith("H") }]; });
+  const highs = marks.filter((m) => m.high).map((m) => m.p), lows = marks.filter((m) => !m.high).map((m) => m.p);
+  if (!highs.length || !lows.length) return null;
+  const all = [price, ...highs, ...lows], min = Math.min(...all), max = Math.max(...all), span = Math.max(max - min, 1e-9);
+  const at = (p: number) => 3 + ((p - min) / span) * 94;
+  const top = Math.max(...highs), floor = Math.min(...lows);
+  const side = price > top ? "above" : price < floor ? "below" : "inside";
+  const word = side === "above" ? "above every high" : side === "below" ? "below every low" : "inside the levels";
+  return (
+    <span data-testid="level-track" data-side={side} role="img" aria-label={`Price ${word}`} title={`${marks.map((m) => `${m.name} ${m.p.toFixed(2)}`).join(" · ")} · price ${price.toFixed(2)}, ${word}`} className="relative block h-3 w-full min-w-0">
+      <span aria-hidden className={`absolute inset-x-0 top-1/2 h-px -translate-y-1/2 ${plain ? "bg-on-brand/50" : "bg-muted-foreground/35"}`} />
+      <span aria-hidden style={{ left: `${at(floor)}%`, width: `${at(top) - at(floor)}%` }} className={`absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full ${plain ? "bg-on-brand/35" : "bg-muted-foreground/25"}`} />
+      {marks.map((m) => <span key={m.name} aria-hidden data-tick={m.name} style={{ left: `${at(m.p)}%` }} className={`absolute top-0 h-3 w-0.5 -translate-x-1/2 rounded-full ${plain ? "bg-on-brand" : m.high ? "bg-long" : "bg-short"}`} />)}
+      <span aria-hidden data-dot style={{ left: `${at(price)}%` }} className={`absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 ${plain ? "border-brand bg-on-brand" : `border-card ${side === "above" ? "bg-long" : side === "below" ? "bg-short" : "bg-foreground"}`}`} />
+    </span>
+  );
+}

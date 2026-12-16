@@ -289,3 +289,4 @@
 - [x] EllyD chart: legend and "10-minute candles" note on one line
 - [x] EllyD Session movers: remove the level prices line (PDH … · PMH …) from each row
 - [x] EllyD Session movers: show the 'Above PDH + PMH' read as break bars (loading-pill style)
+- [x] EllyD watchlist rows: simpler level read (one track with the price dot) instead of four bars

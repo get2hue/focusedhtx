@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, Children, useState, type React
 import { type ChartView, clampStretch, clampView, followView, isDefaultView, panView, stretchRange, zoomView, MIN_VIEW_BARS } from "@/lib/chart-view";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Star } from "lucide-react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag, useCrispBox, PageMenu } from "@/components/PageChrome";
-import { BreakBars, type BreakLevels } from "@/components/BreakBars";
+import { BreakBars, LevelTrack, type BreakLevels } from "@/components/BreakBars";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
 import { ChartInvertButton } from "@/components/ChartInvertButton";
 import { INVERT_BG, INVERT_CANDLE, INVERT_LINES, invertEdge, invertY, useChartInvert } from "@/lib/chart-invert";
@@ -945,6 +945,7 @@ function EllyPage() {
                       <span className="text-base font-extrabold tabular-nums">{n}</span><span className={`text-[11px] font-semibold ${watchShow === key ? "text-on-brand" : "text-muted-foreground"}`}>{label}</span>
                     </button>)}
                 </div>
+                <p data-testid="track-key" className="flex items-center justify-center gap-3 border-b border-divider px-2 py-1 text-[10.5px] font-semibold text-muted-foreground"><span><span aria-hidden className="mr-1 inline-block h-2.5 w-0.5 rounded-full bg-short align-[-1px]" />PDL · PML</span><span><span aria-hidden className="mr-1 inline-block h-2.5 w-0.5 rounded-full bg-long align-[-1px]" />PMH · PDH</span><span><span aria-hidden className="mr-1 inline-block size-2 rounded-full bg-foreground align-[-1px]" />price</span></p>
                 <div className="relative min-h-[28rem] flex-1">
                 <div data-testid="watch-scroll" className="absolute inset-0 overflow-y-auto px-2 pb-2">
               {([ ["LONG", etf ? "Bullish ETFs" : "Calls"], ["SHORT", etf ? "Bearish ETFs" : "Puts"], ["SAVED", everyView ? "No side yet" : "Saved tickers"] ] as ["LONG" | "SHORT" | "SAVED", string][]).map(([direction, label]) => {
@@ -970,7 +971,7 @@ function EllyPage() {
                 return <Button key={symbol} variant="ghost" aria-pressed={on} data-testid="watch-row" onClick={() => openChart(symbol)} className={`mb-0.5 grid h-[3.125rem] w-full grid-cols-[minmax(0,1fr)_auto] content-center gap-x-2 gap-y-0.5 overflow-hidden rounded-md px-3 py-1.5 text-left ${on ? "bg-brand text-on-brand hover:bg-brand hover:text-on-brand" : "bg-transparent"}`}>
                   <span className="flex min-w-0 items-center gap-2"><span className="font-bold">{symbol}</span>{st ? <span data-state={st.key} className={`truncate rounded-full px-2 py-px text-[11px] font-bold ${on ? "border border-on-brand text-on-brand" : st.key === "NOW" ? `text-background ${long ? "bg-long" : "bg-short"}` : "border border-pill text-muted-foreground"}`}>{st.word}</span> : <span className={`truncate text-[11px] ${on ? "text-on-brand" : "text-muted-foreground"}`}>{etf ? "" : extras.includes(symbol) ? "Saved" : "Open chart"}</span>}</span>
                   <span className="flex items-baseline gap-1.5 text-right font-semibold tabular-nums">{money(row?.price ?? fund?.price ?? (everyView ? table.get(symbol)?.price : undefined))}<span className={`text-[11px] font-semibold tabular-nums ${on ? "text-on-brand" : change == null ? "" : change >= 0 ? "text-long" : "text-short"}`}>{change != null ? `${change >= 0 ? "+" : ""}${change.toFixed(2)}%` : ""}</span></span>
-                  <span data-testid="watch-bars" title={[gates.map((g) => `${g.ok ? "✓" : "–"} ${g.label}`).join(" · "), away, fund?.name].filter(Boolean).join(" · ")} className="col-span-2 flex h-3 min-w-0 items-center">{levels && barPrice != null && <BreakBars price={barPrice} levels={levels} fit plain={on} />}</span>
+                  <span data-testid="watch-bars" title={[gates.map((g) => `${g.ok ? "✓" : "–"} ${g.label}`).join(" · "), away, fund?.name].filter(Boolean).join(" · ")} className="col-span-2 flex h-3 min-w-0 items-center">{levels && barPrice != null && <LevelTrack price={barPrice} levels={levels} plain={on} />}</span>
                 </Button>;
                   })}</div>}
                   {!shut && (pages > 1 || direction !== "SAVED") && <nav aria-label={`${label} pages`} aria-hidden={pages < 2} className={`flex items-center justify-center gap-3 py-2 ${pages > 1 ? "" : "invisible"}`}>
