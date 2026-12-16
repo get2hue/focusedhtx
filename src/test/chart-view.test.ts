@@ -52,3 +52,13 @@ describe.each([["Focused", inline], ["EllyD", shared as Fns]])("%s chart zoom an
     expect(followView({ startIndex: 15, endIndex: 25 }, day, next)).toEqual({ startIndex: 16, endIndex: 26 });
   });
 });
+
+describe("Combined candle-size changes", () => {
+  it("keeps the relative zoom and position when the new size has fewer candles", () => {
+    const fiveMinute: View = { startIndex: 0, endIndex: 79 }, fifteenMinute: View = { startIndex: 0, endIndex: 25 };
+    const middle = shared.remapView({ startIndex: 19.75, endIndex: 59.25 }, fiveMinute, fifteenMinute);
+    expect(middle.endIndex - middle.startIndex).toBeCloseTo(12.5);
+    expect(middle.startIndex).toBeCloseTo(6.25);
+    expect(shared.remapView({ startIndex: 39.5, endIndex: 79 }, fiveMinute, fifteenMinute)).toEqual({ startIndex: 12.5, endIndex: 25 });
+  });
+});

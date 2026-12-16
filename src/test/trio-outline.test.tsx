@@ -8,7 +8,7 @@ globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {
 
 // Ten wide-bodied candles, alternating up and down.
 const bars = Array.from({ length: 10 }, (_, i) => ({ t: 1_800_000_000 + i * 900, o: 100 + (i % 2 ? 4 : 0), h: 106, l: 98, c: 100 + (i % 2 ? 0 : 4) }));
-const chart = (outline: boolean, candles = bars) => render(<TrioChart title="t" name="n" viewKey="k" bars={candles} empty="none" outline={outline} />).container;
+const chart = (outline: boolean, candles = bars) => render(<TrioChart title="t" name="n" viewKey="k" timeframe={15} bars={candles} empty="none" outline={outline} />).container;
 
 describe("candle outline (the Focused chart)", () => {
   it("draws borders and wicks in the outline colour", () => {

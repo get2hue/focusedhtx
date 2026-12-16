@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useCrispBox } from "@/components/PageChrome";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
 import { chartBackground, DEFAULT_CHART_BG, type ChartBgId } from "@/lib/chart-bg";
-import { clampStretch, clampView, followView, isDefaultView, MIN_VIEW_BARS, panView, stretchRange, zoomView, type ChartView } from "@/lib/chart-view";
+import { clampStretch, clampView, followView, isDefaultView, MIN_VIEW_BARS, panView, remapView, stretchRange, zoomView, type ChartView } from "@/lib/chart-view";
 import { clock, et } from "@/lib/elly/engine";
 
 export type ChartBarLike = { t: number; o: number; h: number; l: number; c: number };
@@ -20,14 +20,14 @@ export type ChartBox = { /** Last candle of a box that has ended: it is drawn ov
 const px = (n: number) => (n >= 1000 ? n.toFixed(1) : n.toFixed(2));
 const TOOL = "h-7 min-w-7 rounded-full border border-border bg-muted px-2.5 text-[12.5px] font-semibold text-muted-foreground hover:text-foreground disabled:opacity-40";
 
-export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [], marks = [], zones = [], zonesOn = false, onZones, bg = DEFAULT_CHART_BG, onBg, box, empty, height, outline = false }: {
-  title: string; /** Short name for the zoom controls, e.g. "SPY Focused". */ name: string; /** A new ticker or candle size returns the chart to its locked whole view. */ viewKey: string;
+export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], levels = [], marks = [], zones = [], zonesOn = false, onZones, bg = DEFAULT_CHART_BG, onBg, box, empty, height, outline = false }: {
+  title: string; /** Short name for the zoom controls, e.g. "SPY Focused". */ name: string; /** A new ticker returns the chart to its locked whole view. */ viewKey: string; /** Candle size: changing it keeps the same relative zoom and position. */ timeframe: number;
   bars: ChartBarLike[]; lines?: ChartLine[]; levels?: ChartLevel[]; marks?: ChartMark[]; zones?: ChartZone[]; /** The zones switch: shown under the chart when `onZones` is given. */ zonesOn?: boolean; onZones?: (() => void) | undefined; /** The bulb: the chart background picked for the page's charts (inside the frame only); shown when `onBg` is given. */ bg?: ChartBgId; onBg?: ((id: ChartBgId) => void) | undefined; box?: ChartBox | undefined; empty: string; /** Chart height in pixels (the page sets it by how many charts share the line). */ height?: number; /** Candle borders and wicks in the outline colour (the Focused chart). */ outline?: boolean;
 }) {
   const [holder, W, snap] = useCrispBox<HTMLDivElement>(420, 200);
   const clip = useId().replace(/[^a-zA-Z0-9]/g, "");
   const [zoomOn, setZoomOn] = useState(false);
-  const [zoom, setZoom] = useState<{ vp: ChartView; def: ChartView } | null>(null);
+  const [zoom, setZoom] = useState<{ vp: ChartView; def: ChartView; timeframe: number } | null>(null);
   const [stretch, setStretch] = useState(1);
   // A picked background brings the colours that read on it, whatever the page's look.
   const { toneCls, surface } = chartBackground(bg);
@@ -50,7 +50,7 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
     return <div ref={holder} className="min-w-0"><p style={{ height: H, ...surface }} className={`grid place-items-center rounded-md border border-chart-frame bg-chart-surface p-5 text-center text-[13.5px] text-muted-foreground ${toneCls}`}>{empty}</p></div>;
   }
   const def: ChartView = { startIndex: 0, endIndex: Math.max(bars.length + 1, 12) - 1 };
-  const view = zoom ? followView(zoom.vp, zoom.def, def) : def;
+  const view = zoom ? (zoom.timeframe === timeframe ? followView(zoom.vp, zoom.def, def) : remapView(zoom.vp, zoom.def, def)) : def;
   const zoomed = !isDefaultView(view, def), span = view.endIndex - view.startIndex;
   const first = Math.max(0, Math.floor(view.startIndex)), end = Math.min(bars.length - 1, Math.ceil(view.endIndex));
   const seen = zoomed && end >= first ? bars.slice(first, end + 1) : bars;
@@ -94,7 +94,7 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
   });
   const boxX = box ? Math.max(0, Math.round(padL + (box.fromI - view.startIndex) * step)) : 0;
   const boxEnd = box?.toI != null ? Math.max(boxX + 1, Math.min(W - padR, Math.round(padL + (box.toI - view.startIndex + 1) * step))) : W - padR;
-  const move = (next: ChartView) => { const vp = clampView(next, def); setZoom(isDefaultView(vp, def) ? null : { vp, def }); };
+  const move = (next: ChartView) => { const vp = clampView(next, def); setZoom(isDefaultView(vp, def) ? null : { vp, def, timeframe }); };
   onWheel.current = (e) => {
     if (!zoomOn || !svgRef.current) return;
     e.preventDefault();

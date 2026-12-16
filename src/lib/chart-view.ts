@@ -37,6 +37,19 @@ export function followView(vp: ChartView | null, oldDef: ChartView | null, newDe
   return clampView({ startIndex: vp.startIndex + shift, endIndex: vp.endIndex + shift }, newDef);
 }
 
+/** A new candle size keeps the same relative zoom and position instead of resetting to the whole chart. */
+export function remapView(vp: ChartView, oldDef: ChartView, newDef: ChartView): ChartView {
+  if (isDefaultView(vp, oldDef)) return { startIndex: newDef.startIndex, endIndex: newDef.endIndex };
+  const oldFull = oldDef.endIndex - oldDef.startIndex, newFull = newDef.endIndex - newDef.startIndex;
+  if (!(oldFull > 0) || !(newFull > 0)) return { startIndex: newDef.startIndex, endIndex: newDef.endIndex };
+  const oldSpan = vp.endIndex - vp.startIndex;
+  const span = Math.max(Math.min(newFull, MIN_VIEW_BARS - 1), Math.min(newFull, newFull * (oldSpan / oldFull)));
+  const centre = ((vp.startIndex + vp.endIndex) / 2 - oldDef.startIndex) / oldFull;
+  const atLeft = Math.abs(vp.startIndex - oldDef.startIndex) < 1e-6, atRight = Math.abs(vp.endIndex - oldDef.endIndex) < 1e-6;
+  const start = atLeft ? newDef.startIndex : atRight ? newDef.endIndex - span : newDef.startIndex + centre * newFull - span / 2;
+  return clampView({ startIndex: start, endIndex: start + span }, newDef);
+}
+
 /** How far the price scale may be stretched (taller candles) or squeezed (flatter candles) by dragging it. */
 export const MIN_STRETCH = 0.25, MAX_STRETCH = 8;
 export function clampStretch(factor: number): number {
