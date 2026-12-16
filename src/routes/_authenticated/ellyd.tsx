@@ -1200,9 +1200,15 @@ function MoverList({ title, list: filtered, gaps, ranges, picked, onOpen, stage,
   // The lines redraw and the top setups move up as each stock's history (days and weeks of it) arrives.
   const [, setHistoryTick] = useState(0);
   const trends = (m: Mover) => { const h = knownMoverHistory(m.symbol); return h ? trendsOf(h, m.price) : null; };
-  const list = orderMovers(filtered);
+  // Tapping a colour in the key lists only the tickers with a line chart of that colour (any of the three); display only.
+  const [hue, setHue] = useState<Trend | null>(null);
+  const ordered = orderMovers(filtered);
+  const hasHue = (m: Mover) => { const t = trends(m); return t ? t.m15 === hue || t.h1 === hue || t.h4 === hue : false; };
+  const list = hue ? ordered.filter(hasHue) : ordered;
+  const waiting = hue ? ordered.filter((m) => !knownMoverHistory(m.symbol)).length : 0;
   const per = ELLY_CONFIG.moversPerPage, pages = Math.max(1, Math.ceil(list.length / per)), at = Math.min(page, pages - 1);
-  const loadKey = [...new Set([...filtered.slice(0, MOVER_HISTORY.rankCount), ...list.slice(at * per, at * per + per)].map((m) => m.symbol))].join(",");
+  // A colour filter has to read every row's three lines, so it loads them all; otherwise only the ranked and shown rows.
+  const loadKey = [...new Set([...(hue ? filtered : filtered.slice(0, MOVER_HISTORY.rankCount)), ...list.slice(at * per, at * per + per)].map((m) => m.symbol))].join(",");
   useEffect(() => {
     if (!loadKey) return;
     let live = true;
@@ -1213,8 +1219,12 @@ function MoverList({ title, list: filtered, gaps, ranges, picked, onOpen, stage,
   return (
     <div className="grid content-start gap-1">
       <div className="flex items-center border-b border-divider text-xs font-semibold text-muted-foreground"><div className={`grid min-w-0 flex-1 items-center gap-3 px-1 py-2 ${COLS}`}><span>#</span><span className="max-sm:col-span-3">Ticker</span><span className="text-center max-sm:col-start-2">15min</span><span className="text-center">1hr</span><span className="text-center">4hr</span><span className="hidden text-right sm:block">Levels</span></div><span aria-hidden className="w-9 shrink-0" /></div>
-      <p className="pt-1 text-xs text-muted-foreground"><span className="font-semibold text-long">Green</span> bullish · <span className="font-semibold text-short">Red</span> bearish · <span className="font-semibold text-brand">Orange</span> neither. All three the same colour moves a ticker to the top; mixed ones stay listed below.</p>
-      {list.length === 0 && <p className="py-2 text-[13.5px] text-muted-foreground">No matching {title.toLowerCase()} tickers.</p>}
+      <div role="group" aria-label="Show line charts by colour" className="flex flex-wrap items-center gap-1.5 pt-1.5 text-xs text-muted-foreground">
+        {([["UP", "Green", "bullish", "text-long", "bg-long"], ["DOWN", "Red", "bearish", "text-short", "bg-short"], ["FLAT", "Orange", "neither", "text-brand", "bg-brand"]] as const).map(([key, name, word, text, fill]) =>
+          <button key={key} type="button" aria-pressed={hue === key} title={hue === key ? "Show every ticker again" : `Show only tickers with a ${name.toLowerCase()} (${word}) line chart`} onClick={() => { setHue(hue === key ? null : key); setPage(0); }} className={`rounded-full border px-2.5 py-1 font-semibold ${hue === key ? `border-transparent ${fill} text-on-brand` : "border-pill bg-card hover:bg-muted"}`}><span className={hue === key ? "" : text}>{name}</span> {word}</button>)}
+        <span data-testid="hue-note" className="min-w-0 truncate">{hue ? `${list.length} with ${hue === "UP" ? "a green" : hue === "DOWN" ? "a red" : "an orange"} line${waiting ? ` · checking ${waiting} more…` : ""}` : "Tap a colour to list its line charts. All three the same colour leads."}</span>
+      </div>
+      {list.length === 0 && <p className="py-2 text-[13.5px] text-muted-foreground">{hue && waiting ? "Checking the line charts…" : `No matching ${title.toLowerCase()} tickers.`}</p>}
       <ol className="divide-y divide-divider">
         {list.slice(at * per, at * per + per).map((m, index) => {
           const up = m.dir === "LONG", tone = up ? "text-long" : "text-short", history = knownMoverHistory(m.symbol), t = trends(m), agreed = alignedDir(t), top = agreed !== null;
@@ -1306,7 +1316,7 @@ function MoverLine({ symbol, points: pts, frame, trend, bg, tall = false }: { sy
           <title>{symbol} {frame === "m15" ? "15-minute closes from the latest session's opening price" : frame === "h1" ? "hourly closes over about the last two weeks" : "4-hour closes over the last month"}, regular sessions only, ending at the newest price — {word}; dashed line is the range midpoint.</title>
           <line x1={4} x2={W - 4} y1={midY} y2={midY} strokeDasharray="5 5" strokeWidth={1} shapeRendering="crispEdges" className="stroke-muted-foreground/50" />
           <path d={pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(" ")} fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" shapeRendering="geometricPrecision" className={trend === "UP" ? "stroke-long" : trend === "DOWN" ? "stroke-short" : "stroke-brand"} />
-          {<rect data-frame-outline x={0.5} y={0.5} width={W - 1} height={H - 1} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />}
+          {<rect data-frame-outline x={1} y={1} width={W - 2} height={H - 2} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />}
         </svg>
       )}
     </span>
