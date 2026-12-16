@@ -5,10 +5,11 @@ import { describe, expect, it } from "vitest";
 // The dashboard is one standalone HTML file, so the rule is read straight out of it.
 const html = readFileSync(resolve(process.cwd(), "dashboard/team2trading-dashboard.html"), "utf8");
 const source = html.split("/*15M_TIMER_START*/")[1]?.split("/*15M_TIMER_END*/")[0] ?? "";
-const { secondsTo15mClose, secondsToNextRefresh, lastRefreshSlot } = new Function(
-  `${source}; return { secondsTo15mClose, secondsToNextRefresh, lastRefreshSlot };`,
+const { secondsTo15mClose, candleCloseSoon, secondsToNextRefresh, lastRefreshSlot } = new Function(
+  `${source}; return { secondsTo15mClose, candleCloseSoon, secondsToNextRefresh, lastRefreshSlot };`,
 )() as {
   secondsTo15mClose: (minOfDay: number, second: number) => number | null;
+  candleCloseSoon: (left: number | null) => boolean;
   secondsToNextRefresh: (nowMs: number, refreshSec: number) => number;
   lastRefreshSlot: (nowMs: number, refreshSec: number) => number;
 };
@@ -23,6 +24,19 @@ describe("15-minute candle countdown", () => {
   it("shows nothing outside the regular session", () => {
     expect(secondsTo15mClose(9 * 60 + 29, 59)).toBeNull();
     expect(secondsTo15mClose(16 * 60, 0)).toBeNull();
+  });
+
+  it("turns the countdown pill red at exactly 30 seconds, not before", () => {
+    expect(candleCloseSoon(31)).toBe(false);
+    expect(candleCloseSoon(30)).toBe(true);
+    expect(candleCloseSoon(0)).toBe(true);
+    expect(candleCloseSoon(null)).toBe(false);
+  });
+
+  it("clears the red warning when the next 15-minute countdown begins", () => {
+    const nextCountdown = secondsTo15mClose(12 * 60 + 45, 0);
+    expect(nextCountdown).toBe(900);
+    expect(candleCloseSoon(nextCountdown)).toBe(false);
   });
 });
 

@@ -82,12 +82,19 @@ it("puts the candle-close countdown in the card header, not inside the chart", (
   const header = between('<header class="p-head">', "        </header>");
   const chart = between('<div class="chart-box" data-el="chartBox">', '<div class="chart-foot">');
   expect(header).toContain('class="candle-timer"');
-  expect(header).toContain("<span>15m close</span>");
+  expect(header).toContain("<span>15m</span>");
   expect(chart).not.toContain('class="candle-timer"');
   expect(html).toContain(".candle-timer { position: static; grid-column: 3; grid-row: 2;");
+  expect(html).toContain("grid-template-rows: minmax(0, 1fr) auto auto; align-items: baseline; align-content: stretch; height: 100%; gap: 0 8px; container-type: inline-size;");
+  expect(html).toContain("@container (max-width: 420px) { .p-head .p-change .change-dollar { display: none; } }");
 });
 
-it("draws the ticker symbol as a centred watermark at exactly 15% opacity", () => {
+it("makes the 30-second countdown warning solid red", () => {
+  expect(html).toContain(".candle-timer.soon { background: var(--down); color: var(--on-text); border-color: var(--down); }");
+  expect(html).toContain(".candle-timer.soon strong { color: inherit; }");
+});
+
+it("draws the ticker symbol as a centred watermark at exactly 7% opacity", () => {
   const source = between("  function drawTickerWatermark", "\n  function renderChart");
   const makeDrawer = new Function("CHART_COLORS", `${source}; return drawTickerWatermark;`) as (colors: { axisText: string }) => (
     ctx: Record<string, unknown>, symbol: string, m: { plotLeft: number; plotTop: number; plotWidth: number; plotHeight: number },
@@ -97,6 +104,6 @@ it("draws the ticker symbol as a centred watermark at exactly 15% opacity", () =
   let drawn: { text: string; x: number; y: number; alpha: number } | null = null;
   ctx["fillText"] = (text: string, x: number, y: number) => { drawn = { text, x, y, alpha: ctx["globalAlpha"] as number }; };
   draw(ctx, "SPY", { plotLeft: 0, plotTop: 0, plotWidth: 300, plotHeight: 240 });
-  expect(drawn).toEqual({ text: "SPY", x: 150, y: 120, alpha: 0.15 });
+  expect(drawn).toEqual({ text: "SPY", x: 150, y: 120, alpha: 0.07 });
   expect(ctx["fillStyle"]).toBe("#123456");
 });

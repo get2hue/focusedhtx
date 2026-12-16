@@ -397,8 +397,8 @@
   .chart-empty.hidden { display: none; }
   .candle-timer { position: static; grid-column: 3; grid-row: 2; justify-self: end; align-self: center; display: inline-flex; align-items: baseline; gap: 5px; padding: 3px 8px; border-radius: 999px; background: var(--overlay); border: 1px solid var(--pill-border); box-shadow: var(--shadow); font-size: 11px; font-weight: 600; color: var(--text-muted); white-space: nowrap; pointer-events: none; }
   .candle-timer strong { font-size: 13px; color: var(--text); font-variant-numeric: tabular-nums; }
-  .candle-timer.soon { background: var(--ready-bg); color: var(--ready); }
-  .candle-timer.soon strong { color: var(--ready); }
+  .candle-timer.soon { background: var(--down); color: var(--on-text); border-color: var(--down); }
+  .candle-timer.soon strong { color: inherit; }
   .candle-timer[hidden] { display: none; }
   .chart-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-top: -6px; }
   .tf-tabs { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 3px; box-shadow: var(--shadow); }
@@ -700,7 +700,7 @@
   .decision .d-stat-sub:empty { display: none; }
   .decision[data-pending] { min-height: 34px; }
   /* Short card head: name with the break tag beside it, price and the day's change on one line. */
-  .p-head, .view-grid .p-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: none; align-items: baseline; gap: 0 8px; }
+  .p-head, .view-grid .p-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto auto; align-items: baseline; align-content: stretch; height: 100%; gap: 0 8px; container-type: inline-size; }
   .p-head > div:first-child { display: contents; }
   .p-sym { grid-column: 1 / 3; grid-row: 1; min-width: 0; }
   .p-badges, .view-grid .p-badges { grid-column: 3; grid-row: 1; }
@@ -709,7 +709,8 @@
   .p-head:has(.candle-timer[hidden]) .p-change { grid-column: 2 / 4; }
   .p-fresh { grid-column: 1 / -1; grid-row: 3; }
   .p-price, .view-grid .p-price, .view-compact .p-price { font-size: 22px; line-height: 1.15; }
-  .p-change { font-size: 12.5px; }
+  .p-change { font-size: 12.5px; white-space: nowrap; }
+  @container (max-width: 420px) { .p-head .p-change .change-dollar { display: none; } }
   .p-fresh { margin-top: 1px; }
   .p-badges, .view-grid .p-badges { flex: 0 0 auto; }
   /* Timeframes and the bulb share one row. */
@@ -1239,6 +1240,9 @@
   function secondsTo15mClose(minOfDay, second) {
     if (minOfDay < 570 || minOfDay >= 960) return null;
     return (15 - (minOfDay % 15)) * 60 - second;
+  }
+  function candleCloseSoon(left) {
+    return left !== null && left <= 30;
   }
   // Prices are pulled a few seconds after each 15-minute candle closes (:00, :15, :30, :45), so the
   // closed candle is already in the feed. Longer intervals (30 min, 1 hr) land on the same closes.
@@ -2443,12 +2447,12 @@
     return analysis.series[settings.filters.gap ? `${tf}+pm` : tf] || analysis.series[tf];
   }
 
-  // A quiet ticker watermark sits behind every zone, line and candle at exactly 15% opacity.
+  // A quiet ticker watermark sits behind every zone, line and candle at exactly 7% opacity.
   function drawTickerWatermark(ctx, symbol, m) {
     if (!symbol) return;
     const fontSize = Math.max(18, Math.min(88, m.plotWidth / Math.max(2.4, symbol.length * 0.75), m.plotHeight * 0.32));
     ctx.save();
-    ctx.globalAlpha = 0.15;
+    ctx.globalAlpha = 0.07;
     ctx.fillStyle = CHART_COLORS.axisText;
     ctx.font = `800 ${fontSize}px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif`;
     ctx.textAlign = "center";
@@ -3757,7 +3761,7 @@
             <span class="live-pin" data-el="livePin" style="display:none">Real-time</span>
             <span class="session-badge" data-el="sessionBadge" style="display:none">Market closed</span>
           </div>
-          <div class="candle-timer" data-el="timer" role="timer" aria-label="${sym} time until the 15-minute candle closes" hidden><span>15m close</span><strong data-el="timerVal">–</strong></div>
+          <div class="candle-timer" data-el="timer" role="timer" aria-label="${sym} time until the 15-minute candle closes" hidden><span>15m</span><strong data-el="timerVal">–</strong></div>
         </header>
 
         <section class="decision" data-pending data-el="decision" aria-label="${sym} what to do now">
@@ -4142,9 +4146,9 @@
     const hasPrior = a.priorClose != null && a.priorClose > 0;
     const chg = hasPrior ? dispPrice - a.priorClose : 0;
     const isUp = chg >= 0;
-    const chgText = hasPrior
-      ? `${isUp ? "+" : "−"}$${Math.abs(chg).toFixed(2)} (${isUp ? "+" : "−"}${Math.abs((chg / a.priorClose) * 100).toFixed(2)}%)`
-      : "";
+    const dollarText = hasPrior ? `${isUp ? "+" : "−"}$${Math.abs(chg).toFixed(2)}` : "";
+    const pctText = hasPrior ? `${isUp ? "+" : "−"}${Math.abs((chg / a.priorClose) * 100).toFixed(2)}%` : "";
+    const chgText = hasPrior ? `${dollarText} (${pctText})` : "";
     const dec = deriveDecision(a, dispPrice);
     t.decision = dec;
     if (t.watch) {
@@ -4162,7 +4166,7 @@
     t.dirty = false;
     if (d.name.textContent !== t.name) d.name.textContent = t.name;
     d.price.textContent = `$${fmtPrice(dispPrice)}`;
-    d.change.innerHTML = hasPrior ? `<span class="${isUp ? "up" : "down"}">${chgText}</span> <span class="muted">Today</span>` : "&nbsp;";
+    d.change.innerHTML = hasPrior ? `<span class="${isUp ? "up" : "down"}"><span class="change-dollar">${dollarText}</span> (${pctText})</span>` : "&nbsp;";
     // Market/feed status is already in the top bar; the card keeps only its break tag.
     d.livePin.style.display = "none";
     d.sessionBadge.style.display = "none";
@@ -4253,7 +4257,7 @@
     t.dom.timer.hidden = !open;
     if (!open) return;
     t.dom.timerVal.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
-    t.dom.timer.classList.toggle("soon", left <= 60);
+    t.dom.timer.classList.toggle("soon", candleCloseSoon(left));
   }
 
   // Last-updated line on each card; turns into a warning when that ticker's prices stop refreshing.
