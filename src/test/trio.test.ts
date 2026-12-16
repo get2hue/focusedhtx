@@ -252,15 +252,15 @@ describe("Combined Potter intraday box", () => {
   const bars = ([[253.33,254.13,253.10,253.76],[253.79,254.00,252.62,253.35],[253.33,253.99,252.72,253.46],[253.41,256.24,250.74,255.73],[255.76,256.49,254.10,254.28],[254.30,255.52,253.29,253.41],[253.38,253.76,250.69,251.85],[251.89,254.69,251.69,254.13],[254.13,255.88,253.72,254.05],[254.05,254.45,253.09,253.26],[253.28,254.00,252.30,253.95],[253.69,253.90,253.11,253.27],[253.48,254.50,253.27,254.45],[254.52,254.70,254.33,254.69],[254.55,254.55,253.67,253.89],[253.96,254.59,253.82,254.47],[254.31,257.69,254.25,257.09],[257.15,258.15,256.99,258.00],[258.11,259.52,255.35,255.58],[255.62,256.36,253.53,253.79],[253.77,255.65,253.74,254.41],[254.42,254.61,253.37,253.76],[253.73,255.20,253.26,253.33],[253.31,254.80,252.60,253.78],[253.76,254.36,250.82,250.86],[250.84,251.74,250.60,251.49],[251.43,251.49,250.82,250.98],[251.40,251.73,250.02,250.02],[251.72,252.43,251.50,252.06],[251.93,252.00,250.90,251.20],[251.09,251.68,251.03,251.04],[251.35,252.60,250.90,251.91],[251.90,252.40,251.00,251.56],[251.41,251.55,246.02,246.13]] as const).map(([o, h, l, c], i) => ({ t: i * 3600, o, h, l, c }));
   const overnight = (cfg = POTTER_CONFIG) => findStructures(bars, cfg).find((s) => s.kind === "BOX" && s.startI >= 26);
   it("boxes the consolidation after the clean move, counted from the move's end to the break", () => {
-    const box = overnight({ ...POTTER_CONFIG, spanFromImpulse: true });
+    const box = overnight();
     expect(box).toBeDefined();
     expect(box!.floor).toBeCloseTo(250.02);
     expect(box!.top).toBeCloseTo(252.06);
     expect(box!.impulse?.dir).toBe(-1);
     expect(box!.brokeDir).toBe(-1);
   });
-  it("leaves the Potter page's own rule alone", () => {
-    expect(POTTER_CONFIG.spanFromImpulse).toBe(false);
-    expect(overnight()).toBeUndefined();
+  it("is the Potter page's rule too; first bounce to last alone is too short for this box", () => {
+    expect(POTTER_CONFIG.spanFromImpulse).toBe(true);
+    expect(overnight({ ...POTTER_CONFIG, spanFromImpulse: false })).toBeUndefined();
   });
 });

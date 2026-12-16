@@ -49,8 +49,8 @@ export const POTTER_CONFIG = {
   minSpaceHeights: 0.5,
   /** A consolidation spans at least this many candles from its first bounce to its last. */
   minBoxBars: 6,
-  /** Off: that span runs from the first bounce to the last. On: from the end of the impulse to the last candle inside the box before it broke, so a tight consolidation with few waves still counts (Combined's Potter chart turns it on). */
-  spanFromImpulse: false as boolean,
+  /** Off: that span runs from the first bounce to the last. On: from the end of the impulse to the last candle inside the box before it broke, so a tight consolidation with few waves still counts (the Potter page and Combined's Potter chart share it). */
+  spanFromImpulse: true as boolean,
   /** ...and ending within this many candles before the first bounce. */
   impulseLookback: 20,
   standardContacts: 3,

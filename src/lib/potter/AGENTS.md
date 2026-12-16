@@ -24,3 +24,5 @@
 - Dec 14 spec ("Build a scanner dashboard…", supersedes older numbers above): a setup needs untouched space beyond a wall (`requireUntouchedSpace`; `Impulse.filled` is measured up to the break, not after it); the stop is the wall itself (`stopRoomAtr` 0); Target 1 is the midpoint to the space end with `trimPct` 60 (playbook 50-70%); every signal carries `flip` (the standing plan from the opposite wall) and `spaceSide` / `spaceEnd`. No DTE, sizing or touch minimum is in the source: label such values as the page's or the user's own. Why: the user's "EXACTLY as specified" brief; replay 796 to 487 setups on 301 stocks.
 
 Potter page rules (board, colours) moved to `src/routes/_authenticated/AGENTS.md`; the batch-download rule moved to `src/routes/api/public/AGENTS.md`.
+
+- `spanFromImpulse` is on (Dec 16): `minBoxBars` counts from the impulse's end to the last candle inside the box, on the Potter page and Combined alike. Why: the user chose one box rule for both after AMZN's overnight 1H box went undrawn; a 48-stock test moved 4 setups.

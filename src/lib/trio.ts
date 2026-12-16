@@ -205,8 +205,8 @@ export function newestStructure(structures: readonly Structure[], pick: Structur
   if (!best || best === pick) return null;
   return !pick || !pick.impulse || best.lastContactI > pick.lastContactI ? best : null;
 }
-/** Combined's Potter chart reads intraday consolidations too: a box lasts from its impulse to its break. */
-const CHART_CFG: PotterConfig = { ...POTTER_CONFIG, spanFromImpulse: true };
+/** Combined's Potter chart reads the engine with the Potter page's own rules, so both show the same boxes. */
+const CHART_CFG: PotterConfig = POTTER_CONFIG;
 /** Candles of `minutes` with their closing time, cut as the Potter engine cuts its own. */
 export function potterBars(bars: readonly Bar[], minutes: number): TfBar[] {
   const sec = minutes * 60, out: TfBar[] = [];
