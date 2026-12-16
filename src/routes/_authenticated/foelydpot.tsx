@@ -55,7 +55,7 @@ const money = (n: number | null | undefined) => (n == null || !Number.isFinite(n
 const isMarketLive = () => { const n = et(Date.now() / 1000); return n.dow >= 1 && n.dow <= 5 && n.min >= ELLY_CONFIG.pmStart && n.min < ELLY_CONFIG.close; };
 const read = (key: string): unknown => { try { return JSON.parse(window.localStorage.getItem(key) ?? "null"); } catch { return null; } };
 const save = (key: string, value: unknown) => { try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage is optional */ } };
-const chip = (on: boolean) => `rounded-full px-2.5 py-1 text-[12.5px] font-semibold tabular-nums ${on ? "bg-brand text-on-brand" : "bg-muted text-muted-foreground hover:text-foreground"}`;
+const chip = (on: boolean, compact = false) => `rounded-full ${compact ? "min-w-0 px-1 text-[12px]" : "px-2.5 text-[12.5px]"} py-1 font-semibold tabular-nums ${on ? "bg-brand text-on-brand" : "bg-muted text-muted-foreground hover:text-foreground"}`;
 
 function TrioPage() {
   const [dark, toggleTheme] = usePageTheme();
@@ -300,21 +300,22 @@ function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZ
 }
 
 function ChartCard({ name, panel, size, onSize, onClose, read, facts, legend, children, ext = false }: { name: string; panel: Panel; size: number; /** Closes this chart so the others grow; absent on a phone and on the last open chart. */ onClose: ((panel: Panel) => void) | undefined; /** Candles also trade before and after the session (Potter). */ ext?: boolean; onSize: (panel: Panel, m: number) => void; read: string; facts: string; legend: ReactNode; children: ReactNode }) {
+  const many = TRIO[panel].choices.length > 4;
   return (
     <section aria-label={`${name} chart`} data-panel={panel} className="grid min-w-0 content-start gap-1.5 rounded-lg border border-edge bg-card p-2 shadow-box md:gap-2 md:p-2.5">
       {/* Phones: the tab bar already names the chart, so the candle sizes and the countdown share one line. */}
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:flex md:justify-between">
         <h3 className="hidden text-[16px] font-bold md:block">{name}</h3>
-        <div role="group" aria-label={`${name} candle size`} className="flex min-w-0 gap-1 overflow-x-auto md:hidden">
-          {TRIO[panel].choices.map((m) => <button key={m} type="button" aria-pressed={size === m} aria-label={sizeWord(m)} title={sizeWord(m)} onClick={() => onSize(panel, m)} className={`shrink-0 ${chip(size === m)}`}>{TRIO[panel].choices.length > 4 ? sizeWord(m).replace(" min", "m").replace(" hr", "h") : sizeWord(m)}</button>)}
+        <div role="group" aria-label={`${name} candle size`} className={many ? "grid min-w-0 grid-cols-6 gap-1 md:hidden" : "flex min-w-0 gap-1 overflow-x-auto md:hidden"}>
+          {TRIO[panel].choices.map((m) => <button key={m} type="button" aria-pressed={size === m} aria-label={sizeWord(m)} title={sizeWord(m)} onClick={() => onSize(panel, m)} className={`${many ? "" : "shrink-0"} ${chip(size === m, many)}`}>{many ? sizeWord(m).replace(" min", "m").replace(" hr", "h") : sizeWord(m)}</button>)}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <Countdown minutes={size} ext={ext} />
           {onClose && <button type="button" aria-label={`Close ${name} chart`} title={`Close ${name} · reopen it from Charts at the top`} onClick={() => onClose(panel)} className="grid size-7 place-items-center rounded-full bg-muted text-muted-foreground hover:text-foreground"><X className="size-4" aria-hidden /></button>}
         </div>
       </div>
-      <div role="group" aria-label={`${name} candle size`} className="hidden min-w-0 gap-1 overflow-x-auto md:flex">
-        {TRIO[panel].choices.map((m) => <button key={m} type="button" aria-pressed={size === m} aria-label={sizeWord(m)} title={sizeWord(m)} onClick={() => onSize(panel, m)} className={`shrink-0 ${chip(size === m)}`}>{TRIO[panel].choices.length > 4 ? sizeWord(m).replace(" min", "m").replace(" hr", "h") : sizeWord(m)}</button>)}
+      <div role="group" aria-label={`${name} candle size`} className={many ? "hidden min-w-0 grid-cols-6 gap-1 md:grid" : "hidden min-w-0 gap-1 overflow-x-auto md:flex"}>
+        {TRIO[panel].choices.map((m) => <button key={m} type="button" aria-pressed={size === m} aria-label={sizeWord(m)} title={sizeWord(m)} onClick={() => onSize(panel, m)} className={`${many ? "" : "shrink-0"} ${chip(size === m, many)}`}>{many ? sizeWord(m).replace(" min", "m").replace(" hr", "h") : sizeWord(m)}</button>)}
       </div>
       <p data-testid={`${panel}-read`} title={read} className="min-h-[1.3em] text-[13px] font-semibold leading-[1.3] md:h-[2.6em] md:overflow-hidden">{read}</p>
       {children}
