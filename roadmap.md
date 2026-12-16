@@ -240,3 +240,4 @@
 - [ ] Focused: repair the header layout across all cards and consolidate the price/change wording.
 - [ ] Focused: reset the red countdown warning when the next 15-minute countdown begins.
 - [ ] Focused: make every folded trade line a useful, unambiguous quick-decision summary.
+- [ ] All charts: slim the oversized right-hand level-label column, in height and width, so candles regain useful space.

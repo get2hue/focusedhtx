@@ -543,7 +543,7 @@ function BoxChart({ s, dark, bg, onBg }: { s: Signal; dark: boolean; bg: ChartBg
   const [holder, W, snap] = useCrispBox<HTMLDivElement>(600);
   const { toneCls, surface } = chartBackground(bg);
   const outlined = outlinedCandles(dark, bg);
-  const H = 340, padR = 92, padY = 24;
+  const H = 340, padR = 80, padY = 24;
   const imp = s.box.impulse;
   const start = Math.max(0, Math.min((imp ? Math.min(imp.fromI, s.box.startI) : s.box.startI) - 4, s.bars.length - 40));
   const bars = s.bars.slice(start);
@@ -564,7 +564,8 @@ function BoxChart({ s, dark, bg, onBg }: { s: Signal; dark: boolean; bg: ChartBg
   const x = (i: number) => (i + 0.5) * step;
   const boxX = Math.max(0, s.box.startI - start) * step;
   // Price labels on the right never sit on top of each other.
-  const labels = [...visibleLines.map((l) => ({ text: `${l.label} ${price(l.p)}`, at: y(l.p), cls: l.cls })), ...(stopIsCb ? [] : [{ text: `CB ${price(s.cb)}`, at: y(s.cb), cls: "fill-foreground" }])].sort((a, b) => a.at - b.at);
+  const shortLabel = (label: string) => label === "Trigger" ? "Entry" : label === "Stop = CB" ? "Out/CB" : label === "Stop" ? "Out" : label === "Final" ? "T2" : label;
+  const labels = [...visibleLines.map((l) => ({ text: `${shortLabel(l.label)} ${price(l.p)}`, at: y(l.p), cls: l.cls })), ...(stopIsCb ? [] : [{ text: `CB ${price(s.cb)}`, at: y(s.cb), cls: "fill-foreground" }])].sort((a, b) => a.at - b.at);
   for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 12) labels[i]!.at = labels[i - 1]!.at + 12;
   return (
     <div className="grid min-w-0 gap-1.5">
@@ -606,7 +607,7 @@ function BoxChart({ s, dark, bg, onBg }: { s: Signal; dark: boolean; bg: ChartBg
           <line x1={0} x2={W - padR} y1={Math.round(y(l.p)) + 0.5} y2={Math.round(y(l.p)) + 0.5} strokeWidth={1} strokeDasharray="2 3" shapeRendering="crispEdges" />
         </g>
       ))}
-      {labels.map((l) => <text key={l.text} x={W - padR + 4} y={l.at + 3} stroke="none" className={`text-[10px] font-semibold ${l.cls.replace(/stroke-\S+\s*/, "")}`}>{l.text}</text>)}
+      {labels.map((l) => <text key={l.text} x={W - padR + 4} y={l.at + 3} stroke="none" className={`text-[9.5px] font-semibold ${l.cls.replace(/stroke-\S+\s*/, "")}`}>{l.text}</text>)}
       <rect data-frame x={0.5} y={0.5} width={W - 1} height={H - 1} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />
     </svg>
     </div>

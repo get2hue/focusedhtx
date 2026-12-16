@@ -17,11 +17,11 @@ export function SetupChart({ s, now, levels, dark, bg, onBg, height = 380 }: { s
   const outlined = outlinedCandles(dark, bg);
   const bars = s.bars;
   if (bars.length < 2) return <p style={surface} className={`grid h-40 place-items-center rounded-md border border-chart-frame bg-chart-surface text-[13px] text-muted-foreground ${toneCls}`}>No candles for this setup yet.</p>;
-  const H = height, padR = W < 420 ? 86 : 100, padTop = 16, padBottom = 20;
-  const calls = s.side === "Calls", fired = s.status === "TRIGGERED", entry = entryAt(s);
+  const H = height, padR = 78, padTop = 16, padBottom = 20;
+  const fired = s.status === "TRIGGERED", entry = entryAt(s);
   const sameStop = Math.abs(s.stop - entry) < 1e-9;
   const marks = [
-    { key: "in", p: entry, label: sameStop ? "In / out" : fired ? "In" : calls ? "Above" : "Below", cls: "stroke-brand fill-brand" },
+    { key: "in", p: entry, label: sameStop ? "In/out" : fired ? "In" : "Entry", cls: "stroke-brand fill-brand" },
     ...(sameStop ? [] : [{ key: "stop", p: s.stop, label: "Out", cls: "stroke-short fill-short" }]),
     ...(s.t1 == null ? [] : [{ key: "t1", p: s.t1, label: "T1", cls: "stroke-long fill-long" }]),
     ...(s.t2 == null ? [] : [{ key: "t2", p: s.t2, label: "T2", cls: "stroke-long fill-long" }]),
@@ -78,8 +78,8 @@ export function SetupChart({ s, now, levels, dark, bg, onBg, height = 380 }: { s
           {marks.map((m) => !frame.off[m.key] && <line key={m.key} data-mark={m.key} x1={0} x2={plotW} y1={Math.round(y(m.p)) + 0.5} y2={Math.round(y(m.p)) + 0.5} strokeWidth={m.key === "in" ? 1.5 : 1} strokeDasharray={m.key === "now" ? "1 3" : m.key === "in" ? undefined : "4 3"} shapeRendering="crispEdges" className={m.cls} />)}
           <line x1={plotW + 0.5} x2={plotW + 0.5} y1={0} y2={H - padBottom} strokeWidth={1} className="stroke-border" />
           {marks.map((m, i) => (
-            <text key={m.key} data-label={m.key} x={plotW + 6} y={Math.round(labelY[i]!) + 4} stroke="none" className={`text-[11px] font-bold tabular-nums ${m.cls.replace(/stroke-\S+\s*/, "")}`}>
-              {m.label} {price(m.p)}{frame.off[m.key] === "above" ? " ↑" : frame.off[m.key] === "below" ? " ↓" : ""}
+            <text key={m.key} data-label={m.key} x={plotW + 5} y={Math.round(labelY[i]!) + 4} stroke="none" className={`text-[10px] font-bold tabular-nums ${m.cls.replace(/stroke-\S+\s*/, "")}`}>
+              {frame.off[m.key] ? `${frame.off[m.key] === "above" ? "↑" : "↓"} ${price(m.p)}` : `${m.label} ${price(m.p)}`}
             </text>
           ))}
           {ticks.map((i, k) => bars[i] && <text key={i} x={k === 0 ? 4 : k === 1 ? Math.round(x(i)) : plotW - 4} y={H - 6} textAnchor={k === 0 ? "start" : k === 1 ? "middle" : "end"} className="fill-muted-foreground text-[10px] font-semibold">{dayWord(bars[i]!.t, intraday)}</text>)}

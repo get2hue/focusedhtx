@@ -6,7 +6,7 @@ const html = readFileSync(resolve(process.cwd(), "dashboard/team2trading-dashboa
 const source = html.split("/*ENTRY_CARD_START*/")[1]?.split("/*ENTRY_CARD_END*/")[0] ?? "";
 type Entry = { dir: string; status: string; entryTs: number; entryPrice: number; entryLabel: string; targetPrice: number; riskPrice: number; riskLabel: string };
 type Analysis = { entries: Entry[]; sessionClosed: boolean; curEmas: { ema13: number } };
-type Decision = { tone: string; kind: string; title: string; text: string; stats: { label: string; value: string; sub?: string }[] };
+type Decision = { tone: string; kind: string; title: string; text: string; stats: { label: string; value: string; sub?: string }[]; folded?: { title: string; text: string } | null };
 const deriveDecision = new Function("fmtPrice", `${source}; return deriveDecision;`)((n: number) => n.toFixed(2)) as (a: Analysis) => Decision;
 const entry: Entry = { dir: "LONG", status: "OPEN", entryTs: 100, entryPrice: 734.59, entryLabel: "13:08", targetPrice: 740, riskPrice: 733, riskLabel: "13:10" };
 const analysis = (entries: Entry[], sessionClosed = false): Analysis => ({ entries, sessionClosed, curEmas: { ema13: 734 } });
@@ -37,6 +37,22 @@ describe("single-direction entry card", () => {
   });
   it("says how far the target is", () => {
     expect(deriveDecision(analysis([entry])).stats[1]).toMatchObject({ label: "Target", value: "740.00", sub: "0.74% away" });
+  });
+  it("puts the current action first on a folded closed trade", () => {
+    const shortGain = deriveDecision(analysis([{ ...entry, dir: "SHORT", status: "INVALIDATED", riskPrice: 733 }]));
+    expect(shortGain.folded).toEqual({
+      title: "No open trade",
+      text: "Last short: gain, +$1.59 · Wait for a new 15m break + pullback.",
+    });
+    const target = deriveDecision(analysis([{ ...entry, status: "AT TARGET" }]));
+    expect(target.folded).toEqual({
+      title: "No open trade",
+      text: "Last long: target hit, +$5.41 · Wait for a new 15m break + pullback.",
+    });
+  });
+  it("keeps live and never-entered cards out of the closed-trade summary", () => {
+    expect(deriveDecision(analysis([entry])).folded).toBeNull();
+    expect(deriveDecision(analysis([])).folded).toBeUndefined();
   });
   it("shows no directional prices when there is no entry", () => {
     expect(deriveDecision(analysis([])).stats).toEqual([]);

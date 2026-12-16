@@ -1546,7 +1546,7 @@ function LevelsChart({ a, extra, dark, bg, onBg }: { a: Analysis; extra?: Analys
     window.addEventListener("resize", fit);
     return () => { ro.disconnect(); window.removeEventListener("resize", fit); };
   }, []);
-  const H = W < 640 ? 440 : 600, padR = 78, padY = 22, padL = W < 640 ? 10 : 20;
+  const H = W < 640 ? 440 : 600, padR = 64, padY = 22, padL = W < 640 ? 10 : 20;
   const bars = a.candles;
   // The chart starts locked on the whole day; unlocking allows zoom and pan inside today's candles only.
   const [zoomOn, setZoomOn] = useState(false);
@@ -1589,7 +1589,7 @@ function LevelsChart({ a, extra, dark, bg, onBg }: { a: Analysis; extra?: Analys
     return d;
   };
   const last = bars[bars.length - 1];
-  const labels = near.map((l) => ({ text: `${l.label} ${money(l.p)}`, at: y(l.p), cls: l.cls })).sort((p, q) => p.at - q.at);
+  const labels = near.map((l) => ({ text: `${l.label === "Stop" ? "Out" : l.label.slice(-1)} ${money(l.p)}`, at: y(l.p), cls: l.cls })).sort((p, q) => p.at - q.at);
   for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 13) labels[i]!.at = labels[i - 1]!.at + 13;
   const hi_i = bars.findIndex((b) => b.h === dayHigh), lo_i = bars.findIndex((b) => b.l === dayLow);
   // Today's entries, each on the 10-minute candle it fired in.
@@ -1670,7 +1670,7 @@ function LevelsChart({ a, extra, dark, bg, onBg }: { a: Analysis; extra?: Analys
           </g>
         ))}
         </g>
-        {labels.map((l) => <text key={l.text} x={W - padR + 5} y={l.at + 3} className={`text-[10.5px] font-semibold ${l.cls.replace(/stroke-\S+\s*/, "")}`}>{l.text}</text>)}
+        {labels.map((l) => <text key={l.text} x={W - padR + 4} y={l.at + 3} className={`text-[9.5px] font-semibold ${l.cls.replace(/stroke-\S+\s*/, "")}`}>{l.text}</text>)}
         {x(bars.length - 1) < W - padR && y(last.c) === tagY && <line x1={Math.max(0, x(bars.length - 1))} x2={W - padR} y1={tagY} y2={tagY} strokeWidth={1} strokeDasharray="1 3" className="stroke-foreground" />}
         <rect x={W - padR + 2} y={tagY - 9} width={padR - 6} height={18} rx={9} className="fill-foreground" />
         <text x={W - padR / 2 - 1} y={tagY + 4} textAnchor="middle" className="fill-background text-[11px] font-bold tabular-nums">{money(last.c)}</text>

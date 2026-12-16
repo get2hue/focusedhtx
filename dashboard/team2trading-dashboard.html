@@ -2378,7 +2378,7 @@
   function computeMetrics(candles, viewport, width, height) {
     // Small charts (the six-per-row view) are all candles: no price column, no time row.
     const small = width < 220;
-    const axisWidth = small ? 0 : 74;
+    const axisWidth = small ? 0 : 58;
     const timeAxisHeight = small ? 0 : 24;
     const plotLeft = 0;
     const plotTop = 0;
@@ -2791,10 +2791,12 @@
         ctx.strokeStyle = CHART_COLORS.pillBorder;
         ctx.stroke();
         ctx.fillStyle = CHART_COLORS.tagText;
-        ctx.fillText(tag.price.toFixed(2), plotRight + 9, tag.y + 0.5);
+        ctx.font = "600 10px ui-monospace, monospace";
+        ctx.fillText(tag.price.toFixed(2), plotRight + 8, tag.y + 0.5);
       } else {
         ctx.fillStyle = tag.color;
-        ctx.fillText(`${tag.label} ${tag.price.toFixed(2)}${arrow}`, plotRight + 5, tag.y + 0.5);
+        ctx.font = "600 9px ui-monospace, monospace";
+        ctx.fillText(`${tag.label.slice(-1)} ${tag.price.toFixed(2)}${arrow}`, plotRight + 4, tag.y + 0.5);
       }
     }
 
@@ -4129,7 +4131,18 @@
         if (exitAt) stats.push({ label: `Out if ${isLong ? "below" : "above"}`, value: exitAt, sub: "2min close" });
       }
     }
-    return { kind, tone, chip, chipTone: tone, title, text, stats };
+    let folded = null;
+    if (failed || hit || closed) {
+      const exitPrice = failed ? entry.riskPrice : hit ? entry.targetPrice : refPrice;
+      const move = Number.isFinite(exitPrice) ? (isLong ? 1 : -1) * (exitPrice - entry.entryPrice) : null;
+      const outcome = hit ? "target hit" : failed ? (kind === "gain" ? "gain" : kind === "flat" ? "break-even" : "loss") : "closed";
+      const amount = move === null || kind === "flat" ? "" : `, ${move >= 0 ? "+" : "−"}$${Math.abs(move).toFixed(2)}`;
+      folded = {
+        title: "No open trade",
+        text: `Last ${side.toLowerCase()}: ${outcome}${amount} · Wait for a new 15m break + pullback.`,
+      };
+    }
+    return { kind, tone, chip, chipTone: tone, title, text, stats, folded };
   }
   /*ENTRY_CARD_END*/
 
@@ -4182,10 +4195,13 @@
     d.dBreak.textContent = dec.breakLine ? dec.breakLine.text : "";
     d.decision.className = `decision ${dec.tone}`;
     d.decision.removeAttribute("data-pending");
-    d.dTitle.textContent = dec.title;
-    d.dText.textContent = dec.text;
-    d.dText.hidden = !dec.text;
-    const statsHtml = dec.stats.map((s) => `
+    const folded = settings.tradeFolded ? dec.folded : null;
+    const title = folded ? folded.title : dec.title;
+    const text = folded ? folded.text : dec.text;
+    d.dTitle.textContent = title;
+    d.dText.textContent = text;
+    d.dText.hidden = !text;
+    const statsHtml = (folded ? [] : dec.stats).map((s) => `
       <div class="d-stat ${s.tone || ""}">
         <div class="d-stat-label">${s.label}</div>
         <div class="d-stat-value">${s.value}</div>
@@ -5349,6 +5365,9 @@
       document.querySelectorAll(".d-fold").forEach((btn) => {
         btn.setAttribute("aria-expanded", String(!settings.tradeFolded));
         btn.setAttribute("aria-label", settings.tradeFolded ? "Open the trade box" : "Fold the trade box");
+      });
+      Object.entries(state.tickers).forEach(([sym, t]) => {
+        if (t.dom && t.analysis && !t.dom.panel.classList.contains("off")) redrawPanel(sym);
       });
       queueRefit();
     };
