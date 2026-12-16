@@ -44,19 +44,19 @@ it("uses the user's pale blue-grey as the chart's default colour in the light lo
   expect(loadSettings({ chartBg: "light" }).settings.chartBg).toBe("");
 });
 
-it("offers cream, a darker one that is not black, and #d1d4dc beside the default", () => {
+it("offers cream, true black, and #d1d4dc beside the default", () => {
   expect(palette("light", "grey").bg).toBe("#d1d4dc");
   const light = palette("light", "cream"), slate = palette("light", "slate");
   expect(light.bg).toBe("#f9efdd");
   expect(light.tone).toBe("light");
   expect(slate.tone).toBe("dark");
-  expect(slate.bg).not.toMatch(/^#0{3,6}$/);
+  expect(slate.bg).toBe("#000000");
   expect(new Set([light.bg, slate.bg, "#d1d4dc"]).size).toBe(3);
 });
 
 it("draws on the picked background with readable chart colours in either theme", () => {
   // A dark background takes the dark chart colours even in the light look, and the other way round.
-  expect(palette("light", "slate").colors).toMatchObject({ bg: "#39434f", axisBg: "#39434f", candleUp: "darkUp", axisText: "darkText" });
+  expect(palette("light", "slate").colors).toMatchObject({ bg: "#000000", axisBg: "#000000", candleUp: "darkUp", axisText: "darkText" });
   expect(palette("dark", "grey").colors).toMatchObject({ bg: "#d1d4dc", candleUp: "lightUp" });
   // No pick: the look's own background.
   expect(palette("dark", "").colors).toMatchObject({ bg: "#000000", axisBg: "#000000", candleUp: "darkUp" });

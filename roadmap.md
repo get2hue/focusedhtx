@@ -229,3 +229,5 @@
 - [x] Combined Potter: black candle borders and wicks on light chart backgrounds; original candles on dark backgrounds; browser-verified.
 - [x] Potter page charts: match Focused's background, frame, candle borders and wick colours in both themes; browser-verified.
 - [x] Matty page charts: match Focused's background, frame, candle borders and wick colours in both themes; browser-verified on desktop and phone.
+- [x] EllyD, Potter and Matty: add the shared chart background picker; EllyD's picker also colours its three lower line charts; save each page's choice and verify both themes and mobile.
+- [x] All pages: change the picker's third swatch from slate to true black and verify Focused, Combined, EllyD, Potter and Matty.

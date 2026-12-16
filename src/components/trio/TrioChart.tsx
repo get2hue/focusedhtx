@@ -2,10 +2,10 @@
 // a level far from them is left off the drawing (the page lists its value under the chart).
 // It starts locked on all its candles; unlocked, it zooms and pans inside them and the price scale
 // on the right stretches the candles' height (`src/lib/chart-view.ts`, as on EllyD's chart).
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
-import { Lightbulb } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useCrispBox } from "@/components/PageChrome";
-import { CHART_BGS, type ChartBgId } from "@/lib/chart-bg";
+import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
+import { chartBackground, type ChartBgId } from "@/lib/chart-bg";
 import { clampStretch, clampView, followView, isDefaultView, MIN_VIEW_BARS, panView, stretchRange, zoomView, type ChartView } from "@/lib/chart-view";
 import { clock, et } from "@/lib/elly/engine";
 
@@ -29,11 +29,8 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
   const [zoomOn, setZoomOn] = useState(false);
   const [zoom, setZoom] = useState<{ vp: ChartView; def: ChartView } | null>(null);
   const [stretch, setStretch] = useState(1);
-  const [bgOpen, setBgOpen] = useState(false);
-  const tone = CHART_BGS.find((c) => c.id === bg && c.id);
   // A picked background brings the colours that read on it, whatever the page's look.
-  const toneCls = tone ? (tone.dark ? "chart-tone-dark" : "chart-tone-light") : "";
-  const surface = { "--chart-surface": tone ? tone.bg : "var(--chart-std)" } as CSSProperties;
+  const { toneCls, surface } = chartBackground(bg);
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{ x: number; y: number; vp: ChartView; stretch: number | null } | null>(null);
   useEffect(() => { setZoom(null); setStretch(1); }, [viewKey]);
@@ -169,10 +166,7 @@ export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [],
         {onZones && <button type="button" aria-pressed={zonesOn} aria-label={`${zonesOn ? "Hide" : "Show"} the zones on the ${name} chart`} title={zonesOn ? "Hide the zones on this chart" : "Show the zones on this chart"} onClick={onZones} className={`${TOOL} grid place-items-center ${zonesOn ? "border-brand! bg-brand! text-on-brand!" : ""}`}>
           <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1" fill="currentColor" fillOpacity="0.35" stroke="currentColor" strokeWidth="2" /><rect x="3" y="14" width="18" height="5" rx="1" fill="currentColor" fillOpacity="0.35" stroke="currentColor" strokeWidth="2" /></svg>
         </button>}
-        {onBg && <button type="button" aria-pressed={!!tone} aria-expanded={bgOpen} aria-label="Chart background colour" title="Chart background colour" onClick={() => setBgOpen((on) => !on)} className={`${TOOL} grid place-items-center ${tone ? "border-brand! bg-brand! text-on-brand!" : ""}`}><Lightbulb className="size-[15px]" aria-hidden /></button>}
-        {onBg && bgOpen && <span role="group" aria-label="Chart background colour" className="flex items-center gap-1.5 rounded-full border border-border bg-muted px-2 py-1">
-          {CHART_BGS.map((c) => <button key={c.id} type="button" aria-pressed={bg === c.id} aria-label={`${c.name} chart background`} title={c.name} onClick={() => { onBg(c.id); setBgOpen(false); }} style={c.bg ? { background: c.bg } : undefined} className={`size-5 rounded-full border border-chart-frame ${c.bg ? "" : "bg-(--chart-std)"} ${bg === c.id ? "outline-2 outline-offset-1 outline-brand" : ""}`} />)}
-        </span>}
+        {onBg && <ChartBackgroundPicker value={bg} onChange={onBg} />}
         {zoomOn && <>
           <button type="button" className={TOOL} aria-label="Move chart earlier" title="Earlier" disabled={!zoomed || view.startIndex <= def.startIndex + 1e-6} onClick={() => move(panView(view, def, -Math.max(1, span * 0.25)))}>‹</button>
           <button type="button" className={TOOL} aria-label="Zoom chart out" title="Zoom out" disabled={!zoomed} onClick={() => move(zoomView(view, def, 1 / 1.5))}>−</button>

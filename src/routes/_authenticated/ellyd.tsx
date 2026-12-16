@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, Children, useState, type React
 import { type ChartView, clampStretch, clampView, followView, isDefaultView, panView, stretchRange, zoomView, MIN_VIEW_BARS } from "@/lib/chart-view";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Star } from "lucide-react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag, useCrispBox, PageMenu } from "@/components/PageChrome";
+import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
+import { chartBackground, isChartBg, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { customMarketSymbol } from "@/lib/market-symbol";
@@ -40,7 +42,7 @@ export const Route = createFileRoute("/_authenticated/ellyd")({
   component: EllyPage,
 });
 
-const WATCH_KEY = "ellyd.watch", SOUND_KEY = "focused.sound", SORT_KEY = "ellyd.boardSort", NEW_DAY_KEY = "ellyd.newDay";
+const WATCH_KEY = "ellyd.watch", SOUND_KEY = "focused.sound", SORT_KEY = "ellyd.boardSort", NEW_DAY_KEY = "ellyd.newDay", BG_KEY = "ellyd.chartBg";
 /** The open the cached board belongs to; a later open starts it again. */
 let lastEpoch = 0;
 const SORTS = [["SIGNAL", "Best first"], ["MOVE", "Biggest move"], ["GAP", "Biggest gap"], ["AZ", "A–Z"]] as const;
@@ -208,6 +210,7 @@ async function pooled<T>(items: readonly T[], work: (item: T) => Promise<void>) 
 
 function EllyPage() {
   const [dark, toggleTheme] = usePageTheme();
+  const [chartBg, setChartBg] = useState<ChartBgId>("");
   const [epoch, setEpoch] = useState(() => lastOpen(Date.now() / 1000));
   // New Day: the time the page was cleared by hand; it stays empty until the next open.
   const [clearedAt, setClearedAt] = useState(0);
@@ -333,12 +336,15 @@ function EllyPage() {
       setClearedAt(Number(window.localStorage.getItem(NEW_DAY_KEY)) || 0);
       const saved = window.localStorage.getItem(SORT_KEY);
       if (SORTS.some(([k]) => k === saved)) setSort(saved as ListSort);
+      const bg = window.localStorage.getItem(BG_KEY);
+      if (isChartBg(bg)) setChartBg(bg);
       setCanNotify(typeof Notification !== "undefined" && Notification.permission === "granted");
     } catch { /* keep the defaults */ }
     setReady(true);
   }, []);
   const store = (key: string, value: string) => { try { window.localStorage.setItem(key, value); } catch { /* storage is optional */ } };
   const saveExtras = (list: string[]) => { setExtras(list); store(WATCH_KEY, JSON.stringify(list)); };
+  const changeChartBg = (bg: ChartBgId) => { setChartBg(bg); store(BG_KEY, bg); };
 
   // Each ticker shows the moment its prices arrive; a ticker already being loaded is not asked for twice.
   const refresh = useCallback(async (list: string[], asTheyCome: boolean) => {
@@ -979,11 +985,11 @@ function EllyPage() {
             <div aria-label="Mag 7 and AVGO charts" className="grid min-w-0 content-start gap-3 min-[1100px]:grid-cols-2">
               {MAG7_BOARD.map((sym) => {
                 const a = bySymbol.get(sym);
-                return a ? <Detail key={sym} a={a} early={earlyOf(a)} box={box} levelSet={CORE.levelSet} dark={dark} frames={false} />
+                return a ? <Detail key={sym} a={a} early={earlyOf(a)} box={box} levelSet={CORE.levelSet} dark={dark} bg={chartBg} onBg={changeChartBg} frames={false} />
                   : <div key={sym} role="status" className={`grid min-h-[20rem] place-items-center p-5 text-[15px] text-muted-foreground ${box}`}>{failed.includes(sym) ? `No prices for ${sym}.` : feeds[sym] ? `No current-session prices for ${sym}.` : `Loading ${sym}'s chart…`}</div>;
               })}
             </div>
-          ) : selected ? <Detail a={selected} early={earlyOf(selected)} box={box} levelSet={CORE.levelSet} dark={dark} {...(extras.includes(selected.symbol) ? { onRemove: () => { saveExtras(extras.filter((x) => x !== selected.symbol)); setPicked(""); } } : {})} /> : <div role="status" className={`min-h-[40rem] p-5 text-[15px] text-muted-foreground lg:min-h-[62rem] ${box}`}>{picked && failed.includes(picked) ? `No prices for ${picked}. Check the ticker and press Enter to try again.` : pickedLoading ? `Loading ${picked}'s chart…` : picked && feeds[picked] ? `No current-session prices for ${picked}.` : busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</div>}
+          ) : selected ? <Detail a={selected} early={earlyOf(selected)} box={box} levelSet={CORE.levelSet} dark={dark} bg={chartBg} onBg={changeChartBg} {...(extras.includes(selected.symbol) ? { onRemove: () => { saveExtras(extras.filter((x) => x !== selected.symbol)); setPicked(""); } } : {})} /> : <div role="status" className={`min-h-[40rem] p-5 text-[15px] text-muted-foreground lg:min-h-[62rem] ${box}`}>{picked && failed.includes(picked) ? `No prices for ${picked}. Check the ticker and press Enter to try again.` : pickedLoading ? `Loading ${picked}'s chart…` : picked && feeds[picked] ? `No current-session prices for ${picked}.` : busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</div>}
           </div>
         </div>
 
@@ -1064,7 +1070,7 @@ function LiveClock({ at, live }: { at: number; live: boolean }) {
   );
 }
 
-function Detail({ a, early, box, levelSet, dark, onRemove, frames = true }: { a: Analysis; early?: Analysis | undefined; box: string; levelSet: LevelSet; dark: boolean; onRemove?: () => void; frames?: boolean }) {
+function Detail({ a, early, box, levelSet, dark, bg, onBg, onRemove, frames = true }: { a: Analysis; early?: Analysis | undefined; box: string; levelSet: LevelSet; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void; onRemove?: () => void; frames?: boolean }) {
   const [detailsFolded, setDetailsFolded] = useState(true);
   // The early read speaks only while the core rules call no trade, so the panel never contradicts the lanes.
   const er = early && a.state === "CHOP" ? earlyRead(a, early) : null;
@@ -1144,8 +1150,8 @@ function Detail({ a, early, box, levelSet, dark, onRemove, frames = true }: { a:
       </div>
       </div>
 
-      <LevelsChart a={a} dark={dark} {...(er?.entry && early ? { extra: early.alerts } : {})} />
-      {frames && <FrameCharts symbol={a.symbol} price={a.price} />}
+      <LevelsChart a={a} dark={dark} bg={bg} onBg={onBg} {...(er?.entry && early ? { extra: early.alerts } : {})} />
+      {frames && <FrameCharts symbol={a.symbol} price={a.price} bg={bg} onBg={onBg} />}
     </section>
   );
 }
@@ -1227,7 +1233,7 @@ function MoverList({ title, list: filtered, gaps, picked, onOpen, stage, saved, 
 
 /** Fit the session's own movement; distant breakout levels must not flatten the line. */
 /** The picked ticker's 15min, 1hr and 4hr line charts, each in its own trend colour (the Session movers colours). */
-function FrameCharts({ symbol, price }: { symbol: string; price: number | null | undefined }) {
+function FrameCharts({ symbol, price, bg, onBg }: { symbol: string; price: number | null | undefined; bg: ChartBgId; onBg: (bg: ChartBgId) => void }) {
   const [, setTick] = useState(0);
   useEffect(() => {
     let live = true;
@@ -1244,6 +1250,7 @@ function FrameCharts({ symbol, price }: { symbol: string; price: number | null |
         <h3 className="text-sm font-bold">Trend by timeframe</h3>
         {agreed && <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold text-background ${agreed === "LONG" ? "bg-long" : "bg-short"}`}>All {agreed === "LONG" ? "bullish" : "bearish"}</span>}
         <p className="text-[12px] text-muted-foreground sm:ml-auto"><span className="font-bold text-long">Green</span> bullish · <span className="font-bold text-short">Red</span> bearish · <span className="font-bold text-brand">Orange</span> neither</p>
+        <ChartBackgroundPicker value={bg} onChange={onBg} />
       </div>
       <div className="grid content-start gap-3 sm:grid-cols-3">
         {FRAMES.map(([frame, label]) => {
@@ -1254,7 +1261,7 @@ function FrameCharts({ symbol, price }: { symbol: string; price: number | null |
                 <span>{label}</span>
                 {t && <span className={trend === "UP" ? "text-long" : trend === "DOWN" ? "text-short" : "text-brand"}>{trend === "UP" ? "▲ Bullish" : trend === "DOWN" ? "▼ Bearish" : "Neither"}</span>}
               </div>
-              <MoverLine symbol={symbol} points={history && price != null ? withLive(history[frame === "m15" ? "today" : frame], price) : []} frame={frame} trend={trend} tall />
+              <MoverLine symbol={symbol} points={history && price != null ? withLive(history[frame === "m15" ? "today" : frame], price) : []} frame={frame} trend={trend} bg={bg} tall />
             </div>
           );
         })}
@@ -1263,9 +1270,12 @@ function FrameCharts({ symbol, price }: { symbol: string; price: number | null |
   );
 }
 
-function MoverLine({ symbol, points: pts, frame, trend, tall = false }: { symbol: string; points: number[]; frame: keyof Trends; trend: Trend; tall?: boolean }) {
+function MoverLine({ symbol, points: pts, frame, trend, bg, tall = false }: { symbol: string; points: number[]; frame: keyof Trends; trend: Trend; bg?: ChartBgId; tall?: boolean }) {
   // Drawn at the box's own size on the screen's pixel grid: a stretched drawing smeared the line.
   const [holder, W, snap, boxH] = useCrispBox<HTMLSpanElement>(240, 40);
+  // Only the three charts under the picked ticker take the page's background choice; Session movers keep their own look.
+  const picked = bg !== undefined;
+  const { toneCls, surface } = chartBackground(bg ?? "");
   const H = boxH || 112, name = frame === "m15" ? "15min" : frame === "h1" ? "1hr" : "4hr";
   const lo = Math.min(...pts), hi = Math.max(...pts);
   const mid = (hi + lo) / 2;
@@ -1275,11 +1285,12 @@ function MoverLine({ symbol, points: pts, frame, trend, tall = false }: { symbol
   const midY = Math.round(H / 2) + 0.5;
   return (
     <span ref={holder} className={`relative block w-full min-w-0 overflow-hidden ${tall ? "h-40 sm:h-60" : "h-24 sm:h-28"}`}>
-      {pts.length < 2 ? <span className="absolute inset-0 block animate-pulse rounded-md bg-muted" role="img" aria-label={`Loading ${symbol} ${name} chart`} /> : (
-        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, position: "absolute" }} className="block" role="img" data-frame={frame} data-trend={trend} data-points={pts.length} aria-label={`${symbol} ${name} line chart, ${word}`}>
+      {pts.length < 2 ? <span style={picked ? surface : undefined} className={picked ? `absolute inset-0 block animate-pulse rounded-md border border-chart-frame bg-chart-surface ${toneCls}` : "absolute inset-0 block animate-pulse rounded-md bg-muted"} role="img" aria-label={`Loading ${symbol} ${name} chart`} /> : (
+        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...(picked ? surface : {}), position: "absolute" }} className={`block ${picked ? `rounded-md bg-chart-surface ${toneCls}` : ""}`} role="img" data-frame={frame} data-trend={trend} data-points={pts.length} aria-label={`${symbol} ${name} line chart, ${word}`}>
           <title>{symbol} {frame === "m15" ? "15-minute closes from the latest session's opening price" : frame === "h1" ? "hourly closes over about the last two weeks" : "4-hour closes over the last month"}, regular sessions only, ending at the newest price — {word}; dashed line is the range midpoint.</title>
           <line x1={4} x2={W - 4} y1={midY} y2={midY} strokeDasharray="5 5" strokeWidth={1} shapeRendering="crispEdges" className="stroke-muted-foreground/50" />
           <path d={pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(" ")} fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" shapeRendering="geometricPrecision" className={trend === "UP" ? "stroke-long" : trend === "DOWN" ? "stroke-short" : "stroke-brand"} />
+          {picked && <rect data-frame-outline x={0.5} y={0.5} width={W - 1} height={H - 1} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />}
         </svg>
       )}
     </span>
@@ -1511,8 +1522,10 @@ function ListRow({ row, on, onOpen }: { row: Row; on: boolean; onOpen: () => voi
 
 
 /** Today's regular-session 10-minute candles, drawn at the box's real size so they stay tall and sharp. */
-function LevelsChart({ a, extra, dark }: { a: Analysis; extra?: Analysis["alerts"]; dark: boolean }) {
+function LevelsChart({ a, extra, dark, bg, onBg }: { a: Analysis; extra?: Analysis["alerts"]; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void }) {
   const holder = useRef<HTMLDivElement>(null);
+  const { toneCls, surface } = chartBackground(bg);
+  const outlined = outlinedCandles(dark, bg);
   const [W, setW] = useState(900);
   // The page can leave the chart a fraction of a screen pixel off the grid (1.5px borders above it), which
   // smears every candle edge. `nudge` shifts the drawing back onto whole screen pixels.
@@ -1623,23 +1636,23 @@ function LevelsChart({ a, extra, dark }: { a: Analysis; extra?: Analysis["alerts
   const clip = `elly-clip-${a.symbol.replace(/[^A-Z0-9]/g, "")}`;
   return (
     <div ref={holder} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 pb-2">
-      {bars.length < 2 || !last ? <p style={{ height: H }} className="grid place-items-center rounded-md border border-chart-frame bg-chart-std p-6 text-center text-[13.5px] text-muted-foreground">The chart starts once the 09:30 ET session has two 10-minute candles.</p> : (
-      <svg ref={svgRef} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: "relative", left: nudge.x, top: nudge.y, touchAction: zoomOn ? "pan-y" : undefined }}
+      {bars.length < 2 || !last ? <p style={{ height: H, ...surface }} className={`grid place-items-center rounded-md border border-chart-frame bg-chart-surface p-6 text-center text-[13.5px] text-muted-foreground ${toneCls}`}>The chart starts once the 09:30 ET session has two 10-minute candles.</p> : (
+      <svg ref={svgRef} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...surface, position: "relative", left: nudge.x, top: nudge.y, touchAction: zoomOn ? "pan-y" : undefined }}
         onPointerDown={(e) => { if (!zoomOn || e.button > 0) return; const onScale = e.clientX - e.currentTarget.getBoundingClientRect().left >= W - padR; drag.current = { x: e.clientX, y: e.clientY, vp: view, stretch: onScale ? stretch : null }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
         onPointerMove={(e) => { const d = drag.current; if (!zoomOn || !d) return; if (d.stretch != null) setStretch(clampStretch(d.stretch * Math.exp((d.y - e.clientY) * 0.006))); else move(panView(d.vp, def, -(e.clientX - d.x) / step)); }}
         onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
-        className={`block select-none rounded-md ${zoomOn ? "cursor-grab active:cursor-grabbing" : ""} bg-chart-std`} role="img" aria-label={`${a.symbol} 10-minute candles for today's regular session with PDH, PDL, PMH, PML, the 8 EMA, the 21 EMA, VWAP and today's entries`}>
+        className={`block select-none rounded-md ${zoomOn ? "cursor-grab active:cursor-grabbing" : ""} bg-chart-surface ${toneCls}`} role="img" aria-label={`${a.symbol} 10-minute candles for today's regular session with PDH, PDL, PMH, PML, the 8 EMA, the 21 EMA, VWAP and today's entries`}>
         <defs><clipPath id={clip}><rect x={0} y={0} width={W - padR} height={H} /></clipPath></defs>
         {near.map((l) => <line key={l.label} x1={0} x2={W - padR} y1={Math.round(y(l.p))} y2={Math.round(y(l.p))} strokeWidth={2} strokeDasharray={l.dash} shapeRendering="crispEdges" className={l.cls} />)}
         <g clipPath={`url(#${clip})`}>
         {bars.map((b, i) => {
           const bx = Math.round(x(i)) - half, by = Math.round(y(Math.max(b.o, b.c))), bw = half * 2 + 1;
-          const bh = Math.max(dark ? 2 : 3, Math.round(Math.abs(y(b.o) - y(b.c))));
+          const bh = Math.max(outlined ? 3 : 2, Math.round(Math.abs(y(b.o) - y(b.c))));
           return (
             <g key={b.t} shapeRendering="crispEdges" className={b.c >= b.o ? "stroke-long fill-long" : "stroke-short fill-short"}>
-              <rect x={Math.round(x(i))} y={Math.round(y(b.h))} width={1} height={Math.max(1, Math.round(y(b.l)) - Math.round(y(b.h)))} stroke="none" className={dark ? undefined : "fill-candle-edge"} />
-              <rect x={bx} y={by} width={bw} height={bh} stroke="none" className={dark ? undefined : "fill-candle-edge"} data-edge={dark ? undefined : true} />
-              {!dark && <rect x={bx + 1} y={by + 1} width={bw - 2} height={bh - 2} stroke="none" />}
+              <rect x={Math.round(x(i))} y={Math.round(y(b.h))} width={1} height={Math.max(1, Math.round(y(b.l)) - Math.round(y(b.h)))} stroke="none" className={outlined ? "fill-candle-edge" : undefined} />
+              <rect x={bx} y={by} width={bw} height={bh} stroke="none" className={outlined ? "fill-candle-edge" : undefined} data-edge={outlined || undefined} />
+              {outlined && <rect x={bx + 1} y={by + 1} width={bw - 2} height={bh - 2} stroke="none" />}
             </g>
           );
         })}
@@ -1652,9 +1665,9 @@ function LevelsChart({ a, extra, dark }: { a: Analysis; extra?: Analysis["alerts
         <text x={x(lo_i)} y={Math.min(H - 2, y(dayLow) + 13)} textAnchor="middle" className="fill-muted-foreground text-[10px] font-bold">LOD</text>
         {marks.map((m) => (
           <g key={m.id} data-entry={m.up ? "LONG" : "SHORT"} className={m.up ? "fill-long stroke-long" : "fill-short stroke-short"}>
-            <circle cx={m.cx} cy={y(m.entry)} r={4.5} strokeWidth={2} className="fill-chart-std" />
+            <circle cx={m.cx} cy={y(m.entry)} r={4.5} strokeWidth={2} className="fill-chart-surface" />
             <path d={`M${m.cx},${m.tip} l-6,${m.s * 10} h12 z`} stroke="none" />
-            <text x={m.cx} y={m.ly} textAnchor={m.anchor} strokeWidth={5} strokeLinejoin="round" paintOrder="stroke" className="stroke-chart-std text-[11px] font-bold tabular-nums">{m.up ? "Calls" : "Puts"} {money(m.entry)} · {m.at}</text>
+            <text x={m.cx} y={m.ly} textAnchor={m.anchor} strokeWidth={5} strokeLinejoin="round" paintOrder="stroke" className="stroke-chart-surface text-[11px] font-bold tabular-nums">{m.up ? "Calls" : "Puts"} {money(m.entry)} · {m.at}</text>
           </g>
         ))}
         </g>
@@ -1669,6 +1682,7 @@ function LevelsChart({ a, extra, dark }: { a: Analysis; extra?: Analysis["alerts
       {(
         <div role="group" aria-label={`${a.symbol} chart zoom and pan`} className="flex flex-wrap items-center gap-1">
           <button type="button" disabled={!drawn} aria-pressed={zoomOn} title={zoomOn ? "Lock the chart where it is" : "Unlock to zoom and pan this chart"} onClick={() => setZoomOn((on) => !on)} className={`${tool} ${zoomOn ? "border-brand bg-brand text-on-brand hover:text-on-brand" : ""}`}>{zoomOn ? "Zoom on" : "Zoom locked"}</button>
+          <ChartBackgroundPicker value={bg} onChange={onBg} toolClass={tool} />
           {zoomOn && <>
             <button type="button" className={tool} aria-label="Move chart earlier" title="Earlier" disabled={!zoomed || view.startIndex <= def.startIndex + 1e-6} onClick={() => move(panView(view, def, -Math.max(1, span * 0.25)))}>‹</button>
             <button type="button" className={tool} aria-label="Zoom chart out" title="Zoom out" disabled={!zoomed} onClick={() => move(zoomView(view, def, 1 / 1.5))}>−</button>

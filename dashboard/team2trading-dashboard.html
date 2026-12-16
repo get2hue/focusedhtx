@@ -1108,12 +1108,12 @@
 
   /*CHART_BG_START*/
   // The bulb's chart backgrounds: the standard one (the pale blue-grey the user made the default in the light
-  // look, the look's own in the dark one), or the card's cream, a darker slate and #d1d4dc. Only the inside of the
+  // look, the look's own in the dark one), or the card's cream, true black and #d1d4dc. Only the inside of the
   // chart frame changes; a dark choice takes the dark chart colours so candles, lines and prices stay readable.
   const CHART_BGS = [
     { id: "", name: "Standard", bg: "" },
     { id: "cream", name: "Cream", bg: "#f9efdd", pre: "#f2e7d3", rule: "#ded5c3", dark: false },
-    { id: "slate", name: "Darker", bg: "#39434f", pre: "#465260", rule: "#5d6b7c", dark: true },
+    { id: "slate", name: "Black", bg: "#000000", pre: "#141a22", rule: "#3a4656", dark: true },
     { id: "grey", name: "#d1d4dc", bg: "#d1d4dc", pre: "#c4c8d2", rule: "#b3b8c4", dark: false },
   ];
   function chartPalette(theme, chartBg, light, dark) {

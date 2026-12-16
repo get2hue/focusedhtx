@@ -5,6 +5,7 @@ import { z } from "zod";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { dataDate, type DataDate } from "@/lib/data-date";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, PageMenu } from "@/components/PageChrome";
+import { isChartBg, type ChartBgId } from "@/lib/chart-bg";
 import { SetupCard } from "@/components/matty/SetupCard";
 import { keyOf, price, viewOf, VIEW_WORD, type View } from "@/components/matty/shared";
 import { entryRule, nextClose, rankUpcoming, SETUP_BET } from "@/lib/matty/brief";
@@ -32,7 +33,7 @@ export const Route = createFileRoute("/_authenticated/matty")({
   component: MattyPage,
 });
 
-const EXTRA_KEY = "matty.extra";
+const EXTRA_KEY = "matty.extra", BG_KEY = "matty.chartBg";
 /** The last finished scan, kept while the tab is open so coming back to this page shows it at once. */
 let lastScan: { results: ScanResult[]; failed: string[]; scannedAt: string; dated: DataDate | null } | null = null;
 /** A short pause that lets the page stay responsive while a long list is worked through. */
@@ -87,6 +88,7 @@ function MattyPage() {
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState("");
   const [dark, toggleTheme] = usePageTheme();
+  const [chartBg, setChartBg] = useState<ChartBgId>("");
   const [results, setResults] = useState<ScanResult[]>(() => lastScan?.results ?? []);
   const [failed, setFailed] = useState<string[]>(() => lastScan?.failed ?? []);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -109,6 +111,8 @@ function MattyPage() {
     try {
       const saved: unknown = JSON.parse(window.localStorage.getItem(EXTRA_KEY) ?? "null");
       if (Array.isArray(saved)) setExtras([...new Set(saved.filter((s): s is string => typeof s === "string" && TICKER.test(s) && !ALL_SET.has(s)))].slice(0, MAX_EXTRA));
+      const bg = window.localStorage.getItem(BG_KEY);
+      if (isChartBg(bg)) setChartBg(bg);
     } catch { /* keep the All list */ }
     try { setSound(window.localStorage.getItem(SOUND_KEY) === "on"); } catch { /* sound stays off */ }
     setCanNotify(typeof Notification !== "undefined" && Notification.permission === "granted");
@@ -215,6 +219,10 @@ function MattyPage() {
   const save = (list: string[]) => {
     setExtras(list);
     try { window.localStorage.setItem(EXTRA_KEY, JSON.stringify(list)); } catch { /* storage is optional */ }
+  };
+  const changeChartBg = (bg: ChartBgId) => {
+    setChartBg(bg);
+    try { window.localStorage.setItem(BG_KEY, bg); } catch { /* storage is optional */ }
   };
   const add = () => {
     const typed = [...new Set(draft.toUpperCase().split(/[\s,]+/).filter((s) => TICKER.test(s)))];
@@ -355,7 +363,7 @@ function MattyPage() {
           )}
           {progress && !shown.length && <p role="status" className="grid min-h-[8.5rem] place-items-center rounded-lg border border-edge bg-card p-3 text-[14px] font-semibold text-muted-foreground shadow-box">Finding the best setup…</p>}
           <div className="grid gap-4 lg:grid-cols-2">
-            {shown.slice(0, cardLimit).map((s, i) => <SetupCard key={keyOf(s)} s={s} dark={dark} lead={i === 0} view={views.get(s) ?? "WATCH"} now={priceOf(s.ticker) ?? s.trigger} plan={resultOf.get(s.ticker)?.plan} levels={resultOf.get(s.ticker)?.levels ?? NO_LEVELS} nowSec={nowSec} />)}
+            {shown.slice(0, cardLimit).map((s, i) => <SetupCard key={keyOf(s)} s={s} dark={dark} bg={chartBg} onBg={changeChartBg} lead={i === 0} view={views.get(s) ?? "WATCH"} now={priceOf(s.ticker) ?? s.trigger} plan={resultOf.get(s.ticker)?.plan} levels={resultOf.get(s.ticker)?.levels ?? NO_LEVELS} nowSec={nowSec} />)}
           </div>
           {shown.length > cardLimit && (
             <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-pill bg-card px-5 py-2 text-[13px] font-semibold shadow-box">
