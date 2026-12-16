@@ -4,7 +4,7 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { dataDate, type DataDate } from "@/lib/data-date";
 import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme, useCrispBox, PageMenu } from "@/components/PageChrome";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
-import { chartBackground, isChartBg, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
+import { chartBackground, DEFAULT_CHART_BG, isChartBg, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
 import { BATCH, loadHalfHour, loadHourly, loadMonthly, preload } from "@/lib/potter/data";
 import { aggregate, entryDistancePct, HOURLY_TFS, rankSignals, regimeOf, scanTicker, signalsToCsv, withHalfHours, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
 import { boxMap, MAP_GROUPS, type BoxRead, type Lean, type MapGroup } from "@/lib/potter/box-map";
@@ -67,7 +67,7 @@ function PotterPage() {
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState("");
   const [dark, toggleTheme] = usePageTheme();
-  const [chartBg, setChartBg] = useState<ChartBgId>("");
+  const [chartBg, setChartBg] = useState<ChartBgId>(DEFAULT_CHART_BG);
   const [cardLimit, setCardLimit] = useState(CARDS_STEP);
   const [mapRows, setMapRows] = useState(ROWS_STEP);
   const [mapPick, setMapPick] = useState<MapGroup | null>(null);

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { dataDate, type DataDate } from "@/lib/data-date";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, PageMenu } from "@/components/PageChrome";
-import { isChartBg, type ChartBgId } from "@/lib/chart-bg";
+import { DEFAULT_CHART_BG, isChartBg, type ChartBgId } from "@/lib/chart-bg";
 import { SetupCard } from "@/components/matty/SetupCard";
 import { keyOf, price, viewOf, VIEW_WORD, type View } from "@/components/matty/shared";
 import { entryRule, nextClose, rankUpcoming, SETUP_BET } from "@/lib/matty/brief";
@@ -88,7 +88,7 @@ function MattyPage() {
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState("");
   const [dark, toggleTheme] = usePageTheme();
-  const [chartBg, setChartBg] = useState<ChartBgId>("");
+  const [chartBg, setChartBg] = useState<ChartBgId>(DEFAULT_CHART_BG);
   const [results, setResults] = useState<ScanResult[]>(() => lastScan?.results ?? []);
   const [failed, setFailed] = useState<string[]>(() => lastScan?.failed ?? []);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);

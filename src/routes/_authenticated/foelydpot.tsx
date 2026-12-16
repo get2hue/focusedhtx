@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { isChartBg, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
+import { DEFAULT_CHART_BG, isChartBg, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
 import { BackToTop, BriefNotice, PageMenu, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { TrioChart, type ChartLevel } from "@/components/trio/TrioChart";
 import { dataDate } from "@/lib/data-date";
@@ -73,7 +73,7 @@ function TrioPage() {
   // Zones start off; each ticker's Focused chart switches its own on.
   const [zonesOn, setZonesOn] = useState<string[]>([]);
   const flipZones = useCallback((name: string) => setZonesOn((on) => (on.includes(name) ? on.filter((s) => s !== name) : [...on, name])), []);
-  const [chartBg, setChartBg] = useState<ChartBgId>("");
+  const [chartBg, setChartBg] = useState<ChartBgId>(DEFAULT_CHART_BG);
   const [reads, setReads] = useState<Record<string, RowRead>>({});
   const onRead = useCallback((name: string, r: RowRead | null) => setReads((old) => { const was = old[name]; if (r ? !!was && JSON.stringify(was) === JSON.stringify(r) : !was) return old; const next = { ...old }; if (r) next[name] = r; else delete next[name]; return next; }), []);
   const phone = useIsMobile();

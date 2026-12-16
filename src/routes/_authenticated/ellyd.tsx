@@ -4,7 +4,7 @@ import { type ChartView, clampStretch, clampView, followView, isDefaultView, pan
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Star } from "lucide-react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag, useCrispBox, PageMenu } from "@/components/PageChrome";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
-import { chartBackground, isChartBg, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
+import { chartBackground, DEFAULT_CHART_BG, isChartBg, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { customMarketSymbol } from "@/lib/market-symbol";
@@ -210,7 +210,7 @@ async function pooled<T>(items: readonly T[], work: (item: T) => Promise<void>) 
 
 function EllyPage() {
   const [dark, toggleTheme] = usePageTheme();
-  const [chartBg, setChartBg] = useState<ChartBgId>("");
+  const [chartBg, setChartBg] = useState<ChartBgId>(DEFAULT_CHART_BG);
   const [epoch, setEpoch] = useState(() => lastOpen(Date.now() / 1000));
   // New Day: the time the page was cleared by hand; it stays empty until the next open.
   const [clearedAt, setClearedAt] = useState(0);
@@ -1014,7 +1014,7 @@ function EllyPage() {
             <Button size="sm" variant="ghost" onClick={() => chooseMovers({ side: "SHORT" })} aria-pressed={moversSide === "SHORT"} className={moversSide === "SHORT" ? "bg-short text-on-brand hover:bg-short/90 hover:text-on-brand" : "text-short"}>▼ Bearish</Button>
           </div>
           <div id="session-movers-body" hidden={moversFolded} className="px-4 pb-4 sm:px-5">
-            <MoverList key={`${moversSide}:${moversStage}:${moversSort}:${moversCap}`} stage={moversStage} title={moversSide === "ALL" ? "Session" : moversSide === "LONG" ? "Bullish" : "Bearish"} list={moversRows} gaps={gaps} picked={selected?.symbol ?? ""} onOpen={openChart} saved={extras} onStar={toggleSaved} />
+            <MoverList key={`${moversSide}:${moversStage}:${moversSort}:${moversCap}`} stage={moversStage} title={moversSide === "ALL" ? "Session" : moversSide === "LONG" ? "Bullish" : "Bearish"} list={moversRows} gaps={gaps} picked={selected?.symbol ?? ""} onOpen={openChart} saved={extras} onStar={toggleSaved} bg={chartBg} />
             <section aria-label="Starred watchlist" className="mt-4 border-t border-divider pt-3">
               <h3 className="flex items-center gap-2 text-sm font-bold"><Star aria-hidden className="size-4 text-brand" fill="currentColor" />Watchlist <span className="text-xs font-semibold tabular-nums text-muted-foreground">{extras.length}</span></h3>
               {extras.length === 0 ? <p className="mt-1 text-[13px] text-muted-foreground">Tap a star on any ticker above to keep it here.</p> : (
@@ -1178,7 +1178,7 @@ function orderMovers(list: Mover[]) {
 }
 
 /** One side of the day's movers: each stock with its move, the levels it closed beyond and today's session as a line. */
-function MoverList({ title, list: filtered, gaps, picked, onOpen, stage, saved, onStar }: { title: string; list: Mover[]; gaps: Gap[]; picked: string; onOpen: (symbol: string) => void; stage: MoverStage; saved: string[]; onStar: (symbol: string) => void }) {
+function MoverList({ title, list: filtered, gaps, picked, onOpen, stage, saved, onStar, bg }: { title: string; list: Mover[]; gaps: Gap[]; picked: string; onOpen: (symbol: string) => void; stage: MoverStage; saved: string[]; onStar: (symbol: string) => void; bg: ChartBgId }) {
   const [page, setPage] = useState(0);
   // The lines redraw and the top setups move up as each stock's history (days and weeks of it) arrives.
   const [, setHistoryTick] = useState(0);
@@ -1211,7 +1211,7 @@ function MoverList({ title, list: filtered, gaps, picked, onOpen, stage, saved, 
                 {top && <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold text-on-brand ${agreed === "LONG" ? "bg-long" : "bg-short"}`}>Top setup · all {agreed === "LONG" ? "bullish" : "bearish"}</span>}
               </span>
               {(["m15", "h1", "h4"] as const).map((frame) => (
-                <span key={frame} className={`block w-full min-w-0 py-1 [&_svg]:!size-auto ${frame === "m15" ? "max-sm:col-start-2" : ""}`}><MoverLine symbol={m.symbol} points={history ? withLive(history[frame === "m15" ? "today" : frame], m.price) : []} frame={frame} trend={t?.[frame] ?? "FLAT"} /></span>
+                <span key={frame} className={`block w-full min-w-0 py-1 [&_svg]:!size-auto ${frame === "m15" ? "max-sm:col-start-2" : ""}`}><MoverLine symbol={m.symbol} points={history ? withLive(history[frame === "m15" ? "today" : frame], m.price) : []} frame={frame} trend={t?.[frame] ?? "FLAT"} bg={bg} /></span>
               ))}
               <span className="col-start-2 -col-end-1 mt-1 min-w-0 sm:col-auto sm:mt-0 sm:text-right"><span className={`block text-xs font-bold ${tone}`}>{stage === "GAPS" ? `Gap ${pct(gaps.find((g) => g.symbol === m.symbol)?.gapPct ?? 0)}` : stage === "LEVELS" ? up ? "Above PDH" : "Below PDL" : up ? "Above PDH + PMH" : "Below PDL + PML"}</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">{stage === "BREAKS" ? "Since" : "Updated"} {clock(m.since)} ET</span><span className="mt-1 block text-xs tabular-nums text-muted-foreground">{up ? "PDH" : "PDL"} {money(m.pd)} · {up ? "PMH" : "PML"} {money(m.pm)}</span></span>
             </Button>
@@ -1270,12 +1270,11 @@ function FrameCharts({ symbol, price, bg, onBg }: { symbol: string; price: numbe
   );
 }
 
-function MoverLine({ symbol, points: pts, frame, trend, bg, tall = false }: { symbol: string; points: number[]; frame: keyof Trends; trend: Trend; bg?: ChartBgId; tall?: boolean }) {
+function MoverLine({ symbol, points: pts, frame, trend, bg, tall = false }: { symbol: string; points: number[]; frame: keyof Trends; trend: Trend; bg: ChartBgId; tall?: boolean }) {
   // Drawn at the box's own size on the screen's pixel grid: a stretched drawing smeared the line.
   const [holder, W, snap, boxH] = useCrispBox<HTMLSpanElement>(240, 40);
-  // Only the three charts under the picked ticker take the page's background choice; Session movers keep their own look.
-  const picked = bg !== undefined;
-  const { toneCls, surface } = chartBackground(bg ?? "");
+  // Every line chart uses the page's background choice; only the taller charts under the picked ticker carry a frame.
+  const { toneCls, surface } = chartBackground(bg);
   const H = boxH || 112, name = frame === "m15" ? "15min" : frame === "h1" ? "1hr" : "4hr";
   const lo = Math.min(...pts), hi = Math.max(...pts);
   const mid = (hi + lo) / 2;
@@ -1285,12 +1284,12 @@ function MoverLine({ symbol, points: pts, frame, trend, bg, tall = false }: { sy
   const midY = Math.round(H / 2) + 0.5;
   return (
     <span ref={holder} className={`relative block w-full min-w-0 overflow-hidden ${tall ? "h-40 sm:h-60" : "h-24 sm:h-28"}`}>
-      {pts.length < 2 ? <span style={picked ? surface : undefined} className={picked ? `absolute inset-0 block animate-pulse rounded-md border border-chart-frame bg-chart-surface ${toneCls}` : "absolute inset-0 block animate-pulse rounded-md bg-muted"} role="img" aria-label={`Loading ${symbol} ${name} chart`} /> : (
-        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...(picked ? surface : {}), position: "absolute" }} className={`block ${picked ? `rounded-md bg-chart-surface ${toneCls}` : ""}`} role="img" data-frame={frame} data-trend={trend} data-points={pts.length} aria-label={`${symbol} ${name} line chart, ${word}`}>
+      {pts.length < 2 ? <span style={surface} className={`absolute inset-0 block animate-pulse rounded-md bg-chart-surface ${toneCls} ${tall ? "border border-chart-frame" : ""}`} role="img" aria-label={`Loading ${symbol} ${name} chart`} /> : (
+        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface, position: "absolute" }} className={`block rounded-md bg-chart-surface ${toneCls}`} role="img" data-frame={frame} data-trend={trend} data-points={pts.length} aria-label={`${symbol} ${name} line chart, ${word}`}>
           <title>{symbol} {frame === "m15" ? "15-minute closes from the latest session's opening price" : frame === "h1" ? "hourly closes over about the last two weeks" : "4-hour closes over the last month"}, regular sessions only, ending at the newest price — {word}; dashed line is the range midpoint.</title>
           <line x1={4} x2={W - 4} y1={midY} y2={midY} strokeDasharray="5 5" strokeWidth={1} shapeRendering="crispEdges" className="stroke-muted-foreground/50" />
           <path d={pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(" ")} fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" shapeRendering="geometricPrecision" className={trend === "UP" ? "stroke-long" : trend === "DOWN" ? "stroke-short" : "stroke-brand"} />
-          {picked && <rect data-frame-outline x={0.5} y={0.5} width={W - 1} height={H - 1} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />}
+          {tall && <rect data-frame-outline x={0.5} y={0.5} width={W - 1} height={H - 1} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />}
         </svg>
       )}
     </span>

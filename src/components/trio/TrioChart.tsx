@@ -5,7 +5,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useCrispBox } from "@/components/PageChrome";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
-import { chartBackground, type ChartBgId } from "@/lib/chart-bg";
+import { chartBackground, DEFAULT_CHART_BG, type ChartBgId } from "@/lib/chart-bg";
 import { clampStretch, clampView, followView, isDefaultView, MIN_VIEW_BARS, panView, stretchRange, zoomView, type ChartView } from "@/lib/chart-view";
 import { clock, et } from "@/lib/elly/engine";
 
@@ -20,7 +20,7 @@ export type ChartBox = { /** Last candle of a box that has ended: it is drawn ov
 const px = (n: number) => (n >= 1000 ? n.toFixed(1) : n.toFixed(2));
 const TOOL = "h-7 min-w-7 rounded-full border border-border bg-muted px-2.5 text-[12.5px] font-semibold text-muted-foreground hover:text-foreground disabled:opacity-40";
 
-export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [], marks = [], zones = [], zonesOn = false, onZones, bg = "", onBg, box, empty, height, outline = false }: {
+export function TrioChart({ title, name, viewKey, bars, lines = [], levels = [], marks = [], zones = [], zonesOn = false, onZones, bg = DEFAULT_CHART_BG, onBg, box, empty, height, outline = false }: {
   title: string; /** Short name for the zoom controls, e.g. "SPY Focused". */ name: string; /** A new ticker or candle size returns the chart to its locked whole view. */ viewKey: string;
   bars: ChartBarLike[]; lines?: ChartLine[]; levels?: ChartLevel[]; marks?: ChartMark[]; zones?: ChartZone[]; /** The zones switch: shown under the chart when `onZones` is given. */ zonesOn?: boolean; onZones?: (() => void) | undefined; /** The bulb: the chart background picked for the page's charts (inside the frame only); shown when `onBg` is given. */ bg?: ChartBgId; onBg?: ((id: ChartBgId) => void) | undefined; box?: ChartBox | undefined; empty: string; /** Chart height in pixels (the page sets it by how many charts share the line). */ height?: number; /** Candle borders and wicks in the outline colour (the Focused chart). */ outline?: boolean;
 }) {

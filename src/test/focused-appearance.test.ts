@@ -38,6 +38,8 @@ it("shows zones only on the charts switched on", () => {
 });
 
 it("uses the user's pale blue-grey as the chart's default colour in the light look", () => {
+  expect(loadSettings({}).settings.chartBg).toBe("");
+  expect(html).toContain("chartBg: CHART_BGS[0].id");
   expect(palette("light", "").colors).toMatchObject({ bg: "#eef2f6", axisBg: "#eef2f6", sessionRegular: "#eef2f6" });
   expect(html).toContain("--chart-bg: #eef2f6; --chart-std: #eef2f6;");
   // An earlier "light" pick was this same colour: it falls back to the default.

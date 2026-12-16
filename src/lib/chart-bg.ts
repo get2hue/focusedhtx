@@ -9,6 +9,8 @@ export const CHART_BGS = [
   { id: "grey", name: "#d1d4dc", bg: "#d1d4dc", dark: false },
 ] as const;
 export type ChartBgId = (typeof CHART_BGS)[number]["id"];
+/** Every chart opens on the picker's first circle unless the visitor deliberately saved another choice. */
+export const DEFAULT_CHART_BG: ChartBgId = CHART_BGS[0].id;
 export const isChartBg = (v: unknown): v is ChartBgId => CHART_BGS.some((c) => c.id === v);
 
 /** One chart's picked surface and the text/indicator palette that remains readable on it. */
