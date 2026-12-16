@@ -23,6 +23,8 @@ import { earlyRead, earlyScan, type EarlyRead } from "@/lib/elly/early";
 import { boardPlan, screenRanks } from "@/lib/elly/board";
 import { caughtOf, firstBreak, leadRank, reviewDay, type Caught } from "@/lib/elly/review";
 import { bestOf, boardOf, confirmRipe, entryRead, groupBest, readyRead, marketRead, rankLive, rankRipe, rankWatch, SETUP_TYPES, steadyBest, strengthOf, whyOf, type EntryRead, type Live, type ReadyRead, type Ripe, type SetupType, type Why } from "@/lib/elly/live";
+import { tally, trackKey, VERDICTS, type Judged, type Seen, type Verdict } from "@/lib/elly/track";
+import { useSetupTracking, type TrackDay } from "@/hooks/use-setup-tracking";
 import { belongsToBoard, isNewDay, lastOpen, lastStart } from "@/lib/elly/session";
 import { Switch } from "@/components/ui/switch";
 import { EARLY_CORE, MAG7_BOARD, SCAN_UNIVERSE, capOf } from "@/lib/elly/universe";
@@ -246,6 +248,8 @@ function EllyPage() {
   const [review, setReview] = useState(false);
   // Leaders first: orders the live lanes by who broke earliest and moved the most; Previous day always uses it.
   const [leaders, setLeaders] = useState(false);
+  // Results view: list only the entries with this tracking verdict (called live, missed…).
+  const [trackPick, setTrackPick] = useState<Verdict | null>(null);
   const [watchShow, setWatchShow] = useState<"ALL" | Readiness>("ALL");
   // Calls, Puts and Saved each page on their own.
   const [watchAt, setWatchAt] = useState<Record<string, number>>({});
@@ -665,6 +669,16 @@ function EllyPage() {
     return { day: reviewOf.day, today: reviewOf.day !== "" && reviewOf.day === et(scanAt).day, list, full: list.filter((c) => !c.early), early: list.filter((c) => c.early), ready: leadRank(ready, (x) => info.get(x)?.at ?? null, (x) => info.get(x)?.move ?? 0) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showReview, dayDone, reviewOf, rows, bestSide, bestCap, scanAt]);
+  // Tracking: what the lanes list right now is recorded (first time per lane), and a finished day's entries are judged against it.
+  const laneSeen = useMemo((): Seen[] => [
+    ...enterNow.map(([symbol, e]): Seen => ({ symbol, dir: e.dir, lane: "ENTER", entryAt: e.at })),
+    ...tooLate.map(([symbol, e]): Seen => ({ symbol, dir: e.dir, lane: "LATE" })),
+    ...getReady.map(([symbol, g]): Seen => ({ symbol, dir: g.dir, lane: "READY" })),
+    ...starting.map(([symbol, r]): Seen => r.stage === "ENTER" && r.entry ? { symbol, dir: r.dir, lane: "START_ENTER", entryAt: r.entry.at } : { symbol, dir: r.dir, lane: "START" }),
+  ], [enterNow, tooLate, getReady, starting]);
+  const nowET = et(Date.now() / 1000);
+  const tracking = useSetupTracking({ today: nowET.day, live: marketLive && sessionOpen && !review && nowET.min >= ELLY_CONFIG.open && et(scanAt).day === nowET.day, seen: laneSeen,
+    review: reviewOf && reviewOf.day ? reviewOf : null });
   const ripeBySymbol = useMemo(() => new Map(watchAll.map((r) => [r.symbol, r])), [watchAll]);
   const groupOn = bestGroups.some((g) => g.type === bestGroup) ? bestGroup : "ALL";
   const best = useMemo(() => { const rows = sortBest(bestMatches, bestSort, momentum); return groupOn === "ALL" ? rows : rows.filter((r) => whyOf(r, tone).type === groupOn); }, [bestMatches, bestSort, momentum, groupOn, tone]);
@@ -818,17 +832,20 @@ function EllyPage() {
           <div id="trade-today-details" hidden={tradeFolded} className="grid content-start gap-3">
           {dayLanes && (() => {
             const WORD = { T1: "Target 1 hit", STOP: "Stopped", OPEN: "Open at close" } as const;
+            const verdictOf = (c: Caught) => tracking.verdicts?.get(trackKey(c.symbol, c.dir));
+            const only = (list: Caught[]) => trackPick && tracking.verdicts ? list.filter((c) => verdictOf(c)?.verdict === trackPick) : list;
             const row = (c: Caught) => <LaneRow key={`${c.symbol}:${c.dir}`} symbol={c.symbol} long={c.dir === "LONG"} on={picked === c.symbol} stage={c.early ? "TREND" : "ENTER"} early={c.early} result={c.result} off={!dayLanes.today} onOpen={() => openChart(c.symbol)}
               right={`broke ${clock(c.brokeAt)} · in ${clock(c.at)}`}
               line={`In $${money(c.entry)} · Stop $${money(c.stop)} · T1 $${money(c.t1)}`}
-              sub={`${WORD[c.result]} · best ${pct(c.bestPct)} · day ${pct(c.dir === "LONG" ? c.dayPct : -c.dayPct)}`} />;
+              sub={`${verdictOf(c) ? `${trackWord(verdictOf(c)!)} · ` : ""}${WORD[c.result]} · best ${pct(c.bestPct)} · day ${pct(c.dir === "LONG" ? c.dayPct : -c.dayPct)}`} />;
             const n = (r: Caught["result"]) => dayLanes.list.filter((c) => c.result === r).length;
             return (<>
               <p role="status" data-testid="day-count" className="text-[13px] text-muted-foreground">
                 {!dayLanes.day ? "No finished day in the prices yet." : <><span className="font-bold text-foreground">{dayLanes.day}</span> · {dayLanes.list.length} entries, leaders first · {n("T1")} hit Target 1 · {n("STOP")} stopped · {n("OPEN")} open{dayLanes.today ? "" : " · charts show today"}</>}
               </p>
+              {dayLanes.day && <TrackBar rows={dayLanes.list.flatMap((c) => { const j = verdictOf(c); return j ? [{ ...j, result: c.result }] : []; })} state={!tracking.loaded ? "loading" : tracking.verdicts ? "ok" : "none"} pick={trackPick} onPick={setTrackPick} history={tracking.history} />}
               <div role="group" aria-label="Finished day's setups by lane" data-testid="day-lanes" className="grid grid-cols-1 items-start gap-2 lg:grid-cols-3">
-                <TradeLane title="Enter now" hint="Past both levels · entered that day · leaders first" empty="No full-setup entry that day." lead rest>{dayLanes.full.map(row)}</TradeLane>
+                <TradeLane title="Enter now" hint="Past both levels · entered that day · leaders first" empty="No full-setup entry that day." lead rest>{only(dayLanes.full).map(row)}</TradeLane>
                 <TradeLane title="Get ready" hint="Past both levels at the close · no entry · leaders first" empty={dayDone ? "Nothing ended at a pullback." : "Not kept for a past day."} rest>
                   {dayLanes.ready.map(([symbol, g]) => {
                     const long = g.dir === "LONG", ripeRow = ripeBySymbol.get(symbol);
@@ -838,7 +855,7 @@ function EllyPage() {
                       sub={`${g.awayPct.toFixed(2)}% away · no entry today`} />;
                   })}
                 </TradeLane>
-                <TradeLane title="Trend starting" hint="One level broken · early entries · leaders first" empty="No early entry that day." rest>{dayLanes.early.map(row)}</TradeLane>
+                <TradeLane title="Trend starting" hint="One level broken · early entries · leaders first" empty="No early entry that day." rest>{only(dayLanes.early).map(row)}</TradeLane>
               </div>
             </>);
           })()}
@@ -1446,6 +1463,51 @@ function TradeLane({ title, hint, empty, lead = false, rest = false, children }:
         <button type="button" aria-label={`Next ${title} page`} className={ARROW} disabled={at >= pages - 1} onClick={() => setPage(at + 1)}><ChevronRight aria-hidden className="size-5" strokeWidth={3} /></button>
       </nav>}
     </section>
+  );
+}
+
+const TRACK_WORD: Record<Verdict, string> = { CALLED: "Called live", LATE: "Late", SEEN: "Listed, no call", MISSED: "Missed", AWAY: "Page closed" };
+const TRACK_HINT: Record<Verdict, string> = {
+  CALLED: "The entry showed in Enter now (or as an early entry in Trend starting) while it could still be taken",
+  LATE: "Only a later entry was called, or it first showed as too late to chase",
+  SEEN: "Listed in Get ready or Trend starting, but its entry was never called",
+  MISSED: "The page was open and never listed it",
+  AWAY: "The page was not open when it fired, so it is not counted as missed",
+};
+const trackWord = (j: Judged) => `${TRACK_WORD[j.verdict]}${j.delayMin != null && j.verdict !== "MISSED" ? ` +${Math.round(j.delayMin)}m` : ""}`;
+
+/** Tracking of a finished day: how many of its entries the lanes called live, with a tap to list only one kind, and the past days. */
+function TrackBar({ rows, state, pick, onPick, history }: { rows: (Judged & { result: Caught["result"] })[]; state: "loading" | "none" | "ok"; pick: Verdict | null; onPick: (v: Verdict | null) => void; history: TrackDay[] }) {
+  const t = tally(rows), share = (n: number, of: number) => (of > 0 ? `${Math.round((n / of) * 100)}%` : "—");
+  const called = rows.filter((r) => r.verdict === "CALLED" && r.delayMin != null), delay = called.length ? called.reduce((sum, r) => sum + (r.delayMin ?? 0), 0) / called.length : null;
+  return (
+    <div data-testid="track-bar" data-state={state} className="grid gap-1.5 rounded-lg border-[1.5px] border-edge p-2 text-[12.5px]">
+      {state !== "ok" ? <p className="px-1 text-muted-foreground">{state === "loading" ? "Checking what was called live…" : "Live calls were not recorded for this day. They are recorded while this page is open in market hours."}</p> : (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <span className="px-1 font-bold">Called live {t.CALLED} of {t.watched} <span className="font-normal text-muted-foreground">({share(t.CALLED, t.watched)}) · Target 1 winners {t.winnersCalled} of {t.winners}{delay != null ? ` · ${delay.toFixed(1)}m after the entry` : ""}</span></span>
+          <span role="group" aria-label="List one kind of entry" className="ml-auto flex flex-wrap items-center gap-1.5">
+            {VERDICTS.map((v) => (
+              <Button key={v} type="button" variant="outline" size="sm" data-verdict={v} aria-pressed={pick === v} title={TRACK_HINT[v]} onClick={() => onPick(pick === v ? null : v)}
+                className={`h-7 rounded-full px-2.5 text-[12px] font-semibold ${pick === v ? "border-brand bg-brand text-on-brand hover:bg-brand hover:text-on-brand" : "border-pill"}`}>{TRACK_WORD[v]} <span className="tabular-nums">{t[v]}</span></Button>
+            ))}
+          </span>
+        </div>
+      )}
+      {history.length > 0 && (
+        <details className="px-1">
+          <summary className="cursor-pointer text-muted-foreground">Past days</summary>
+          <div className="overflow-x-auto pt-1.5">
+            <table data-testid="track-history" className="w-full min-w-[34rem] text-left tabular-nums">
+              <thead className="text-muted-foreground"><tr>{["Day", "Entries", "Called live", "Late", "Listed, no call", "Missed", "Page closed", "T1 winners called", "Delay"].map((h) => <th key={h} className="py-0.5 pr-3 font-semibold">{h}</th>)}</tr></thead>
+              <tbody>{history.map((d) => { const watched = d.entries - d.away; return (
+                <tr key={d.day} className="border-t border-divider">
+                  <td className="py-0.5 pr-3 font-bold">{d.day}</td><td className="pr-3">{d.entries}</td><td className="pr-3">{d.called} ({share(d.called, watched)})</td><td className="pr-3">{d.late}</td><td className="pr-3">{d.seen}</td><td className="pr-3">{d.missed}</td><td className="pr-3">{d.away}</td><td className="pr-3">{d.winnersCalled} of {d.winners}</td><td className="pr-3">{d.avgDelayMin != null ? `${d.avgDelayMin}m` : "—"}</td>
+                </tr>); })}</tbody>
+            </table>
+          </div>
+        </details>
+      )}
+    </div>
   );
 }
 

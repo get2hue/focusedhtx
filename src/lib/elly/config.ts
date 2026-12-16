@@ -80,6 +80,11 @@ export const ELLY_CONFIG = {
   call: { freshMin: 30, chasePct: 35, perLane: 4, lateShown: 8,
     /** Enter now / Get ready list a ticker's first entry of the day its way only (a later one is a re-entry of a move already made), and nothing from this minute on (15:45 ET): too little session left to work a trade. */
     lastEntryMin: 945 },
+  /** Tracking of what the lanes called live against what the rules fired that day. A live call counts for a fired entry when
+   *  the entry it showed is within `matchMin` minutes of it; an entry fired while the page was closed (no watching time within
+   *  `watchMin` minutes after it) is set aside, not counted as missed; `beatSec` is how often the open page reports in, and a
+   *  silence longer than `gapSec` starts a new watching stretch. */
+  track: { matchMin: 10, watchMin: 10, beatSec: 60, gapSec: 180, days: 10 },
   /** Early setups: a trend caught on its first broken level (the premarket high or low), before yesterday's level goes too.
    *  The scan lists a first-level trend once it has moved at least `minMovePct` percent its way since the open. A heads-up (still in the middle) needs this many straight 10-minute
    *  closes across the 8 EMA after the day's high or low came within `testPct` percent of the level behind it, and is

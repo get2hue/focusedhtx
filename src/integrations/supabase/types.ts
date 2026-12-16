@@ -14,6 +14,104 @@ export type Database = {
   }
   public: {
     Tables: {
+      elly_setup_tracks: {
+        Row: {
+          best_pct: number | null
+          called_at: string | null
+          called_entry_at: string | null
+          called_lane: string | null
+          created_at: string
+          day: string
+          delay_min: number | null
+          dir: string
+          early: boolean | null
+          entry: number | null
+          fired_at: string | null
+          id: string
+          late_at: string | null
+          ready_at: string | null
+          result: string | null
+          start_at: string | null
+          stop: number | null
+          symbol: string
+          t1: number | null
+          user_id: string
+          verdict: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          best_pct?: number | null
+          called_at?: string | null
+          called_entry_at?: string | null
+          called_lane?: string | null
+          created_at?: string
+          day: string
+          delay_min?: number | null
+          dir: string
+          early?: boolean | null
+          entry?: number | null
+          fired_at?: string | null
+          id?: string
+          late_at?: string | null
+          ready_at?: string | null
+          result?: string | null
+          start_at?: string | null
+          stop?: number | null
+          symbol: string
+          t1?: number | null
+          user_id?: string
+          verdict?: string | null
+        }
+        Update: {
+          best_pct?: number | null
+          called_at?: string | null
+          called_entry_at?: string | null
+          called_lane?: string | null
+          created_at?: string
+          day?: string
+          delay_min?: number | null
+          dir?: string
+          early?: boolean | null
+          entry?: number | null
+          fired_at?: string | null
+          id?: string
+          late_at?: string | null
+          ready_at?: string | null
+          result?: string | null
+          start_at?: string | null
+          stop?: number | null
+          symbol?: string
+          t1?: number | null
+          user_id?: string
+          verdict?: string | null
+        }
+        Relationships: []
+      }
+      elly_watch_spans: {
+        Row: {
+          day: string
+          from_at: string
+          id: string
+          to_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          day: string
+          from_at: string
+          id?: string
+          to_at: string
+          user_id?: string
+        }
+        Update: {
+          day?: string
+          from_at?: string
+          id?: string
+          to_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           created_at: string
@@ -57,7 +155,23 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      elly_track_days: {
+        Row: {
+          avg_delay_min: number | null
+          away: number | null
+          called: number | null
+          day: string | null
+          entries: number | null
+          late: number | null
+          missed: number | null
+          seen: number | null
+          user_id: string | null
+          winners: number | null
+          winners_called: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
     }
     Functions: {
       has_role: {
