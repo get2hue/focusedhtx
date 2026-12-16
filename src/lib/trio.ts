@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS, ELLY_CONFIG } from "./elly/config";
 import { analyze, et, type Analysis, type EBar } from "./elly/engine";
 import { dailyZones, withZoneHistory, ZONE_RULES, type ZBar, type Zone } from "./zones";
 import { POTTER_CONFIG, type PotterConfig } from "./potter/config";
-import { aggregate, analyzeTf, applyHourlyEntries, type Bar, type Signal, type Structure, type Tf, type TfBar } from "./potter/engine";
+import { aggregate, analyzeTf, applyHourlyEntries, latestConsolidation, type Bar, type Signal, type Structure, type Tf, type TfBar } from "./potter/engine";
 
 export const TRIO = {
   /** Candle sizes (minutes) each chart offers, and the one it opens on. */
@@ -233,12 +233,25 @@ export function potterView(symbol: string, bars: readonly Bar[], minutes: number
   const label: Tf = tf ?? (minutes >= 30 ? "30m" : "15m");
   const an = analyzeTf(symbol, label, closed, price, CHART_CFG);
   applyHourlyEntries(symbol, [an], aggregate([...src], "1H").filter((b) => b.end <= nowSec), price, CHART_CFG);
+  const h1 = aggregate([...src], "1H").filter((b) => b.end <= nowSec);
   // With no setup, the newest box after a clear move is the one to look at (while it is still on the chart), not an old range still in reach.
   const n = an.bars.length, found = an.signal ? null : newestStructure(an.structures, an.box);
-  const newer = found && found.lastContactI >= n - TRIO.potterShow ? found : null, box = newer ?? an.box;
+  const newer = found && found.lastContactI >= n - TRIO.potterShow ? found : null;
+  let box = newer ?? an.box, state: PotterView["state"] = newer ? newer.kind : an.state === "UNBOXABLE" ? "NONE" : an.state, past = !!newer, signal = an.signal;
+  // The box is the most recent consolidation on this candle size: when the engine's bounce-counted pick
+  // is older than the stretch that followed the newest clear move, that stretch is read instead, by the same rules.
+  const latest = latestConsolidation(an.bars, CHART_CFG);
+  if (latest && latest.endI >= n - TRIO.potterShow && (!box || box.lastContactI < latest.startI || (!box.impulse && latest.endI >= box.lastContactI))) {
+    box = latest; signal = null; state = latest.kind; past = latest.phase !== "in";
+    if (latest.kind === "BOX" && !latest.isVoid) {
+      const re = analyzeTf(symbol, label, closed, price, CHART_CFG, { box: latest, structures: [...an.structures, latest].sort((x, y) => x.lastContactI - y.lastContactI || x.startI - y.startI) });
+      applyHourlyEntries(symbol, [re], h1, price, CHART_CFG);
+      signal = re.signal; if (signal) past = false;
+    }
+  }
   const lead = box ? Math.min(box.impulse?.fromI ?? box.startI, box.startI) - TRIO.potterLead : n - 60;
   const from = Math.max(0, n - TRIO.potterShow, Math.min(lead, n - 40));
-  return { bars: an.bars, from, box, state: newer ? newer.kind : an.state === "UNBOXABLE" ? "NONE" : an.state, past: !!newer, signal: an.signal, price, forming };
+  return { bars: an.bars, from, box, state, past, signal, price, forming };
 }
 
 /**

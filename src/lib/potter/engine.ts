@@ -270,6 +270,101 @@ export function findImpulse(bars: Bar[], atr: number[], startI: number, cfg: Pot
   return best;
 }
 
+/** Follows price after a structure's last bounce: still inside, closed out, back in, or punched through. */
+function trackBreak(st: Structure, bars: Bar[], cfg: PotterConfig): void {
+  const { top, floor } = st, buf = cfg.breakAtr * st.atr;
+  for (let i = st.lastContactI + 1; i < bars.length && !st.isVoid; i++) {
+    const bar = bars[i]!;
+    const pos = bar.c > top + buf ? 1 : bar.c < floor - buf ? -1 : 0;
+    if (st.phase === "in") {
+      if (pos !== 0) { st.phase = "out"; st.brokeDir = pos; st.breakI = i; st.extremeAfterBreak = pos > 0 ? bar.h : bar.l; } else st.endI = i;
+    } else {
+      if (st.brokeDir > 0 ? bar.h > st.extremeAfterBreak : bar.l < st.extremeAfterBreak) st.extremeAfterBreak = st.brokeDir > 0 ? bar.h : bar.l;
+      if (pos === -st.brokeDir) st.isVoid = true;
+      else if (st.phase === "out" && pos === 0) { st.phase = "back"; st.reenterI = i; }
+      else if (st.phase === "back" && pos === st.brokeDir) { st.phase = "out"; st.breakI = i; st.retested = false; }
+      else if (st.phase === "back" && (st.brokeDir > 0 ? bar.c < st.cb : bar.c > st.cb)) st.retested = true;
+    }
+  }
+}
+/**
+ * The space has to be untouched: how far back into it price traded between the move's end and the
+ * break out of the box (the break itself, and the ride after it, is the trade and not a touch).
+ */
+function measureFill(st: Structure, bars: Bar[]): void {
+  const impulse = st.impulse;
+  if (!impulse) return;
+  const space = impulse.dir < 0 ? impulse.from - st.top : st.floor - impulse.from;
+  const until = st.phase === "out" && st.breakI >= 0 ? st.breakI : bars.length;
+  let reach = 0;
+  for (let i = impulse.toI + 1; i < until; i++) reach = Math.max(reach, impulse.dir < 0 ? bars[i]!.h - st.top : st.floor - bars[i]!.l);
+  impulse.filled = space > 0 ? Math.min(1, reach / space) : 1;
+}
+/**
+ * The most recent consolidation on these candles, read the way the playbook draws it: the newest clear
+ * one-way move, then every candle after it, boxed on their outermost bodies. A move with too few candles
+ * after it is still running, so the consolidation before it (which that move broke) is read instead; a
+ * consolidation that had not formed before the next move is read through to the newest candle.
+ * Null when no stretch sits at the end of a clear move with empty space behind it. Fewer than
+ * `minContactsPerSide` turns at a wall make it a RANGE.
+ */
+export function latestConsolidation(bars: Bar[], cfg: PotterConfig = POTTER_CONFIG): Structure | null {
+  const atr = atrSeries(bars, cfg.atrPeriod);
+  const look = { ...cfg, impulseLookback: cfg.latestLookback, recentSpace: true };
+  const last = bars.length - 1, hi = (i: number) => Math.max(bars[i]!.o, bars[i]!.c), lo = (i: number) => Math.min(bars[i]!.o, bars[i]!.c);
+  const read = (impulse: Impulse, end: number): Structure | null => {
+    const from = impulse.toI + 1;
+    if (end - from + 1 < cfg.minBoxBars) return null;
+    let top = -Infinity, floor = Infinity;
+    for (let i = from; i <= end; i++) { top = Math.max(top, hi(i)); floor = Math.min(floor, lo(i)); }
+    const height = top - floor, base = atr[impulse.toI]!;
+    const space = impulse.dir < 0 ? impulse.from - top : floor - impulse.from;
+    const reaches = impulse.dir < 0 ? impulse.to <= top + 0.25 * base : impulse.to >= floor - 0.25 * base;
+    if (!(height > 0) || !reaches || space < cfg.minSpaceHeights * height) return null;
+    const tol = Math.max(cfg.contactAtr * atr[end]!, cfg.contactHeightPct * height);
+    const contacts: Structure["contacts"] = [];
+    let lastH = -2, lastL = -2;
+    for (let i = from; i <= end; i++) {
+      const pH = i > from ? hi(i - 1) : -Infinity, nH = i < end ? hi(i + 1) : -Infinity;
+      if (hi(i) >= top - tol && hi(i) >= pH && hi(i) >= nH) { if (i - lastH > 1) contacts.push({ i, kind: "H", price: hi(i) }); lastH = i; }
+      const pL = i > from ? lo(i - 1) : Infinity, nL = i < end ? lo(i + 1) : Infinity;
+      if (lo(i) <= floor + tol && lo(i) <= pL && lo(i) <= nL) { if (i - lastL > 1) contacts.push({ i, kind: "L", price: lo(i) }); lastL = i; }
+    }
+    const tops = contacts.filter((c) => c.kind === "H").length, floors = contacts.length - tops, lastC = contacts[contacts.length - 1]!;
+    const st: Structure = {
+      kind: tops >= cfg.minContactsPerSide && floors >= cfg.minContactsPerSide ? "BOX" : "RANGE", top, floor, cb: (top + floor) / 2, height,
+      topTouches: tops, floorTouches: floors, contacts, quality: "CLEAN",
+      startI: from, lastContactI: end, lastContact: lastC.kind, atr: atr[end]!,
+      phase: "in", brokeDir: 0, breakI: -1, reenterI: -1, isVoid: false, retested: false,
+      extremeAfterBreak: NaN, endI: end, impulse: { ...impulse },
+    };
+    trackBreak(st, bars, cfg);
+    measureFill(st, bars);
+    return st;
+  };
+  let end = last;
+  for (let tries = 0; tries < cfg.latestTries && end >= cfg.minBoxBars; tries++) {
+    let impulse = findImpulse(bars, atr, end, look);
+    // A gap between two candles is empty space too: the newest of the two kinds of move is the one read.
+    // The move is over at the first candle that closed about where it ended; the candles after it are the consolidation.
+    if (impulse) {
+      const { dir, to, fromI, toI } = impulse;
+      for (let k = fromI; k < toI; k++) if (dir * (bars[k]!.c - to) >= -0.25 * atr[k]!) { impulse = { ...impulse, toI: k, to: bars[k]!.c }; break; }
+    }
+    for (let g = end; g >= Math.max(2, end - cfg.latestLookback, (impulse?.fromI ?? 0) + 1); g--) {
+      const jump = bars[g]!.o - bars[g - 1]!.c, base = atr[g - 1]!;
+      if (base > 0 && Math.abs(jump) >= cfg.impulseAtr * base) { impulse = { fromI: g - 1, toI: g - 1, dir: jump > 0 ? 1 : -1, from: bars[g - 1]!.c, to: bars[g]!.o, atrs: Math.abs(jump) / base, filled: 0 }; break; }
+    }
+    if (!impulse) return null;
+    // Up to the next move first; when that move began before a consolidation had formed, price is
+    // still working in the same area, so the stretch is read through to the newest candle.
+    const st = read(impulse, end) ?? (end < last && end - impulse.toI < cfg.minBoxBars ? read(impulse, last) : null);
+    if (st) return st;
+    end = impulse.fromI - 1;
+  }
+  return null;
+}
+
 const mean = (a: number[]) => a.reduce((s, v) => s + v, 0) / a.length;
 
 /** Finds consolidation structures from repeated contacts. `minContactsPerSide` bounces on BOTH sides = BOX; fewer = RANGE. */
@@ -369,31 +464,10 @@ function structuresAt(bars: Bar[], cfg: PotterConfig): Structure[] {
       phase: "in", brokeDir: 0, breakI: -1, reenterI: -1, isVoid: false, retested: false,
       extremeAfterBreak: NaN, endI: lastC.i, impulse,
     };
-    const buf = cfg.breakAtr * boxAtr;
-    for (let i = lastC.i + 1; i < bars.length && !st.isVoid; i++) {
-      const bar = bars[i]!;
-      const pos = bar.c > top + buf ? 1 : bar.c < floor - buf ? -1 : 0;
-      if (st.phase === "in") {
-        if (pos !== 0) { st.phase = "out"; st.brokeDir = pos; st.breakI = i; st.extremeAfterBreak = pos > 0 ? bar.h : bar.l; } else st.endI = i;
-      } else {
-        if (st.brokeDir > 0 ? bar.h > st.extremeAfterBreak : bar.l < st.extremeAfterBreak) st.extremeAfterBreak = st.brokeDir > 0 ? bar.h : bar.l;
-        if (pos === -st.brokeDir) st.isVoid = true;
-        else if (st.phase === "out" && pos === 0) { st.phase = "back"; st.reenterI = i; }
-        else if (st.phase === "back" && pos === st.brokeDir) { st.phase = "out"; st.breakI = i; st.retested = false; }
-        else if (st.phase === "back" && (st.brokeDir > 0 ? bar.c < st.cb : bar.c > st.cb)) st.retested = true;
-      }
-    }
+    trackBreak(st, bars, cfg);
     // Counted from the impulse's end to the last candle inside the lines, a tight consolidation lasts as long as it looks.
     if (cfg.spanFromImpulse && st.kind === "RANGE" && isBox && impulse && st.endI - Math.min(impulse.toI, st.startI) + 1 >= cfg.minBoxBars) st.kind = "BOX";
-    // The space has to be untouched: how far back into it price traded between the move's end and the
-    // break out of the box (the break itself, and the ride after it, is the trade and not a touch).
-    if (impulse) {
-      const space = impulse.dir < 0 ? impulse.from - top : floor - impulse.from;
-      const until = st.phase === "out" && st.breakI >= 0 ? st.breakI : bars.length;
-      let reach = 0;
-      for (let i = impulse.toI + 1; i < until; i++) reach = Math.max(reach, impulse.dir < 0 ? bars[i]!.h - top : floor - bars[i]!.l);
-      impulse.filled = space > 0 ? Math.min(1, reach / space) : 1;
-    }
+    measureFill(st, bars);
     return { st, isBox, b };
   };
   let a = 0;

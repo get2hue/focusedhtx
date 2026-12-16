@@ -26,3 +26,4 @@
 Potter page rules (board, colours) moved to `src/routes/_authenticated/AGENTS.md`; the batch-download rule moved to `src/routes/api/public/AGENTS.md`.
 
 - `spanFromImpulse` is on (Dec 16): `minBoxBars` counts from the impulse's end to the last candle inside the box, on the Potter page and Combined alike. Why: the user chose one box rule for both after AMZN's overnight 1H box went undrawn; a 48-stock test moved 4 setups.
+- `latestConsolidation` (tested in `src/test/trio.test.ts`, thresholds `latestLookback` / `latestTries`) boxes the candles after the newest clear move or gap; only Combined's chart calls it, the Potter page scan does not. Why: the user wants the chart's box on the most recent consolidation of the picked timeframe.

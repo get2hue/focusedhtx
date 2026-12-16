@@ -53,6 +53,10 @@ export const POTTER_CONFIG = {
   spanFromImpulse: true as boolean,
   /** ...and ending within this many candles before the first bounce. */
   impulseLookback: 20,
+  /** `latestConsolidation`: the newest clear move is looked for within this many candles of the newest one... */
+  latestLookback: 60,
+  /** ...and at most this many moves back when the newest has no consolidation after it yet. */
+  latestTries: 6,
   standardContacts: 3,
   exhaustedContacts: 4,
   /** A close must clear a line by this many ATRs to count as through it. */

@@ -232,4 +232,4 @@
 - [x] EllyD, Potter and Matty: add the shared chart background picker; EllyD's picker also colours its three lower line charts; save each page's choice and verify both themes and mobile.
 - [x] All pages: change the picker's third swatch from slate to true black and verify Focused, Combined, EllyD, Potter and Matty.
 
-- [ ] Combined Potter chart: box must be the most recent consolidation after a clean move, on every candle size (user, Dec 16)
+- [x] Combined Potter chart: box must be the most recent consolidation after a clean move, on every candle size (user, Dec 16)

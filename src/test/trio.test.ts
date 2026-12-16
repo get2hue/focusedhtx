@@ -1,4 +1,4 @@
-import { findStructures } from "@/lib/potter/engine";
+import { findStructures, latestConsolidation } from "@/lib/potter/engine";
 import { POTTER_CONFIG } from "@/lib/potter/config";
 import { describe, expect, it } from "vitest";
 import { et, type EBar } from "@/lib/elly/engine";
@@ -262,5 +262,34 @@ describe("Combined Potter intraday box", () => {
   it("is the Potter page's rule too; first bounce to last alone is too short for this box", () => {
     expect(POTTER_CONFIG.spanFromImpulse).toBe(true);
     expect(overnight({ ...POTTER_CONFIG, spanFromImpulse: false })).toBeUndefined();
+  });
+});
+
+describe("Potter most recent consolidation", () => {
+  // QQQ 2-hour candles, Dec 8 16:00 to Dec 16 08:00 ET (open, high, low, close): the chart showed a Dec 8 box
+  // a week back while price had made a clean drop on Dec 14 and was consolidating under it.
+  const bars = ([[649.73,649.73,648.59,649.04],[649.01,649.01,645.52,646.47],[644.60,644.77,642.38,644.18],[643.95,647.11,642.76,645.69],[645.89,653.97,645.65,653.41],[653.40,655.39,650.05,650.14],[650.14,652.14,649.84,651.85],[651.73,654.04,641.40,653.81],[653.86,658.26,652.48,657.10],[657.06,657.92,654.99,656.80],[645.65,647.87,645.00,647.84],[647.72,651.07,646.81,648.60],[648.32,657.43,644.07,654.97],[655.02,655.08,639.07,640.38],[640.25,641.89,633.74,635.14],[635.12,636.84,631.67,632.42],[632.38,633.15,629.88,630.19],[630.21,632.61,628.11,628.51],[625.28,635.29,624.72,633.65],[633.81,637.37,633.32,634.15],[634.01,636.58,631.78,632.34],[632.37,645.28,631.67,642.54],[642.51,644.34,641.37,643.05],[643.00,643.02,638.98,640.41],[640.36,641.94,639.45,641.85],[641.85,642.50,640.93,640.98],[642.89,644.30,638.76,640.35],[640.26,642.62,640.25,641.78],[641.35,650.15,639.85,647.01],[647.00,649.60,638.46,639.69],[639.68,640.55,634.33,638.54],[638.57,639.17,631.76,631.76],[631.80,635.24,630.49,633.35],[633.74,635.95,633.25,635.29],[636.60,637.20,634.40,635.38],[635.40,639.19,634.85,638.46],[638.29,640.03,633.45,633.74],[633.69,636.08,630.63,634.14],[634.19,636.05,629.68,630.28],[630.29,634.33,626.34,626.34],[626.38,628.20,626.33,627.60],[627.71,629.46,625.02,625.17],[633.62,634.56,631.48,632.01],[631.87,635.96,631.47,635.51],[635.43,636.45,630.62,631.39]] as const).map(([o, h, l, c], i) => ({ t: i * 7200, o, h, l, c }));
+  it("boxes the candles after the newest clean move on their outermost bodies", () => {
+    const box = latestConsolidation(bars);
+    expect(box).not.toBeNull();
+    expect(box!.impulse?.dir).toBe(-1);
+    expect(box!.impulse?.from).toBeCloseTo(647.0);
+    expect(box!.startI).toBe(32);
+    expect(box!.top).toBeCloseTo(638.46);
+    expect(box!.floor).toBeCloseTo(625.17);
+    expect(box!.phase).toBe("in");
+    expect(box!.endI).toBe(bars.length - 1);
+  });
+  it("reads a gap between two candles as a clean move", () => {
+    const flat = (p: number, i: number) => ({ t: i * 600, o: p + (i % 2 ? 0.2 : -0.2), h: p + 0.4, l: p - 0.4, c: p + (i % 2 ? -0.2 : 0.2) });
+    const gapped = [...Array.from({ length: 30 }, (_, i) => flat(100, i)), ...Array.from({ length: 10 }, (_, i) => flat(106, 30 + i))];
+    const box = latestConsolidation(gapped);
+    expect(box?.startI).toBe(30);
+    expect(box?.impulse?.dir).toBe(1);
+    expect(box!.floor).toBeGreaterThan(105);
+  });
+  it("finds nothing when price never made a clean move", () => {
+    const flat = Array.from({ length: 60 }, (_, i) => ({ t: i * 600, o: 100 + (i % 2 ? 0.2 : -0.2), h: 100.4, l: 99.6, c: 100 + (i % 2 ? -0.2 : 0.2) }));
+    expect(latestConsolidation(flat)).toBeNull();
   });
 });
