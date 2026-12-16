@@ -100,21 +100,21 @@ describe("folded trade read", () => {
     return a;
   };
   const texts = (r: TradeRead) => r.gates.map((g) => `${g.tone}:${g.text}`);
-  it("in chop shows no break, mixed EMAs and price at the 13 EMA, with the nearest level each side", () => {
+  it("in chop shows no break and mixed EMAs, with the nearest level each side", () => {
     const r = tradeRead(base(), 257.47);
     expect(r).toMatchObject({ state: "CHOP", tone: "wait" });
-    expect(texts(r)).toEqual(["off:No break", "off:EMAs mixed", "hit:At 13 EMA"]);
+    expect(texts(r)).toEqual(["off:No break", "off:EMAs mixed"]);
     expect(r.up).toMatchObject({ code: "PMH", price: 258.1, level: true });
     expect(r.down).toMatchObject({ code: "PML", price: 256.4, level: true });
     expect(r.up?.pct).toBeCloseTo(0.2447, 3);
   });
-  it("reads a held break as armed and says how far price is from the 13 EMA", () => {
+  it("reads a held break as armed with the EMA fan", () => {
     const a = base();
     a.emaState = { state: "BULLISH_FANNING" };
     a.levels = { ...a.levels, PMH: lv("PMH", 258.1, "LONG"), PDH: lv("PDH", 258.6, "LONG") };
     const r = tradeRead(a, 258.9);
     expect(r).toMatchObject({ state: "LONG ARMED", tone: "long" });
-    expect(texts(r)).toEqual(["up:Over PMH", "up:EMAs up", "off:13 EMA +0.58%"]);
+    expect(texts(r)).toEqual(["up:Over PMH", "up:EMAs up"]);
     // Above every level: the day's high stands in, and is not called a long trigger.
     expect(r.up).toMatchObject({ code: "Day high", price: 259, level: false });
   });

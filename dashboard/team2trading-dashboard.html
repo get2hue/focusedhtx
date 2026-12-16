@@ -736,12 +736,12 @@
   body:not(.trade-open) .decision :is(.d-title, .d-text, .d-stats) { display: none; }
   body:not(.trade-open) .decision .d-fold-board { display: grid; gap: 3px; }
   body:not(.trade-open) .decision .d-fold { position: absolute; top: 50%; right: 4px; margin: 0; transform: translateY(-50%); }
-  .df-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-width: 0; font-size: 11.5px; line-height: 21px; white-space: nowrap; }
+  .df-line { display: flex; align-items: center; gap: 0 12px; min-width: 0; overflow: hidden; font-size: 11.5px; line-height: 21px; white-space: nowrap; }
   .df-line strong { font-size: 11.5px; letter-spacing: 0.04em; }
   .df-line strong:is(.bull, .long) { color: var(--up-strong); }
   .df-line strong:is(.bear, .short) { color: var(--down-strong); }
   .df-line strong.chop { color: var(--ready); }
-  .df-gate { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: var(--text-soft); }
+  .df-gate { min-width: 0; display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: var(--text-soft); }
   .df-gate::before { content: ""; width: 7px; height: 7px; border-radius: 999px; background: currentColor; opacity: 0.3; }
   .df-gate:is(.up, .down, .hit)::before { opacity: 1; }
   .df-gate.up::before { background: var(--up); }
@@ -4189,10 +4189,9 @@
     const rangeWidth = hasRange && a.priorClose > 0 ? ((a.dayHigh - a.dayLow) / a.priorClose) * 100 : null;
     return { bias, biasClass, trend, trendValue, stretchPct, stretchWord, location, rangePct, rangeWord, rangeWidth, ladder: a.emaLadder || "WAIT" };
   }
-  // The folded card's one-line trade read: the state now and the three things an entry needs (a held
-  // 15min break, the EMAs fanned, price back at the 13 EMA). The open box adds the nearest level each side.
+  // The folded card's one-line trade read: the state now and whether a 15min break is held and
+  // which way the EMAs fan. The open box adds the nearest level each side.
   // Reads the engine's levels, entries and EMAs only; it decides nothing.
-  const AT_EMA_PCT = 0.05; // within this percent of the 13 EMA reads as "at" it (display only)
   function tradeRead(a, refPrice) {
     const ctx = marketContext(a, refPrice);
     const levels = ["PMH", "PML", "PDH", "PDL"].map((n) => (a.levels || {})[n]).filter((lv) => lv && Number.isFinite(lv.price));
@@ -4216,10 +4215,6 @@
       armed ? { key: "break", tone: armed.armedDir === "LONG" ? "up" : "down", text: `${armed.armedDir === "LONG" ? "Over" : "Under"} ${armed.name}` } : { key: "break", tone: "off", text: "No break" },
       fan === "BULLISH_FANNING" ? { key: "ema", tone: "up", text: "EMAs up" } : fan === "BEARISH_FANNING" ? { key: "ema", tone: "down", text: "EMAs down" } : { key: "ema", tone: "off", text: "EMAs mixed" },
     ];
-    if (ema13 !== null && ctx.stretchPct !== null) {
-      const at = Math.abs(ctx.stretchPct) <= AT_EMA_PCT;
-      gates.push({ key: "pull", tone: at ? "hit" : "off", text: at ? "At 13 EMA" : `13 EMA ${ctx.stretchPct >= 0 ? "+" : "−"}${Math.abs(ctx.stretchPct).toFixed(2)}%` });
-    }
     return { state, tone, cls, gates, up: sideOf(true), down: sideOf(false), ema13, rangePct: ctx.rangePct };
   }
   /*ENTRY_CARD_END*/
