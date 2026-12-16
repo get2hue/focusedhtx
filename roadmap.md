@@ -235,11 +235,12 @@
 - [x] Combined Potter chart: box must be the most recent consolidation after a clean move, on every candle size (user, Dec 16)
 - [x] Focused: move the candle countdown to the marked card-header position outside the chart and add a ticker watermark behind the candles.
 - [x] Focused: reduce the ticker watermark opacity from 30% to 15%.
-- [ ] Focused: align countdown pills across cards with wrapped names and turn each pill red at 30 seconds.
-- [ ] Focused: reduce the ticker watermark opacity to 7% (supersedes the 10% request).
-- [ ] Focused: repair the header layout across all cards and consolidate the price/change wording.
-- [ ] Focused: reset the red countdown warning when the next 15-minute countdown begins.
-- [ ] Focused: use one concise market-read line—bias, price versus 13 EMA, and level location; open adds only day-range position.
-- [ ] Focused: stretch chart height modestly and keep the canvas bitmap sharp at the new height and on window resizes.
-- [ ] All charts: remove automatic numeric price ticks and level arrows; retain only the current-price pill and named level codes on the narrow scale.
-- [ ] Focused: diagnose and restore live price loading reported as "no data" before further styling.
+- [x] Focused: align countdown pills across cards with wrapped names and turn each pill red at 30 seconds.
+- [x] Focused: reduce the ticker watermark opacity to 7% (supersedes the 10% request).
+- [x] Focused: repair the header layout across all cards and consolidate the price/change wording.
+- [x] Focused: reset the red countdown warning when the next 15-minute countdown begins.
+- [x] Focused: use one concise market-read line—bias, price versus 13 EMA, and level location; open adds only day-range position.
+- [x] Focused: stretch chart height modestly and keep the canvas bitmap sharp at the new height and on window resizes.
+- [x] All charts: remove automatic numeric price ticks and level arrows; retain only the current-price pill and named level codes on the narrow scale.
+- [x] Focused: match PMH/PML/PDH/PDL line and label colors to the user's latest reference image.
+- [x] Focused: diagnose and restore live price loading reported as "no data" before further styling.

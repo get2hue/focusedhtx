@@ -1064,8 +1064,10 @@
     ema13: "#ff9800",
     ema48: "#9c27b0",
     ema200: "#e53935",
-    pmLevel: "#e53935",
-    pdLevel: "#9c27b0",
+    pmhLevel: "#397218",
+    pmlLevel: "#e76355",
+    pdhLevel: "#ed9c23",
+    pdlLevel: "#8d3eae",
     zoneFill: "rgba(71, 78, 89, 0.17)",
     zoneRes: "rgba(226, 84, 84, 0.26)",
     zoneSup: "rgba(46, 160, 98, 0.26)",
@@ -1106,8 +1108,10 @@
     zoneEdge: "#6ea8ff",
     ema13: "#ffb74d",
     ema48: "#dd87ef",
-    pdLevel: "#dd87ef",
-    pmLevel: "#ff8592",
+    pdhLevel: "#f2b34b",
+    pdlLevel: "#dd87ef",
+    pmhLevel: "#7bc95b",
+    pmlLevel: "#ff8592",
     ema200: "#ff8592",
     flagBullStroke: "#1fc7a8",
     flagBearStroke: "#ff5967",
@@ -2578,12 +2582,12 @@
       ctx.restore();
     }
 
-    // 1f. Key horizontal lines: PMH/PML solid RED, PDH/PDL solid PURPLE (clipped if outside range)
+    // 1f. Key horizontal lines use the reference's four colours (clipped if outside range).
     const allLines = [
-      { name: "PMH", price: analysis.pmh, color: CHART_COLORS.pmLevel },
-      { name: "PML", price: analysis.pml, color: CHART_COLORS.pmLevel },
-      { name: "PDH", price: analysis.pdh, color: CHART_COLORS.pdLevel },
-      { name: "PDL", price: analysis.pdl, color: CHART_COLORS.pdLevel },
+      { name: "PMH", price: analysis.pmh, color: CHART_COLORS.pmhLevel },
+      { name: "PML", price: analysis.pml, color: CHART_COLORS.pmlLevel },
+      { name: "PDH", price: analysis.pdh, color: CHART_COLORS.pdhLevel },
+      { name: "PDL", price: analysis.pdl, color: CHART_COLORS.pdlLevel },
     ];
     const brokenNames = new Set(analysis.markers.filter((mk) => mk.kind === "brk").map((mk) => mk.label.slice(4)));
     const lines = quiet && brokenNames.size ? allLines.filter((lv) => brokenNames.has(lv.name)) : allLines;
@@ -2748,10 +2752,10 @@
     // Color-coded right-axis tags
     const rawTags = [
       { id: "curr", label: "", price: displayPrice, color: CHART_COLORS.currentPrice, priority: 10 },
-      { id: "pmh", label: "PMH", price: analysis.pmh, color: CHART_COLORS.pmLevel, priority: 8 },
-      { id: "pml", label: "PML", price: analysis.pml, color: CHART_COLORS.pmLevel, priority: 8 },
-      { id: "pdh", label: "PDH", price: analysis.pdh, color: CHART_COLORS.pdLevel, priority: 7 },
-      { id: "pdl", label: "PDL", price: analysis.pdl, color: CHART_COLORS.pdLevel, priority: 7 },
+      { id: "pmh", label: "PMH", price: analysis.pmh, color: CHART_COLORS.pmhLevel, priority: 8 },
+      { id: "pml", label: "PML", price: analysis.pml, color: CHART_COLORS.pmlLevel, priority: 8 },
+      { id: "pdh", label: "PDH", price: analysis.pdh, color: CHART_COLORS.pdhLevel, priority: 7 },
+      { id: "pdl", label: "PDL", price: analysis.pdl, color: CHART_COLORS.pdlLevel, priority: 7 },
     ].filter((t) => Number.isFinite(t.price));
     // Levels outside today's range: keep only the nearest one above and the nearest one below.
     const offAbove = rawTags.filter((t) => t.price > range.max).sort((x, y) => x.price - y.price).slice(1);
