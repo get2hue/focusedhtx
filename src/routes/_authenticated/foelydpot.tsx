@@ -243,7 +243,8 @@ function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZ
   const side = (price: number | null, level: number | null, name: string) => (price == null || level == null ? null : `${price >= level ? "above" : "below"} ${name}`);
 
   const sig = potter?.signal, box = potter?.box;
-  const shown = potter ? potter.bars.slice(potter.from) : [];
+  // The open candle is drawn last so every size moves with each price pull; the box and the setup come from closed candles.
+  const shown = potter ? [...potter.bars.slice(potter.from), ...(potter.forming ? [potter.forming] : [])] : [];
   const ellyRead = elly ? `${elly.a.dir === "LONG" ? "Calls · " : elly.a.dir === "SHORT" ? "Puts · " : ""}${elly.a.reason}` : waiting;
   const potterRead = !potter ? potterWait : sig ? `${sig.status === "TRIGGERED" ? "Fired" : sig.status === "READY" ? "Ready" : "Watch"} · ${sig.dir} · ${sig.setup} · trigger ${money(sig.trigger)}` : box && potter.state === "BOX" && !potter.past ? `Box · price ${potter.price == null ? "at" : potter.price > box.top ? "above the box" : potter.price < box.floor ? "below the box" : potter.price >= box.cb ? "above cost basis" : "below cost basis"}, no setup` : box && potter.past ? `Last ${box.kind === "BOX" ? "box" : "range"} · price ${potter.price == null ? "at it" : potter.price > box.top ? "above it" : potter.price < box.floor ? "below it" : "back inside it"}, no setup` : potter.state === "RANGE" ? "Range, not a box yet" : potter.state === "VOID" ? "Box punched through, levels only" : "No box at this candle size";
   // Which way each open chart leans, from its own read: shown on the ticker's chip at the top and summed up beside its name.

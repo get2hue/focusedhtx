@@ -181,7 +181,11 @@ export function ellyView(symbol: string, fiveMin: readonly EBar[], daily: readon
 }
 
 /** `past`: the box drawn is the newest finished one, not a live pick of the engine's; it is drawn over its own candles only. */
-export type PotterView = { bars: TfBar[]; from: number; box: Structure | null; state: "BOX" | "RANGE" | "VOID" | "NONE"; past: boolean; signal: Signal | null; price: number | null };
+export type PotterView = {
+  bars: TfBar[]; from: number; box: Structure | null; state: "BOX" | "RANGE" | "VOID" | "NONE"; past: boolean; signal: Signal | null; price: number | null;
+  /** The candle still forming, for drawing after `bars` only: the box and the signal never read it. */
+  forming: TfBar | null;
+};
 /** Candle sizes from an hour up, cut as the Potter page cuts them. */
 const HOUR_TF: Record<number, Tf> = { 60: "1H", 120: "2H", 240: "4H" };
 /**
@@ -209,15 +213,17 @@ export function potterBars(bars: readonly Bar[], minutes: number): TfBar[] {
   return out;
 }
 /**
- * Potter's chart: the engine's own box on candles of `minutes` (closed candles only, extended hours
- * included), with the entry the 1H close confirms. `bars` are cleaned 5-minute bars; from an hour up
+ * Potter's chart: the engine's own box on candles of `minutes` (read from closed candles only, extended hours
+ * included; the open candle comes back as `forming`, to draw), with the entry the 1H close confirms. `bars` are cleaned 5-minute bars; from an hour up
  * the candles are cut as the Potter page cuts them (`aggregate`), from `history` (hourly bars with the
  * live bars on the end).
  */
 export function potterView(symbol: string, bars: readonly Bar[], minutes: number, nowSec: number, history: readonly Bar[] = bars): PotterView {
   const tf = HOUR_TF[minutes], src = tf ? history : bars;
-  const closed = (tf ? aggregate([...src], tf) : potterBars(bars, minutes)).filter((b) => b.end <= nowSec), price = bars.at(-1)?.c ?? null;
-  if (closed.length < 20 || price == null) return { bars: closed, from: 0, box: null, state: "NONE", past: false, signal: null, price };
+  const all = tf ? aggregate([...src], tf) : potterBars(bars, minutes), closed = all.filter((b) => b.end <= nowSec), price = bars.at(-1)?.c ?? null;
+  // The open candle moves with every price pull, whatever its size; the rules below still read closed candles only.
+  const last = all.at(-1), forming = last && last.end > nowSec ? last : null;
+  if (closed.length < 20 || price == null) return { bars: closed, from: 0, box: null, state: "NONE", past: false, signal: null, price, forming };
   // Under an hour the engine only names the candle size in its wording, which this page never shows.
   const label: Tf = tf ?? (minutes >= 30 ? "30m" : "15m");
   const an = analyzeTf(symbol, label, closed, price);
@@ -227,7 +233,7 @@ export function potterView(symbol: string, bars: readonly Bar[], minutes: number
   const n = an.bars.length, box = newer ?? an.box;
   const lead = box ? Math.min(box.impulse?.fromI ?? box.startI, box.startI) - TRIO.potterLead : n - 60;
   const from = Math.max(0, n - TRIO.potterShow, Math.min(lead, n - 40));
-  return { bars: an.bars, from, box, state: newer ? newer.kind : an.state === "UNBOXABLE" ? "NONE" : an.state, past: !!newer, signal: an.signal, price };
+  return { bars: an.bars, from, box, state: newer ? newer.kind : an.state === "UNBOXABLE" ? "NONE" : an.state, past: !!newer, signal: an.signal, price, forming };
 }
 
 /**

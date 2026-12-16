@@ -138,6 +138,27 @@ describe("Combined Potter hours", () => {
   });
 });
 
+describe("Combined Potter live candle", () => {
+  // The user's rule: on every candle size the newest candle moves with the price, not at its close.
+  const history = [...session(8, 94), ...session(9, 95), ...session(10, 96), ...session(11, 98), ...session(14, 100), ...session(15, 102, 660)];
+  const newest = history.at(-1)!, now = newest.t + 60;
+  it.each([10, 15, 30, 60, 120, 240])("draws the open %i-minute candle at the newest price", (m) => {
+    const v = potterView("X", history.slice(-200), m, now, history);
+    expect(v.forming).not.toBeNull();
+    expect(v.forming!.c).toBeCloseTo(newest.c);
+    expect(v.forming!.end).toBeGreaterThan(now);
+    expect(v.forming!.t).toBeGreaterThan(v.bars.at(-1)!.t);
+  });
+  it("keeps the box and the setup on closed candles only", () => {
+    const v = potterView("X", history.slice(-200), 30, now, history);
+    expect(v.bars.every((b) => b.end <= now)).toBe(true);
+    expect(v.bars).not.toContain(v.forming);
+  });
+  it("has no open candle once the newest one has closed", () => {
+    expect(potterView("X", history.slice(-200), 30, newest.t + 86400, history).forming).toBeNull();
+  });
+});
+
 describe("Combined Potter box pick", () => {
   const st = (kind: "BOX" | "RANGE", startI: number, endI: number) => ({ kind, startI, endI }) as Structure;
   it("shows the newest finished box instead of an old range price is still within reach of", () => {

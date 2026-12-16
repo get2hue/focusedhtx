@@ -16,3 +16,4 @@
 - Combined's top section is one control line with no board: each shown ticker's watchlist chip carries price, day change and one dot per open chart (`ChartLean`: `focusedLean` = beyond yesterday's range, EllyD `a.dir`, Potter `signal.dir`), reported by `TickerRow` through `onRead`; `agreement` (tested) words the count beside the ticker's name. A count of the charts' own leans, never a signal. Why: the user rejected the fact board as useless and chose "do the charts agree".
 
 - Combined candle-size chips never wrap (short labels past four choices, full word in `aria-label`). Why: a second chip line pushed the Potter chart lower than the other two.
+- `potterView` returns the open candle as `forming`; Combined draws it after `bars`, while the box and signal read closed candles only. Why: the user wants every Potter candle size to move with each price pull, not at its close.
