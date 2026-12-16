@@ -235,3 +235,4 @@
 - [x] Combined Potter chart: box must be the most recent consolidation after a clean move, on every candle size (user, Dec 16)
 - [x] Focused: move the candle countdown to the marked card-header position outside the chart and add a ticker watermark behind the candles.
 - [x] Focused: reduce the ticker watermark opacity from 30% to 15%.
+- [ ] Focused: align countdown pills across cards with wrapped names and turn each pill red at 30 seconds.
