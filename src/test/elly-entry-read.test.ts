@@ -92,4 +92,9 @@ describe("only the day's first entry is a setup", () => {
     expect(readyRead(chart({ updated: late }))).toBeNull();
     expect(readyRead(chart({ updated: late - 600 }))).not.toBeNull();
   });
+  it("after the close the day's record still lists a ticker that ended at its pullback with no entry", () => {
+    const late = Date.UTC(2026, 5, 1, 19, 55) / 1000; // 15:55 ET, the last bar
+    expect(readyRead(chart({ updated: late }), true)).toMatchObject({ dir: "LONG" });
+    expect(readyRead(chart({ updated: late, alerts: [{ kind: "TRIGGER", dir: "LONG" }] }), true)).toBeNull();
+  });
 });

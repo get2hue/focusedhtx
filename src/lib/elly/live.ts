@@ -399,11 +399,12 @@ export type ReadyRead = {
   /** Percent between the price and the pullback point. */
   awayPct: number;
 };
-export function readyRead(a: ReadyChart): ReadyRead | null {
+/** `closed`: the session is over and the read is a record of how the day ended, so the last-entry time does not empty it. */
+export function readyRead(a: ReadyChart, closed = false): ReadyRead | null {
   if (a.premarket || a.state !== "READY" || !a.dir || a.price == null || a.ema8 == null || a.stopOuts > 0) return null;
   // Only the first pullback of the day: a ticker already entered this way today has had its move.
   if (a.alerts.some((x) => x.kind === "TRIGGER" && x.dir === a.dir)) return null;
-  if (a.updated != null && minuteET(a.updated) >= ELLY_CONFIG.call.lastEntryMin) return null;
+  if (!closed && a.updated != null && minuteET(a.updated) >= ELLY_CONFIG.call.lastEntryMin) return null;
   const long = a.dir === "LONG", sign = long ? 1 : -1;
   const pd = long ? a.levels.PDH : a.levels.PDL, pm = long ? a.levels.PMH : a.levels.PML;
   if (pd == null || pm == null || sign * (a.price - pd) <= 0 || sign * (a.price - pm) <= 0) return null;

@@ -649,6 +649,17 @@ function EllyPage() {
     return leadRank(list, (x) => info.get(x)?.at ?? null, (x) => info.get(x)?.move ?? 0);
   };
   const enterShown = lead(enterNow), readyShown = lead(getReady), startShown = lead(starting);
+  // After the close the same three lanes hold the day's record, leaders first: full-setup entries, tickers that ended at their
+  // pullback with no entry, and early (one level) entries.
+  const dayLanes = useMemo(() => {
+    if (!dayDone || !reviewOf) return null;
+    const keep = (symbol: string, dir: Dir) => (bestSide === "ALL" || dir === bestSide) && (bestCap === "ALL" || capOf(symbol) === bestCap);
+    const list = reviewOf.list.filter((c) => keep(c.symbol, c.dir));
+    const ready = rows.flatMap((a): [string, ReadyRead][] => { const r = readyRead(a, true); return r && keep(a.symbol, r.dir) ? [[a.symbol, r]] : []; });
+    const info = new Map(ready.map((x) => [x, leadOf(x[0], x[1].dir)]));
+    return { full: list.filter((c) => !c.early), early: list.filter((c) => c.early), ready: leadRank(ready, (x) => info.get(x)?.at ?? null, (x) => info.get(x)?.move ?? 0) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dayDone, reviewOf, rows, bestSide, bestCap]);
   const ripeBySymbol = useMemo(() => new Map(watchAll.map((r) => [r.symbol, r])), [watchAll]);
   const groupOn = bestGroups.some((g) => g.type === bestGroup) ? bestGroup : "ALL";
   const best = useMemo(() => { const rows = sortBest(bestMatches, bestSort, momentum); return groupOn === "ALL" ? rows : rows.filter((r) => whyOf(r, tone).type === groupOn); }, [bestMatches, bestSort, momentum, groupOn, tone]);
@@ -799,7 +810,29 @@ function EllyPage() {
             </div>
           </div>
           <div id="trade-today-details" hidden={tradeFolded} className="grid content-start gap-3">
-          {showReview && reviewOf && <ReviewList day={reviewOf.day} list={reviewOf.list} picked={picked} {...(reviewOf.day !== "" && reviewOf.day === et(scanAt).day ? { onOpen: openChart } : {})} />}
+          {dayLanes && (() => {
+            const WORD = { T1: "Target 1 hit", STOP: "Stopped", OPEN: "Open at close" } as const;
+            const row = (c: Caught) => <LaneRow key={`${c.symbol}:${c.dir}`} symbol={c.symbol} long={c.dir === "LONG"} on={picked === c.symbol} stage={c.early ? "TREND" : "ENTER"} early={c.early} result={c.result} onOpen={() => openChart(c.symbol)}
+              right={`broke ${clock(c.brokeAt)} · in ${clock(c.at)}`}
+              line={`In $${money(c.entry)} · Stop $${money(c.stop)} · T1 $${money(c.t1)}`}
+              sub={`${WORD[c.result]} · best ${pct(c.bestPct)} · day ${pct(c.dir === "LONG" ? c.dayPct : -c.dayPct)}`} />;
+            return (
+              <div role="group" aria-label="Today's setups by lane" data-testid="day-lanes" className="grid grid-cols-1 items-start gap-2 lg:grid-cols-3">
+                <TradeLane title="Enter now" hint="Past both levels · entered today · leaders first" empty="No full-setup entry today." lead rest>{dayLanes.full.map(row)}</TradeLane>
+                <TradeLane title="Get ready" hint="Past both levels at the close · no entry · leaders first" empty="Nothing ended at a pullback." rest>
+                  {dayLanes.ready.map(([symbol, g]) => {
+                    const long = g.dir === "LONG", ripeRow = ripeBySymbol.get(symbol);
+                    return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="READY" onOpen={() => openChart(symbol)}
+                      right={`$${money(bySymbol.get(symbol)?.price)}`} {...(ripeRow ? { gates: whyOf(ripeRow, tone).gates } : {})}
+                      line={`Ended at ${g.watch === "LEVEL" ? `${g.name} retest` : "8 EMA tap"} $${money(g.at)}`}
+                      sub={`${g.awayPct.toFixed(2)}% away · no entry today`} />;
+                  })}
+                </TradeLane>
+                <TradeLane title="Trend starting" hint="One level broken · early entries · leaders first" empty="No early entry today." rest>{dayLanes.early.map(row)}</TradeLane>
+              </div>
+            );
+          })()}
+          {!dayLanes && showReview && reviewOf && <ReviewList day={reviewOf.day} list={reviewOf.list} picked={picked} {...(reviewOf.day !== "" && reviewOf.day === et(scanAt).day ? { onOpen: openChart } : {})} />}
           {!showReview && (
             <div className="grid gap-2">
             <div role="group" aria-label="Live setup callouts" className="grid grid-cols-1 items-start gap-2 lg:grid-cols-3">
@@ -1447,9 +1480,9 @@ function ReviewList({ day, list, picked, onOpen }: { day: string; list: Caught[]
 }
 
 /** One ticker in a lane: side, the price that matters, and the one thing to watch. */
-function LaneRow({ symbol, long, on, stage, right, line, sub, gates, early = false, onOpen }: { symbol: string; long: boolean; on: boolean; stage: "ENTER" | "READY" | "TREND" | "TURN"; right: string; line: string; sub: string; gates?: Why["gates"]; early?: boolean; onOpen: () => void }) {
+function LaneRow({ symbol, long, on, stage, right, line, sub, gates, early = false, result, onOpen }: { symbol: string; long: boolean; on: boolean; stage: "ENTER" | "READY" | "TREND" | "TURN"; right: string; line: string; sub: string; gates?: Why["gates"]; early?: boolean; result?: Caught["result"]; onOpen: () => void }) {
   return (
-    <Button type="button" variant="outline" data-symbol={symbol} data-stage={stage} aria-pressed={on} onClick={onOpen}
+    <Button type="button" variant="outline" data-symbol={symbol} data-stage={stage} data-result={result} aria-pressed={on} onClick={onOpen}
       title={`${symbol} · ${line}${sub ? ` · ${sub}` : ""}`}
       className={`@container grid h-[4.5rem] min-w-0 content-center justify-stretch gap-0.5 overflow-hidden rounded-md border-[1.5px] border-l-[5px] px-2.5 py-1.5 text-left whitespace-normal ${long ? "border-l-long" : "border-l-short"} ${on ? "border-brand bg-muted" : "border-edge bg-chart-warm"}`}>
       {/* A narrow card drops the bubbles, then the side word, before any price is cut. */}
@@ -1461,7 +1494,7 @@ function LaneRow({ symbol, long, on, stage, right, line, sub, gates, early = fal
         <span className="ml-auto shrink-0 text-[12px] font-bold tabular-nums text-muted-foreground">{right}</span>
       </span>
       <span className={`h-[18px] truncate text-[12.5px] font-bold leading-[18px] tabular-nums ${stage === "TURN" ? "text-muted-foreground" : ""}`}>{line}</span>
-      <span className="h-4 truncate text-[11.5px] leading-4 tabular-nums text-muted-foreground">{sub}</span>
+      <span className={`h-4 truncate text-[11.5px] leading-4 tabular-nums ${result === "T1" ? "font-bold text-long" : result === "STOP" ? "font-bold text-short" : "text-muted-foreground"}`}>{sub}</span>
     </Button>
   );
 }
