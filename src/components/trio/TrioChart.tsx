@@ -73,8 +73,8 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
   const [lo, hi] = stretchRange(Math.min(...all), Math.max(...all), stretch);
   const plotH = H - padT - axis - 10;
   const flip = !!invert?.on;
-  // Upside down, every candle is outlined (in white, from INVERT_LINES) so its edges read as sharply as on a light chart.
-  const outline = outlineProp || flip;
+  // Upside down the candles are plain solid colours with coloured wicks, never outlined (the user's choice).
+  const outline = outlineProp && !flip;
   // Inverted, the scale runs the other way: every line, zone, box and tag follows from this one mapping.
   const y = (p: number) => padT + ((flip ? p - lo : hi - p) / (hi - lo || 1)) * plotH;
   // Upside down on black the candles take solid, saturated colours: the page's soft tones read as blurred there.

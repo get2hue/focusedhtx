@@ -19,7 +19,7 @@ export function SetupChart({ s, now, levels, dark, bg: pickedBg, onBg, height = 
   const [invert, flipInvert] = useChartInvert("matty.invert");
   const bg = invert ? INVERT_BG : pickedBg;
   const { toneCls, surface } = chartBackground(bg);
-  const outlined = invert || outlinedCandles(dark, bg);
+  const outlined = !invert && outlinedCandles(dark, bg);
   const bars = s.bars;
   if (bars.length < 2) return <p style={surface} className={`grid h-40 place-items-center rounded-md border border-chart-frame bg-chart-surface text-[13px] text-muted-foreground ${toneCls}`}>No candles for this setup yet.</p>;
   const H = height, padR = 78, padTop = 16, padBottom = 20;

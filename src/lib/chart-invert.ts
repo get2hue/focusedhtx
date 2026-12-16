@@ -8,9 +8,9 @@ export const INVERT_BG: ChartBgId = "slate";
 /** Solid, saturated candle colours for black: a rising candle is red, a falling one green. */
 export const INVERT_CANDLE = { up: "stroke-[#f6465d] fill-[#f6465d]", down: "stroke-[#0ecb81] fill-[#0ecb81]" } as const;
 
-/** Inverted on black: candles get a white one-pixel border and wick (the mirror of the black ones on light charts), and
- * the moving averages keep their hues but go bright. Set as CSS variables on the chart. */
-export const INVERT_LINES = { "--candle-edge": "oklch(1 0 0)", "--ema-13": "oklch(0.9 0.17 85)", "--ema-48": "oklch(0.84 0.19 316)", "--ema-200": "oklch(0.82 0.18 35)", "--ema-8": "oklch(0.78 0.16 250)", "--ema-21": "oklch(0.84 0.19 305)", "--vwap": "oklch(0.86 0.19 350)" } as CSSProperties;
+/** Inverted on black, the moving averages keep their hues but go bright (set as CSS variables on the chart).
+ * Candles stay plain solid red and green with coloured wicks, no outline: the user's choice. */
+export const INVERT_LINES = { "--ema-13": "oklch(0.9 0.17 85)", "--ema-48": "oklch(0.84 0.19 316)", "--ema-200": "oklch(0.82 0.18 35)", "--ema-8": "oklch(0.78 0.16 250)", "--ema-21": "oklch(0.84 0.19 305)", "--vwap": "oklch(0.86 0.19 350)" } as CSSProperties;
 
 const subs = new Map<string, Set<() => void>>();
 const cache = new Map<string, boolean>();

@@ -5304,7 +5304,7 @@
     }
   }
 
-  const INVERT_LOOK = { bg: "slate", colors: { candleEdge: "#ffffff", candleUp: "#f6465d", candleDown: "#0ecb81", ema13: "#ffd23f", ema48: "#e58bff", ema200: "#ff9a76" } };
+  const INVERT_LOOK = { bg: "slate", colors: { candleEdge: null, candleUp: "#f6465d", candleDown: "#0ecb81", ema13: "#ffd23f", ema48: "#e58bff", ema200: "#ff9a76" } };
   function applyAppearance() {
     const dark = settings.theme === "dark";
     document.documentElement.dataset.theme = dark ? "dark" : "light";

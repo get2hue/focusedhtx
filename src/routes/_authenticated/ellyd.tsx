@@ -1515,7 +1515,7 @@ function LevelsChart({ a, extra, dark, bg: pickedBg, onBg }: { a: Analysis; extr
   const [invert, flipInvert] = useChartInvert("ellyd.invert");
   const bg = invert ? INVERT_BG : pickedBg;
   const { toneCls, surface } = chartBackground(bg);
-  const outlined = invert || outlinedCandles(dark, bg);
+  const outlined = !invert && outlinedCandles(dark, bg);
   const [W, setW] = useState(900);
   // The page can leave the chart a fraction of a screen pixel off the grid (1.5px borders above it), which
   // smears every candle edge. `nudge` shifts the drawing back onto whole screen pixels.

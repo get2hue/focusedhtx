@@ -547,7 +547,7 @@ function BoxChart({ s, dark, bg: pickedBg, onBg }: { s: Signal; dark: boolean; b
   const [invert, flipInvert] = useChartInvert("potter.invert");
   const bg = invert ? INVERT_BG : pickedBg;
   const { toneCls, surface } = chartBackground(bg);
-  const outlined = invert || outlinedCandles(dark, bg);
+  const outlined = !invert && outlinedCandles(dark, bg);
   const H = 340, padR = 80, padY = 24;
   const imp = s.box.impulse;
   const start = Math.max(0, Math.min((imp ? Math.min(imp.fromI, s.box.startI) : s.box.startI) - 4, s.bars.length - 40));
