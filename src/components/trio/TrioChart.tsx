@@ -2,7 +2,9 @@
 // a level far from them is left off the drawing (the page lists its value under the chart).
 // It starts locked on all its candles; unlocked, it zooms and pans inside them and the price scale
 // on the right stretches the candles' height (`src/lib/chart-view.ts`, as on EllyD's chart).
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { FlipVertical2, Minus, MousePointer2, Square, Trash2 } from "lucide-react";
+import { DRAW_COLORS, slotAtTime, timeAtSlot, type CrossStore, type Drawing, type DrawTool } from "@/lib/chart-cross";
 import { useCrispBox } from "@/components/PageChrome";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
 import { chartBackground, DEFAULT_CHART_BG, type ChartBgId } from "@/lib/chart-bg";
@@ -19,10 +21,15 @@ export type ChartBox = { /** Last candle of a box that has ended: it is drawn ov
 
 const px = (n: number) => (n >= 1000 ? n.toFixed(1) : n.toFixed(2));
 const TOOL = "h-7 min-w-7 rounded-full border border-border bg-muted px-2.5 text-[12.5px] font-semibold text-muted-foreground hover:text-foreground disabled:opacity-40";
+/** Icon tools are round and narrow, so the whole row fits one line under a chart. */
+const ICON = `${TOOL} w-7 px-0!`;
 
-export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], levels = [], marks = [], zones = [], zonesOn = false, onZones, bg = DEFAULT_CHART_BG, onBg, box, empty, height, outline = false }: {
+export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], levels = [], marks = [], zones = [], zonesOn = false, onZones, bg = DEFAULT_CHART_BG, onBg, box, empty, height, outline = false, cross, invert, draw }: {
   title: string; /** Short name for the zoom controls, e.g. "SPY Focused". */ name: string; /** A new ticker returns the chart to its locked whole view. */ viewKey: string; /** Candle size: changing it keeps the same relative zoom and position. */ timeframe: number;
   bars: ChartBarLike[]; lines?: ChartLine[]; levels?: ChartLevel[]; marks?: ChartMark[]; zones?: ChartZone[]; /** The zones switch: shown under the chart when `onZones` is given. */ zonesOn?: boolean; onZones?: (() => void) | undefined; /** The bulb: the chart background picked for the page's charts (inside the frame only); shown when `onBg` is given. */ bg?: ChartBgId; onBg?: ((id: ChartBgId) => void) | undefined; box?: ChartBox | undefined; empty: string; /** Chart height in pixels (the page sets it by how many charts share the line). */ height?: number; /** Candle borders and wicks in the outline colour (the Focused chart). */ outline?: boolean;
+  /** Drawing tools, offered while the shared pointer is on: a ray or a rectangle drawn on one chart shows on the ticker's other charts at the same time and price. */ draw?: { tool: DrawTool | null; onTool: (tool: DrawTool | null) => void; color: string; onColor: (color: string) => void; items: Drawing[]; onAdd: (d: Drawing) => void; /** The drawing picked by a click: the bin and the colour row act on it alone. */ picked: string | null; onPick: (id: string | null) => void; onRemove: (id: string) => void } | undefined;
+  /** The invert switch (beside the mouse icon): the chart is drawn upside down, so highs are at the bottom, with the candle colours swapped. The page picks the black background. */ invert?: { on: boolean; onToggle: () => void } | undefined;
+  /** The shared pointer (the mouse icon by the bulb): while on, the mouse's time and price on one chart are marked on the ticker's other charts. */ cross?: { on: boolean; onToggle: () => void; store: CrossStore; id: string } | undefined;
 }) {
   const [holder, W, snap] = useCrispBox<HTMLDivElement>(420, 200);
   const clip = useId().replace(/[^a-zA-Z0-9]/g, "");
@@ -33,6 +40,9 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
   const { toneCls, surface } = chartBackground(bg);
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{ x: number; y: number; vp: ChartView; stretch: number | null } | null>(null);
+  // A rectangle being dragged out, and the colour row of the drawing tools.
+  const [draft, setDraft] = useState<{ t1: number; p1: number; t2: number; p2: number } | null>(null);
+  const [colorsOpen, setColorsOpen] = useState(false);
   useEffect(() => { setZoom(null); setStretch(1); }, [viewKey]);
   const onWheel = useRef<(e: WheelEvent) => void>(() => {});
   const last = bars[bars.length - 1], drawn = bars.length >= 2 && !!last;
@@ -61,7 +71,10 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
   const all = [hod, lod, ...boxPrices, ...near.map((l) => l.p)];
   const [lo, hi] = stretchRange(Math.min(...all), Math.max(...all), stretch);
   const plotH = H - padT - axis - 10;
-  const y = (p: number) => padT + ((hi - p) / (hi - lo || 1)) * plotH;
+  const flip = !!invert?.on;
+  // Inverted, the scale runs the other way: every line, zone, box and tag follows from this one mapping.
+  const y = (p: number) => padT + ((flip ? p - lo : hi - p) / (hi - lo || 1)) * plotH;
+  const upCls = flip ? "fill-short" : "fill-long", downCls = flip ? "fill-long" : "fill-short";
   const plotW = W - padR - padL, step = plotW / (span + 1);
   const x = (i: number) => padL + (i - view.startIndex + 0.5) * step;
   // Bodies are an odd number of pixels wide so the 1px wick sits dead centre.
@@ -85,12 +98,12 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
   // Zones never set the price scale: one beyond the candles is clipped at the chart edge or left out.
   const zoneEnd = Math.round(Math.min(W - padR, padL + (bars.length - view.startIndex) * step));
   const zoneBoxes = (zonesOn ? zones : []).flatMap((z) => {
-    const top = y(z.top), bottom = y(z.bottom);
+    const top = Math.min(y(z.top), y(z.bottom)), bottom = Math.max(y(z.top), y(z.bottom));
     if (bottom < 0 || top > H - axis) return [];
     let i = 0;
     while (i + 1 < bars.length && bars[i + 1]!.t <= z.t) i++;
     const from = Math.round(Math.max(0, padL + (i - view.startIndex) * step));
-    return from < zoneEnd ? [{ key: `${z.t}${z.edge}`, from, top, h: Math.max(1, bottom - top), tone: z.tone, line: Math.round(z.edge === "top" ? top : bottom), fill: z.tone === "res" ? "fill-zone-res" : z.tone === "sup" ? "fill-zone-sup" : "fill-zone" }] : [];
+    return from < zoneEnd ? [{ key: `${z.t}${z.edge}`, from, top, h: Math.max(1, bottom - top), tone: z.tone, line: Math.round((z.edge === "top") !== flip ? top : bottom), fill: z.tone === "res" ? "fill-zone-res" : z.tone === "sup" ? "fill-zone-sup" : "fill-zone" }] : [];
   });
   const boxX = box ? Math.max(0, Math.round(padL + (box.fromI - view.startIndex) * step)) : 0;
   const boxEnd = box?.toI != null ? Math.max(boxX + 1, Math.min(W - padR, Math.round(padL + (box.toI - view.startIndex + 1) * step))) : W - padR;
@@ -103,13 +116,46 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { move(panView(view, def, (e.deltaX * unit) / step)); return; }
     move(zoomView(view, def, Math.exp(-e.deltaY * unit * 0.0015), view.startIndex + (at - padL) / step - 0.5));
   };
+  const drawing = cross?.on && draw ? draw : undefined, tooling = drawing?.tool ?? null;
+  // The time and price under the mouse; past the newest candle the time is that candle's.
+  const spot = (e: { clientX: number; clientY: number; currentTarget: Element }) => {
+    const r = e.currentTarget.getBoundingClientRect(), mx = Math.max(0, Math.min(W - padR, e.clientX - r.left)), my = Math.max(0, Math.min(H - axis, e.clientY - r.top));
+    const frac = (my - padT) / plotH;
+    return { t: timeAtSlot(bars, view.startIndex + (mx - padL) / step - 0.5, timeframe * 60) ?? last.t, p: flip ? lo + frac * (hi - lo) : hi - frac * (hi - lo) };
+  };
+  // Where a drawing's time falls on this chart: before its first candle is the left edge, after its newest the right.
+  const xAt = (t: number) => { const slot = slotAtTime(bars, t, timeframe * 60); return slot == null ? (t < bars[0]!.t ? 0 : W - padR) : Math.max(0, Math.min(W - padR, padL + (slot - view.startIndex + 0.5) * step)); };
+  const newId = () => `${Date.now().toString(36)}${Math.round(Math.random() * 1e6).toString(36)}`;
   return (
     <div ref={holder} className="grid min-w-0 gap-1.5">
-      <svg ref={svgRef} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface, touchAction: zoomOn ? "pan-y" : undefined }} role="img" aria-label={title}
-        onPointerDown={(e) => { if (!zoomOn || e.button > 0) return; const onScale = e.clientX - e.currentTarget.getBoundingClientRect().left >= W - padR; drag.current = { x: e.clientX, y: e.clientY, vp: view, stretch: onScale ? stretch : null }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
-        onPointerMove={(e) => { const d = drag.current; if (!zoomOn || !d) return; if (d.stretch != null) setStretch(clampStretch(d.stretch * Math.exp((d.y - e.clientY) * 0.006))); else move(panView(d.vp, def, -(e.clientX - d.x) / step)); }}
-        onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
-        className={`block select-none rounded-md bg-chart-surface ${toneCls} ${zoomOn ? "cursor-grab active:cursor-grabbing" : ""}`}>
+      <svg ref={svgRef} data-inverted={flip || undefined} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface, touchAction: zoomOn ? "pan-y" : undefined }} role="img" aria-label={title}
+        onPointerDown={(e) => {
+          if (drawing && tooling && e.button <= 0) {
+            const at = spot(e);
+            if (tooling === "ray") { drawing.onAdd({ id: newId(), kind: "ray", color: drawing.color, t: at.t, p: at.p }); drawing.onTool(null); }
+            else { setDraft({ t1: at.t, p1: at.p, t2: at.t, p2: at.p }); e.currentTarget.setPointerCapture?.(e.pointerId); }
+            return;
+          }
+          if (drawing?.picked && !(e.target as Element).closest("[data-drawing]")) drawing.onPick(null);
+          if (!zoomOn || e.button > 0) return; const onScale = e.clientX - e.currentTarget.getBoundingClientRect().left >= W - padR; drag.current = { x: e.clientX, y: e.clientY, vp: view, stretch: onScale ? stretch : null }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
+        onPointerLeave={() => { if (cross?.on) cross.store.set(null); }}
+        onPointerMove={(e) => { const d = drag.current;
+          if (draft) { const at = spot(e); setDraft({ ...draft, t2: at.t, p2: at.p }); }
+          if (cross?.on && !d) {
+            const r = e.currentTarget.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+            cross.store.set(mx >= 0 && mx <= W - padR && my >= 0 && my <= H - axis ? { t: timeAtSlot(bars, view.startIndex + (mx - padL) / step - 0.5, timeframe * 60), p: flip ? lo + ((my - padT) / plotH) * (hi - lo) : hi - ((my - padT) / plotH) * (hi - lo), from: cross.id } : null);
+          }
+          if (!zoomOn || !d) return; if (d.stretch != null) setStretch(clampStretch(d.stretch * Math.exp((d.y - e.clientY) * 0.006))); else move(panView(d.vp, def, -(e.clientX - d.x) / step)); }}
+        onPointerUp={() => {
+          drag.current = null;
+          if (draft && drawing) {
+            // A rectangle needs some size: a plain click draws nothing.
+            if (Math.abs(xAt(draft.t2) - xAt(draft.t1)) > 3 && Math.abs(y(draft.p2) - y(draft.p1)) > 3) drawing.onAdd({ id: newId(), kind: "rect", color: drawing.color, t1: Math.min(draft.t1, draft.t2), t2: Math.max(draft.t1, draft.t2), p1: Math.max(draft.p1, draft.p2), p2: Math.min(draft.p1, draft.p2) });
+            drawing.onTool(null);
+          }
+          setDraft(null);
+        }} onPointerCancel={() => { drag.current = null; setDraft(null); }}
+        className={`block select-none rounded-md bg-chart-surface ${toneCls} ${tooling ? "cursor-crosshair" : zoomOn ? "cursor-grab active:cursor-grabbing" : ""}`}>
         <defs><clipPath id={clip}><rect x={0} y={0} width={W - padR} height={H - axis} /></clipPath></defs>
         <g clipPath={`url(#${clip})`}>
           {zoneBoxes.map((z) => (
@@ -120,17 +166,17 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
           ))}
           {box && <>
             {box.space && <rect x={0} width={W - padR} y={Math.round(Math.min(y(box.space.a), y(box.space.b)))} height={Math.max(1, Math.round(Math.abs(y(box.space.a) - y(box.space.b))))} className="fill-brand/10" />}
-            <rect x={boxX + 0.5} y={Math.round(y(box.top)) + 0.5} width={Math.max(1, boxEnd - boxX - 1)} height={Math.max(1, Math.round(y(box.floor) - y(box.top)))} strokeWidth={1} className="fill-foreground/5 stroke-foreground/60" />
+            <rect x={boxX + 0.5} y={Math.round(Math.min(y(box.top), y(box.floor))) + 0.5} width={Math.max(1, boxEnd - boxX - 1)} height={Math.max(1, Math.round(Math.abs(y(box.floor) - y(box.top))))} strokeWidth={1} className="fill-foreground/5 stroke-foreground/60" />
             {boxEnd < W - padR && [box.top, box.floor].map((p) => <line key={p} data-wall x1={boxEnd} x2={W - padR} y1={Math.round(y(p)) + 0.5} y2={Math.round(y(p)) + 0.5} strokeWidth={1} strokeDasharray="2 4" shapeRendering="crispEdges" className="stroke-foreground/50" />)}
             <line x1={boxX} x2={boxEnd} y1={Math.round(y(box.cb)) + 0.5} y2={Math.round(y(box.cb)) + 0.5} strokeWidth={1} strokeDasharray="5 4" shapeRendering="crispEdges" className="stroke-foreground" />
           </>}
           {near.map((l) => <line key={l.label} x1={0} x2={W - padR} y1={Math.round(y(l.p))} y2={Math.round(y(l.p))} strokeWidth={2} strokeDasharray={l.dash ?? ""} shapeRendering="crispEdges" className={l.cls} />)}
           {bars.map((b, i) => (i < first - 1 || i > end + 1 ? null : (
-            <g key={b.t} shapeRendering="crispEdges" className={b.c >= b.o ? "fill-long" : "fill-short"}>
-              <rect x={Math.round(x(i))} y={Math.round(y(b.h))} width={1} height={Math.max(1, Math.round(y(b.l)) - Math.round(y(b.h)))} className={outline ? "fill-candle-edge" : undefined} />
+            <g key={b.t} shapeRendering="crispEdges" className={b.c >= b.o ? upCls : downCls}>
+              <rect x={Math.round(x(i))} y={Math.round(Math.min(y(b.h), y(b.l)))} width={1} height={Math.max(1, Math.abs(Math.round(y(b.l)) - Math.round(y(b.h))))} className={outline ? "fill-candle-edge" : undefined} />
               {(() => {
                 // Outlined: every body has a one-pixel edge, even a doji; the candle's colour stays inside it.
-                const bx = Math.round(x(i)) - half, by = Math.round(y(Math.max(b.o, b.c))), bw = half * 2 + 1, bh = Math.max(outline ? 3 : 1, Math.round(Math.abs(y(b.o) - y(b.c))));
+                const bx = Math.round(x(i)) - half, by = Math.round(Math.min(y(b.o), y(b.c))), bw = half * 2 + 1, bh = Math.max(outline ? 3 : 1, Math.round(Math.abs(y(b.o) - y(b.c))));
                 const edged = outline;
                 return <><rect x={bx} y={by} width={bw} height={bh} className={edged ? "fill-candle-edge" : undefined} data-edge={edged || undefined} />{edged && <rect x={bx + 1} y={by + 1} width={bw - 2} height={bh - 2} />}</>;
               })()}
@@ -143,12 +189,13 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
           {marks.map((m) => {
             const b = bars[m.i];
             if (!b) return null;
-            const s = m.up ? 1 : -1, cx = x(m.i), tip = m.up ? Math.min(H - axis - 26, y(b.l) + 5) : Math.max(26, y(b.h) - 5);
+            // A calls entry sits under its candle pointing up; upside down it sits over it, in the swapped colour.
+            const under = m.up !== flip, s = under ? 1 : -1, cx = x(m.i), tip = under ? Math.min(H - axis - 26, Math.max(y(b.l), y(b.h)) + 5) : Math.max(26, Math.min(y(b.l), y(b.h)) - 5);
             return (
-              <g key={`${m.i}${m.text}`} data-entry={m.up ? "LONG" : "SHORT"} className={m.up ? "fill-long stroke-long" : "fill-short stroke-short"}>
+              <g key={`${m.i}${m.text}`} data-entry={m.up ? "LONG" : "SHORT"} className={under ? "fill-long stroke-long" : "fill-short stroke-short"}>
                 <circle cx={cx} cy={y(m.price)} r={4} strokeWidth={2} className="fill-chart-surface" />
                 <path d={`M${cx},${tip} l-5,${s * 9} h10 z`} stroke="none" />
-                <text x={cx} y={tip + s * 12 + (m.up ? 9 : 0)} textAnchor={cx < 60 ? "start" : cx > W - padR - 60 ? "end" : "middle"} strokeWidth={4} strokeLinejoin="round" paintOrder="stroke" className="stroke-chart-surface text-[10.5px] font-bold tabular-nums">{m.text}</text>
+                <text x={cx} y={tip + s * 12 + (under ? 9 : 0)} textAnchor={cx < 60 ? "start" : cx > W - padR - 60 ? "end" : "middle"} strokeWidth={4} strokeLinejoin="round" paintOrder="stroke" className="stroke-chart-surface text-[10.5px] font-bold tabular-nums">{m.text}</text>
               </g>
             );
           })}
@@ -157,16 +204,42 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
         {labels.map((l) => <g key={l.label}><rect x={W - padR + 1} y={l.at - 8} width={padR - 2} height={16} rx={2} className={l.cls.replace(/stroke-\S+\s*/g, "")} /><text x={W - padR / 2} y={l.at + 3} textAnchor="middle" className="fill-white text-[9.5px] font-bold tabular-nums">{l.label}</text></g>)}
         <rect data-price-pill x={W - padR - 5} y={tagY - 9} width={padR + 3} height={18} rx={9} className="fill-foreground" />
         <text x={W - padR / 2 - 3.5} y={tagY + 4} textAnchor="middle" className="fill-background text-[10px] font-bold tabular-nums">{px(last.c)}</text>
+        {drawing && <g data-drawings clipPath={`url(#${clip})`}>
+          {[...drawing.items, ...(draft ? [{ id: "draft", kind: "rect" as const, color: drawing.color, ...draft }] : [])].map((d) => {
+            const live = d.id !== "draft" && !tooling, on = drawing.picked === d.id, tip = "Click to pick it, then the bin removes it · double-click removes it at once";
+            const act = live ? { "data-drawing": d.id, onClick: () => drawing.onPick(on ? null : d.id), onDoubleClick: () => drawing.onRemove(d.id), style: { cursor: "pointer" } } : { pointerEvents: "none" as const };
+            if (d.kind === "ray") {
+              const ry = Math.round(y(d.p)), from = xAt(d.t);
+              if (ry < 0 || ry > H - axis) return null;
+              return <g key={d.id} data-ray={d.id} data-picked={on || undefined}><line x1={from} x2={W - padR} y1={ry} y2={ry} stroke={d.color} strokeWidth={on ? 4 : 2} shapeRendering="crispEdges" pointerEvents="none" /><circle cx={from} cy={ry} r={on ? 5 : 3} fill={d.color} pointerEvents="none" /><line x1={from} x2={W - padR} y1={ry} y2={ry} stroke="transparent" strokeWidth={11} {...act}>{live && <title>{`${px(d.p)} · ${tip}`}</title>}</line></g>;
+            }
+            const x1 = Math.min(xAt(d.t1), xAt(d.t2)), x2 = Math.max(xAt(d.t1), xAt(d.t2)), y1 = Math.min(y(d.p1), y(d.p2)), y2 = Math.max(y(d.p1), y(d.p2));
+            return <rect key={d.id} data-rect={d.id} x={Math.round(x1) + 0.5} y={Math.round(y1) + 0.5} width={Math.max(1, Math.round(x2 - x1))} height={Math.max(1, Math.round(y2 - y1))} fill={d.color} fillOpacity={on ? 0.3 : 0.16} stroke={d.color} strokeWidth={on ? 3 : 1.5} strokeDasharray={on ? "6 3" : undefined} data-picked={on || undefined} {...act}>{live && <title>{`${px(Math.max(d.p1, d.p2))} – ${px(Math.min(d.p1, d.p2))} · ${tip}`}</title>}</rect>;
+          })}
+        </g>}
+        {drawing?.items.map((d) => { if (d.kind !== "ray") return null; const ry = Math.round(y(d.p)); return ry < 8 || ry > H - axis - 8 ? null : <g key={d.id} pointerEvents="none"><rect x={W - padR + 1} y={ry - 8} width={padR - 2} height={16} rx={2} fill={d.color} /><text x={W - padR / 2} y={ry + 3} textAnchor="middle" className="fill-white text-[9px] font-bold tabular-nums">{px(d.p)}</text></g>; })}
+        {cross?.on && <CrossLines store={cross.store} xOf={(t) => { const slot = slotAtTime(bars, t, timeframe * 60); return slot == null ? null : padL + (slot - view.startIndex + 0.5) * step; }} yOf={y} W={W} H={H} padR={padR} axis={axis} />}
         {/* The frame: one black pixel all round, on top of everything, no shadow. */}
         <rect data-frame x={0.5} y={0.5} width={W - 1} height={H - 1} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />
         {zoomOn && <rect data-testid="price-scale" x={W - padR} y={0} width={padR} height={H} fill="transparent" style={{ touchAction: "none" }} className="cursor-ns-resize" onDoubleClick={() => setStretch(1)}><title>Drag up or down to change the candles' height · double-click to reset</title></rect>}
       </svg>
-      <div role="group" aria-label={`${name} chart zoom and pan`} className="flex flex-wrap items-center gap-1">
+      <div role="group" aria-label={`${name} chart zoom and pan`} className="flex flex-wrap items-center gap-0.5">
         <button type="button" aria-pressed={zoomOn} title={zoomOn ? "Lock the chart where it is" : "Unlock to zoom, pan and change the candles' height"} onClick={() => setZoomOn((on) => !on)} className={`${TOOL} ${zoomOn ? "border-brand bg-brand text-on-brand hover:text-on-brand" : ""}`}>{zoomOn ? "Zoom on" : "Zoom locked"}</button>
-        {onZones && <button type="button" aria-pressed={zonesOn} aria-label={`${zonesOn ? "Hide" : "Show"} the zones on the ${name} chart`} title={zonesOn ? "Hide the zones on this chart" : "Show the zones on this chart"} onClick={onZones} className={`${TOOL} grid place-items-center ${zonesOn ? "border-brand! bg-brand! text-on-brand!" : ""}`}>
+        {onZones && <button type="button" aria-pressed={zonesOn} aria-label={`${zonesOn ? "Hide" : "Show"} the zones on the ${name} chart`} title={zonesOn ? "Hide the zones on this chart" : "Show the zones on this chart"} onClick={onZones} className={`${ICON} grid place-items-center ${zonesOn ? "border-brand! bg-brand! text-on-brand!" : ""}`}>
           <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1" fill="currentColor" fillOpacity="0.35" stroke="currentColor" strokeWidth="2" /><rect x="3" y="14" width="18" height="5" rx="1" fill="currentColor" fillOpacity="0.35" stroke="currentColor" strokeWidth="2" /></svg>
         </button>}
-        {onBg && <ChartBackgroundPicker value={bg} onChange={onBg} />}
+        {onBg && <ChartBackgroundPicker value={bg} onChange={onBg} toolClass={ICON} />}
+        {cross && <button type="button" aria-pressed={cross.on} aria-label="Show the mouse position on the other charts" title={cross.on ? "Stop marking the mouse position on the other charts" : "Mark the mouse position on the other charts"} onClick={cross.onToggle} className={`${ICON} grid place-items-center ${cross.on ? "border-brand! bg-brand! text-on-brand!" : ""}`}><MousePointer2 className="size-[15px]" aria-hidden /></button>}
+        {drawing && <>
+          <button type="button" aria-pressed={tooling === "ray"} aria-label="Draw a horizontal ray" title="Horizontal ray: click the chart where it starts; it shows on the other charts at the same price" onClick={() => drawing.onTool(tooling === "ray" ? null : "ray")} className={`${ICON} grid place-items-center ${tooling === "ray" ? "border-brand! bg-brand! text-on-brand!" : ""}`}><Minus className="size-[15px]" aria-hidden /></button>
+          <button type="button" aria-pressed={tooling === "rect"} aria-label="Draw a rectangle" title="Rectangle: drag it out on the chart; it shows on the other charts over the same time and prices" onClick={() => drawing.onTool(tooling === "rect" ? null : "rect")} className={`${ICON} grid place-items-center ${tooling === "rect" ? "border-brand! bg-brand! text-on-brand!" : ""}`}><Square className="size-[14px]" aria-hidden /></button>
+          <button type="button" aria-expanded={colorsOpen} aria-label="Drawing colour" title={drawing.picked ? "Colour of the picked drawing" : "Colour of the next drawing"} onClick={() => setColorsOpen((on) => !on)} className={`${ICON} grid place-items-center`}><span aria-hidden className="block size-3.5 rounded-full border border-chart-frame" style={{ background: drawing.color }} /></button>
+          {colorsOpen && <span role="group" aria-label="Drawing colours" className="flex items-center gap-1.5 rounded-full border border-border bg-muted px-2 py-1">
+            {DRAW_COLORS.map((c) => <button key={c} type="button" aria-pressed={drawing.color === c} aria-label={`Drawing colour ${c}`} title={c} onClick={() => { drawing.onColor(c); setColorsOpen(false); }} style={{ background: c }} className={`size-5 shrink-0 rounded-full border border-chart-frame ${drawing.color === c ? "outline-2 outline-offset-1 outline-brand" : ""}`} />)}
+          </span>}
+          {drawing.picked && drawing.items.some((d) => d.id === drawing.picked) && <button type="button" aria-label="Delete the picked drawing" title="Delete the picked drawing" onClick={() => drawing.onRemove(drawing.picked!)} className={`${ICON} grid place-items-center border-short! text-short!`}><Trash2 className="size-[14px]" aria-hidden /></button>}
+        </>}
+        {invert && <button type="button" aria-pressed={invert.on} aria-label="Invert the charts" title={invert.on ? "Turn the charts the right way up" : "Invert the charts: upside down on black, candle colours swapped"} onClick={invert.onToggle} className={`${ICON} grid place-items-center ${invert.on ? "border-brand! bg-brand! text-on-brand!" : ""}`}><FlipVertical2 className="size-[15px]" aria-hidden /></button>}
         {zoomOn && <>
           <button type="button" className={TOOL} aria-label="Move chart earlier" title="Earlier" disabled={!zoomed || view.startIndex <= def.startIndex + 1e-6} onClick={() => move(panView(view, def, -Math.max(1, span * 0.25)))}>‹</button>
           <button type="button" className={TOOL} aria-label="Zoom chart out" title="Zoom out" disabled={!zoomed} onClick={() => move(zoomView(view, def, 1 / 1.5))}>−</button>
@@ -179,5 +252,21 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
         {(zoomed || stretch !== 1) && <button type="button" className={TOOL} aria-label="Reset chart" title="Back to the whole chart" onClick={() => { setZoom(null); setStretch(1); }}>Reset</button>}
       </div>
     </div>
+  );
+}
+
+/** The shared pointer's lines on one chart: the same time (upright) and price (level), each only where this chart reaches it. */
+function CrossLines({ store, xOf, yOf, W, H, padR, axis }: { store: CrossStore; xOf: (t: number) => number | null; yOf: (p: number) => number; W: number; H: number; padR: number; axis: number }) {
+  const c = useSyncExternalStore(store.subscribe, store.get, () => null);
+  if (!c) return null;
+  const rawX = c.t == null ? null : xOf(c.t), cx = rawX != null && rawX >= 0 && rawX <= W - padR ? Math.round(rawX) + 0.5 : null;
+  const rawY = yOf(c.p), cy = rawY >= 0 && rawY <= H - axis ? Math.round(rawY) + 0.5 : null;
+  return (
+    <g data-cross={c.from} pointerEvents="none" shapeRendering="crispEdges">
+      {cx != null && <line data-cross-x x1={cx} x2={cx} y1={0} y2={H - axis} strokeWidth={1} strokeDasharray="4 3" className="stroke-foreground/70" />}
+      {cy != null && <line data-cross-y x1={0} x2={W - padR} y1={cy} y2={cy} strokeWidth={1} strokeDasharray="4 3" className="stroke-foreground/70" />}
+      {cx != null && c.t != null && <g><rect x={Math.max(1, Math.min(W - padR - 39, cx - 19))} y={H - axis + 1} width={38} height={16} rx={3} className="fill-foreground" /><text x={Math.max(20, Math.min(W - padR - 20, cx))} y={H - axis + 12.5} textAnchor="middle" className="fill-background text-[10px] font-bold tabular-nums">{clock(c.t)}</text></g>}
+      {cy != null && <g><rect x={W - padR - 5} y={cy - 8.5} width={padR + 3} height={17} rx={3} className="fill-brand" /><text x={W - padR / 2 - 3.5} y={cy + 3.5} textAnchor="middle" className="fill-on-brand text-[10px] font-bold tabular-nums">{px(c.p)}</text></g>}
+    </g>
   );
 }

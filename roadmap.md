@@ -250,3 +250,28 @@
 - [x] Focused chart: blurry again; candle outlines and wicks too thick; make the right-hand scale transparent (user, Dec 16).
 - [x] Focused: redesign the trade box again: slimmer, more useful, box colour changing as before (user, Dec 16).
 - [x] Focused: remove the 13 EMA distance from the trade line so the box is one line high.
+
+## Dec 16 batch (EllyD / Focused / Combined)
+- [x] EllyD: lane cards clip their text (image 53) — fix scaling.
+- [x] EllyD: main chart updates live.
+- [x] EllyD: watchlist can be folded so the chart grows.
+- [x] EllyD ETFs view: SPY, QQQ, IWM always first, then leading / declining funds.
+- [x] EllyD: chart and watchlist stop jumping while lists update.
+- [x] EllyD: "All setups" shows in the watchlist; watchlist pages 6 at a time.
+- [x] EllyD: 1px black frame around the line-chart boxes.
+- [x] EllyD chart scale: narrower, transparent, coloured tags behind PDH/PDL/PMH/PML, no Stop tag.
+- [x] Focused: charts a bit narrower (candles not fat) and a bit taller.
+- [x] Focused phone: marked section can be folded (annotation 148).
+- [x] Combined: mouse icon beside the bulb; hover on one chart shows the same spot on the other two.
+- [x] Combined: the items in image 58 stay on one line when the browser is resized.
+- [x] Combined: remove the level-values line under the charts (annotation 149).
+- [x] Combined: the items marked in annotation 150 fit on one line.
+- [x] Combined: a newly added ticker's charts show at the top.
+- [x] Combined: save / favourite tickers at the top for quick access.
+- [x] Combined: one-click invert icon beside the mouse icon (all three charts upside down, black background, candle colours swapped, EMAs inverted).
+- [x] Combined: with the mouse icon on, click a chart to draw a horizontal ray shown on all three charts at the same price; ray colour can be changed.
+- [x] Combined: draw rectangles too (shown on all three charts), same colour choice.
+- [x] Combined: replace the F / E / P dots with the read shown in image 59.
+- [x] Combined: delete drawings one at a time (no clear-all); the rest stay for the next session.
+- [x] Combined: remove the Potter box-values line under the chart (annotation 152).
+- [x] Focused phone: the fold hides the whole section (count line too) so the first card moves up.

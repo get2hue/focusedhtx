@@ -42,7 +42,7 @@ export const Route = createFileRoute("/_authenticated/ellyd")({
   component: EllyPage,
 });
 
-const WATCH_KEY = "ellyd.watch", SOUND_KEY = "focused.sound", SORT_KEY = "ellyd.boardSort", NEW_DAY_KEY = "ellyd.newDay", BG_KEY = "ellyd.chartBg";
+const WATCH_KEY = "ellyd.watch", SOUND_KEY = "focused.sound", SORT_KEY = "ellyd.boardSort", NEW_DAY_KEY = "ellyd.newDay", BG_KEY = "ellyd.chartBg", SHUT_KEY = "ellyd.watchShut";
 /** The open the cached board belongs to; a later open starts it again. */
 let lastEpoch = 0;
 const SORTS = [["SIGNAL", "Best first"], ["MOVE", "Biggest move"], ["GAP", "Biggest gap"], ["AZ", "A–Z"]] as const;
@@ -69,6 +69,10 @@ function useCardCols(): number {
   return cols;
 }
 /** The tickers in view refresh this often while the market is open; the whole list every FULL_EVERY of these. */
+/** The open chart's own prices: pulled this often while the market trades (the feed is kept ten seconds upstream). */
+const CHART_MS = 10_000;
+/** In the ETFs view the three index funds lead their list, whatever their move. */
+const ETF_LEAD = ["SPY", "QQQ", "IWM"];
 const FAST_MS = 15_000, FULL_EVERY = 4, FULL_EVERY_CLOSED = 20, FAST_MAX = 40;
 const isMarketLive = () => { const n = et(Date.now() / 1000); return n.dow >= 1 && n.dow <= 5 && n.min >= ELLY_CONFIG.pmStart && n.min < ELLY_CONFIG.close; };
 const MAX_EXTRA = 30;
@@ -240,6 +244,8 @@ function EllyPage() {
   const [watchAt, setWatchAt] = useState<Record<string, number>>({});
   // Tapping Calls or Puts folds that list so the other one moves up; tapping it again brings it back.
   const [watchFolded, setWatchFolded] = useState<"LONG" | "SHORT" | null>(null);
+  // The whole watchlist folds to a strip so the chart takes the width.
+  const [watchShut, setWatchShut] = useState(false);
   const [note, setNote] = useState("");
   const [canNotify, setCanNotify] = useState(false);
   const [gaps, setGaps] = useState<Gap[]>(() => lastGaps);
@@ -338,6 +344,7 @@ function EllyPage() {
       if (SORTS.some(([k]) => k === saved)) setSort(saved as ListSort);
       const bg = window.localStorage.getItem(BG_KEY);
       if (isChartBg(bg)) setChartBg(bg);
+      setWatchShut(window.localStorage.getItem(SHUT_KEY) === "1");
       setCanNotify(typeof Notification !== "undefined" && Notification.permission === "granted");
     } catch { /* keep the defaults */ }
     setReady(true);
@@ -445,11 +452,16 @@ function EllyPage() {
       if (ticks % (open ? FULL_EVERY : FULL_EVERY_CLOSED) === 0) { void fullScan(); return; }
       if (!open || scanning.current) return;
       if (mag7Ref.current) void refresh(MAG7_BOARD, false);
-      else if (pickedRef.current) void refresh([pickedRef.current], false);
       if (onScreen.current.length) void pull(onScreen.current.slice(0, FAST_MAX)).then(() => { if (!scanning.current) publish(settled.current); }).catch(() => { /* the next pull tries again */ });
     }, FAST_MS);
     return () => window.clearInterval(timer);
   }, [ready, epoch, boardActive, fullScan, pull, publish, refresh]);
+  // The open chart is live: its candles and price are pulled on their own short timer, scan running or not.
+  useEffect(() => {
+    if (!ready) return;
+    const timer = window.setInterval(() => { if (isMarketLive() && pickedRef.current && !mag7Ref.current) void refresh([pickedRef.current], false); }, CHART_MS);
+    return () => window.clearInterval(timer);
+  }, [ready, refresh]);
   /** Opens a ticker's chart; one that is not on the board joins it for this visit only. */
   const openChart = (sym: string) => {
     if (!watchlist.includes(sym)) setPeek((list) => [...list.filter((x) => x !== sym), sym].slice(-MAX_PEEK));
@@ -656,7 +668,8 @@ function EllyPage() {
   const dated = useMemo(() => dataDate(gaps.map((g) => g.at), pulledAt), [gaps, pulledAt]);
   const lastSession = scanAt > 0 && et(scanAt).day !== et(Date.now() / 1000).day;
   // The tickers in view are the ones refreshed every few seconds.
-  onScreen.current = [...new Set([...enterNow.map(([symbol]) => symbol), ...getReady.map(([symbol]) => symbol), ...starting.map(([symbol]) => symbol), ...best.map((r) => r.symbol), ...listed.slice(listAt * LIST_PER_PAGE, (listAt + 1) * LIST_PER_PAGE).map((r) => r.symbol), ...PINNED, ...(topPick ? [topPick.symbol] : [])])];
+  const everyView = bestView === "EVERY";
+  onScreen.current = [...new Set([...enterNow.map(([symbol]) => symbol), ...getReady.map(([symbol]) => symbol), ...starting.map(([symbol]) => symbol), ...best.map((r) => r.symbol), ...(everyView ? listed.slice(0, FAST_MAX) : []).map((r) => r.symbol), ...PINNED, ...(topPick ? [topPick.symbol] : [])])];
   pickedRef.current = selected?.symbol ?? "";
   // The newest entry is announced while it is fresh (its 5-minute bar plus the freshness window).
   const nowSec = Date.now() / 1000;
@@ -688,12 +701,6 @@ function EllyPage() {
     if (callKey && !first && sound) beep(false);
   }, [callKey, sound]);
 
-  const add = () => {
-    const typed = [...new Set(draft.toUpperCase().split(/[\s,]+/).filter((s) => TICKER.test(s)))];
-    const syms = typed.filter((s) => !watchlist.includes(s) && !table.has(s));
-    if (syms.length) saveExtras([...new Set([...extras, ...syms])].slice(0, MAX_EXTRA));
-    if (typed[0]) { setDraft(""); openChart(typed[0]); }
-  };
   const viewCustomChart = () => {
     const result = customMarketSymbol.safeParse(chartDraft.trim().toUpperCase());
     if (!result.success) { setChartError("Enter a valid ticker, like AAPL or BRK-B."); return; }
@@ -718,38 +725,6 @@ function EllyPage() {
   const pill = (on: boolean) => `rounded-full border shadow-box px-3 py-1 text-[13px] font-semibold ${on ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`;
   const top = "rounded-full border border-pill bg-card px-3 py-1.5 text-[13px] font-semibold shadow-box";
   const box = "rounded-lg border-[1.5px] border-edge bg-card shadow-box";
-
-  const allSetups = (
-        <section aria-label="All setups" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h2 className="text-lg font-bold">All setups</h2>
-            <span className="rounded-full border border-pill px-2.5 py-0.5 text-[12px] font-bold tabular-nums">{sessionOpen ? `${nowCount} at the pullback now · ${ripe.length} pass every gate` : `${ripe.length} beyond yesterday's range`}</span>
-            <form onSubmit={(e) => { e.preventDefault(); add(); }} className="ml-auto flex items-center gap-2">
-              <input value={draft} onChange={(e) => { setDraft(e.target.value); setListPage(0); }} placeholder="Find or add a ticker" aria-label="Find or add a ticker" className="w-40 rounded-full border border-pill bg-card px-3 py-1 text-[13px] shadow-box" />
-              <button type="submit" className="rounded-full bg-foreground px-3 py-1 text-[13px] font-semibold text-background shadow-box">Add</button>
-            </form>
-            <div role="group" aria-label="Show" className="flex basis-full flex-wrap items-center gap-1.5">
-              {SHOWS.map(([key, label]) => <button key={key} type="button" aria-pressed={show === key} onClick={() => { setShow(key); setListPage(0); }} className={pill(show === key)}>{label}</button>)}
-              <span className="ml-2 text-[12.5px] font-semibold text-muted-foreground">Sort</span>
-              {SORTS.map(([key, label]) => <button key={key} type="button" aria-pressed={sort === key} onClick={() => { setSort(key); store(SORT_KEY, key); setListPage(0); }} className={pill(sort === key)}>{label}</button>)}
-            </div>
-          </div>
-          {listed.length === 0 && <p className="text-[14px] text-muted-foreground">{gaps.length === 0 ? `Scanning all ${SCAN_UNIVERSE.length}…` : checking ? "Checking yesterday's highs and lows…" : query ? `${query} is not in the list — press Add to put it on the page.` : show === "NOW" ? "Nothing is at its pullback right now." : show === "ALMOST" ? "Nothing is one gate short right now." : "Nothing passes the gates right now."}</p>}
-          {listed.length > 0 && (
-            <ol className="grid">
-              {listed.slice(listAt * LIST_PER_PAGE, (listAt + 1) * LIST_PER_PAGE).map((row) => <ListRow key={row.symbol} row={row} on={selected?.symbol === row.symbol} onOpen={() => openChart(row.symbol)} />)}
-            </ol>
-          )}
-          {listPages > 1 && (
-            <div className="flex items-center justify-center gap-3 text-[13px] font-semibold">
-              <button type="button" aria-label="Previous" className={ARROW} disabled={listAt === 0} onClick={() => setListPage(listAt - 1)}><ChevronLeft aria-hidden className="size-5" strokeWidth={3} /></button>
-              <span className="tabular-nums text-muted-foreground">{listAt + 1} / {listPages}</span>
-              <button type="button" aria-label="Next" className={ARROW} disabled={listAt >= listPages - 1} onClick={() => setListPage(listAt + 1)}><ChevronRight aria-hidden className="size-5" strokeWidth={3} /></button>
-            </div>
-          )}
-          <p className="border-t border-divider pt-2 text-[12px] text-muted-foreground">Buy = the entry fired on the chart · At the pullback = at the level or the 8 EMA now · Wait = passes every gate but extended · Almost = one gate short. Stops and targets marked ≈ are guides from 5-minute closes; the chart has the exact ones.</p>
-        </section>
-  );
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
@@ -777,7 +752,7 @@ function EllyPage() {
 
       <main className="mx-auto grid max-w-[1360px] gap-4 px-3 py-4 sm:gap-5 sm:px-6 sm:py-5">
         {!boardActive ? <p role="status" className="py-8 text-center text-muted-foreground">New Day — page cleared. The new day's stocks arrive when premarket starts at 04:00 ET; switch New Day off to bring the last session back.</p> : <>
-        <LiveCall fresh={fresh?.plan && topList.some((r) => r.symbol === fresh.symbol && strengthOf(r, tone).score >= ELLY_CONFIG.best.minScore) ? fresh : null} top={marketLive && topPick && (topPick.status === "FRESH" || topPick.status === "TAP") ? topPick : null} row={topPick ? table.get(topPick.symbol) ?? null : null} market={market} live={marketLive} onOpen={openChart} box={box} />
+        <div className="grid min-h-[52px] [&>*]:content-center"><LiveCall fresh={fresh?.plan && topList.some((r) => r.symbol === fresh.symbol && strengthOf(r, tone).score >= ELLY_CONFIG.best.minScore) ? fresh : null} top={marketLive && topPick && (topPick.status === "FRESH" || topPick.status === "TAP") ? topPick : null} row={topPick ? table.get(topPick.symbol) ?? null : null} market={market} live={marketLive} onOpen={openChart} box={box} /></div>
 
         <section aria-label="What to trade today" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -804,19 +779,18 @@ function EllyPage() {
               </span>
             </div>
           </div>
-          <div id="trade-today-details" hidden={tradeFolded} className="grid content-start gap-3 lg:min-h-[8.75rem]">
+          <div id="trade-today-details" hidden={tradeFolded} className="grid content-start gap-3">
           {review && reviewOf && <ReviewList day={reviewOf.day} list={reviewOf.list} picked={picked} {...(reviewOf.day !== "" && reviewOf.day === et(scanAt).day ? { onOpen: openChart } : {})} />}
-          {!review && bestView !== "EVERY" && gaps.length > 0 && best.length === 0 && entered.length === 0 && getReady.length === 0 && starting.length === 0 && <p className="text-[14px] text-muted-foreground">{checking ? "Checking yesterday's highs and lows…" : unchecked ? `Checking ${unchecked} setups against their charts…` : "No confirmed setup right now — nothing to trade. The list fills in as prices move; All setups in the dropdown shows every ticker."}</p>}
-          {!review && bestView !== "EVERY" && gaps.length > 0 && (best.length > 0 || entered.length > 0 || getReady.length > 0 || starting.length > 0) && (
+          {!review && (
             <div className="grid gap-2">
-            <div role="group" aria-label="Live setup callouts" className="grid grid-cols-1 items-start gap-2 md:grid-cols-3">
+            <div role="group" aria-label="Live setup callouts" className="grid grid-cols-1 items-start gap-2 lg:grid-cols-3">
               <TradeLane title="Enter now" hint={`Past both levels · in the last ${ELLY_CONFIG.call.freshMin} min`} empty="No fresh entry." lead>
                 {enterShown.map(([symbol, e]) => {
                   const long = e.dir === "LONG";
                   return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="ENTER" onOpen={() => openChart(symbol)}
-                    right={`${clock(e.at)} ET · ${Math.round(e.ageMin)} min ago`}
-                    line={`In $${money(e.entry)} · Stop $${money(e.stop)} · Target 1 $${money(e.t1)}`}
-                    sub={`Now $${money(bySymbol.get(symbol)?.price)} · ${e.ranPct <= 0 ? "at or better than the entry" : `${Math.round(e.ranPct)}% of the way to Target 1`}`} />;
+                    right={`${clock(e.at)} · ${Math.round(e.ageMin)}m ago`}
+                    line={`In $${money(e.entry)} · Stop $${money(e.stop)} · T1 $${money(e.t1)}`}
+                    sub={`Now $${money(bySymbol.get(symbol)?.price)} · ${e.ranPct <= 0 ? "at the entry or better" : `${Math.round(e.ranPct)}% to T1`}`} />;
                 })}
               </TradeLane>
               <TradeLane title={sessionOpen ? "Get ready" : "Premarket picks"} hint={sessionOpen ? "Past both levels · at first pullback" : "Wait for the open and the break"} empty={sessionOpen ? "Nothing at a pullback." : "No premarket pick."}>
@@ -825,7 +799,7 @@ function EllyPage() {
                   return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="READY" onOpen={() => openChart(symbol)}
                     right={`$${money(bySymbol.get(symbol)?.price)}`} {...(ripeRow ? { gates: whyOf(ripeRow, tone).gates } : {})}
                     line={`Watch ${g.watch === "LEVEL" ? `${g.name} retest` : "8 EMA tap"} $${money(g.at)}`}
-                    sub={`${g.awayPct.toFixed(2)}% away${g.t1 != null ? ` · Target 1 $${money(g.t1)} (${long ? "high" : "low"} of day)` : ""}`} />;
+                    sub={`${g.awayPct.toFixed(2)}% away${g.t1 != null ? ` · T1 $${money(g.t1)} (${long ? "HOD" : "LOD"})` : ""}`} />;
                 }) : prePicks.map((r) => {
                   const long = r.dir === "LONG";
                   return <LaneRow key={r.symbol} symbol={r.symbol} long={long} on={picked === r.symbol} stage="READY" onOpen={() => openChart(r.symbol)}
@@ -840,19 +814,19 @@ function EllyPage() {
                   return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage={turn ? "TURN" : "TREND"} onOpen={() => openChart(symbol)} early={!turn}
                     right={`$${money(bySymbol.get(symbol)?.price)}`}
                     line={turn ? `Heads-up: ${long ? "off the low, over" : "off the high, under"} the 8 EMA`
-                      : r.entry ? `Early entry $${money(r.entry.entry)} at ${clock(r.entry.at)} · stop $${money(r.entry.stop)}`
+                      : r.entry ? `Early in $${money(r.entry.entry)} · ${clock(r.entry.at)} · stop $${money(r.entry.stop)}`
                       : r.stage === "READY" ? `Early pullback: ${r.watch.name} $${money(r.watch.at)} (${r.awayPct.toFixed(2)}%)`
                       : `Broke ${LEVEL_WORD[r.broke?.name ?? "PML"]} $${money(r.broke?.price)} at ${r.broke ? clock(r.broke.at) : ""}`}
-                    sub={turn ? `Needs a 10-min close ${long ? "above" : "below"} ${r.watch.name} $${money(r.watch.at)} (${r.awayPct.toFixed(2)}% away)`
-                      : r.entry || r.stage === "READY" ? `Not a full setup: no 10-min close ${long ? "above PDH" : "below PDL"}${r.next ? ` $${money(r.next.price)}` : ""} yet`
+                    sub={turn ? `Needs 10m close ${long ? "above" : "below"} ${r.watch.name} $${money(r.watch.at)}`
+                      : r.entry || r.stage === "READY" ? `Needs 10m close ${long ? "above PDH" : "below PDL"}${r.next ? ` $${money(r.next.price)}` : ""}`
                       : `Pullback: ${r.watch.name} $${money(r.watch.at)} (${r.awayPct.toFixed(2)}%)${r.next ? ` · next ${r.next.name} $${money(r.next.price)}` : ""}`} />;
                 })}
               </TradeLane>
             </div>
-            {waiting.length > 0 && (
+            {(
               <div role="group" aria-label="Extended, wait for the pullback" data-testid="extended" className="grid grid-cols-[4.75rem_minmax(0,1fr)] items-start gap-x-2 text-[12px] text-muted-foreground">
                 <span className="font-bold leading-6" title="Passes every gate but is away from its pullback: wait">Extended {waiting.length}</span>
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-1.5">
+                <div className="grid h-6 grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-1.5 overflow-hidden">
                 {waiting.slice(0, ELLY_CONFIG.call.lateShown).map((r) => (
                   <Button key={r.symbol} type="button" variant="ghost" size="sm" onClick={() => openChart(r.symbol)} title={`${r.symbol} ${r.dir === "LONG" ? "calls" : "puts"}: passes every gate but is away from its pullback${r.live ? ` (${r.live.setup === "L" ? `${r.live.triggerName} retest` : "the 8 EMA"} $${money(r.live.trigger)})` : ""}. No entry until it comes back.`}
                     className="h-6 w-full justify-start gap-1 rounded-md border border-pill px-1.5 text-[11.5px] font-semibold text-muted-foreground">
@@ -860,14 +834,14 @@ function EllyPage() {
                     <span className="ml-auto font-normal tabular-nums">{pct(r.changePct)}</span>
                   </Button>
                 ))}
-                {waiting.length > ELLY_CONFIG.call.lateShown && <span className="leading-6">+{waiting.length - ELLY_CONFIG.call.lateShown}</span>}
+                {waiting.length === 0 && <span className="leading-6">None</span>}
                 </div>
               </div>
             )}
-            {tooLate.length > 0 && (
+            {(
               <div role="group" aria-label="Too late to chase" data-testid="too-late" className="grid grid-cols-[4.75rem_minmax(0,1fr)] items-start gap-x-2 text-[12px] text-muted-foreground">
                 <span className="font-bold leading-6" title="Already moved: don't chase">Moved {tooLate.length}</span>
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-1.5">
+                <div className="grid h-6 grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-1.5 overflow-hidden">
                 {tooLate.slice(0, ELLY_CONFIG.call.lateShown).map(([symbol, e]) => (
                   <Button key={symbol} type="button" variant="ghost" size="sm" onClick={() => openChart(symbol)} title={`${symbol} ${e.dir === "LONG" ? "calls" : "puts"}: in at $${money(e.entry)} at ${clock(e.at)} ET. ${e.late === "T1" ? "Target 1 already reached" : e.late === "STOP" ? "Price is at its stop" : e.late === "BACK" ? `Price is back ${e.dir === "LONG" ? "under" : "over"} a level it broke` : e.late === "AGAIN" ? "It was already entered this way earlier today; this is a re-entry" : e.late === "EOD" ? "The entry came in the last 15 minutes of the session" : e.late === "RAN" ? `${Math.round(e.ranPct)}% of the way to Target 1` : `Entry was ${Math.round(e.ageMin)} minutes ago`}. Wait for the next pullback.`}
                     className="h-6 w-full justify-start gap-1 rounded-md border border-pill px-1.5 text-[11.5px] font-semibold text-muted-foreground">
@@ -875,7 +849,7 @@ function EllyPage() {
                     <span className="ml-auto font-normal tabular-nums">{e.late === "T1" ? "T1 hit" : e.late === "STOP" ? "at stop" : e.late === "BACK" ? "back in" : e.late === "AGAIN" ? "again" : e.late === "EOD" ? "late" : e.late === "RAN" ? `ran ${Math.round(e.ranPct)}%` : clock(e.at)}</span>
                   </Button>
                 ))}
-                {tooLate.length > ELLY_CONFIG.call.lateShown && <span className="leading-6">+{tooLate.length - ELLY_CONFIG.call.lateShown}</span>}
+                {tooLate.length === 0 && <span className="leading-6">None</span>}
                 </div>
               </div>
             )}
@@ -883,16 +857,22 @@ function EllyPage() {
           )}
           </div>
         </section>
-        {bestView === "EVERY" && !tradeFolded && allSetups}
 
-        <div ref={detailRef} className="grid scroll-mt-3 items-stretch gap-4 md:grid-cols-[250px_minmax(0,1fr)] lg:grid-cols-[280px_minmax(0,1fr)]">
+        <div ref={detailRef} className={`grid scroll-mt-3 items-stretch gap-4 ${watchShut ? "md:grid-cols-[2.75rem_minmax(0,1fr)]" : "md:grid-cols-[250px_minmax(0,1fr)] lg:grid-cols-[280px_minmax(0,1fr)]"}`}>
+          {watchShut ? (
+            <aside aria-label="My watchlist" data-shut className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-edge bg-card px-3 py-1.5 shadow-box md:flex-col md:justify-start md:px-1 md:py-2">
+              <Button variant="ghost" size="icon" aria-label="Show the watchlist" title="Show the watchlist" aria-expanded={false} onClick={() => { setWatchShut(false); store(SHUT_KEY, "0"); }} className="order-last size-8 shrink-0 text-brand md:order-none"><ChevronRight aria-hidden className="hidden size-5 md:block" /><ChevronDown aria-hidden className="size-5 md:hidden" /></Button>
+              <span className="text-sm font-bold md:[writing-mode:vertical-rl]">Watchlist</span>
+            </aside>
+          ) : (
           <aside aria-label="My watchlist" className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-edge bg-card shadow-box">
             <div className="grid gap-2 border-b border-divider p-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="flex min-w-0 items-baseline gap-2 text-base font-bold">Watchlist<span data-testid="watch-count" data-ripe={ripe.length} data-shortlist={topList.length} className="truncate text-xs font-semibold tabular-nums text-muted-foreground">{bestView === "ETF" ? `${etfRows.length} ETFs` : `${ripeWatchlist.length} ripe`}</span></h2>
+              <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
+                <h2 className="flex min-w-0 items-baseline gap-2 overflow-hidden text-base font-bold">Watchlist<span data-testid="watch-count" data-ripe={ripe.length} data-shortlist={topList.length} className="min-w-0 truncate text-xs font-semibold tabular-nums text-muted-foreground">{bestView === "ETF" ? `${etfRows.length} ETFs` : everyView ? `${listed.length} setups` : `${ripeWatchlist.length} ripe`}</span></h2>
                 <form className="shrink-0" onSubmit={(e) => { e.preventDefault(); viewCustomChart(); }}>
-                  <Input value={chartDraft} onChange={(e) => { setChartDraft(e.target.value); setChartError(""); }} maxLength={15} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="+ Ticker" aria-label="Add watchlist ticker" aria-invalid={Boolean(chartError)} className="h-7 w-24 rounded-full border-pill bg-background px-3 text-xs shadow-none" />
+                  <Input value={chartDraft} onChange={(e) => { setChartDraft(e.target.value); setChartError(""); }} maxLength={15} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="+ Ticker" aria-label="Add watchlist ticker" aria-invalid={Boolean(chartError)} className="h-7 w-[5.5rem] rounded-full border-pill bg-background px-3 text-xs shadow-none" />
                 </form>
+                <Button variant="ghost" size="icon" aria-label="Fold the watchlist" title="Fold the watchlist so the chart is bigger" aria-expanded onClick={() => { setWatchShut(true); store(SHUT_KEY, "1"); }} className="-mr-1 size-7 shrink-0 text-brand"><ChevronLeft aria-hidden className="hidden size-5 md:block" /><ChevronUp aria-hidden className="size-5 md:hidden" /></Button>
               </div>
               {chartError && <p role="alert" className="text-xs text-short">{chartError}</p>}
               {/* One tap per choice: no dropdown to open before deciding. */}
@@ -925,13 +905,24 @@ function EllyPage() {
             {(() => {
               // Every confirmed ticker is listed, ten to a page in each section (its own pager): compact rows that say what to do now.
               const etf = bestView === "ETF", etfOf = new Map(etfRows.map((g) => [g.symbol, g]));
-              const setupOf = new Map((etf ? watchAll : ripeWatchlist).map((r) => [r.symbol, r]));
-              const all = etf ? etfRows.map((g) => g.symbol) : [...new Set([...ripeWatchlist.map((r) => r.symbol), ...extras, ...(picked && bySymbol.has(picked) ? [picked] : [])])];
-              const stateOf = (symbol: string) => readinessOf(setupOf.get(symbol)?.status, bySymbol.get(symbol)?.state);
+              const setupOf = new Map((etf || everyView ? watchAll : ripeWatchlist).map((r) => [r.symbol, r]));
+              // All setups: every ticker the rules give a side to, best first, in the same Calls / Puts lists.
+              const all = etf ? etfRows.map((g) => g.symbol) : everyView ? listed.map((r) => r.symbol) : [...new Set([...ripeWatchlist.map((r) => r.symbol), ...extras, ...(picked && bySymbol.has(picked) ? [picked] : [])])];
+              const stateOf = (symbol: string): { key: Readiness | "INFO"; word: string } | null => {
+                const r = everyView ? table.get(symbol) : undefined;
+                if (r) return { key: r.rank <= 2 ? "NOW" : r.rank === 3 ? "WAIT" : "INFO", word: r.word };
+                return readinessOf(setupOf.get(symbol)?.status, bySymbol.get(symbol)?.state);
+              };
               const count = (k: Readiness) => all.filter((x) => stateOf(x)?.key === k).length;
               const shown = all.filter((x) => watchShow === "ALL" || stateOf(x)?.key === watchShow);
-              const sideOf = (symbol: string) => etf ? ((etfOf.get(symbol)?.dayPct ?? 0) >= 0 ? "LONG" : "SHORT") : setupOf.get(symbol)?.dir ?? bySymbol.get(symbol)?.dir ?? "SAVED";
-              const groupOf = (direction: string) => { const list = shown.filter((x) => sideOf(x) === direction); return etf && direction === "SHORT" ? list.reverse() : list; };
+              const sideOf = (symbol: string) => etf ? ((etfOf.get(symbol)?.dayPct ?? 0) >= 0 ? "LONG" : "SHORT") : (everyView ? table.get(symbol)?.dir : undefined) ?? setupOf.get(symbol)?.dir ?? bySymbol.get(symbol)?.dir ?? "SAVED";
+              const groupOf = (direction: string) => {
+                const list = shown.filter((x) => sideOf(x) === direction);
+                if (!etf) return list;
+                // Funds: biggest gain (or drop) first, with SPY, QQQ and IWM always leading their list.
+                const moved = direction === "SHORT" ? list.reverse() : list;
+                return [...ETF_LEAD.filter((x) => moved.includes(x)), ...moved.filter((x) => !ETF_LEAD.includes(x))];
+              };
               return <>
                 <div role="group" aria-label="Show which setups" className="grid grid-cols-3 gap-1 border-b border-divider p-2">
                   {([["ALL", "All", all.length], ["NOW", "Act now", count("NOW")], ["WAIT", "Waiting", count("WAIT")]] as const).map(([key, label, n]) =>
@@ -941,7 +932,7 @@ function EllyPage() {
                 </div>
                 <div className="relative min-h-[28rem] flex-1">
                 <div data-testid="watch-scroll" className="absolute inset-0 overflow-y-auto px-2 pb-2">
-              {([ ["LONG", etf ? "Bullish ETFs" : "Calls"], ["SHORT", etf ? "Bearish ETFs" : "Puts"], ["SAVED", "Saved tickers"] ] as ["LONG" | "SHORT" | "SAVED", string][]).map(([direction, label]) => {
+              {([ ["LONG", etf ? "Bullish ETFs" : "Calls"], ["SHORT", etf ? "Bearish ETFs" : "Puts"], ["SAVED", everyView ? "No side yet" : "Saved tickers"] ] as ["LONG" | "SHORT" | "SAVED", string][]).map(([direction, label]) => {
                 const symbols = groupOf(direction);
                 if (!symbols.length && direction === "SAVED") return null;
                 const shut = watchFolded === direction;
@@ -949,37 +940,38 @@ function EllyPage() {
                 const turn = (to: number) => setWatchAt((was) => ({ ...was, [direction]: to }));
                 return <section key={direction} aria-label={`${label} watchlist`}>
                   <h3 className={`sticky top-0 z-10 mb-1 flex items-center justify-between border-b border-divider bg-card px-3 py-2 text-xs font-bold ${direction === "LONG" ? "text-long" : direction === "SHORT" ? "text-short" : "text-muted-foreground"}`}>{direction === "SAVED" ? <><span>{label}</span><span className="tabular-nums">{symbols.length}</span></> : <button type="button" aria-expanded={!shut} aria-label={`${shut ? "Show" : "Fold"} ${label} list`} onClick={() => setWatchFolded(shut ? null : direction)} className="-mx-3 -my-2 flex flex-1 items-center justify-between gap-2 rounded-md px-3 py-2 hover:bg-muted"><span>{direction === "LONG" ? "▲ " : "▼ "}{label}</span><span className="flex items-center gap-1 tabular-nums">{symbols.length}{shut ? <ChevronDown aria-hidden className="size-3.5" /> : <ChevronUp aria-hidden className="size-3.5" />}</span></button>}</h3>
-                  {!shut && !symbols.length && <p className="px-3 py-2 text-xs text-muted-foreground">{etf ? "None right now." : watchShow === "ALL" ? `No ripe ${label.toLowerCase()}.` : `No ${label.toLowerCase()} here right now.`}</p>}
-                  {!shut && watchPage(symbols, at).map((symbol) => {
+                  {/* Six rows' room per list, filled or not: the list below never moves as rows come and go. */}
+                  {!shut && <div className={direction === "SAVED" ? "" : "min-h-[19.5rem]"}>{!symbols.length && <p className="px-3 py-2 text-xs text-muted-foreground">{etf ? "None right now." : watchShow === "ALL" ? `No ${everyView ? "" : "ripe "}${label.toLowerCase()}.` : `No ${label.toLowerCase()} here right now.`}</p>}{watchPage(symbols, at).map((symbol) => {
                 const row = bySymbol.get(symbol);
                 const fund = etf ? etfOf.get(symbol) : undefined;
-                const change = fund?.dayPct ?? dayPct.get(symbol);
+                const change = fund?.dayPct ?? dayPct.get(symbol) ?? (everyView ? table.get(symbol)?.changePct ?? undefined : undefined);
                 const setup = setupOf.get(symbol);
                 const on = (picked || selected?.symbol) === symbol;
                 const gates = setup ? whyOf(setup, tone).gates : [];
                 const st = stateOf(symbol);
                 const long = etf ? direction === "LONG" : (setup?.dir ?? row?.dir) === "LONG";
                 const away = setup?.status === "WAIT" && setup.live ? `${Math.abs(setup.live.fromPct).toFixed(1)}% extended` : "";
-                return <Button key={symbol} variant="ghost" aria-pressed={on} data-testid="watch-row" onClick={() => openChart(symbol)} className={`mb-0.5 grid h-auto w-full grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-0.5 rounded-md px-3 py-1.5 text-left ${on ? "bg-brand text-on-brand hover:bg-brand hover:text-on-brand" : "bg-transparent"}`}>
+                return <Button key={symbol} variant="ghost" aria-pressed={on} data-testid="watch-row" onClick={() => openChart(symbol)} className={`mb-0.5 grid h-[3.125rem] w-full grid-cols-[minmax(0,1fr)_auto] content-center gap-x-2 gap-y-0.5 overflow-hidden rounded-md px-3 py-1.5 text-left ${on ? "bg-brand text-on-brand hover:bg-brand hover:text-on-brand" : "bg-transparent"}`}>
                   <span className="flex min-w-0 items-center gap-2"><span className="font-bold">{symbol}</span>{st ? <span data-state={st.key} className={`truncate rounded-full px-2 py-px text-[11px] font-bold ${on ? "border border-on-brand text-on-brand" : st.key === "NOW" ? `text-background ${long ? "bg-long" : "bg-short"}` : "border border-pill text-muted-foreground"}`}>{st.word}</span> : <span className={`truncate text-[11px] ${on ? "text-on-brand" : "text-muted-foreground"}`}>{etf ? "" : extras.includes(symbol) ? "Saved" : "Open chart"}</span>}</span>
-                  <span className="text-right font-semibold tabular-nums">{money(row?.price ?? fund?.price)}</span>
+                  <span className="text-right font-semibold tabular-nums">{money(row?.price ?? fund?.price ?? (everyView ? table.get(symbol)?.price : undefined))}</span>
                   <span className="flex min-w-0 items-center gap-2"><GateBubbles gates={gates} long={setup?.dir === "LONG"} on={on} />{fund && !away && <span className={`truncate text-[11px] ${on ? "text-on-brand" : "text-muted-foreground"}`}>{fund.name}</span>}{away && <span className={`truncate text-[11px] ${on ? "text-on-brand" : "text-muted-foreground"}`}>{away}</span>}</span>
                   <span className={`text-right text-xs tabular-nums ${on ? "text-on-brand" : change == null ? "" : change >= 0 ? "text-long" : "text-short"}`}>{change != null ? `${change >= 0 ? "+" : ""}${change.toFixed(2)}%` : ""}</span>
                 </Button>;
-                  })}
-                  {!shut && pages > 1 && <nav aria-label={`${label} pages`} className="flex items-center justify-center gap-3 py-2">
+                  })}</div>}
+                  {!shut && (pages > 1 || direction !== "SAVED") && <nav aria-label={`${label} pages`} aria-hidden={pages < 2} className={`flex items-center justify-center gap-3 py-2 ${pages > 1 ? "" : "invisible"}`}>
                     <Button variant="ghost" size="icon" aria-label={`Previous ${label} page`} disabled={at === 0} onClick={() => turn(at - 1)} className={ARROW}><ChevronLeft className="size-4" /></Button>
                     <span className="text-xs tabular-nums text-muted-foreground">{at + 1} / {pages}</span>
                     <Button variant="ghost" size="icon" aria-label={`Next ${label} page`} disabled={at === pages - 1} onClick={() => turn(at + 1)} className={ARROW}><ChevronRight className="size-4" /></Button>
                   </nav>}
                 </section>;
               })}
-              {!all.length && <p className="px-2 py-3 text-[13px] text-muted-foreground">No confirmed ripe tickers yet.</p>}
+              
                 </div>
                 </div>
               </>;
             })()}
           </aside>
+          )}
           <div aria-label="Selected ticker chart" className="grid min-w-0 [&>div]:h-full">
           {bestView === "MAG7" ? (
             <div aria-label="Mag 7 and AVGO charts" className="grid min-w-0 content-start gap-3 min-[1100px]:grid-cols-2">
@@ -1106,7 +1098,7 @@ function Detail({ a, early, box, levelSet, dark, bg, onBg, onRemove, frames = tr
       </div>
 
       <div className="flex items-center justify-between gap-3 border-y border-divider py-2">
-        <p className="min-w-0 text-sm font-semibold">{head}</p>
+        <p className="min-w-0 truncate text-sm font-semibold" title={head}>{head}</p>
         <Button variant="ghost" size="icon" className="shrink-0 text-brand" aria-label={detailsFolded ? "Expand trade details" : "Fold trade details"} aria-expanded={!detailsFolded} aria-controls={`trade-details-${a.symbol}`} onClick={() => setDetailsFolded((value) => !value)}>{detailsFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button>
       </div>
       <div id={`trade-details-${a.symbol}`} hidden={detailsFolded}>
@@ -1273,7 +1265,7 @@ function FrameCharts({ symbol, price, bg, onBg }: { symbol: string; price: numbe
 function MoverLine({ symbol, points: pts, frame, trend, bg, tall = false }: { symbol: string; points: number[]; frame: keyof Trends; trend: Trend; bg: ChartBgId; tall?: boolean }) {
   // Drawn at the box's own size on the screen's pixel grid: a stretched drawing smeared the line.
   const [holder, W, snap, boxH] = useCrispBox<HTMLSpanElement>(240, 40);
-  // Every line chart uses the page's background choice; only the taller charts under the picked ticker carry a frame.
+  // Every line chart uses the page's background choice and carries the chart frame.
   const { toneCls, surface } = chartBackground(bg);
   const H = boxH || 112, name = frame === "m15" ? "15min" : frame === "h1" ? "1hr" : "4hr";
   const lo = Math.min(...pts), hi = Math.max(...pts);
@@ -1284,12 +1276,12 @@ function MoverLine({ symbol, points: pts, frame, trend, bg, tall = false }: { sy
   const midY = Math.round(H / 2) + 0.5;
   return (
     <span ref={holder} className={`relative block w-full min-w-0 overflow-hidden ${tall ? "h-40 sm:h-60" : "h-24 sm:h-28"}`}>
-      {pts.length < 2 ? <span style={surface} className={`absolute inset-0 block animate-pulse rounded-md bg-chart-surface ${toneCls} ${tall ? "border border-chart-frame" : ""}`} role="img" aria-label={`Loading ${symbol} ${name} chart`} /> : (
+      {pts.length < 2 ? <span style={surface} className={`absolute inset-0 block animate-pulse rounded-md bg-chart-surface ${toneCls} border border-chart-frame`} role="img" aria-label={`Loading ${symbol} ${name} chart`} /> : (
         <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface, position: "absolute" }} className={`block rounded-md bg-chart-surface ${toneCls}`} role="img" data-frame={frame} data-trend={trend} data-points={pts.length} aria-label={`${symbol} ${name} line chart, ${word}`}>
           <title>{symbol} {frame === "m15" ? "15-minute closes from the latest session's opening price" : frame === "h1" ? "hourly closes over about the last two weeks" : "4-hour closes over the last month"}, regular sessions only, ending at the newest price — {word}; dashed line is the range midpoint.</title>
           <line x1={4} x2={W - 4} y1={midY} y2={midY} strokeDasharray="5 5" strokeWidth={1} shapeRendering="crispEdges" className="stroke-muted-foreground/50" />
           <path d={pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(" ")} fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" shapeRendering="geometricPrecision" className={trend === "UP" ? "stroke-long" : trend === "DOWN" ? "stroke-short" : "stroke-brand"} />
-          {tall && <rect data-frame-outline x={0.5} y={0.5} width={W - 1} height={H - 1} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />}
+          {<rect data-frame-outline x={0.5} y={0.5} width={W - 1} height={H - 1} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />}
         </svg>
       )}
     </span>
@@ -1363,8 +1355,11 @@ function TradeLane({ title, hint, empty, lead = false, children }: { title: stri
         <span className="flex items-baseline gap-2"><span className={`whitespace-nowrap text-[13px] font-extrabold uppercase tracking-wide ${lead && count > 0 ? "text-brand" : ""}`}>{title}</span><span data-testid="lane-count" className="text-[13px] font-bold tabular-nums text-muted-foreground">{count}</span></span>
         <span className="truncate text-[11px] font-normal text-muted-foreground" title={hint}>{hint}</span>
       </h3>
-      {count === 0 ? <p className="px-1 py-2 text-[12.5px] text-muted-foreground">{empty}</p> : items.slice(at * per, (at + 1) * per)}
-      {pages > 1 && <nav aria-label={`${title} pages`} className="flex items-center justify-center gap-3 pt-1">
+      {/* The rows' room is kept whether or not they are filled, so the page below never moves as the list updates. */}
+      <div className="grid content-start gap-1.5 sm:min-h-[9.375rem] sm:grid-cols-2 lg:min-h-[19.125rem] lg:grid-cols-1">
+        {count === 0 ? <p className="px-1 py-2 text-[12.5px] text-muted-foreground sm:col-span-2 lg:col-span-1">{empty}</p> : items.slice(at * per, (at + 1) * per)}
+      </div>
+      {<nav aria-label={`${title} pages`} aria-hidden={pages < 2} className={`flex items-center justify-center gap-3 pt-1 ${pages > 1 ? "" : "invisible max-sm:hidden"}`}>
         <button type="button" aria-label={`Previous ${title} page`} className={ARROW} disabled={at === 0} onClick={() => setPage(at - 1)}><ChevronLeft aria-hidden className="size-5" strokeWidth={3} /></button>
         <span role="status" className="text-xs tabular-nums text-muted-foreground">{at + 1} / {pages}</span>
         <button type="button" aria-label={`Next ${title} page`} className={ARROW} disabled={at >= pages - 1} onClick={() => setPage(at + 1)}><ChevronRight aria-hidden className="size-5" strokeWidth={3} /></button>
@@ -1416,16 +1411,18 @@ function ReviewList({ day, list, picked, onOpen }: { day: string; list: Caught[]
 function LaneRow({ symbol, long, on, stage, right, line, sub, gates, early = false, onOpen }: { symbol: string; long: boolean; on: boolean; stage: "ENTER" | "READY" | "TREND" | "TURN"; right: string; line: string; sub: string; gates?: Why["gates"]; early?: boolean; onOpen: () => void }) {
   return (
     <Button type="button" variant="outline" data-symbol={symbol} data-stage={stage} aria-pressed={on} onClick={onOpen}
-      className={`grid h-auto min-w-0 justify-stretch gap-0.5 rounded-md border-[1.5px] border-l-[5px] px-2.5 py-1.5 text-left whitespace-normal ${long ? "border-l-long" : "border-l-short"} ${on ? "border-brand bg-muted" : "border-edge bg-chart-warm"}`}>
-      <span className="flex min-w-0 items-center gap-1.5">
-        <span className={`text-[16px] font-extrabold leading-none ${long ? "text-long" : "text-short"}`}>{symbol}</span>
-        <SideTag long={long} word={long ? "Calls" : "Puts"} />
-        {gates && <GateBubbles gates={gates} long={long} />}
-        {early && <span title="Early: one of the two levels is broken so far" className="rounded-sm bg-brand px-1 text-[10px] font-extrabold uppercase leading-4 tracking-wide text-on-brand">Early</span>}
+      title={`${symbol} · ${line}${sub ? ` · ${sub}` : ""}`}
+      className={`@container grid h-[4.5rem] min-w-0 content-center justify-stretch gap-0.5 overflow-hidden rounded-md border-[1.5px] border-l-[5px] px-2.5 py-1.5 text-left whitespace-normal ${long ? "border-l-long" : "border-l-short"} ${on ? "border-brand bg-muted" : "border-edge bg-chart-warm"}`}>
+      {/* A narrow card drops the bubbles, then the side word, before any price is cut. */}
+      <span className="flex h-5 min-w-0 items-center gap-1.5">
+        <span className={`shrink-0 text-[16px] font-extrabold leading-none ${long ? "text-long" : "text-short"}`}>{symbol}</span>
+        <span className="shrink-0 @max-[11rem]:hidden"><SideTag long={long} word={long ? "Calls" : "Puts"} /></span>
+        {gates && <span className="shrink-0 @max-[16rem]:hidden"><GateBubbles gates={gates} long={long} /></span>}
+        {early && <span title="Early: one of the two levels is broken so far" className="shrink-0 rounded-sm bg-brand px-1 text-[10px] font-extrabold uppercase leading-4 tracking-wide text-on-brand @max-[15rem]:hidden">Early</span>}
         <span className="ml-auto shrink-0 text-[12px] font-bold tabular-nums text-muted-foreground">{right}</span>
       </span>
-      <span className={`truncate text-[12.5px] font-bold tabular-nums ${stage === "TURN" ? "text-muted-foreground" : ""}`}>{line}</span>
-      {sub && <span className="truncate text-[11.5px] tabular-nums text-muted-foreground">{sub}</span>}
+      <span className={`h-[18px] truncate text-[12.5px] font-bold leading-[18px] tabular-nums ${stage === "TURN" ? "text-muted-foreground" : ""}`}>{line}</span>
+      <span className="h-4 truncate text-[11.5px] leading-4 tabular-nums text-muted-foreground">{sub}</span>
     </Button>
   );
 }
@@ -1499,27 +1496,6 @@ function BestCard({ n, row, r, why, chart, sinceOpen, on, onOpen }: { n: number;
   );
 }
 
-/** One ticker in the list: what to do with it now, where the entry is, and its price. */
-function ListRow({ row, on, onOpen }: { row: Row; on: boolean; onOpen: () => void }) {
-  const long = row.dir === "LONG", short = row.dir === "SHORT";
-  const tone = long ? "text-long" : short ? "text-short" : "";
-  const side = long ? "bg-long text-background" : short ? "bg-short text-background" : "bg-muted text-muted-foreground";
-  const tag = row.kind === "BUY" ? side : row.kind === "NOW" ? "bg-ready text-background"
-    : row.kind === "WAIT" ? `border ${long ? "border-long text-long" : short ? "border-short text-short" : "border-pill text-muted-foreground"}`
-    : row.kind === "ALMOST" ? "border border-ready text-ready" : "bg-muted text-muted-foreground";
-  return (
-    <li className="border-t border-divider first:border-t-0">
-      <button type="button" onClick={onOpen} aria-pressed={on} data-kind={row.kind} aria-label={`${row.symbol}: ${row.word}. Open its chart`} className={`grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-l-4 py-2.5 pl-2.5 pr-1 text-left sm:grid-cols-[minmax(0,9rem)_11rem_minmax(0,1fr)_9rem] ${long ? "border-l-long" : short ? "border-l-short" : "border-l-divider"} ${on ? "bg-muted" : ""}`}>
-        <span className="order-1 min-w-0"><span className={`block text-[16px] font-bold leading-tight ${tone}`}>{row.symbol}</span><span className="block truncate text-[12px] text-muted-foreground">{row.name}</span></span>
-        <span className="order-3 sm:order-2"><span className={`inline-block rounded-full px-2.5 py-1 text-[11.5px] font-bold uppercase tracking-wide ${tag}`}>{row.word}</span></span>
-        <span className="order-4 col-span-2 min-w-0 text-[13px] tabular-nums text-muted-foreground sm:order-3 sm:col-span-1 sm:truncate">{row.detail}</span>
-        <span className="order-2 text-right tabular-nums sm:order-4"><span className="block text-[14.5px] font-bold">${money(row.price)}{row.changePct != null && <span className={`ml-1.5 text-[12.5px] ${row.changePct >= 0 ? "text-long" : "text-short"}`}>{pct(row.changePct)}</span>}</span>{row.gapPct != null && <span className="block text-[12px] text-muted-foreground">gap {pct(row.gapPct)}</span>}</span>
-      </button>
-    </li>
-  );
-}
-
-
 /** Today's regular-session 10-minute candles, drawn at the box's real size so they stay tall and sharp. */
 function LevelsChart({ a, extra, dark, bg, onBg }: { a: Analysis; extra?: Analysis["alerts"]; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void }) {
   const holder = useRef<HTMLDivElement>(null);
@@ -1546,7 +1522,7 @@ function LevelsChart({ a, extra, dark, bg, onBg }: { a: Analysis; extra?: Analys
     window.addEventListener("resize", fit);
     return () => { ro.disconnect(); window.removeEventListener("resize", fit); };
   }, []);
-  const H = W < 640 ? 440 : 600, padR = 40, padY = 22, padL = W < 640 ? 10 : 20;
+  const H = W < 640 ? 440 : 600, padR = 36, padY = 22, padL = W < 640 ? 10 : 20;
   const bars = a.candles;
   // The chart starts locked on the whole day; unlocking allows zoom and pan inside today's candles only.
   const [zoomOn, setZoomOn] = useState(false);
@@ -1589,7 +1565,8 @@ function LevelsChart({ a, extra, dark, bg, onBg }: { a: Analysis; extra?: Analys
     return d;
   };
   const last = bars[bars.length - 1];
-  const labels = near.map((l) => ({ label: l.label, at: y(l.p), cls: l.cls })).sort((p, q) => p.at - q.at);
+  // Scale tags: the four levels only (the stop keeps its dashed line, no tag).
+  const labels = near.filter((l) => l.label !== "Stop").map((l) => ({ label: l.label, at: y(l.p), cls: l.cls })).sort((p, q) => p.at - q.at);
   for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 17) labels[i]!.at = labels[i - 1]!.at + 17;
   const hi_i = bars.findIndex((b) => b.h === dayHigh), lo_i = bars.findIndex((b) => b.l === dayLow);
   // Today's entries, each on the 10-minute candle it fired in.
@@ -1642,7 +1619,7 @@ function LevelsChart({ a, extra, dark, bg, onBg }: { a: Analysis; extra?: Analys
         onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
         className={`block select-none rounded-md ${zoomOn ? "cursor-grab active:cursor-grabbing" : ""} bg-chart-surface ${toneCls}`} role="img" aria-label={`${a.symbol} 10-minute candles for today's regular session with PDH, PDL, PMH, PML, the 8 EMA, the 21 EMA, VWAP and today's entries`}>
         <defs><clipPath id={clip}><rect x={0} y={0} width={W - padR} height={H} /></clipPath></defs>
-        {near.map((l) => <line key={l.label} x1={0} x2={W - padR} y1={Math.round(y(l.p))} y2={Math.round(y(l.p))} strokeWidth={2} strokeDasharray={l.dash} shapeRendering="crispEdges" className={l.cls} />)}
+        {near.map((l) => <line key={l.label} data-level={l.label} x1={0} x2={l.label === "Stop" ? W - padR : W} y1={Math.round(y(l.p))} y2={Math.round(y(l.p))} strokeWidth={2} strokeDasharray={l.dash} shapeRendering="crispEdges" className={l.cls} />)}
         <g clipPath={`url(#${clip})`}>
         {bars.map((b, i) => {
           const bx = Math.round(x(i)) - half, by = Math.round(y(Math.max(b.o, b.c))), bw = half * 2 + 1;
@@ -1673,7 +1650,7 @@ function LevelsChart({ a, extra, dark, bg, onBg }: { a: Analysis; extra?: Analys
         {labels.map((l) => <g key={l.label}><rect x={W - padR + 1} y={l.at - 8} width={padR - 2} height={16} rx={2} className={l.cls.replace(/stroke-\S+\s*/, "")} /><text x={W - padR / 2} y={l.at + 3} textAnchor="middle" className="fill-white text-[9.5px] font-bold tabular-nums">{l.label}</text></g>)}
         {x(bars.length - 1) < W - padR && y(last.c) === tagY && <line x1={Math.max(0, x(bars.length - 1))} x2={W - padR} y1={tagY} y2={tagY} strokeWidth={1} strokeDasharray="1 3" className="stroke-foreground" />}
         <rect data-price-pill x={W - padR - 5} y={tagY - 9} width={padR + 3} height={18} rx={9} className="fill-foreground" />
-        <text x={W - padR / 2 - 3.5} y={tagY + 4} textAnchor="middle" className="fill-background text-[9px] font-bold tabular-nums">{money(last.c)}</text>
+        <text x={W - padR / 2 - 3.5} y={tagY + 3.5} textAnchor="middle" className="fill-background text-[8.5px] font-bold tabular-nums">{money(last.c)}</text>
         <rect data-frame x={0.5} y={0.5} width={W - 1} height={H - 1} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />
         {zoomOn && <rect data-testid="price-scale" x={W - padR} y={0} width={padR} height={H} fill="transparent" style={{ touchAction: "none" }} className="cursor-ns-resize" onDoubleClick={() => setStretch(1)}><title>Drag up or down to change the chart's height · double-click to reset</title></rect>}
       </svg>

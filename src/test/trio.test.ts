@@ -293,3 +293,20 @@ describe("Potter most recent consolidation", () => {
     expect(latestConsolidation(flat)).toBeNull();
   });
 });
+
+describe("Combined break bars", () => {
+  it("fills toward the level price is nearer and shares the eight segments", async () => {
+    const { breakMeter } = await import("@/lib/trio");
+    // Three quarters of the way from yesterday's low (100) to its high (108): 6 toward the high, 2 toward the low.
+    expect(breakMeter(106, 108, 100)).toMatchObject({ up: 6, down: 2, upBroken: false, downBroken: false });
+    expect(breakMeter(104, 108, 100)).toMatchObject({ up: 4, down: 4 });
+  });
+  it("shows a full, marked bar only once price is through the level", async () => {
+    const { breakMeter } = await import("@/lib/trio");
+    expect(breakMeter(108.01, 108, 100)).toMatchObject({ up: 8, down: 0, upBroken: true, upPct: 0 });
+    expect(breakMeter(99.9, 108, 100)).toMatchObject({ up: 0, down: 8, downBroken: true });
+    // Right under the high is not a break: the bar stops one short.
+    expect(breakMeter(107.99, 108, 100)).toMatchObject({ up: 7, upBroken: false });
+    expect(breakMeter(104, null, 100)).toBeNull();
+  });
+});

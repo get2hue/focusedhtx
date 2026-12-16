@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { readinessOf, steadyOrder, watchPage, type Slot } from "@/lib/elly/watch-page";
 
-it("shows ten watchlist tickers at a time without losing later matches", () => {
+it("shows six watchlist tickers at a time without losing later matches", () => {
   const tickers = Array.from({ length: 13 }, (_, i) => `T${i}`);
-  expect(watchPage(tickers, 0)).toEqual(tickers.slice(0, 10));
-  expect(watchPage(tickers, 1)).toEqual(["T10", "T11", "T12"]);
+  expect(watchPage(tickers, 0)).toEqual(tickers.slice(0, 6));
+  expect(watchPage(tickers, 2)).toEqual(["T12"]);
 });
 
 describe("EllyD steady watchlist order", () => {

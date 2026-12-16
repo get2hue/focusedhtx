@@ -265,3 +265,17 @@ export function candleClosesIn(nowSec: number, minutes: number, ext = false): nu
   const sec = e.min * 60 + (Math.floor(nowSec) % 60), period = minutes * 60;
   return period - (sec % period);
 }
+
+/** How far price has come toward breaking a range's high and its low, in bar segments; a broken side is full and marked. */
+export type BreakMeter = { /** Filled segments toward the high / the low. */ up: number; down: number; upBroken: boolean; downBroken: boolean; /** Distance still to go to each side, in percent of price (0 once broken). */ upPct: number; downPct: number };
+export const METER_SEGMENTS = 8;
+/**
+ * Display only: price's place between a range's low and high as two bars (they share the segments: 6 toward the
+ * high leaves 2 toward the low). Price beyond a side fills that bar and empties the other. No signal of its own.
+ */
+export function breakMeter(price: number | null, high: number | null, low: number | null, segments = METER_SEGMENTS): BreakMeter | null {
+  if (price == null || high == null || low == null || !(high > low)) return null;
+  const upBroken = price > high, downBroken = price < low;
+  const up = upBroken ? segments : downBroken ? 0 : Math.min(segments - 1, Math.max(1, Math.round(((price - low) / (high - low)) * segments)));
+  return { up, down: segments - up, upBroken, downBroken, upPct: upBroken ? 0 : ((high - price) / price) * 100, downPct: downBroken ? 0 : ((price - low) / price) * 100 };
+}

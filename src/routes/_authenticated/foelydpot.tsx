@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Star, X } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { crossStore, DRAW_COLORS, isDrawing, MAX_DRAWINGS, type Drawing, type DrawTool } from "@/lib/chart-cross";
 import { DEFAULT_CHART_BG, isChartBg, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
 import { BackToTop, BriefNotice, PageMenu, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { TrioChart, type ChartLevel } from "@/components/trio/TrioChart";
@@ -14,7 +15,7 @@ import { cleanBars, withHalfHours, type Bar } from "@/lib/potter/engine";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { loadZoneHistory } from "@/lib/zones-data";
 import type { ZBar } from "@/lib/zones";
-import { agreement, candleClosesIn, cleanSizes, dayRead, ellyView, focusedLean, focusedView, INITIAL_SIZES, potterView, SHARED_SIZES, sizeWord, TRIO, type ChartLean, type Levels, type Panel, type Sizes } from "@/lib/trio";
+import { agreement, breakMeter, METER_SEGMENTS, candleClosesIn, cleanSizes, dayRead, ellyView, focusedLean, focusedView, INITIAL_SIZES, potterView, SHARED_SIZES, sizeWord, TRIO, type ChartLean, type Levels, type Panel, type Sizes } from "@/lib/trio";
 
 const TITLE = "Combined — Focused, EllyD and Potter side by side";
 const DESCRIPTION = "One ticker on three charts at once: the Focused chart, the EllyD chart and the Potter box chart, each on the candle size you pick.";
@@ -33,22 +34,50 @@ export const Route = createFileRoute("/_authenticated/foelydpot")({
   component: TrioPage,
 });
 
-const WATCH_KEY = "foelydpot.watch", PICK_KEY = "foelydpot.picked", SIZE_KEY = "foelydpot.sizes", OPEN_KEY = "foelydpot.open", TAB_KEY = "foelydpot.tab", ZONES_KEY = "foelydpot.zonesOn", BG_KEY = "foelydpot.chartBg";
+const WATCH_KEY = "foelydpot.watch", PICK_KEY = "foelydpot.picked", SIZE_KEY = "foelydpot.sizes", OPEN_KEY = "foelydpot.open", TAB_KEY = "foelydpot.tab", ZONES_KEY = "foelydpot.zonesOn", BG_KEY = "foelydpot.chartBg", CROSS_KEY = "foelydpot.cross", FAV_KEY = "foelydpot.favs", INVERT_KEY = "foelydpot.invert", DRAW_KEY = "foelydpot.drawings", DRAW_COLOR_KEY = "foelydpot.drawColor";
+/** Inverted charts are drawn on the picker's black. */
+const INVERT_BG: ChartBgId = "slate";
 const PANELS: { panel: Panel; name: string }[] = [{ panel: "focused", name: "Focused" }, { panel: "elly", name: "EllyD" }, { panel: "potter", name: "Potter" }];
 const ALL_OPEN: Panel[] = PANELS.map((p) => p.panel);
 /** Chart height by how many share the line (fewer open = bigger), and on a phone, where one shows at a time. */
 const CHART_H: Record<number, number> = { 1: 640, 2: 580, 3: 520 }, PHONE_H = 400;
 const COLS: Record<number, string> = { 1: "", 2: "md:grid-cols-2", 3: "md:grid-cols-3" };
 const isPanel = (v: unknown): v is Panel => ALL_OPEN.includes(v as Panel);
+const NO_DRAWINGS: Drawing[] = [];
 const START_LIST = ["SPY"], MAX_LIST = 30, LIVE_MS = 10_000;
 /** Lines of charts open at once: each one pulls live prices. */
 const MAX_ROWS = 6;
 /** Shows one more ticker; past the limit the one picked longest ago makes room. */
 const pickMore = (now: string[], name: string) => [...now.filter((s) => s !== name), name].slice(-MAX_ROWS);
 /** What a ticker's chip at the top says: price, the day's change and which way each open chart leans. */
-type RowRead = { price: number; pct: number | null; leans: (ChartLean & { note: string })[] };
+type RowRead = { price: number; pct: number | null; levels: Levels; leans: (ChartLean & { note: string })[] };
 const LEAN_DOT = { long: "bg-long text-background", short: "bg-short text-background", wait: "bg-muted-foreground/20 text-muted-foreground" };
 const AGREE_TONE = { long: "bg-long/15 text-long", short: "bg-short/15 text-short", split: "bg-ready/25 text-foreground", none: "bg-muted text-muted-foreground" };
+/** One break bar: eight segments filling toward a level, full with a dot once price is through it (green for a high, red for a low). */
+function Meter({ label, filled, broken, up, away, small = false }: { label: string; filled: number; broken: boolean; up: boolean; away: number; small?: boolean }) {
+  const on = up ? "bg-long" : "bg-short", off = up ? "border border-long/45" : "border border-short/45";
+  return (
+    <span data-meter={label} data-filled={filled} data-broken={broken} title={broken ? `${label} broken` : `${label} break: ${filled} of ${METER_SEGMENTS} · ${away.toFixed(2)}% away`} className="inline-flex shrink-0 items-center gap-1">
+      {!small && <span className={`text-[11px] font-bold ${up ? "text-long" : "text-short"}`}>{label}</span>}
+      <span aria-hidden className={`size-1.5 rounded-full ${broken ? on : "opacity-0"}`} />
+      <span aria-hidden className={`flex gap-px ${broken ? "" : "opacity-80"}`}>{Array.from({ length: METER_SEGMENTS }, (_, i) => <span key={i} className={`${small ? "h-3 w-[3px]" : "h-3.5 w-1.5"} rounded-[1px] ${i < filled ? on : off}`} />)}</span>
+      <span className="sr-only">{broken ? `${label} broken` : `${filled} of ${METER_SEGMENTS} toward ${label}`}</span>
+    </span>
+  );
+}
+/** The break bars of one ticker: yesterday's high and low, and (in full) the premarket high and low. */
+function BreakBars({ price, levels, small = false }: { price: number; levels: Levels; small?: boolean }) {
+  const pd = breakMeter(price, levels.PDH, levels.PDL), pm = small ? null : breakMeter(price, levels.PMH, levels.PML);
+  if (!pd && !pm) return null;
+  return (
+    <span data-testid="break-bars" className={small ? "inline-flex items-center gap-0.5 whitespace-nowrap" : "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1"}>
+      {pm && <Meter label="PMH" filled={pm.up} broken={pm.upBroken} up away={pm.upPct} />}
+      {pd && <Meter label="PDH" filled={pd.up} broken={pd.upBroken} up away={pd.upPct} small={small} />}
+      {pm && <Meter label="PML" filled={pm.down} broken={pm.downBroken} up={false} away={pm.downPct} />}
+      {pd && <Meter label="PDL" filled={pd.down} broken={pd.downBroken} up={false} away={pd.downPct} small={small} />}
+    </span>
+  );
+}
 const change = (pct: number | null) => (pct == null ? null : <span className={pct >= 0 ? "text-long" : "text-short"}>{pct >= 0 ? "▲" : "▼"}{Math.abs(pct).toFixed(2)}%</span>);
 type Feed = { symbol: string; five: EBar[]; daily: EBar[]; month: Bar[]; at: number };
 const money = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? "—" : n.toFixed(2));
@@ -77,6 +106,32 @@ function TrioPage() {
   const [reads, setReads] = useState<Record<string, RowRead>>({});
   const onRead = useCallback((name: string, r: RowRead | null) => setReads((old) => { const was = old[name]; if (r ? !!was && JSON.stringify(was) === JSON.stringify(r) : !was) return old; const next = { ...old }; if (r) next[name] = r; else delete next[name]; return next; }), []);
   const phone = useIsMobile();
+  // The mouse icon by the bulb: one switch for the page, marking the mouse's spot on a ticker's other charts.
+  const [crossOn, setCrossOn] = useState(false);
+  const flipCross = useCallback(() => setCrossOn((on) => !on), []);
+  // The invert icon: every chart upside down on black, candle colours swapped.
+  const [invert, setInvert] = useState(false);
+  const flipInvert = useCallback(() => setInvert((on) => !on), []);
+  // Drawings (rays and rectangles) per ticker, the tool in hand and its colour.
+  const [draws, setDraws] = useState<Record<string, Drawing[]>>({});
+  const [tool, setTool] = useState<DrawTool | null>(null);
+  const [drawColor, setDrawColor] = useState<string>(DRAW_COLORS[0]);
+  // The one drawing picked by a click (ids are unique across tickers): the bin and the colour row act on it alone.
+  const [pickedDraw, setPickedDraw] = useState<string | null>(null);
+  const editDraws = useCallback((name: string, edit: (now: Drawing[]) => Drawing[]) => setDraws((all) => ({ ...all, [name]: edit(all[name] ?? []).slice(-MAX_DRAWINGS) })), []);
+  // Starred tickers lead the watchlist, for quick access.
+  const [favs, setFavs] = useState<string[]>([]);
+  // The watchlist stays on one line: a crowded line drops the prices, then the lean dots, before it scrolls.
+  const chipsRef = useRef<HTMLUListElement>(null);
+  const [chipsW, setChipsW] = useState(0);
+  const [fit, setFit] = useState({ key: "", level: 0 });
+  useEffect(() => {
+    const el = chipsRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setChipsW(Math.round(el.clientWidth)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     const names = (v: unknown) => (Array.isArray(v) ? v : typeof v === "string" ? [v] : []).filter((s): s is string => typeof s === "string" && customMarketSymbol.safeParse(s).success);
@@ -92,9 +147,16 @@ function TrioPage() {
     if (isChartBg(wasBg)) setChartBg(wasBg);
     const wasTab = read(TAB_KEY);
     if (isPanel(wasTab)) setTab(wasTab);
+    setCrossOn(read(CROSS_KEY) === true);
+    setInvert(read(INVERT_KEY) === true);
+    const wasColor = read(DRAW_COLOR_KEY);
+    if ((DRAW_COLORS as readonly unknown[]).includes(wasColor)) setDrawColor(wasColor as string);
+    const wasDraws = read(DRAW_KEY);
+    if (wasDraws && typeof wasDraws === "object") setDraws(Object.fromEntries(Object.entries(wasDraws as Record<string, unknown>).filter(([k]) => use.includes(k)).map(([k, v]) => [k, (Array.isArray(v) ? v : []).filter(isDrawing).slice(-MAX_DRAWINGS)])));
+    setFavs(names(read(FAV_KEY)).filter((s) => use.includes(s)));
     setReady(true);
   }, []);
-  useEffect(() => { if (ready) { save(WATCH_KEY, list); save(PICK_KEY, picked); save(SIZE_KEY, sizes); save(OPEN_KEY, open); save(TAB_KEY, tab); save(ZONES_KEY, zonesOn); save(BG_KEY, chartBg); } }, [ready, list, picked, sizes, open, tab, zonesOn, chartBg]);
+  useEffect(() => { if (ready) { save(WATCH_KEY, list); save(PICK_KEY, picked); save(SIZE_KEY, sizes); save(OPEN_KEY, open); save(TAB_KEY, tab); save(ZONES_KEY, zonesOn); save(BG_KEY, chartBg); save(CROSS_KEY, crossOn); save(FAV_KEY, favs); save(INVERT_KEY, invert); save(DRAW_KEY, draws); save(DRAW_COLOR_KEY, drawColor); } }, [ready, list, picked, sizes, open, tab, zonesOn, chartBg, crossOn, favs, invert, draws, drawColor]);
 
   const add = () => {
     const name = draft.trim().toUpperCase();
@@ -102,13 +164,16 @@ function TrioPage() {
     if (!customMarketSymbol.safeParse(name).success) { setNotice(`"${name}" is not a ticker.`); return; }
     if (!list.includes(name) && list.length >= MAX_LIST) { setNotice(`The watchlist holds ${MAX_LIST} tickers.`); return; }
     setNotice("");
-    if (!list.includes(name)) setList([...list, name]);
+    // The newest ticker leads: its charts open at the top of the page.
+    setList([name, ...list.filter((s) => s !== name)]);
     setPicked((now) => pickMore(now, name));
     setDraft("");
   };
   const remove = (name: string) => {
     const next = list.filter((s) => s !== name), left = picked.filter((s) => s !== name);
     setList(next);
+    setFavs((f) => f.filter((s) => s !== name));
+    setDraws((all) => { const { [name]: _gone, ...rest } = all; return rest; });
     setPicked(left.length ? left : next.slice(0, 1));
   };
   const toggle = (name: string) => setPicked((now) => (now.includes(name) ? (now.length > 1 ? now.filter((s) => s !== name) : now) : pickMore(now, name)));
@@ -118,6 +183,15 @@ function TrioPage() {
   const visible = phone ? [tab] : open;
   const setSize = useCallback((panel: Panel, m: number) => setSizes((s) => ({ ...s, [panel]: m })), []);
   const shown = list.filter((s) => picked.includes(s)), have = shown.flatMap((s) => (stamps[s] ? [stamps[s]] : []));
+  const chips = [...list.filter((s) => favs.includes(s)), ...list.filter((s) => !favs.includes(s))];
+  const fitKey = `${chipsW}:${chips.join()}:${shown.map((s) => `${money(reads[s]?.price).length}${reads[s]?.leans.length ?? 0}`).join()}`;
+  const tight = fit.key === fitKey ? fit.level : 0;
+  useLayoutEffect(() => {
+    const el = chipsRef.current;
+    if (!el) return;
+    if (el.scrollWidth > el.clientWidth + 1 && tight < 2) setFit({ key: fitKey, level: tight + 1 });
+    else if (fit.key !== fitKey) setFit({ key: fitKey, level: tight });
+  }, [fitKey, tight, fit.key]);
   const date = have.length ? dataDate(have.map((x) => x.t), Math.max(...have.map((x) => x.at))) : null;
 
   return (
@@ -139,15 +213,16 @@ function TrioPage() {
               <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add a ticker" aria-label="Add a ticker" autoCapitalize="characters" className="min-w-0 flex-1 rounded-full border border-pill bg-background px-3.5 py-1.5 text-[14px] text-foreground" />
               <button type="submit" className="rounded-full bg-foreground px-4 py-1.5 text-[13.5px] font-semibold text-background">Add</button>
             </form>
-            <ul aria-label="Watchlist" title={`Tap a ticker to show or hide its charts · ${shown.length} of up to ${MAX_ROWS} shown · F, E, P = Focused, EllyD, Potter: green leans long, red leans short, grey is waiting`} className="flex min-w-0 max-w-full flex-1 basis-full gap-1.5 overflow-x-auto pb-0.5 md:order-last md:flex-none md:flex-wrap md:overflow-visible md:pb-0">
-              {list.map((s) => {
-                const on = picked.includes(s), r = on ? reads[s] : undefined;
+            <ul aria-label="Watchlist" title={`Tap a ticker to show or hide its charts · ${shown.length} of up to ${MAX_ROWS} shown · bars: green fills toward a break of yesterday's high, red toward a break of yesterday's low; a dot = broken`} ref={chipsRef} data-tight={tight} className="flex min-w-0 max-w-full flex-1 basis-full gap-1.5 overflow-x-auto pb-0.5 md:order-last md:flex-none">
+              {chips.map((s) => {
+                const on = picked.includes(s), r = on ? reads[s] : undefined, fav = favs.includes(s);
                 return (
                   <li key={s} data-read={on ? s : undefined} className={`flex shrink-0 items-center rounded-full border-[1.5px] ${on ? "border-brand bg-background text-foreground" : "border-transparent bg-muted text-muted-foreground"}`}>
-                    <button type="button" aria-pressed={on} onClick={() => toggle(s)} className="flex items-center gap-1.5 py-[3px] pl-3 pr-1 text-[13.5px] font-bold tabular-nums">
+                    <button type="button" aria-pressed={fav} aria-label={fav ? `Remove ${s} from favourites` : `Save ${s} as a favourite`} title={fav ? "Favourite · tap to remove" : "Save as a favourite: it stays first in this list"} onClick={() => setFavs((f) => (f.includes(s) ? f.filter((x) => x !== s) : [...f, s]))} className={`grid size-6 place-items-center rounded-full ${fav ? "text-brand" : "opacity-50 hover:opacity-100"}`}><Star className="size-3.5" aria-hidden {...(fav ? { fill: "currentColor" } : {})} /></button>
+                    <button type="button" aria-pressed={on} onClick={() => toggle(s)} className="flex items-center gap-1.5 whitespace-nowrap py-[3px] pr-1 text-[13.5px] font-bold tabular-nums">
                       <span>{s}</span>
-                      {r && <><span>{money(r.price)}</span>{change(r.pct)}</>}
-                      {r && r.leans.length > 0 && <span className="flex gap-0.5">{r.leans.map((l) => <span key={l.name} data-lean={l.lean ?? "wait"} title={`${l.name}: ${l.note}`} className={`grid size-[18px] place-items-center rounded-full text-[10px] font-extrabold ${LEAN_DOT[l.lean ?? "wait"]}`}>{l.name[0]}</span>)}</span>}
+                      {r && <>{tight < 1 && <span>{money(r.price)}</span>}{change(r.pct)}</>}
+                      {r && tight < 2 && <BreakBars price={r.price} levels={r.levels} small />}
                     </button>
                     <button type="button" aria-label={`Remove ${s}`} disabled={list.length < 2} onClick={() => remove(s)} className="grid size-6 place-items-center rounded-full opacity-70 hover:opacity-100 disabled:opacity-25"><X className="size-3.5" aria-hidden /></button>
                   </li>
@@ -170,7 +245,7 @@ function TrioPage() {
           {PANELS.map(({ panel, name }) => <button key={panel} type="button" role="tab" aria-selected={tab === panel} onClick={() => setTab(panel)} className={`rounded-full py-2 text-[14px] font-bold ${tab === panel ? "bg-brand text-on-brand" : "bg-muted text-muted-foreground"}`}>{name}</button>)}
         </div>
 
-        {shown.map((s) => <TickerRow key={s} symbol={s} dark={dark} sizes={sizes} visible={visible} height={phone ? PHONE_H : CHART_H[visible.length] ?? 520} onClose={phone || visible.length < 2 ? undefined : flip} zonesOn={zonesOn.includes(s)} onZones={flipZones} bg={chartBg} onBg={setChartBg} onRead={onRead} onSize={setSize} onNotice={setNotice} onFeed={onFeed} />)}
+        {shown.map((s) => <TickerRow key={s} symbol={s} dark={dark} sizes={sizes} visible={visible} height={phone ? PHONE_H : CHART_H[visible.length] ?? 520} onClose={phone || visible.length < 2 ? undefined : flip} zonesOn={zonesOn.includes(s)} onZones={flipZones} bg={invert ? INVERT_BG : chartBg} onBg={setChartBg} crossOn={crossOn} onCross={flipCross} invert={invert} onInvert={flipInvert} tool={tool} onTool={setTool} drawColor={drawColor} onDrawColor={setDrawColor} drawings={draws[s] ?? NO_DRAWINGS} onDraws={editDraws} pickedDraw={pickedDraw} onPickDraw={setPickedDraw} onRead={onRead} onSize={setSize} onNotice={setNotice} onFeed={onFeed} />)}
       </main>
       <BackToTop />
     </div>
@@ -178,8 +253,22 @@ function TrioPage() {
 }
 
 /** One ticker's line: its three charts, fed by its own prices. */
-function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZones, bg, onBg, onRead, onSize: setSize, onNotice: setNotice, onFeed }: { symbol: string; dark: boolean; /** This line's own zones switch. */ zonesOn: boolean; onZones: (symbol: string) => void; /** The bulb's chart background, one for every chart. */ bg: ChartBgId; onBg: (id: ChartBgId) => void; onRead: (symbol: string, read: RowRead | null) => void; sizes: Sizes; /** Charts drawn on this line, in page order. */ visible: Panel[]; height: number; onClose: ((panel: Panel) => void) | undefined; onSize: (panel: Panel, m: number) => void; onNotice: (text: string) => void; onFeed: (symbol: string, t: number, at: number) => void }) {
+function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZones, bg, onBg, crossOn, onCross, invert, onInvert, tool, onTool, drawColor, onDrawColor, drawings, onDraws, pickedDraw, onPickDraw, onRead, onSize: setSize, onNotice: setNotice, onFeed }: { symbol: string; dark: boolean; /** This line's own zones switch. */ zonesOn: boolean; onZones: (symbol: string) => void; /** The bulb's chart background, one for every chart. */ bg: ChartBgId; onBg: (id: ChartBgId) => void; /** The page's shared-pointer switch. */ crossOn: boolean; onCross: () => void; /** The page's invert switch. */ invert: boolean; onInvert: () => void; /** Drawing: the tool in hand, its colour and this ticker's drawings. */ tool: DrawTool | null; onTool: (tool: DrawTool | null) => void; drawColor: string; onDrawColor: (color: string) => void; drawings: Drawing[]; onDraws: (symbol: string, edit: (now: Drawing[]) => Drawing[]) => void; pickedDraw: string | null; onPickDraw: (id: string | null) => void; onRead: (symbol: string, read: RowRead | null) => void; sizes: Sizes; /** Charts drawn on this line, in page order. */ visible: Panel[]; height: number; onClose: ((panel: Panel) => void) | undefined; onSize: (panel: Panel, m: number) => void; onNotice: (text: string) => void; onFeed: (symbol: string, t: number, at: number) => void }) {
   const [mine, setFeed] = useState<Feed | null>(null);
+  // This ticker's shared pointer: the mouse on one of its charts is marked on its others.
+  const pointer = useMemo(crossStore, []);
+  useEffect(() => { if (!crossOn) pointer.set(null); }, [crossOn, pointer]);
+  const cross = (id: Panel) => ({ on: crossOn, onToggle: onCross, store: pointer, id });
+  const flipped = { on: invert, onToggle: onInvert };
+  const draw = {
+    tool, onTool, items: drawings, picked: pickedDraw, onPick: onPickDraw,
+    // The colour row sets the next drawing's colour, and recolours the picked drawing when it is this ticker's.
+    color: drawings.find((d) => d.id === pickedDraw)?.color ?? drawColor,
+    onColor: (c: string) => { onDrawColor(c); if (pickedDraw) onDraws(symbol, (now) => now.map((d) => (d.id === pickedDraw ? { ...d, color: c } : d))); },
+    onAdd: (d: Drawing) => onDraws(symbol, (now) => [...now, d]),
+    // One drawing at a time: nothing else on the ticker is touched.
+    onRemove: (id: string) => { onDraws(symbol, (now) => now.filter((d) => d.id !== id)); if (id === pickedDraw) onPickDraw(null); },
+  };
   const [loading, setLoading] = useState(true);
   // Prices: at once, then every ten seconds while the market trades (the 5-minute feed is live; history is kept ten minutes).
   useEffect(() => {
@@ -239,7 +328,6 @@ function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZ
   const levelLines = (lv: Levels, pm: [string, string], pd: string): ChartLevel[] => ([
     { p: lv.PDH, label: "PDH", cls: pd }, { p: lv.PDL, label: "PDL", cls: pd }, { p: lv.PMH, label: "PMH", cls: pm[0] }, { p: lv.PML, label: "PML", cls: pm[1] },
   ] as { p: number | null; label: string; cls: string }[]).filter((l): l is ChartLevel => l.p != null);
-  const levelText = (lv: Levels) => (["PDH", "PDL", "PMH", "PML"] as const).map((n) => `${n} ${money(lv[n])}`).join(" · ");
   const side = (price: number | null, level: number | null, name: string) => (price == null || level == null ? null : `${price >= level ? "above" : "below"} ${name}`);
 
   const sig = potter?.signal, box = potter?.box;
@@ -255,20 +343,20 @@ function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZ
     ...(showPotter && potter ? [{ name: "Potter", lean: sig ? (sig.dir === "Long" ? "long" as const : "short" as const) : null, note: potterRead }] : []),
   ];
   const leanKey = JSON.stringify(leans), agree = agreement(leans);
-  useEffect(() => { onRead(symbol, day ? { price: day.price, pct: day.pct, leans: JSON.parse(leanKey) as RowRead["leans"] } : null); }, [symbol, day, leanKey, onRead]);
+  useEffect(() => { onRead(symbol, day && focused ? { price: day.price, pct: day.pct, levels: focused.levels, leans: JSON.parse(leanKey) as RowRead["leans"] } : null); }, [symbol, day, focused, leanKey, onRead]);
   return (
     <section aria-label={`${symbol} charts`} data-ticker={symbol} className="grid gap-2">
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-1">
         <h2 className="text-xl font-bold tracking-tight">{symbol} <span className="tabular-nums text-muted-foreground">{money(focused?.price ?? potter?.price)}</span>{day?.pct != null && <span className="ml-2 text-[15px] tabular-nums">{change(day.pct)}</span>}</h2>
         {agree.text && <p data-testid="agree" data-tone={agree.tone} title="Counts which way each open chart leans; it adds no signal of its own" className={`rounded-full px-2.5 py-0.5 text-[13px] font-bold ${AGREE_TONE[agree.tone]}`}>{agree.text}</p>}
+        {focused?.price != null && <BreakBars price={focused.price} levels={focused.levels} />}
       </div>
         <div className={`grid gap-3 ${COLS[visible.length] ?? ""}`}>
           {sees("focused") && <ChartCard name="Focused" panel="focused" size={sizes.focused} onSize={setSize} onClose={onClose}
             read={focused?.price != null ? [side(focused.price, focused.emas[0]?.at(-1) ?? null, "13 EMA"), side(focused.price, focused.levels.PDH, "PDH"), side(focused.price, focused.levels.PDL, "PDL")].filter(Boolean).join(" · ") : waiting}
-            facts={focused ? levelText(focused.levels) : ""}
-            legend={<><span><span className="text-ema-13">▬</span> 13</span><span><span className="text-ema-48">▬</span> 48</span><span><span className="text-ema-200">▬</span> 200 EMA</span><span><span className="text-short">━</span> PMH / PML</span><span><span className="text-ema-48">━</span> PDH / PDL</span><span><span className="text-zone-edge">▁</span> zones</span></>}>
+            legend={<><span><span className="text-ema-13">▬</span> 13</span><span><span className="text-ema-48">▬</span> 48</span><span><span className="text-ema-200">▬</span> 200</span><span><span className="text-short">━</span> PM</span><span><span className="text-ema-48">━</span> PD</span><span><span className="text-zone-edge">▁</span> zones</span></>}>
             <TrioChart height={height} name={`${symbol} Focused`} viewKey={symbol} timeframe={sizes.focused} title={`${symbol} Focused ${sizes.focused}-minute candles with the 13, 48 and 200 EMA and PDH, PDL, PMH, PML`} empty={waiting || "No session candles yet."}
-              bars={focused?.bars ?? []} outline={outlinedCandles(dark, bg)} zonesOn={zonesOn} onZones={() => onZones(symbol)} bg={bg} onBg={onBg}
+              bars={focused?.bars ?? []} outline={outlinedCandles(dark, bg)} zonesOn={zonesOn} onZones={() => onZones(symbol)} bg={bg} onBg={onBg} cross={cross("focused")} invert={flipped} draw={draw}
               zones={focused?.zones.map((z) => ({ t: z.t, top: z.top, bottom: z.bottom, edge: z.kind === "R" ? "top" as const : "bottom" as const, tone: z.wasBroken ? "broken" as const : z.kind === "R" ? "res" as const : "sup" as const })) ?? []}
               lines={focused ? [{ key: "200", values: focused.emas[2] ?? [], cls: "stroke-ema-200" }, { key: "48", values: focused.emas[1] ?? [], cls: "stroke-ema-48" }, { key: "13", values: focused.emas[0] ?? [], cls: "stroke-ema-13", width: 2 }] : []}
               levels={focused ? levelLines(focused.levels, ["stroke-short fill-short", "stroke-short fill-short"], "stroke-ema-48 fill-ema-48") : []} />
@@ -276,10 +364,9 @@ function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZ
 
           {showElly && <ChartCard name="EllyD" panel="elly" size={sizes.elly} onSize={setSize} onClose={onClose}
             read={ellyRead}
-            facts={elly ? `${levelText(elly.a.levels)}${sizes.elly === 10 ? "" : " · rules read 10-min candles"}` : ""}
-            legend={<><span><span className="text-ema-8">▬</span> 8</span><span><span className="text-ema-21">▬</span> 21 EMA</span><span><span className="text-vwap">┅</span> VWAP</span><span><span className="text-long">━</span> PMH</span><span><span className="text-short">━</span> PML</span><span><span className="text-ema-21">━</span> PDH / PDL</span></>}>
+            legend={<><span><span className="text-ema-8">▬</span> 8</span><span><span className="text-ema-21">▬</span> 21</span><span><span className="text-vwap">┅</span> VWAP</span><span><span className="text-long">━</span> PMH</span><span><span className="text-short">━</span> PML</span><span><span className="text-ema-21">━</span> PD</span></>}>
             <TrioChart height={height} name={`${symbol} EllyD`} viewKey={symbol} timeframe={sizes.elly} title={`${symbol} EllyD ${sizes.elly}-minute candles with the 8 EMA, the 21 EMA, VWAP, PDH, PDL, PMH, PML and the day's entries`} empty={waiting || "No session candles yet."}
-              bars={elly?.bars ?? []} outline={outlinedCandles(dark, bg)} bg={bg} onBg={onBg}
+              bars={elly?.bars ?? []} outline={outlinedCandles(dark, bg)} bg={bg} onBg={onBg} cross={cross("elly")} invert={flipped} draw={draw}
               lines={elly ? [{ key: "vwap", values: elly.vwap, cls: "stroke-vwap", dash: "7 5" }, { key: "21", values: elly.e21, cls: "stroke-ema-21" }, { key: "8", values: elly.e8, cls: "stroke-ema-8", width: 2 }] : []}
               levels={elly ? [...levelLines(elly.a.levels, ["stroke-long fill-long", "stroke-short fill-short"], "stroke-ema-21 fill-ema-21"), ...(elly.a.plan ? [{ p: elly.a.plan.stop, label: "Stop", cls: "stroke-short fill-short", dash: "6 4" }] : [])] : []}
               marks={elly?.entries.map((e) => ({ i: e.i, up: e.up, price: e.price, text: `${e.up ? "Calls" : "Puts"} ${money(e.price)} · ${clock(e.at)}` })) ?? []} />
@@ -287,10 +374,9 @@ function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZ
 
           {showPotter && <ChartCard name="Potter" panel="potter" ext size={sizes.potter} onSize={setSize} onClose={onClose}
             read={potterRead}
-            facts={box ? `Top ${money(box.top)} · CB ${money(box.cb)} · Floor ${money(box.floor)} · ${box.topTouches} / ${box.floorTouches} bounces${sig ? ` · Stop ${money(sig.stop)}${sig.targets[0] ? ` · TP1 ${money(sig.targets[0].price)}` : ""}` : ""}` : ""}
-            legend={<><span>▭ box</span><span>┅ cost basis</span><span><span className="text-brand">●</span> bounces</span><span><span className="text-brand">━</span> trigger</span><span><span className="text-short">━</span> stop</span><span><span className="text-long">━</span> targets</span><span>extended hours</span></>}>
+            legend={<><span>▭ box</span><span>┅ CB</span><span><span className="text-brand">●</span> bounce</span><span><span className="text-brand">━</span> trigger</span><span><span className="text-short">━</span> stop</span><span><span className="text-long">━</span> target</span></>}>
             <TrioChart height={height} name={`${symbol} Potter`} viewKey={symbol} timeframe={sizes.potter} title={`${symbol} Potter ${sizeWord(sizes.potter)} candles with the box, cost basis, bounces, trigger, stop and targets`} empty={potterWait || "Not enough candles for a box yet."}
-              bars={shown} outline={outlinedCandles(dark, bg)} bg={bg} onBg={onBg}
+              bars={shown} outline={outlinedCandles(dark, bg)} bg={bg} onBg={onBg} cross={cross("potter")} invert={flipped} draw={draw}
               box={box && potter ? { toI: box.phase === "in" ? undefined : box.endI - potter.from, fromI: box.startI - potter.from, top: box.top, floor: box.floor, cb: box.cb, contacts: box.contacts.map((c) => ({ ...c, i: c.i - potter.from })), space: sig?.spaceEnd != null ? { a: sig.spaceEnd, b: sig.spaceSide === "above" ? box.top : box.floor } : undefined } : undefined}
               levels={sig ? [{ p: sig.trigger, label: "Trig", cls: "stroke-brand fill-brand", dash: "2 3" }, { p: sig.stop, label: "Stop", cls: "stroke-short fill-short", dash: "2 3" }, ...sig.targets.slice(0, 2).map((t, i) => ({ p: t.price, label: i ? "Final" : "TP1", cls: "stroke-long fill-long", dash: "2 3" }))] : []} />
           </ChartCard>}
@@ -299,7 +385,7 @@ function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZ
   );
 }
 
-function ChartCard({ name, panel, size, onSize, onClose, read, facts, legend, children, ext = false }: { name: string; panel: Panel; size: number; /** Closes this chart so the others grow; absent on a phone and on the last open chart. */ onClose: ((panel: Panel) => void) | undefined; /** Candles also trade before and after the session (Potter). */ ext?: boolean; onSize: (panel: Panel, m: number) => void; read: string; facts: string; legend: ReactNode; children: ReactNode }) {
+function ChartCard({ name, panel, size, onSize, onClose, read, legend, children, ext = false }: { name: string; panel: Panel; size: number; /** Closes this chart so the others grow; absent on a phone and on the last open chart. */ onClose: ((panel: Panel) => void) | undefined; /** Candles also trade before and after the session (Potter). */ ext?: boolean; onSize: (panel: Panel, m: number) => void; read: string; legend: ReactNode; children: ReactNode }) {
   const many = TRIO[panel].choices.length > 4;
   return (
     <section aria-label={`${name} chart`} data-panel={panel} className="grid min-w-0 content-start gap-1.5 rounded-lg border border-edge bg-card p-2 shadow-box md:gap-2 md:p-2.5">
@@ -319,8 +405,8 @@ function ChartCard({ name, panel, size, onSize, onClose, read, facts, legend, ch
       </div>
       <p data-testid={`${panel}-read`} title={read} className="min-h-[1.3em] text-[13px] font-semibold leading-[1.3] md:h-[2.6em] md:overflow-hidden">{read}</p>
       {children}
-      <p className="text-[12px] font-semibold leading-[1.3] tabular-nums text-muted-foreground md:min-h-[2.6em]">{facts}</p>
-      <p className="hidden flex-wrap gap-x-3 text-[11.5px] font-semibold text-muted-foreground md:flex">{legend}</p>
+      {/* One line, whatever the width: the names are short and a line that still cannot fit is cut, never wrapped. */}
+      <p className="hidden gap-x-2.5 overflow-hidden whitespace-nowrap text-[11.5px] font-semibold text-muted-foreground md:flex [&>span]:shrink-0">{legend}</p>
       <details className="text-[11.5px] font-semibold text-muted-foreground md:hidden">
         <summary className="cursor-pointer py-0.5">What the lines mean</summary>
         <p className="flex flex-wrap gap-x-3 pt-1">{legend}</p>

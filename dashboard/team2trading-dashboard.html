@@ -678,8 +678,8 @@
      so cards and buttons do not jump under a finger. */
   .decision[data-pending] { min-height: 90px; }
   /* Shorter cards retain the full session; secondary chart tools stay folded. */
-  .chart-box, .view-grid .chart-box, .view-compact .chart-box { height: 264px; }
-  .ticker-panel.tf-2m .chart-box, .view-grid .ticker-panel.tf-2m .chart-box { height: 484px; }
+  .chart-box, .view-grid .chart-box, .view-compact .chart-box { height: 294px; }
+  .ticker-panel.tf-2m .chart-box, .view-grid .ticker-panel.tf-2m .chart-box { height: 514px; }
   .ticker-panel, .view-grid .ticker-panel { gap: 8px; padding-bottom: 12px; }
   .p-head, .view-grid .p-head { gap: 4px; }
   .p-badges, .view-grid .p-badges { min-height: 0; padding-top: 0; }
@@ -752,8 +752,8 @@
   .df-more b { color: var(--text); font-variant-numeric: tabular-nums; }
   .df-more .long { color: var(--up-strong); }
   .df-more .short { color: var(--down-strong); }
-  body:not(.trade-open) .chart-box { height: 290px; }
-  body:not(.trade-open) .ticker-panel.tf-2m .chart-box { height: 510px; }
+  body:not(.trade-open) .chart-box { height: 320px; }
+  body:not(.trade-open) .ticker-panel.tf-2m .chart-box { height: 540px; }
   @media (max-width: 600px) { body:not(.trade-open) .ticker-panel.tf-2m .chart-box { height: 430px; } }
   /* Top bar: desktop fold arrow; phone and tablet controls sit behind a closed menu. */
   .topbar-btns { display: flex; align-items: center; gap: 6px; }
@@ -848,6 +848,18 @@
     .chart-foot .tf-tab { display: grid; place-items: center; }
     .chart-foot .card-light { width: 36px; height: 36px; padding: 8px; align-self: center; }
     .link-btn { padding: 8px 4px; }
+  }
+  /* Phone and tablet: the sort and filter row folds behind an arrow beside the ticker count. */
+  .tools-fold { display: none; }
+  @media (max-width: 899px) {
+    .all-head .all-title { flex: 1 1 0; min-width: 0; }
+    .tools-fold { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 999px; border: 1px solid var(--pill-border); background: var(--card); color: var(--text-muted); cursor: pointer; }
+    .tools-fold svg { transition: transform 0.15s; }
+    .all-head.tools-folded .tools-fold svg { transform: rotate(180deg); }
+    /* Folded, the whole section goes (count line too): only a slim arrow is left, so the first card sits at the top. */
+    .all-head.tools-folded .all-tools, .all-head.tools-folded .all-title { display: none; }
+    .all-head.tools-folded { justify-content: flex-end; margin: -6px 0 -8px; }
+    .all-head.tools-folded .tools-fold { width: 44px; height: 20px; }
   }
 </style>
 </head>
@@ -2626,7 +2638,7 @@
     // 1h. Thick TradingView-style candlesticks with full-length wicks
     // Candles never overlap: when they are packed tightly the body narrows and the wick fades.
     const tight = slotWidth < 5;
-    const bodyWidth = Math.max(quiet ? 2 : 1, Math.min(26, Math.floor(slotWidth * (quiet ? 0.84 : 0.74))));
+    const bodyWidth = Math.max(quiet ? 2 : 1, Math.min(18, Math.floor(slotWidth * (quiet ? 0.84 : 0.56))));
     // Screen pixels per drawing unit, used to snap candles to the pixel grid.
     const snapPx = (ctx.getTransform && ctx.getTransform().a) || 1;
     const snapY = (ctx.getTransform && ctx.getTransform().d) || 1;
@@ -2912,6 +2924,7 @@
     groupFolded: false,
     mini: false,
     topFolded: false,
+    toolsFolded: false,
     tradeFolded: true,
     sort: "break",
     filters: { long: false, short: false, gap: false },
@@ -3633,7 +3646,8 @@
     grid.innerHTML = `
       <div class="all-head">
         <span class="all-title" id="allTitle" role="status"></span>
-        <div class="all-tools">
+        <button type="button" class="tools-fold" id="toolsFoldBtn" aria-controls="allTools"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+        <div class="all-tools" id="allTools">
           <label class="sort-label" for="sortSelect">Sort by
             <select id="sortSelect" class="ctrl-select">
               <option value="break">Leading 15min break</option>
@@ -3670,6 +3684,16 @@
     });
     document.getElementById("sectorClear").addEventListener("click", () => selectGroupSector(""));
     // Small charts: title and chart only, six a row, on every tab.
+    const toolsFoldBtn = document.getElementById("toolsFoldBtn");
+    const showToolsFold = () => {
+      const shut = Boolean(settings.toolsFolded), word = shut ? "Show sort and filters" : "Fold sort and filters";
+      grid.querySelector(".all-head").classList.toggle("tools-folded", shut);
+      toolsFoldBtn.setAttribute("aria-expanded", String(!shut));
+      toolsFoldBtn.setAttribute("aria-label", word);
+      toolsFoldBtn.title = word;
+    };
+    showToolsFold();
+    toolsFoldBtn.addEventListener("click", () => { settings.toolsFolded = !settings.toolsFolded; saveJsonStorage(STORAGE_KEYS.settings, settings); showToolsFold(); });
     const miniBtn = document.getElementById("miniBtn");
     miniBtn.setAttribute("aria-pressed", String(Boolean(settings.mini)));
     miniBtn.addEventListener("click", () => {
