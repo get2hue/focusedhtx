@@ -5,7 +5,7 @@ import { dataDate, type DataDate } from "@/lib/data-date";
 import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme, useCrispBox, PageMenu } from "@/components/PageChrome";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
 import { ChartInvertButton } from "@/components/ChartInvertButton";
-import { INVERT_BG, INVERT_CANDLE, INVERT_LINES, invertY, useChartInvert } from "@/lib/chart-invert";
+import { INVERT_BG, INVERT_CANDLE, INVERT_LINES, invertEdge, invertY, useChartInvert } from "@/lib/chart-invert";
 import { chartBackground, DEFAULT_CHART_BG, isChartBg, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
 import { BATCH, loadHalfHour, loadHourly, loadMonthly, preload } from "@/lib/potter/data";
 import { aggregate, entryDistancePct, HOURLY_TFS, rankSignals, regimeOf, scanTicker, signalsToCsv, withHalfHours, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
@@ -547,7 +547,7 @@ function BoxChart({ s, dark, bg: pickedBg, onBg }: { s: Signal; dark: boolean; b
   const [invert, flipInvert] = useChartInvert("potter.invert");
   const bg = invert ? INVERT_BG : pickedBg;
   const { toneCls, surface } = chartBackground(bg);
-  const outlined = !invert && outlinedCandles(dark, bg);
+  const outlined = invert || outlinedCandles(dark, bg);
   const H = 340, padR = 80, padY = 24;
   const imp = s.box.impulse;
   const start = Math.max(0, Math.min((imp ? Math.min(imp.fromI, s.box.startI) : s.box.startI) - 4, s.bars.length - 40));
@@ -587,7 +587,7 @@ function BoxChart({ s, dark, bg: pickedBg, onBg }: { s: Signal; dark: boolean; b
         const bx = Math.round(x(i)) - half, by = Math.round(Math.min(y(b.o), y(b.c))), bw = half * 2 + 1;
         const bh = Math.max(outlined ? 3 : 1, Math.round(Math.abs(y(b.o) - y(b.c))));
         return (
-          <g key={b.t} className={invert ? (up ? INVERT_CANDLE.up : INVERT_CANDLE.down) : up ? "stroke-long fill-long" : "stroke-short fill-short"}>
+          <g key={b.t} className={invert ? (up ? INVERT_CANDLE.up : INVERT_CANDLE.down) : up ? "stroke-long fill-long" : "stroke-short fill-short"} style={invert ? invertEdge(up) : undefined}>
             <line x1={Math.round(x(i)) + 0.5} x2={Math.round(x(i)) + 0.5} y1={Math.round(y(b.h))} y2={Math.round(y(b.l))} strokeWidth={1} shapeRendering="crispEdges" className={outlined ? "stroke-candle-edge" : undefined} />
             <rect x={bx} y={by} width={bw} height={bh} stroke="none" shapeRendering="crispEdges" className={outlined ? "fill-candle-edge" : undefined} data-edge={outlined || undefined} />
             {outlined && <rect x={bx + 1} y={by + 1} width={bw - 2} height={bh - 2} stroke="none" shapeRendering="crispEdges" />}

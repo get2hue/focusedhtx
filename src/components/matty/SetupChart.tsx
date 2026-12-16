@@ -2,7 +2,7 @@ import { useCrispBox } from "@/components/PageChrome";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
 import { ChartInvertButton } from "@/components/ChartInvertButton";
 import { chartBackground, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
-import { INVERT_BG, INVERT_CANDLE, INVERT_LINES, invertY, useChartInvert } from "@/lib/chart-invert";
+import { INVERT_BG, INVERT_CANDLE, INVERT_LINES, invertEdge, invertY, useChartInvert } from "@/lib/chart-invert";
 import { CHART, chartFrame, spreadLabels } from "@/lib/matty/chart-scale";
 import { TF_NAME, type Level, type Setup, type Signal } from "@/lib/matty/engine";
 import { entryAt, price } from "./shared";
@@ -19,7 +19,7 @@ export function SetupChart({ s, now, levels, dark, bg: pickedBg, onBg, height = 
   const [invert, flipInvert] = useChartInvert("matty.invert");
   const bg = invert ? INVERT_BG : pickedBg;
   const { toneCls, surface } = chartBackground(bg);
-  const outlined = !invert && outlinedCandles(dark, bg);
+  const outlined = invert || outlinedCandles(dark, bg);
   const bars = s.bars;
   if (bars.length < 2) return <p style={surface} className={`grid h-40 place-items-center rounded-md border border-chart-frame bg-chart-surface text-[13px] text-muted-foreground ${toneCls}`}>No candles for this setup yet.</p>;
   const H = height, padR = 78, padTop = 16, padBottom = 20;
@@ -71,7 +71,7 @@ export function SetupChart({ s, now, levels, dark, bg: pickedBg, onBg, height = 
             const bx = Math.round(x(i)) - bodyHalf, by = Math.round(Math.min(y(b.o), y(b.c))), bw = bodyHalf * 2 + 1;
             const bh = Math.max(outlined ? 3 : 1, Math.round(Math.abs(y(b.o) - y(b.c))));
             return (
-              <g key={b.t} data-mark="candle" className={invert ? (b.c >= b.o ? INVERT_CANDLE.up : INVERT_CANDLE.down) : b.c >= b.o ? "stroke-long fill-long" : "stroke-short fill-short"}>
+              <g key={b.t} data-mark="candle" className={invert ? (b.c >= b.o ? INVERT_CANDLE.up : INVERT_CANDLE.down) : b.c >= b.o ? "stroke-long fill-long" : "stroke-short fill-short"} style={invert ? invertEdge(b.c >= b.o) : undefined}>
                 <line x1={Math.round(x(i)) + 0.5} x2={Math.round(x(i)) + 0.5} y1={Math.round(y(b.h))} y2={Math.round(y(b.l))} strokeWidth={1} shapeRendering="crispEdges" className={outlined ? "stroke-candle-edge" : undefined} />
                 <rect x={bx} y={by} width={bw} height={bh} stroke="none" shapeRendering="crispEdges" className={outlined ? "fill-candle-edge" : undefined} data-edge={outlined || undefined} />
                 {outlined && <rect x={bx + 1} y={by + 1} width={bw - 2} height={bh - 2} stroke="none" shapeRendering="crispEdges" />}

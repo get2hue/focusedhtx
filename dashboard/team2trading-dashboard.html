@@ -2678,7 +2678,8 @@
       const yCl = priceToY(c.close, range, plotTop, plotHeight);
 
       // Wick and body are placed on whole screen pixels, so their edges stay sharp.
-      const edge = CHART_COLORS.candleEdge;
+      // Inverted: the border and wick are a lighter shade of the candle's own red or green.
+      const edge = CHART_INVERT ? (isUp ? "#ff9aa6" : "#7ff0c0") : CHART_COLORS.candleEdge;
       // Thin lines: the black border is one screen pixel (a hairline on sharp screens), the wick one CSS pixel.
       const borderX = edge ? Math.max(1, Math.round(snapPx / 2)) : 0;
       const borderY = edge ? Math.max(1, Math.round(snapY / 2)) : 0;

@@ -5,7 +5,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { FlipVertical2, Minus, MousePointer2, Square, Trash2 } from "lucide-react";
 import { DRAW_COLORS, slotAtTime, timeAtSlot, type CrossStore, type Drawing, type DrawTool } from "@/lib/chart-cross";
-import { INVERT_LINES } from "@/lib/chart-invert";
+import { INVERT_LINES, invertEdge } from "@/lib/chart-invert";
 import { useCrispBox } from "@/components/PageChrome";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
 import { chartBackground, DEFAULT_CHART_BG, type ChartBgId } from "@/lib/chart-bg";
@@ -73,8 +73,8 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
   const [lo, hi] = stretchRange(Math.min(...all), Math.max(...all), stretch);
   const plotH = H - padT - axis - 10;
   const flip = !!invert?.on;
-  // Upside down the candles are plain solid colours with coloured wicks, never outlined (the user's choice).
-  const outline = outlineProp && !flip;
+  // Upside down every candle is outlined, in a lighter shade of its own colour (`invertEdge`).
+  const outline = outlineProp || flip;
   // Inverted, the scale runs the other way: every line, zone, box and tag follows from this one mapping.
   const y = (p: number) => padT + ((flip ? p - lo : hi - p) / (hi - lo || 1)) * plotH;
   // Upside down on black the candles take solid, saturated colours: the page's soft tones read as blurred there.
@@ -176,7 +176,7 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
           </>}
           {near.map((l) => <line key={l.label} x1={0} x2={W - padR} y1={Math.round(y(l.p))} y2={Math.round(y(l.p))} strokeWidth={2} strokeDasharray={l.dash ?? ""} shapeRendering="crispEdges" className={l.cls} />)}
           {bars.map((b, i) => (i < first - 1 || i > end + 1 ? null : (
-            <g key={b.t} shapeRendering="crispEdges" className={b.c >= b.o ? upCls : downCls}>
+            <g key={b.t} shapeRendering="crispEdges" className={b.c >= b.o ? upCls : downCls} style={flip ? invertEdge(b.c >= b.o) : undefined}>
               <rect x={Math.round(x(i))} y={Math.round(Math.min(y(b.h), y(b.l)))} width={1} height={Math.max(1, Math.abs(Math.round(y(b.l)) - Math.round(y(b.h))))} className={outline ? "fill-candle-edge" : undefined} />
               {(() => {
                 // Outlined: every body has a one-pixel edge, even a doji; the candle's colour stays inside it.

@@ -5,7 +5,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Star } from "lucide-
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag, useCrispBox, PageMenu } from "@/components/PageChrome";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
 import { ChartInvertButton } from "@/components/ChartInvertButton";
-import { INVERT_BG, INVERT_CANDLE, INVERT_LINES, invertY, useChartInvert } from "@/lib/chart-invert";
+import { INVERT_BG, INVERT_CANDLE, INVERT_LINES, invertEdge, invertY, useChartInvert } from "@/lib/chart-invert";
 import { chartBackground, DEFAULT_CHART_BG, isChartBg, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1515,7 +1515,7 @@ function LevelsChart({ a, extra, dark, bg: pickedBg, onBg }: { a: Analysis; extr
   const [invert, flipInvert] = useChartInvert("ellyd.invert");
   const bg = invert ? INVERT_BG : pickedBg;
   const { toneCls, surface } = chartBackground(bg);
-  const outlined = !invert && outlinedCandles(dark, bg);
+  const outlined = invert || outlinedCandles(dark, bg);
   const [W, setW] = useState(900);
   // The page can leave the chart a fraction of a screen pixel off the grid (1.5px borders above it), which
   // smears every candle edge. `nudge` shifts the drawing back onto whole screen pixels.
@@ -1640,7 +1640,7 @@ function LevelsChart({ a, extra, dark, bg: pickedBg, onBg }: { a: Analysis; extr
           const bx = Math.round(x(i)) - half, by = Math.round(Math.min(y(b.o), y(b.c))), bw = half * 2 + 1;
           const bh = Math.max(outlined ? 3 : 2, Math.round(Math.abs(y(b.o) - y(b.c))));
           return (
-            <g key={b.t} shapeRendering="crispEdges" className={invert ? (b.c >= b.o ? INVERT_CANDLE.up : INVERT_CANDLE.down) : b.c >= b.o ? "stroke-long fill-long" : "stroke-short fill-short"}>
+            <g key={b.t} shapeRendering="crispEdges" className={invert ? (b.c >= b.o ? INVERT_CANDLE.up : INVERT_CANDLE.down) : b.c >= b.o ? "stroke-long fill-long" : "stroke-short fill-short"} style={invert ? invertEdge(b.c >= b.o) : undefined}>
               <rect x={Math.round(x(i))} y={Math.round(Math.min(y(b.h), y(b.l)))} width={1} height={Math.max(1, Math.abs(Math.round(y(b.l)) - Math.round(y(b.h))))} stroke="none" className={outlined ? "fill-candle-edge" : undefined} />
               <rect x={bx} y={by} width={bw} height={bh} stroke="none" className={outlined ? "fill-candle-edge" : undefined} data-edge={outlined || undefined} />
               {outlined && <rect x={bx + 1} y={by + 1} width={bw - 2} height={bh - 2} stroke="none" />}
