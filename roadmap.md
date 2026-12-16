@@ -247,3 +247,5 @@
 - [x] Focused: folded card becomes a brief trade dashboard (state, long/short break levels with distance).
 - [x] Charts: a scale tag only where its level line is drawn, at the line's height (user, Dec 16).
 - [x] Charts: current-price pill text is squished on the narrow scale; fix.
+- [x] Focused chart: blurry again; candle outlines and wicks too thick; make the right-hand scale transparent (user, Dec 16).
+- [x] Focused: redesign the trade box again: slimmer, more useful, box colour changing as before (user, Dec 16).

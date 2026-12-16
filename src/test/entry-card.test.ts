@@ -17,7 +17,7 @@ type MarketContext = {
   location: string; rangePct: number | null; rangeWord: string; rangeWidth: number | null; ladder: string;
 };
 type Side = { code: string; price: number; pct: number | null; level: boolean } | null;
-type TradeRead = { state: string; tone: string; cls: string; note: string; up: Side; down: Side; ema13: number | null };
+type TradeRead = { state: string; tone: string; cls: string; gates: { key: string; tone: string; text: string }[]; up: Side; down: Side; ema13: number | null };
 type Level = { name: string; price: number; armedDir: string | null; armedTs: number | null };
 const { deriveDecision, marketContext, tradeRead } = new Function("fmtPrice", `${source}; return { deriveDecision, marketContext, tradeRead };`)((n: number) => n.toFixed(2)) as {
   deriveDecision: (a: Analysis) => Decision;
@@ -92,35 +92,43 @@ describe("market context panel", () => {
   });
 });
 
-describe("folded trade dashboard", () => {
+describe("folded trade read", () => {
   const lv = (name: string, price: number, armedDir: string | null = null): Level => ({ name, price, armedDir, armedTs: armedDir ? 1000 : null });
   const base = (entries: Entry[] = []): Analysis => {
     const a = analysis(entries);
-    Object.assign(a, { biasClass: "chop", curEmas: { ema13: 257.4 }, dayHigh: 259, dayLow: 254, levels: { PMH: lv("PMH", 258.1), PML: lv("PML", 256.4), PDH: lv("PDH", 258.6), PDL: lv("PDL", 255.1) } });
+    Object.assign(a, { biasClass: "chop", emaState: { state: "MIXED" }, curEmas: { ema13: 257.4 }, dayHigh: 259, dayLow: 254, levels: { PMH: lv("PMH", 258.1), PML: lv("PML", 256.4), PDH: lv("PDH", 258.6), PDL: lv("PDL", 255.1) } });
     return a;
   };
-  it("in chop names the nearest level each side and how far it is", () => {
+  const texts = (r: TradeRead) => r.gates.map((g) => `${g.tone}:${g.text}`);
+  it("in chop shows no break, mixed EMAs and price at the 13 EMA, with the nearest level each side", () => {
     const r = tradeRead(base(), 257.47);
-    expect(r).toMatchObject({ state: "CHOP", tone: "wait", note: "No break holding · wait" });
+    expect(r).toMatchObject({ state: "CHOP", tone: "wait" });
+    expect(texts(r)).toEqual(["off:No break", "off:EMAs mixed", "hit:At 13 EMA"]);
     expect(r.up).toMatchObject({ code: "PMH", price: 258.1, level: true });
     expect(r.down).toMatchObject({ code: "PML", price: 256.4, level: true });
     expect(r.up?.pct).toBeCloseTo(0.2447, 3);
-    expect(r.down?.pct).toBeCloseTo(0.4156, 3);
   });
-  it("reads a held break as armed with the 13 EMA pullback price", () => {
+  it("reads a held break as armed and says how far price is from the 13 EMA", () => {
     const a = base();
+    a.emaState = { state: "BULLISH_FANNING" };
     a.levels = { ...a.levels, PMH: lv("PMH", 258.1, "LONG"), PDH: lv("PDH", 258.6, "LONG") };
     const r = tradeRead(a, 258.9);
-    expect(r).toMatchObject({ state: "LONG ARMED", tone: "long", note: "Over PMH · entry at 13 EMA 257.40" });
+    expect(r).toMatchObject({ state: "LONG ARMED", tone: "long" });
+    expect(texts(r)).toEqual(["up:Over PMH", "up:EMAs up", "off:13 EMA +0.58%"]);
     // Above every level: the day's high stands in, and is not called a long trigger.
     expect(r.up).toMatchObject({ code: "Day high", price: 259, level: false });
-    expect(r.down).toMatchObject({ code: "PDH", price: 258.6 });
   });
-  it("reads an open trade with its exit line, and nothing as on after the close", () => {
+  it("colours by bias, reads an open trade as on, and nothing as on or armed after the close", () => {
+    const bear = base();
+    bear.biasClass = "bear";
+    expect(tradeRead(bear, 256)).toMatchObject({ state: "BEARISH", tone: "short" });
     const short = { ...entry, dir: "SHORT" };
-    expect(tradeRead(base([short]), 256)).toMatchObject({ state: "SHORT ON", tone: "short", note: "Out on 2m close over 257.40" });
+    expect(tradeRead(base([short]), 256)).toMatchObject({ state: "SHORT ON", tone: "short" });
     const closed = base([short]);
     closed.sessionClosed = true;
-    expect(tradeRead(closed, 256)).toMatchObject({ state: "CHOP", tone: "wait", note: "Session over" });
+    closed.levels = { ...closed.levels, PML: lv("PML", 256.4, "SHORT") };
+    const r = tradeRead(closed, 256);
+    expect(r).toMatchObject({ state: "CHOP", tone: "wait" });
+    expect(r.gates[0]).toMatchObject({ tone: "off", text: "No break" });
   });
 });

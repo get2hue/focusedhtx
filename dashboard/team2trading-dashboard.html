@@ -728,34 +728,30 @@
   .d-fold:hover { opacity: 1; background: var(--surface-2); }
   body.trade-open .d-fold { position: absolute; top: 4px; right: 4px; }
   body.trade-open .d-fold svg { transform: rotate(180deg); }
-  body.trade-open .decision, body.trade-open.view-grid .decision { display: block; height: auto; min-height: 31px; padding: 5px 28px 5px 10px; }
+  body.trade-open .decision, body.trade-open.view-grid .decision { display: block; height: auto; min-height: 31px; padding: 4px 28px 4px 10px; }
   body.trade-open .decision :is(.d-title, .d-text, .d-stats) { display: none; }
   body.trade-open .decision .d-fold-board { display: grid; gap: 3px; }
   .d-fold-board { display: none; }
-  body:not(.trade-open) .decision { display: block; height: auto; min-height: 31px; padding: 5px 28px 5px 10px; overflow: hidden; }
+  body:not(.trade-open) .decision { display: block; height: auto; min-height: 31px; padding: 4px 28px 4px 10px; overflow: hidden; }
   body:not(.trade-open) .decision :is(.d-title, .d-text, .d-stats) { display: none; }
   body:not(.trade-open) .decision .d-fold-board { display: grid; gap: 3px; }
   body:not(.trade-open) .decision .d-fold { position: absolute; top: 50%; right: 4px; margin: 0; transform: translateY(-50%); }
-  .df-dash { display: grid; grid-template-columns: minmax(0, 1.25fr) repeat(2, minmax(0, 1fr)); align-items: center; }
-  .df-cell { min-width: 0; display: grid; line-height: 16px; }
-  .df-cell + .df-cell { border-left: 1px solid var(--divider); padding-left: 10px; margin-left: 10px; }
-  .df-k, .df-v, .df-more { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .df-k { font-size: 9.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-soft); }
-  .df-v { font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); }
-  .df-v small { margin-left: 5px; font-size: 10.5px; font-weight: 600; color: var(--text-soft); }
-  .df-cell.long .df-k { color: var(--up-strong); }
-  .df-cell.short .df-k { color: var(--down-strong); }
-  .df-main .df-v { font-size: 12.5px; letter-spacing: 0.04em; }
-  .df-main .df-k { font-size: 10.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-soft); }
-  .df-main.bull .df-v, .df-main.long .df-v { color: var(--up-strong); }
-  .df-main.bear .df-v, .df-main.short .df-v { color: var(--down-strong); }
-  .df-main.chop .df-v { color: var(--ready); }
-  .df-more { font-size: 10.5px; line-height: 15px; color: var(--text-soft); }
-  @container (max-width: 360px) {
-    .df-dash { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .df-main { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; }
-    .df-main + .df-cell { border-left: 0; padding-left: 0; margin-left: 0; }
-  }
+  .df-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-width: 0; font-size: 11.5px; line-height: 21px; white-space: nowrap; }
+  .df-line strong { font-size: 11.5px; letter-spacing: 0.04em; }
+  .df-line strong:is(.bull, .long) { color: var(--up-strong); }
+  .df-line strong:is(.bear, .short) { color: var(--down-strong); }
+  .df-line strong.chop { color: var(--ready); }
+  .df-gate { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: var(--text-soft); }
+  .df-gate::before { content: ""; width: 7px; height: 7px; border-radius: 999px; background: currentColor; opacity: 0.3; }
+  .df-gate:is(.up, .down, .hit)::before { opacity: 1; }
+  .df-gate.up::before { background: var(--up); }
+  .df-gate.down::before { background: var(--down); }
+  .df-gate.hit::before { background: var(--accent); }
+  .df-gate.hit { color: var(--text); }
+  .df-more { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 11px; line-height: 18px; color: var(--text-soft); white-space: nowrap; }
+  .df-more b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .df-more .long { color: var(--up-strong); }
+  .df-more .short { color: var(--down-strong); }
   body:not(.trade-open) .chart-box { height: 290px; }
   body:not(.trade-open) .ticker-panel.tf-2m .chart-box { height: 510px; }
   @media (max-width: 600px) { body:not(.trade-open) .ticker-panel.tf-2m .chart-box { height: 430px; } }
@@ -2490,7 +2486,7 @@
     const m = computeMetrics(candles, vp, width, height);
     const { plotLeft, plotTop, plotWidth, plotHeight, axisWidth, timeAxisHeight, range, slotWidth } = m;
     // Levels whose line is drawn: the scale tags only these, so a tag always has its line.
-    const drawnLevels = new Set();
+    const drawnLevels = new Map();
     const plotRight = plotLeft + plotWidth;
     const plotBottom = plotTop + plotHeight;
     const startIdx = Math.max(0, Math.floor(vp.startIndex) - 1);
@@ -2607,13 +2603,13 @@
       const rawY = priceToY(lv.price, range, plotTop, plotHeight);
       // A level outside the chart's range has no line and no scale tag.
       if (rawY < plotTop || rawY > plotBottom) continue;
-      drawnLevels.add(lv.name);
       ctx.save();
       ctx.strokeStyle = lv.color;
       ctx.lineWidth = 2;
       ctx.globalAlpha = settings.theme === "dark" ? 0.85 : 0.5;
       ctx.setLineDash([]);
       const y = Math.round(rawY); // a 2px line sits sharp on a whole pixel
+      drawnLevels.set(lv.name, { y, color: lv.color });
       ctx.beginPath();
       ctx.moveTo(plotLeft, y);
       ctx.lineTo(plotRight, y);
@@ -2664,9 +2660,10 @@
 
       // Wick and body are placed on whole screen pixels, so their edges stay sharp.
       const edge = CHART_COLORS.candleEdge;
-      const borderX = edge ? Math.max(1, Math.round(snapPx)) : 0;
-      const borderY = edge ? Math.max(1, Math.round(snapY)) : 0;
-      const wickPx = Math.max(1, Math.round((tight ? 1 : Math.max(1.2, Math.min(2, slotWidth * 0.11))) * snapPx));
+      // Thin lines: the black border is one screen pixel (a hairline on sharp screens), the wick one CSS pixel.
+      const borderX = edge ? Math.max(1, Math.round(snapPx / 2)) : 0;
+      const borderY = edge ? Math.max(1, Math.round(snapY / 2)) : 0;
+      const wickPx = Math.max(1, Math.round(snapPx));
       let bodyPx = Math.max(wickPx, Math.round(bodyWidth * snapPx));
       // Light backgrounds: every body, even a doji, is large enough for a one-screen-pixel black border.
       if (edge) bodyPx = Math.max(bodyPx, borderX * 2 + 1);
@@ -2757,8 +2754,18 @@
     if (!axisWidth) return m;
 
     // 2. Right Price Axis
-    ctx.fillStyle = CHART_COLORS.axisBg;
-    ctx.fillRect(plotRight, plotTop, axisWidth, height);
+    // The scale is not a solid strip: each level line runs on under its tag to the chart's edge.
+    for (const lv of drawnLevels.values()) {
+      ctx.save();
+      ctx.strokeStyle = lv.color;
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = settings.theme === "dark" ? 0.85 : 0.5;
+      ctx.beginPath();
+      ctx.moveTo(plotRight, lv.y);
+      ctx.lineTo(plotRight + axisWidth, lv.y);
+      ctx.stroke();
+      ctx.restore();
+    }
 
 
     // Color-coded right-axis tags
@@ -2834,7 +2841,7 @@
     ctx.fillStyle = CHART_COLORS.axisBg;
     ctx.fillRect(plotLeft, plotBottom, plotWidth, timeAxisHeight);
     ctx.fillStyle = CHART_COLORS.axisRule;
-    ctx.fillRect(plotLeft, Math.round(plotBottom), plotWidth, 1);
+    ctx.fillRect(plotLeft, Math.round(plotBottom), plotWidth + axisWidth, 1);
 
     ctx.font = "500 10px ui-monospace, monospace";
     ctx.fillStyle = CHART_COLORS.axisText;
@@ -4182,9 +4189,10 @@
     const rangeWidth = hasRange && a.priorClose > 0 ? ((a.dayHigh - a.dayLow) / a.priorClose) * 100 : null;
     return { bias, biasClass, trend, trendValue, stretchPct, stretchWord, location, rangePct, rangeWord, rangeWidth, ladder: a.emaLadder || "WAIT" };
   }
-  // The folded card's trade dashboard: the state now, the level a 15min close must clear for a long and
-  // for a short (nearest named level each side), and the 13 EMA the pullback entry or the exit uses.
+  // The folded card's one-line trade read: the state now and the three things an entry needs (a held
+  // 15min break, the EMAs fanned, price back at the 13 EMA). The open box adds the nearest level each side.
   // Reads the engine's levels, entries and EMAs only; it decides nothing.
+  const AT_EMA_PCT = 0.05; // within this percent of the 13 EMA reads as "at" it (display only)
   function tradeRead(a, refPrice) {
     const ctx = marketContext(a, refPrice);
     const levels = ["PMH", "PML", "PDH", "PDL"].map((n) => (a.levels || {})[n]).filter((lv) => lv && Number.isFinite(lv.price));
@@ -4196,21 +4204,23 @@
       return Number.isFinite(ext) ? { code: above ? "Day high" : "Day low", price: ext, pct: away(ext), level: false } : null;
     };
     const ema13 = a.curEmas && Number.isFinite(a.curEmas.ema13) ? a.curEmas.ema13 : null;
-    const emaText = ema13 === null ? "" : fmtPrice(ema13);
     const open = a.sessionClosed ? null : (a.entries || []).find((e) => e.status === "OPEN");
     let armed = null;
     for (const lv of levels) if (lv.armedDir && (!armed || (lv.armedTs || 0) > (armed.armedTs || 0))) armed = lv;
-    let state = ctx.bias, tone = "wait", cls = ctx.biasClass, note = a.sessionClosed ? "Session over" : "No break holding · wait";
-    if (open) {
-      const long = open.dir === "LONG";
-      state = long ? "LONG ON" : "SHORT ON"; tone = cls = long ? "long" : "short";
-      note = emaText ? `Out on 2m close ${long ? "under" : "over"} ${emaText}` : "Trade is on";
-    } else if (armed && !a.sessionClosed) {
-      const long = armed.armedDir === "LONG";
-      state = long ? "LONG ARMED" : "SHORT ARMED"; tone = cls = long ? "long" : "short";
-      note = `${long ? "Over" : "Under"} ${armed.name}${emaText ? ` · entry at 13 EMA ${emaText}` : ""}`;
+    if (a.sessionClosed) armed = null;
+    let state = ctx.bias, tone = ctx.biasClass === "bull" ? "long" : ctx.biasClass === "bear" ? "short" : "wait", cls = ctx.biasClass;
+    if (open) { state = open.dir === "LONG" ? "LONG ON" : "SHORT ON"; tone = cls = open.dir === "LONG" ? "long" : "short"; }
+    else if (armed) { state = armed.armedDir === "LONG" ? "LONG ARMED" : "SHORT ARMED"; tone = cls = armed.armedDir === "LONG" ? "long" : "short"; }
+    const fan = a.emaState && a.emaState.state;
+    const gates = [
+      armed ? { key: "break", tone: armed.armedDir === "LONG" ? "up" : "down", text: `${armed.armedDir === "LONG" ? "Over" : "Under"} ${armed.name}` } : { key: "break", tone: "off", text: "No break" },
+      fan === "BULLISH_FANNING" ? { key: "ema", tone: "up", text: "EMAs up" } : fan === "BEARISH_FANNING" ? { key: "ema", tone: "down", text: "EMAs down" } : { key: "ema", tone: "off", text: "EMAs mixed" },
+    ];
+    if (ema13 !== null && ctx.stretchPct !== null) {
+      const at = Math.abs(ctx.stretchPct) <= AT_EMA_PCT;
+      gates.push({ key: "pull", tone: at ? "hit" : "off", text: at ? "At 13 EMA" : `13 EMA ${ctx.stretchPct >= 0 ? "+" : "−"}${Math.abs(ctx.stretchPct).toFixed(2)}%` });
     }
-    return { state, tone, cls, note, up: sideOf(true), down: sideOf(false), ema13, rangePct: ctx.rangePct, trend: ctx.trendValue };
+    return { state, tone, cls, gates, up: sideOf(true), down: sideOf(false), ema13, rangePct: ctx.rangePct };
   }
   /*ENTRY_CARD_END*/
 
@@ -4262,19 +4272,15 @@
     d.dBreak.className = `d-break ${dec.breakLine ? dec.breakLine.dir : ""}`;
     d.dBreak.textContent = dec.breakLine ? dec.breakLine.text : "";
     const read = tradeRead(a, dispPrice);
-    d.decision.className = `decision ${read.tone}`;
+    // Bullish reads green and bearish red; in chop the box keeps the colour of the last entry, as before.
+    d.decision.className = `decision ${read.tone === "wait" ? dec.tone : read.tone}`;
     d.decision.removeAttribute("data-pending");
     d.dTitle.textContent = dec.title;
     d.dText.textContent = dec.text;
     d.dText.hidden = !dec.text;
-    const cell = (side, long) => {
-      if (!side) return `<div class="df-cell ${long ? "long" : "short"}"><span class="df-k">${long ? "Long over" : "Short under"}</span><span class="df-v">–</span></div>`;
-      const label = side.level ? `${long ? "Long over" : "Short under"} ${side.code}` : side.code;
-      const pct = side.pct === null ? "" : `<small>${side.pct.toFixed(2)}% away</small>`;
-      return `<div class="df-cell ${long ? "long" : "short"}"><span class="df-k">${label}</span><span class="df-v">${fmtPrice(side.price)}${pct}</span></div>`;
-    };
-    const more = [read.ema13 === null ? "" : `13 EMA ${fmtPrice(read.ema13)}`, read.rangePct === null ? "" : `Day range ${Math.round(read.rangePct)}%`, `EMAs ${read.trend.toLowerCase()}`].filter(Boolean).join(" · ");
-    const boardHtml = `<div class="df-dash"><div class="df-cell df-main ${read.cls}"><span class="df-v">${read.state}</span><span class="df-k">${read.note}</span></div>${cell(read.up, true)}${cell(read.down, false)}</div>${settings.tradeFolded ? "" : `<div class="df-more">${more}</div>`}`;
+    const sideText = (side, long) => (side ? `<span class="${long ? "long" : "short"}">${side.level ? `${long ? "Long over" : "Short under"} ${side.code}` : side.code} <b>${fmtPrice(side.price)}</b>${side.pct === null ? "" : ` · ${side.pct.toFixed(2)}%`}</span>` : "");
+    const more = [sideText(read.up, true), sideText(read.down, false), read.rangePct === null ? "" : `<span>Day range ${Math.round(read.rangePct)}%</span>`].filter(Boolean).join("");
+    const boardHtml = `<div class="df-line"><strong class="${read.cls}">${read.state}</strong>${read.gates.map((g) => `<span class="df-gate ${g.tone}">${g.text}</span>`).join("")}</div>${settings.tradeFolded ? "" : `<div class="df-more">${more}</div>`}`;
     if (d.dFoldBoard.innerHTML !== boardHtml) d.dFoldBoard.innerHTML = boardHtml;
     const statsHtml = dec.stats.map((s) => `
       <div class="d-stat ${s.tone || ""}">
