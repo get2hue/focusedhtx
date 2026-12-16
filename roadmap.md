@@ -233,3 +233,5 @@
 - [x] All pages: change the picker's third swatch from slate to true black and verify Focused, Combined, EllyD, Potter and Matty.
 
 - [x] Combined Potter chart: box must be the most recent consolidation after a clean move, on every candle size (user, Dec 16)
+- [x] Focused: move the candle countdown to the marked card-header position outside the chart and add a ticker watermark behind the candles.
+- [x] Focused: reduce the ticker watermark opacity from 30% to 15%.

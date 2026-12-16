@@ -77,3 +77,26 @@ it("keeps an unknown saved background from sticking", () => {
   expect(loadSettings({ chartBg: "purple" }).settings.chartBg).toBe("");
   expect(loadSettings({ chartBg: "grey" }).settings.chartBg).toBe("grey");
 });
+
+it("puts the candle-close countdown in the card header, not inside the chart", () => {
+  const header = between('<header class="p-head">', "        </header>");
+  const chart = between('<div class="chart-box" data-el="chartBox">', '<div class="chart-foot">');
+  expect(header).toContain('class="candle-timer"');
+  expect(header).toContain("<span>15m close</span>");
+  expect(chart).not.toContain('class="candle-timer"');
+  expect(html).toContain(".candle-timer { position: static; grid-column: 3; grid-row: 2;");
+});
+
+it("draws the ticker symbol as a centred watermark at exactly 15% opacity", () => {
+  const source = between("  function drawTickerWatermark", "\n  function renderChart");
+  const makeDrawer = new Function("CHART_COLORS", `${source}; return drawTickerWatermark;`) as (colors: { axisText: string }) => (
+    ctx: Record<string, unknown>, symbol: string, m: { plotLeft: number; plotTop: number; plotWidth: number; plotHeight: number },
+  ) => void;
+  const draw = makeDrawer({ axisText: "#123456" });
+  const ctx: Record<string, unknown> = { globalAlpha: 1, save() {}, restore() {} };
+  let drawn: { text: string; x: number; y: number; alpha: number } | null = null;
+  ctx["fillText"] = (text: string, x: number, y: number) => { drawn = { text, x, y, alpha: ctx["globalAlpha"] as number }; };
+  draw(ctx, "SPY", { plotLeft: 0, plotTop: 0, plotWidth: 300, plotHeight: 240 });
+  expect(drawn).toEqual({ text: "SPY", x: 150, y: 120, alpha: 0.15 });
+  expect(ctx["fillStyle"]).toBe("#123456");
+});
