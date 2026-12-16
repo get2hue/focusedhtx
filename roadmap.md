@@ -239,6 +239,7 @@
 - [ ] Focused: reduce the ticker watermark opacity to 7% (supersedes the 10% request).
 - [ ] Focused: repair the header layout across all cards and consolidate the price/change wording.
 - [ ] Focused: reset the red countdown warning when the next 15-minute countdown begins.
-- [ ] Focused: redesign the folded strip as a compact trade-decision panel with useful entry, risk, target, and next-action data.
-- [ ] All charts: slim the right-hand price scale and keep full PMH/PML/PDH/PDL labels prominent inside the chart.
+- [ ] Focused: remove entry/exit/target/P&L/next-action panels and use folded/open space for bias, EMA trend, price stretch, level location, and day-range position.
+- [ ] Focused: stretch chart height modestly so candles have more vertical room.
+- [ ] All charts: use a narrower right-hand scale with only PMH/PML/PDH/PDL codes, left-aligned with their lines and no level prices.
 - [ ] Focused: diagnose and restore live price loading reported as "no data" before further styling.
