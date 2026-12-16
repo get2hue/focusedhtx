@@ -275,3 +275,6 @@
 - [x] Combined: delete drawings one at a time (no clear-all); the rest stay for the next session.
 - [x] Combined: remove the Potter box-values line under the chart (annotation 152).
 - [x] Focused phone: the fold hides the whole section (count line too) so the first card moves up.
+- [x] Combined: inverted chart and candles are sharp like the normal chart
+- [x] Combined: when inverted, the entry alerts on the chart match the original alert
+- [x] Combined: brighter, higher-contrast EMA lines on the inverted chart

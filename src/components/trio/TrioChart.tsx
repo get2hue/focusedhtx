@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 // One crisp candle chart for the FoELYDPot page. The candles set the price scale, so they stay long;
 // a level far from them is left off the drawing (the page lists its value under the chart).
 // It starts locked on all its candles; unlocked, it zooms and pans inside them and the price scale
@@ -23,6 +24,9 @@ const px = (n: number) => (n >= 1000 ? n.toFixed(1) : n.toFixed(2));
 const TOOL = "h-7 min-w-7 rounded-full border border-border bg-muted px-2.5 text-[12.5px] font-semibold text-muted-foreground hover:text-foreground disabled:opacity-40";
 /** Icon tools are round and narrow, so the whole row fits one line under a chart. */
 const ICON = `${TOOL} w-7 px-0!`;
+
+// Upside down on black: the moving averages keep their hues but go bright, so they stand clear of the background.
+const INVERT_LINES = { "--ema-13": "oklch(0.9 0.17 85)", "--ema-48": "oklch(0.84 0.19 316)", "--ema-200": "oklch(0.82 0.18 35)", "--ema-8": "oklch(0.78 0.16 250)", "--ema-21": "oklch(0.84 0.19 305)", "--vwap": "oklch(0.86 0.19 350)" } as CSSProperties;
 
 export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], levels = [], marks = [], zones = [], zonesOn = false, onZones, bg = DEFAULT_CHART_BG, onBg, box, empty, height, outline = false, cross, invert, draw }: {
   title: string; /** Short name for the zoom controls, e.g. "SPY Focused". */ name: string; /** A new ticker returns the chart to its locked whole view. */ viewKey: string; /** Candle size: changing it keeps the same relative zoom and position. */ timeframe: number;
@@ -74,7 +78,8 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
   const flip = !!invert?.on;
   // Inverted, the scale runs the other way: every line, zone, box and tag follows from this one mapping.
   const y = (p: number) => padT + ((flip ? p - lo : hi - p) / (hi - lo || 1)) * plotH;
-  const upCls = flip ? "fill-short" : "fill-long", downCls = flip ? "fill-long" : "fill-short";
+  // Upside down on black the candles take solid, saturated colours: the page's soft tones read as blurred there.
+  const upCls = flip ? "fill-[#f6465d]" : "fill-long", downCls = flip ? "fill-[#0ecb81]" : "fill-short";
   const plotW = W - padR - padL, step = plotW / (span + 1);
   const x = (i: number) => padL + (i - view.startIndex + 0.5) * step;
   // Bodies are an odd number of pixels wide so the 1px wick sits dead centre.
@@ -128,7 +133,7 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
   const newId = () => `${Date.now().toString(36)}${Math.round(Math.random() * 1e6).toString(36)}`;
   return (
     <div ref={holder} className="grid min-w-0 gap-1.5">
-      <svg ref={svgRef} data-inverted={flip || undefined} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface, touchAction: zoomOn ? "pan-y" : undefined }} role="img" aria-label={title}
+      <svg ref={svgRef} data-inverted={flip || undefined} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface, ...(flip ? INVERT_LINES : null), touchAction: zoomOn ? "pan-y" : undefined }} role="img" aria-label={title}
         onPointerDown={(e) => {
           if (drawing && tooling && e.button <= 0) {
             const at = spot(e);
@@ -183,14 +188,14 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
             </g>
           )))}
           <g fill="none" strokeLinejoin="round" strokeLinecap="round">
-            {lines.map((l) => <path key={l.key} d={path(l.values)} strokeWidth={l.width ?? 1.5} strokeDasharray={l.dash ?? ""} className={l.cls} />)}
+            {lines.map((l) => <path key={l.key} d={path(l.values)} strokeWidth={(l.width ?? 1.5) + (flip ? 0.5 : 0)} strokeDasharray={l.dash ?? ""} className={l.cls} />)}
           </g>
           {box?.contacts.filter((c) => c.i >= 0).map((c, n) => <circle key={`${c.kind}${n}`} cx={x(c.i)} cy={y(c.price)} r={3} strokeWidth={1} className="fill-brand stroke-background" />)}
           {marks.map((m) => {
             const b = bars[m.i];
             if (!b) return null;
-            // A calls entry sits under its candle pointing up; upside down it sits over it, in the swapped colour.
-            const under = m.up !== flip, s = under ? 1 : -1, cx = x(m.i), tip = under ? Math.min(H - axis - 26, Math.max(y(b.l), y(b.h)) + 5) : Math.max(26, Math.min(y(b.l), y(b.h)) - 5);
+            // A calls entry sits under its candle pointing up, a puts entry over it pointing down; upside down the alert reads exactly the same.
+            const under = m.up, s = under ? 1 : -1, cx = x(m.i), tip = under ? Math.min(H - axis - 26, Math.max(y(b.l), y(b.h)) + 5) : Math.max(26, Math.min(y(b.l), y(b.h)) - 5);
             return (
               <g key={`${m.i}${m.text}`} data-entry={m.up ? "LONG" : "SHORT"} className={under ? "fill-long stroke-long" : "fill-short stroke-short"}>
                 <circle cx={cx} cy={y(m.price)} r={4} strokeWidth={2} className="fill-chart-surface" />
