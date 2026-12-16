@@ -4,6 +4,8 @@ import { type ChartView, clampStretch, clampView, followView, isDefaultView, pan
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Star } from "lucide-react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag, useCrispBox, PageMenu } from "@/components/PageChrome";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
+import { ChartInvertButton } from "@/components/ChartInvertButton";
+import { INVERT_BG, INVERT_CANDLE, INVERT_LINES, invertY, useChartInvert } from "@/lib/chart-invert";
 import { chartBackground, DEFAULT_CHART_BG, isChartBg, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,7 +44,7 @@ export const Route = createFileRoute("/_authenticated/ellyd")({
   component: EllyPage,
 });
 
-const WATCH_KEY = "ellyd.watch", SOUND_KEY = "focused.sound", SORT_KEY = "ellyd.boardSort", NEW_DAY_KEY = "ellyd.newDay", BG_KEY = "ellyd.chartBg", SHUT_KEY = "ellyd.watchShut";
+const WATCH_KEY = "ellyd.watch", SOUND_KEY = "focused.sound", SORT_KEY = "ellyd.boardSort", NEW_DAY_KEY = "ellyd.newDay", RESTART_KEY = "ellyd.restartAt", BG_KEY = "ellyd.chartBg", SHUT_KEY = "ellyd.watchShut";
 /** The open the cached board belongs to; a later open starts it again. */
 let lastEpoch = 0;
 const SORTS = [["SIGNAL", "Best first"], ["MOVE", "Biggest move"], ["GAP", "Biggest gap"], ["AZ", "A–Z"]] as const;
@@ -218,6 +220,10 @@ function EllyPage() {
   const [epoch, setEpoch] = useState(() => lastOpen(Date.now() / 1000));
   // New Day: the time the page was cleared by hand; it stays empty until the next open.
   const [clearedAt, setClearedAt] = useState(0);
+  // New Day pressed while the market trades: the lists restart from live prices and the switch stays on until the next
+  // premarket start (or until it is switched off), so the press is visible.
+  const [restartedAt, setRestartedAt] = useState(0);
+  const restarted = restartedAt > 0 && lastStart(Date.now() / 1000, ELLY_CONFIG.pmStart) <= restartedAt;
   const [, setDayStart] = useState(() => lastStart(Date.now() / 1000, ELLY_CONFIG.pmStart));
   const boardActive = !isNewDay(clearedAt, Date.now() / 1000);
   const shown = useRef(boardActive), epochRef = useRef(epoch);
@@ -340,6 +346,7 @@ function EllyPage() {
       if (Array.isArray(w)) setExtras([...new Set(w.filter((s): s is string => typeof s === "string" && TICKER.test(s) && !PINNED.includes(s)))].slice(0, MAX_EXTRA));
       setSound(window.localStorage.getItem(SOUND_KEY) === "on");
       setClearedAt(Number(window.localStorage.getItem(NEW_DAY_KEY)) || 0);
+      setRestartedAt(Number(window.localStorage.getItem(RESTART_KEY)) || 0);
       const saved = window.localStorage.getItem(SORT_KEY);
       if (SORTS.some(([k]) => k === saved)) setSort(saved as ListSort);
       const bg = window.localStorage.getItem(BG_KEY);
@@ -581,6 +588,9 @@ function EllyPage() {
   // then the heads-ups still in the middle (nearest their break first). None of it is past yesterday's level yet.
   const starting = useMemo(() => { const order = ["ENTER", "READY", "TREND", "TURN"]; return [...earlyReads].filter(([, r]) => r.stage !== "LATE")
     .sort((a, b) => order.indexOf(a[1].stage) - order.indexOf(b[1].stage) || a[1].awayPct - b[1].awayPct || a[0].localeCompare(b[0])); }, [earlyReads]);
+  // From the last-entry time the rules give no new setup, so Get ready and Trend starting are empty by rule, and say so.
+  const lastEntry = ELLY_CONFIG.call.lastEntryMin, lastEntryText = `${Math.floor(lastEntry / 60)}:${String(lastEntry % 60).padStart(2, "0")} ET`;
+  const entriesShut = sessionOpen && rows.some((a) => a.updated != null && et(a.updated).min >= lastEntry);
   // The banner never names a setup whose entry has already run.
   const topPick = topList.find((r) => !rows.some((a) => a.symbol === r.symbol && a.state === "TRIGGERED") && strengthOf(r, tone).score >= (r.status === "PRE" ? ELLY_CONFIG.best.minScorePre : ELLY_CONFIG.best.minScore)) ?? null;
   const shortlistScope = `${epoch}:${clearedAt}:${boardActive}:${sessionOpen}:${bestSide}:${bestCap}:${bestSort === "GAPPED"}`;
@@ -731,15 +741,16 @@ function EllyPage() {
       <header className="page-topbar relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 sm:px-6 sm:py-3">
         <PageSelect page="ellyd" />
         <p className="order-last min-w-0 basis-full text-[12px] text-muted-foreground sm:text-[12.5px] lg:order-none lg:flex-1 lg:basis-0" role="status">
-          {!boardActive ? "New Day · cleared until 04:00 ET premarket" : updatedAt ? `Updated ${updatedAt} ET · every 15s when open` : "Loading prices…"}
+          {!boardActive ? "New Day · cleared until 04:00 ET premarket" : restarted ? `New Day · restarted ${clock(restartedAt)} ET${updatedAt ? ` · updated ${updatedAt} ET` : ""}` : updatedAt ? `Updated ${updatedAt} ET · every 15s when open` : "Loading prices…"}
           {boardActive && dated && <span data-testid="data-date" className="font-semibold text-foreground"> · Prices {dated.label} · {dated.onDay === dated.total ? `all ${dated.total} tickers` : `${dated.onDay} of ${dated.total} tickers`}</span>}
         </p>
               <PageMenu>
           <label className={`flex cursor-pointer items-center gap-2 ${top}`}>
             New Day
-            <Switch checked={!boardActive} aria-label="New Day" onCheckedChange={(on) => {
+            <Switch checked={!boardActive || restarted} aria-label="New Day" onCheckedChange={(on) => {
               // With the market closed the page empties until the next premarket; while it is trading, New Day starts the lists again from live prices.
-              if (on && isMarketLive()) { wipe(); setNote("New Day — lists restarted from live prices"); void fullScan(); return; }
+              if (on && isMarketLive()) { const at = Math.floor(Date.now() / 1000); wipe(); setRestartedAt(at); store(RESTART_KEY, String(at)); setNote("New Day — lists restarted from live prices"); void fullScan(); return; }
+              if (!on && restarted) { setRestartedAt(0); store(RESTART_KEY, "0"); return; }
               const at = on ? Math.floor(Date.now() / 1000) : 0; setClearedAt(at); store(NEW_DAY_KEY, String(at));
             }} />
           </label>
@@ -784,7 +795,7 @@ function EllyPage() {
           {!review && (
             <div className="grid gap-2">
             <div role="group" aria-label="Live setup callouts" className="grid grid-cols-1 items-start gap-2 lg:grid-cols-3">
-              <TradeLane title="Enter now" hint={`Past both levels · in the last ${ELLY_CONFIG.call.freshMin} min`} empty="No fresh entry." lead>
+              <TradeLane title="Enter now" hint={`Past both levels · in the last ${ELLY_CONFIG.call.freshMin} min`} empty="No fresh entry." lead rest={entriesShut}>
                 {enterShown.map(([symbol, e]) => {
                   const long = e.dir === "LONG";
                   return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="ENTER" onOpen={() => openChart(symbol)}
@@ -793,7 +804,7 @@ function EllyPage() {
                     sub={`Now $${money(bySymbol.get(symbol)?.price)} · ${e.ranPct <= 0 ? "at the entry or better" : `${Math.round(e.ranPct)}% to T1`}`} />;
                 })}
               </TradeLane>
-              <TradeLane title={sessionOpen ? "Get ready" : "Premarket picks"} hint={sessionOpen ? "Past both levels · at first pullback" : "Wait for the open and the break"} empty={sessionOpen ? "Nothing at a pullback." : "No premarket pick."}>
+              <TradeLane title={sessionOpen ? "Get ready" : "Premarket picks"} hint={sessionOpen ? "Past both levels · at first pullback" : "Wait for the open and the break"} rest={entriesShut} empty={entriesShut ? `No new setups after ${lastEntryText}.` : sessionOpen ? "Nothing at a pullback." : "No premarket pick."}>
                 {sessionOpen ? readyShown.map(([symbol, g]) => {
                   const long = g.dir === "LONG", ripeRow = ripeBySymbol.get(symbol);
                   return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="READY" onOpen={() => openChart(symbol)}
@@ -808,7 +819,7 @@ function EllyPage() {
                     sub={`Gap ${pct(r.gapPct)}`} />;
                 })}
               </TradeLane>
-              <TradeLane title="Trend starting" hint={`One level broken · not past yesterday's level`} empty={sessionOpen ? "No trend starting." : "Starts after the open."}>
+              <TradeLane title="Trend starting" hint={`One level broken · not past yesterday's level`} rest={entriesShut} empty={entriesShut ? `No new setups after ${lastEntryText}.` : sessionOpen ? "No trend starting." : "Starts after the open."}>
                 {startShown.map(([symbol, r]) => {
                   const long = r.dir === "LONG", turn = r.stage === "TURN";
                   return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage={turn ? "TURN" : "TREND"} onOpen={() => openChart(symbol)} early={!turn}
@@ -1345,7 +1356,8 @@ function LiveCall({ fresh, top, row, market, onOpen, box }: {
 }
 
 /** One column of "What to trade today": what to do with the tickers in it. */
-function TradeLane({ title, hint, empty, lead = false, children }: { title: string; hint: string; empty: string; lead?: boolean; children: ReactNode }) {
+/** `rest`: the day's entries are over, so nothing more will arrive and the lane gives up its reserved room. */
+function TradeLane({ title, hint, empty, lead = false, rest = false, children }: { title: string; hint: string; empty: string; lead?: boolean; rest?: boolean; children: ReactNode }) {
   const [page, setPage] = useState(0);
   const items = Children.toArray(children), count = items.length, per = ELLY_CONFIG.call.perLane;
   const pages = Math.max(1, Math.ceil(count / per)), at = Math.min(page, pages - 1);
@@ -1356,10 +1368,10 @@ function TradeLane({ title, hint, empty, lead = false, children }: { title: stri
         <span className="truncate text-[11px] font-normal text-muted-foreground" title={hint}>{hint}</span>
       </h3>
       {/* The rows' room is kept whether or not they are filled, so the page below never moves as the list updates. */}
-      <div className="grid content-start gap-1.5 sm:min-h-[9.375rem] sm:grid-cols-2 lg:min-h-[19.125rem] lg:grid-cols-1">
+      <div data-rest={rest || undefined} className={`grid content-start gap-1.5 sm:grid-cols-2 lg:grid-cols-1 ${rest ? "" : "sm:min-h-[9.375rem] lg:min-h-[19.125rem]"}`}>
         {count === 0 ? <p className="px-1 py-2 text-[12.5px] text-muted-foreground sm:col-span-2 lg:col-span-1">{empty}</p> : items.slice(at * per, (at + 1) * per)}
       </div>
-      {<nav aria-label={`${title} pages`} aria-hidden={pages < 2} className={`flex items-center justify-center gap-3 pt-1 ${pages > 1 ? "" : "invisible max-sm:hidden"}`}>
+      {<nav aria-label={`${title} pages`} aria-hidden={pages < 2} className={`flex items-center justify-center gap-3 pt-1 ${pages > 1 ? "" : rest ? "hidden" : "invisible max-sm:hidden"}`}>
         <button type="button" aria-label={`Previous ${title} page`} className={ARROW} disabled={at === 0} onClick={() => setPage(at - 1)}><ChevronLeft aria-hidden className="size-5" strokeWidth={3} /></button>
         <span role="status" className="text-xs tabular-nums text-muted-foreground">{at + 1} / {pages}</span>
         <button type="button" aria-label={`Next ${title} page`} className={ARROW} disabled={at >= pages - 1} onClick={() => setPage(at + 1)}><ChevronRight aria-hidden className="size-5" strokeWidth={3} /></button>
@@ -1497,8 +1509,11 @@ function BestCard({ n, row, r, why, chart, sinceOpen, on, onOpen }: { n: number;
 }
 
 /** Today's regular-session 10-minute candles, drawn at the box's real size so they stay tall and sharp. */
-function LevelsChart({ a, extra, dark, bg, onBg }: { a: Analysis; extra?: Analysis["alerts"]; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void }) {
+function LevelsChart({ a, extra, dark, bg: pickedBg, onBg }: { a: Analysis; extra?: Analysis["alerts"]; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void }) {
   const holder = useRef<HTMLDivElement>(null);
+  // The invert icon: the chart upside down on black, candle colours swapped, bright averages (the same switch as Combined).
+  const [invert, flipInvert] = useChartInvert("ellyd.invert");
+  const bg = invert ? INVERT_BG : pickedBg;
   const { toneCls, surface } = chartBackground(bg);
   const outlined = outlinedCandles(dark, bg);
   const [W, setW] = useState(900);
@@ -1554,7 +1569,7 @@ function LevelsChart({ a, extra, dark, bg, onBg }: { a: Analysis; extra?: Analys
   const near = lines.filter((l) => l.p <= hod + reach && l.p >= lod - reach);
   const all = [hod, lod, ...near.map((l) => l.p)];
   const [lo, hi] = stretchRange(Math.min(...all), Math.max(...all), stretch);
-  const y = (p: number) => padY + ((hi - p) / (hi - lo || 1)) * (H - 2 * padY);
+  const y = (p: number) => padY + invertY(invert, lo, hi, p) * (H - 2 * padY);
   const step = (W - padR - padL) / (view.endIndex - view.startIndex + 1), body = Math.min(26, Math.max(3, step * 0.72));
   // `padL` keeps the first candle off the box edge. Bodies are an odd number of pixels wide so the 1px wick sits dead centre.
   const half = Math.max(1, Math.round((body - 1) / 2));
@@ -1579,7 +1594,7 @@ function LevelsChart({ a, extra, dark, bg, onBg }: { a: Analysis; extra?: Analys
   const marks: { id: string; up: boolean; s: number; cx: number; tip: number; ly: number; entry: number; at: string; anchor: "start" | "middle" | "end" }[] = [];
   for (const e of entries) {
     const up = e.plan.dir === "LONG", b = bars[e.i]!, cx = x(e.i), s = up ? 1 : -1;
-    const tip = up ? Math.min(H - 40, y(b.l) + 5) : Math.max(40, y(b.h) - 5);
+    const tip = up ? Math.min(H - 40, Math.max(y(b.l), y(b.h)) + 5) : Math.max(40, Math.min(y(b.l), y(b.h)) - 5);
     let ly = tip + s * 14 + (up ? 9 : 0);
     for (const m of marks) if (Math.abs(m.cx - cx) < 130 && Math.abs(m.ly - ly) < 14) ly = m.ly + s * 14;
     marks.push({ id: e.id, up, s, cx, tip, ly, entry: e.plan.entry, at: clock(e.t), anchor: cx < 70 ? "start" : cx > W - padR - 70 ? "end" : "middle" });
@@ -1613,7 +1628,7 @@ function LevelsChart({ a, extra, dark, bg, onBg }: { a: Analysis; extra?: Analys
   return (
     <div ref={holder} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 pb-2">
       {bars.length < 2 || !last ? <p style={{ height: H, ...surface }} className={`grid place-items-center rounded-md border border-chart-frame bg-chart-surface p-6 text-center text-[13.5px] text-muted-foreground ${toneCls}`}>The chart starts once the 09:30 ET session has two 10-minute candles.</p> : (
-      <svg ref={svgRef} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...surface, position: "relative", left: nudge.x, top: nudge.y, touchAction: zoomOn ? "pan-y" : undefined }}
+      <svg ref={svgRef} data-inverted={invert || undefined} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...surface, ...(invert ? INVERT_LINES : null), position: "relative", left: nudge.x, top: nudge.y, touchAction: zoomOn ? "pan-y" : undefined }}
         onPointerDown={(e) => { if (!zoomOn || e.button > 0) return; const onScale = e.clientX - e.currentTarget.getBoundingClientRect().left >= W - padR; drag.current = { x: e.clientX, y: e.clientY, vp: view, stretch: onScale ? stretch : null }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
         onPointerMove={(e) => { const d = drag.current; if (!zoomOn || !d) return; if (d.stretch != null) setStretch(clampStretch(d.stretch * Math.exp((d.y - e.clientY) * 0.006))); else move(panView(d.vp, def, -(e.clientX - d.x) / step)); }}
         onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
@@ -1622,23 +1637,23 @@ function LevelsChart({ a, extra, dark, bg, onBg }: { a: Analysis; extra?: Analys
         {near.map((l) => <line key={l.label} data-level={l.label} x1={0} x2={l.label === "Stop" ? W - padR : W} y1={Math.round(y(l.p))} y2={Math.round(y(l.p))} strokeWidth={2} strokeDasharray={l.dash} shapeRendering="crispEdges" className={l.cls} />)}
         <g clipPath={`url(#${clip})`}>
         {bars.map((b, i) => {
-          const bx = Math.round(x(i)) - half, by = Math.round(y(Math.max(b.o, b.c))), bw = half * 2 + 1;
+          const bx = Math.round(x(i)) - half, by = Math.round(Math.min(y(b.o), y(b.c))), bw = half * 2 + 1;
           const bh = Math.max(outlined ? 3 : 2, Math.round(Math.abs(y(b.o) - y(b.c))));
           return (
-            <g key={b.t} shapeRendering="crispEdges" className={b.c >= b.o ? "stroke-long fill-long" : "stroke-short fill-short"}>
-              <rect x={Math.round(x(i))} y={Math.round(y(b.h))} width={1} height={Math.max(1, Math.round(y(b.l)) - Math.round(y(b.h)))} stroke="none" className={outlined ? "fill-candle-edge" : undefined} />
+            <g key={b.t} shapeRendering="crispEdges" className={invert ? (b.c >= b.o ? INVERT_CANDLE.up : INVERT_CANDLE.down) : b.c >= b.o ? "stroke-long fill-long" : "stroke-short fill-short"}>
+              <rect x={Math.round(x(i))} y={Math.round(Math.min(y(b.h), y(b.l)))} width={1} height={Math.max(1, Math.abs(Math.round(y(b.l)) - Math.round(y(b.h))))} stroke="none" className={outlined ? "fill-candle-edge" : undefined} />
               <rect x={bx} y={by} width={bw} height={bh} stroke="none" className={outlined ? "fill-candle-edge" : undefined} data-edge={outlined || undefined} />
               {outlined && <rect x={bx + 1} y={by + 1} width={bw - 2} height={bh - 2} stroke="none" />}
             </g>
           );
         })}
         <g clipPath={`url(#${clip})`} fill="none" strokeLinejoin="round" strokeLinecap="round" shapeRendering="geometricPrecision">
-          <path d={path((b) => b.vwap)} strokeWidth={1.5} strokeDasharray="7 5" className="stroke-vwap" />
-          <path d={path((b) => b.e21)} strokeWidth={1.5} className="stroke-ema-21" />
-          <path d={path((b) => b.e8)} strokeWidth={2} className="stroke-ema-8" />
+          <path d={path((b) => b.vwap)} strokeWidth={invert ? 2 : 1.5} strokeDasharray="7 5" className="stroke-vwap" />
+          <path d={path((b) => b.e21)} strokeWidth={invert ? 2 : 1.5} className="stroke-ema-21" />
+          <path d={path((b) => b.e8)} strokeWidth={invert ? 2.5 : 2} className="stroke-ema-8" />
         </g>
-        <text x={x(hi_i)} y={Math.max(10, y(dayHigh) - 5)} textAnchor="middle" className="fill-muted-foreground text-[10px] font-bold">HOD</text>
-        <text x={x(lo_i)} y={Math.min(H - 2, y(dayLow) + 13)} textAnchor="middle" className="fill-muted-foreground text-[10px] font-bold">LOD</text>
+        <text x={x(hi_i)} y={invert ? Math.min(H - 2, y(dayHigh) + 13) : Math.max(10, y(dayHigh) - 5)} textAnchor="middle" className="fill-muted-foreground text-[10px] font-bold">HOD</text>
+        <text x={x(lo_i)} y={invert ? Math.max(10, y(dayLow) - 5) : Math.min(H - 2, y(dayLow) + 13)} textAnchor="middle" className="fill-muted-foreground text-[10px] font-bold">LOD</text>
         {marks.map((m) => (
           <g key={m.id} data-entry={m.up ? "LONG" : "SHORT"} className={m.up ? "fill-long stroke-long" : "fill-short stroke-short"}>
             <circle cx={m.cx} cy={y(m.entry)} r={4.5} strokeWidth={2} className="fill-chart-surface" />
@@ -1659,6 +1674,7 @@ function LevelsChart({ a, extra, dark, bg, onBg }: { a: Analysis; extra?: Analys
         <div role="group" aria-label={`${a.symbol} chart zoom and pan`} className="flex flex-wrap items-center gap-1">
           <button type="button" disabled={!drawn} aria-pressed={zoomOn} title={zoomOn ? "Lock the chart where it is" : "Unlock to zoom and pan this chart"} onClick={() => setZoomOn((on) => !on)} className={`${tool} ${zoomOn ? "border-brand bg-brand text-on-brand hover:text-on-brand" : ""}`}>{zoomOn ? "Zoom on" : "Zoom locked"}</button>
           <ChartBackgroundPicker value={bg} onChange={onBg} toolClass={tool} />
+          <ChartInvertButton on={invert} onToggle={flipInvert} toolClass={`${tool} w-8 px-0!`} />
           {zoomOn && <>
             <button type="button" className={tool} aria-label="Move chart earlier" title="Earlier" disabled={!zoomed || view.startIndex <= def.startIndex + 1e-6} onClick={() => move(panView(view, def, -Math.max(1, span * 0.25)))}>‹</button>
             <button type="button" className={tool} aria-label="Zoom chart out" title="Zoom out" disabled={!zoomed} onClick={() => move(zoomView(view, def, 1 / 1.5))}>−</button>

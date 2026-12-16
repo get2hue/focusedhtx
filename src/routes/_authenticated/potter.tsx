@@ -4,6 +4,8 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { dataDate, type DataDate } from "@/lib/data-date";
 import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme, useCrispBox, PageMenu } from "@/components/PageChrome";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
+import { ChartInvertButton } from "@/components/ChartInvertButton";
+import { INVERT_BG, INVERT_CANDLE, invertY, useChartInvert } from "@/lib/chart-invert";
 import { chartBackground, DEFAULT_CHART_BG, isChartBg, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
 import { BATCH, loadHalfHour, loadHourly, loadMonthly, preload } from "@/lib/potter/data";
 import { aggregate, entryDistancePct, HOURLY_TFS, rankSignals, regimeOf, scanTicker, signalsToCsv, withHalfHours, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
@@ -539,8 +541,11 @@ function SignalCard({ s, dark, bg, onBg, colour = false }: { s: Signal; dark: bo
 const MemoSignalCard = memo(SignalCard);
 
 /** The box, cost basis, trigger, stop and targets drawn over the candles. */
-function BoxChart({ s, dark, bg, onBg }: { s: Signal; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void }) {
+function BoxChart({ s, dark, bg: pickedBg, onBg }: { s: Signal; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void }) {
   const [holder, W, snap] = useCrispBox<HTMLDivElement>(600);
+  // The invert icon: every Potter chart upside down on black, candle colours swapped (the same switch as Combined).
+  const [invert, flipInvert] = useChartInvert("potter.invert");
+  const bg = invert ? INVERT_BG : pickedBg;
   const { toneCls, surface } = chartBackground(bg);
   const outlined = outlinedCandles(dark, bg);
   const H = 340, padR = 80, padY = 24;
@@ -559,7 +564,7 @@ function BoxChart({ s, dark, bg, onBg }: { s: Signal; dark: boolean; bg: ChartBg
   const visibleLines = lines.filter((l) => l.p >= candleLo - margin && l.p <= candleHi + margin);
   const all = [candleLo, candleHi, ...visibleLines.map((l) => l.p)];
   const lo = Math.min(...all), hi = Math.max(...all);
-  const y = (p: number) => padY + ((hi - p) / (hi - lo || 1)) * (H - 2 * padY);
+  const y = (p: number) => padY + invertY(invert, lo, hi, p) * (H - 2 * padY);
   const step = (W - padR) / bars.length;
   const x = (i: number) => (i + 0.5) * step;
   const boxX = Math.max(0, s.box.startI - start) * step;
@@ -570,19 +575,19 @@ function BoxChart({ s, dark, bg, onBg }: { s: Signal; dark: boolean; bg: ChartBg
   return (
     <div className="grid min-w-0 gap-1.5">
     <div ref={holder} className="min-w-0 overflow-hidden">
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface }} className={`block rounded-md bg-chart-surface ${toneCls}`} role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with ${s.topTouches} bounces on the top and ${s.floorTouches} on the floor, cost basis, trigger, stop and targets${s.spaceEnd != null ? `; untouched empty space ${s.spaceSide} the box to ${price(s.spaceEnd)}` : ""}`}>
+      <svg data-inverted={invert || undefined} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface }} className={`block rounded-md bg-chart-surface ${toneCls}`} role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with ${s.topTouches} bounces on the top and ${s.floorTouches} on the floor, cost basis, trigger, stop and targets${s.spaceEnd != null ? `; untouched empty space ${s.spaceSide} the box to ${price(s.spaceEnd)}` : ""}`}>
       {/* The untouched empty space beyond the wall: the destination, shaded from the wall to where the move began. */}
       {s.spaceEnd != null && (
         <rect x={0} width={W - padR} y={Math.round(Math.min(y(s.spaceEnd), y(s.spaceSide === "above" ? s.top : s.floor)))} height={Math.max(1, Math.round(Math.abs(y(s.spaceEnd) - y(s.spaceSide === "above" ? s.top : s.floor))))} className="fill-brand/10" />
       )}
-      <rect x={Math.round(boxX) + 0.5} y={Math.round(y(s.top)) + 0.5} width={Math.round(W - padR - boxX) - 1} height={Math.max(1, Math.round(y(s.floor) - y(s.top)))} className="fill-foreground/5 stroke-foreground/60" strokeWidth={1} />
+      <rect x={Math.round(boxX) + 0.5} y={Math.round(Math.min(y(s.top), y(s.floor))) + 0.5} width={Math.round(W - padR - boxX) - 1} height={Math.max(1, Math.round(Math.abs(y(s.floor) - y(s.top))))} className="fill-foreground/5 stroke-foreground/60" strokeWidth={1} />
       <line x1={boxX} x2={W - padR} y1={Math.round(y(s.cb)) + 0.5} y2={Math.round(y(s.cb)) + 0.5} className="stroke-foreground" strokeWidth={1} strokeDasharray="5 4" shapeRendering="crispEdges" />
       {bars.map((b, i) => {
         const up = b.c >= b.o, half = Math.max(1, Math.round(step * 0.32));
-        const bx = Math.round(x(i)) - half, by = Math.round(y(Math.max(b.o, b.c))), bw = half * 2 + 1;
+        const bx = Math.round(x(i)) - half, by = Math.round(Math.min(y(b.o), y(b.c))), bw = half * 2 + 1;
         const bh = Math.max(outlined ? 3 : 1, Math.round(Math.abs(y(b.o) - y(b.c))));
         return (
-          <g key={b.t} className={up ? "stroke-long fill-long" : "stroke-short fill-short"}>
+          <g key={b.t} className={invert ? (up ? INVERT_CANDLE.up : INVERT_CANDLE.down) : up ? "stroke-long fill-long" : "stroke-short fill-short"}>
             <line x1={Math.round(x(i)) + 0.5} x2={Math.round(x(i)) + 0.5} y1={Math.round(y(b.h))} y2={Math.round(y(b.l))} strokeWidth={1} shapeRendering="crispEdges" className={outlined ? "stroke-candle-edge" : undefined} />
             <rect x={bx} y={by} width={bw} height={bh} stroke="none" shapeRendering="crispEdges" className={outlined ? "fill-candle-edge" : undefined} data-edge={outlined || undefined} />
             {outlined && <rect x={bx + 1} y={by + 1} width={bw - 2} height={bh - 2} stroke="none" shapeRendering="crispEdges" />}
@@ -599,7 +604,7 @@ function BoxChart({ s, dark, bg, onBg }: { s: Signal; dark: boolean; bg: ChartBg
       {(["H", "L"] as const).flatMap((kind) => s.box.contacts.filter((c) => c.kind === kind).map((c, n) => ({ ...c, n: n + 1 }))).filter((c) => c.i >= start).map((c) => (
         <g key={`${c.kind}${c.n}`} className="fill-brand stroke-background">
           <circle cx={x(c.i - start)} cy={y(c.price)} r={3.5} strokeWidth={1} />
-          <text x={x(c.i - start)} y={y(c.price) + (c.kind === "H" ? -7 : 13)} textAnchor="middle" stroke="none" className="text-[12px] font-bold">{c.n}</text>
+          <text x={x(c.i - start)} y={y(c.price) + ((c.kind === "H") !== invert ? -7 : 13)} textAnchor="middle" stroke="none" className="text-[12px] font-bold">{c.n}</text>
         </g>
       ))}
       {visibleLines.map((l) => (
@@ -611,7 +616,7 @@ function BoxChart({ s, dark, bg, onBg }: { s: Signal; dark: boolean; bg: ChartBg
       <rect data-frame x={0.5} y={0.5} width={W - 1} height={H - 1} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />
     </svg>
     </div>
-    <div className="flex justify-end"><ChartBackgroundPicker value={bg} onChange={onBg} /></div>
+    <div className="flex items-center justify-end gap-1"><ChartBackgroundPicker value={bg} onChange={onBg} /><ChartInvertButton on={invert} onToggle={flipInvert} /></div>
     </div>
   );
 }

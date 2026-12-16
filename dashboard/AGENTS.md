@@ -38,3 +38,4 @@
 - Focused: countdown in the header, red at 30 seconds and normal again on the next 15m countdown; ticker watermark behind marks at 0.07 alpha. Why: user choice.
 - `#toolsFoldBtn` (shown at ≤899px, `settings.toolsFolded`) folds the whole `.all-head` section, count line included, to a slim arrow. Why: the user wants the first card at the top on a phone.
 - Candle bodies take 0.56 of their slot, at most 18px (`bodyWidth`); folded-card chart height is 320px, open 294px. Why: the user found the candles fat and the chart short.
+- Timeframe tabs read `15` / `5` / `2` (full name in `aria-label`); the sort row's count line is short (`SORT_TEXT`), one line, with `#toolsFoldBtn` at the far right and the tools on the line below at ≤899px. Why: the user's wording and layout fix.

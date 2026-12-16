@@ -1,4 +1,3 @@
-import type { CSSProperties } from "react";
 // One crisp candle chart for the FoELYDPot page. The candles set the price scale, so they stay long;
 // a level far from them is left off the drawing (the page lists its value under the chart).
 // It starts locked on all its candles; unlocked, it zooms and pans inside them and the price scale
@@ -6,6 +5,7 @@ import type { CSSProperties } from "react";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { FlipVertical2, Minus, MousePointer2, Square, Trash2 } from "lucide-react";
 import { DRAW_COLORS, slotAtTime, timeAtSlot, type CrossStore, type Drawing, type DrawTool } from "@/lib/chart-cross";
+import { INVERT_LINES } from "@/lib/chart-invert";
 import { useCrispBox } from "@/components/PageChrome";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
 import { chartBackground, DEFAULT_CHART_BG, type ChartBgId } from "@/lib/chart-bg";
@@ -24,9 +24,6 @@ const px = (n: number) => (n >= 1000 ? n.toFixed(1) : n.toFixed(2));
 const TOOL = "h-7 min-w-7 rounded-full border border-border bg-muted px-2.5 text-[12.5px] font-semibold text-muted-foreground hover:text-foreground disabled:opacity-40";
 /** Icon tools are round and narrow, so the whole row fits one line under a chart. */
 const ICON = `${TOOL} w-7 px-0!`;
-
-// Upside down on black: the moving averages keep their hues but go bright, so they stand clear of the background.
-const INVERT_LINES = { "--ema-13": "oklch(0.9 0.17 85)", "--ema-48": "oklch(0.84 0.19 316)", "--ema-200": "oklch(0.82 0.18 35)", "--ema-8": "oklch(0.78 0.16 250)", "--ema-21": "oklch(0.84 0.19 305)", "--vwap": "oklch(0.86 0.19 350)" } as CSSProperties;
 
 export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], levels = [], marks = [], zones = [], zonesOn = false, onZones, bg = DEFAULT_CHART_BG, onBg, box, empty, height, outline = false, cross, invert, draw }: {
   title: string; /** Short name for the zoom controls, e.g. "SPY Focused". */ name: string; /** A new ticker returns the chart to its locked whole view. */ viewKey: string; /** Candle size: changing it keeps the same relative zoom and position. */ timeframe: number;

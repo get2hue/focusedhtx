@@ -278,3 +278,9 @@
 - [x] Combined: inverted chart and candles are sharp like the normal chart
 - [x] Combined: when inverted, the entry alerts on the chart match the original alert
 - [x] Combined: brighter, higher-contrast EMA lines on the inverted chart
+- [x] Focused: timeframe switch reads just 15, 5 and 2
+- [x] Invert icon on the Focused, Potter and Matty charts, same look and behaviour as Combined
+- [x] Focused: fix the scaling issue in the user's picture, shorter wording, arrow on the far right
+- [x] EllyD: invert icon on its chart, same as Combined
+- [x] EllyD: the marked section is not populating — find why and fix
+- [x] EllyD: New day switch does nothing and the list is not sorted by the picked criteria
