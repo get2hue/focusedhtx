@@ -1515,7 +1515,7 @@ function LevelsChart({ a, extra, dark, bg: pickedBg, onBg }: { a: Analysis; extr
   const [invert, flipInvert] = useChartInvert("ellyd.invert");
   const bg = invert ? INVERT_BG : pickedBg;
   const { toneCls, surface } = chartBackground(bg);
-  const outlined = outlinedCandles(dark, bg);
+  const outlined = invert || outlinedCandles(dark, bg);
   const [W, setW] = useState(900);
   // The page can leave the chart a fraction of a screen pixel off the grid (1.5px borders above it), which
   // smears every candle edge. `nudge` shifts the drawing back onto whole screen pixels.
@@ -1648,9 +1648,9 @@ function LevelsChart({ a, extra, dark, bg: pickedBg, onBg }: { a: Analysis; extr
           );
         })}
         <g clipPath={`url(#${clip})`} fill="none" strokeLinejoin="round" strokeLinecap="round" shapeRendering="geometricPrecision">
-          <path d={path((b) => b.vwap)} strokeWidth={invert ? 2 : 1.5} strokeDasharray="7 5" className="stroke-vwap" />
-          <path d={path((b) => b.e21)} strokeWidth={invert ? 2 : 1.5} className="stroke-ema-21" />
-          <path d={path((b) => b.e8)} strokeWidth={invert ? 2.5 : 2} className="stroke-ema-8" />
+          <path d={path((b) => b.vwap)} strokeWidth={1.5} strokeDasharray="7 5" className="stroke-vwap" />
+          <path d={path((b) => b.e21)} strokeWidth={1.5} className="stroke-ema-21" />
+          <path d={path((b) => b.e8)} strokeWidth={2} className="stroke-ema-8" />
         </g>
         <text x={x(hi_i)} y={invert ? Math.min(H - 2, y(dayHigh) + 13) : Math.max(10, y(dayHigh) - 5)} textAnchor="middle" className="fill-muted-foreground text-[10px] font-bold">HOD</text>
         <text x={x(lo_i)} y={invert ? Math.max(10, y(dayLow) - 5) : Math.min(H - 2, y(dayLow) + 13)} textAnchor="middle" className="fill-muted-foreground text-[10px] font-bold">LOD</text>

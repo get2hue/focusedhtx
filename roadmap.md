@@ -284,3 +284,4 @@
 - [x] EllyD: invert icon on its chart, same as Combined
 - [x] EllyD: the marked section is not populating — find why and fix
 - [x] EllyD: New day switch does nothing and the list is not sorted by the picked criteria
+- [x] Inverted charts and candles look blurry on every page — make them crisp

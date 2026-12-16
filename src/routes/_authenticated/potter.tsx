@@ -5,7 +5,7 @@ import { dataDate, type DataDate } from "@/lib/data-date";
 import { BackToTop, BriefNotice, NowTag, PageSelect, SideTag, ThemeBulb, usePageTheme, useCrispBox, PageMenu } from "@/components/PageChrome";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
 import { ChartInvertButton } from "@/components/ChartInvertButton";
-import { INVERT_BG, INVERT_CANDLE, invertY, useChartInvert } from "@/lib/chart-invert";
+import { INVERT_BG, INVERT_CANDLE, INVERT_LINES, invertY, useChartInvert } from "@/lib/chart-invert";
 import { chartBackground, DEFAULT_CHART_BG, isChartBg, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
 import { BATCH, loadHalfHour, loadHourly, loadMonthly, preload } from "@/lib/potter/data";
 import { aggregate, entryDistancePct, HOURLY_TFS, rankSignals, regimeOf, scanTicker, signalsToCsv, withHalfHours, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
@@ -547,7 +547,7 @@ function BoxChart({ s, dark, bg: pickedBg, onBg }: { s: Signal; dark: boolean; b
   const [invert, flipInvert] = useChartInvert("potter.invert");
   const bg = invert ? INVERT_BG : pickedBg;
   const { toneCls, surface } = chartBackground(bg);
-  const outlined = outlinedCandles(dark, bg);
+  const outlined = invert || outlinedCandles(dark, bg);
   const H = 340, padR = 80, padY = 24;
   const imp = s.box.impulse;
   const start = Math.max(0, Math.min((imp ? Math.min(imp.fromI, s.box.startI) : s.box.startI) - 4, s.bars.length - 40));
@@ -575,7 +575,7 @@ function BoxChart({ s, dark, bg: pickedBg, onBg }: { s: Signal; dark: boolean; b
   return (
     <div className="grid min-w-0 gap-1.5">
     <div ref={holder} className="min-w-0 overflow-hidden">
-      <svg data-inverted={invert || undefined} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface }} className={`block rounded-md bg-chart-surface ${toneCls}`} role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with ${s.topTouches} bounces on the top and ${s.floorTouches} on the floor, cost basis, trigger, stop and targets${s.spaceEnd != null ? `; untouched empty space ${s.spaceSide} the box to ${price(s.spaceEnd)}` : ""}`}>
+      <svg data-inverted={invert || undefined} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface, ...(invert ? INVERT_LINES : null) }} className={`block rounded-md bg-chart-surface ${toneCls}`} role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with ${s.topTouches} bounces on the top and ${s.floorTouches} on the floor, cost basis, trigger, stop and targets${s.spaceEnd != null ? `; untouched empty space ${s.spaceSide} the box to ${price(s.spaceEnd)}` : ""}`}>
       {/* The untouched empty space beyond the wall: the destination, shaded from the wall to where the move began. */}
       {s.spaceEnd != null && (
         <rect x={0} width={W - padR} y={Math.round(Math.min(y(s.spaceEnd), y(s.spaceSide === "above" ? s.top : s.floor)))} height={Math.max(1, Math.round(Math.abs(y(s.spaceEnd) - y(s.spaceSide === "above" ? s.top : s.floor))))} className="fill-brand/10" />

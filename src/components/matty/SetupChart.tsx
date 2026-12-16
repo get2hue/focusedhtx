@@ -2,7 +2,7 @@ import { useCrispBox } from "@/components/PageChrome";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
 import { ChartInvertButton } from "@/components/ChartInvertButton";
 import { chartBackground, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
-import { INVERT_BG, INVERT_CANDLE, invertY, useChartInvert } from "@/lib/chart-invert";
+import { INVERT_BG, INVERT_CANDLE, INVERT_LINES, invertY, useChartInvert } from "@/lib/chart-invert";
 import { CHART, chartFrame, spreadLabels } from "@/lib/matty/chart-scale";
 import { TF_NAME, type Level, type Setup, type Signal } from "@/lib/matty/engine";
 import { entryAt, price } from "./shared";
@@ -19,7 +19,7 @@ export function SetupChart({ s, now, levels, dark, bg: pickedBg, onBg, height = 
   const [invert, flipInvert] = useChartInvert("matty.invert");
   const bg = invert ? INVERT_BG : pickedBg;
   const { toneCls, surface } = chartBackground(bg);
-  const outlined = outlinedCandles(dark, bg);
+  const outlined = invert || outlinedCandles(dark, bg);
   const bars = s.bars;
   if (bars.length < 2) return <p style={surface} className={`grid h-40 place-items-center rounded-md border border-chart-frame bg-chart-surface text-[13px] text-muted-foreground ${toneCls}`}>No candles for this setup yet.</p>;
   const H = height, padR = 78, padTop = 16, padBottom = 20;
@@ -53,7 +53,7 @@ export function SetupChart({ s, now, levels, dark, bg: pickedBg, onBg, height = 
   return (
     <figure className="grid min-w-0 gap-1.5">
       <div ref={holder} className="min-w-0 overflow-hidden">
-        <svg data-testid="setup-chart" data-inverted={invert || undefined} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface }} className={`block rounded-md bg-chart-surface ${toneCls}`} role="img" aria-label={`${s.ticker} ${TF_NAME[s.chartTf]} candles with the ${ZONE_WORD[s.setup].toLowerCase()}, the major levels, entry, stop and targets`}>
+        <svg data-testid="setup-chart" data-inverted={invert || undefined} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface, ...(invert ? INVERT_LINES : null) }} className={`block rounded-md bg-chart-surface ${toneCls}`} role="img" aria-label={`${s.ticker} ${TF_NAME[s.chartTf]} candles with the ${ZONE_WORD[s.setup].toLowerCase()}, the major levels, entry, stop and targets`}>
           {impFrom >= 0 && impTo >= impFrom && <>
             <rect data-mark="impulse" x={Math.round(impFrom * step)} y={0} width={Math.max(3, Math.round((impTo - impFrom + 1) * step))} height={H - padBottom} className="fill-brand/10" />
             <text x={Math.min(plotW - 96, Math.round(impFrom * step) + 3)} y={11} className="fill-brand text-[10px] font-bold">Huge candle to fade</text>

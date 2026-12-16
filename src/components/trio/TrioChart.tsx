@@ -25,7 +25,7 @@ const TOOL = "h-7 min-w-7 rounded-full border border-border bg-muted px-2.5 text
 /** Icon tools are round and narrow, so the whole row fits one line under a chart. */
 const ICON = `${TOOL} w-7 px-0!`;
 
-export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], levels = [], marks = [], zones = [], zonesOn = false, onZones, bg = DEFAULT_CHART_BG, onBg, box, empty, height, outline = false, cross, invert, draw }: {
+export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], levels = [], marks = [], zones = [], zonesOn = false, onZones, bg = DEFAULT_CHART_BG, onBg, box, empty, height, outline: outlineProp = false, cross, invert, draw }: {
   title: string; /** Short name for the zoom controls, e.g. "SPY Focused". */ name: string; /** A new ticker returns the chart to its locked whole view. */ viewKey: string; /** Candle size: changing it keeps the same relative zoom and position. */ timeframe: number;
   bars: ChartBarLike[]; lines?: ChartLine[]; levels?: ChartLevel[]; marks?: ChartMark[]; zones?: ChartZone[]; /** The zones switch: shown under the chart when `onZones` is given. */ zonesOn?: boolean; onZones?: (() => void) | undefined; /** The bulb: the chart background picked for the page's charts (inside the frame only); shown when `onBg` is given. */ bg?: ChartBgId; onBg?: ((id: ChartBgId) => void) | undefined; box?: ChartBox | undefined; empty: string; /** Chart height in pixels (the page sets it by how many charts share the line). */ height?: number; /** Candle borders and wicks in the outline colour (the Focused chart). */ outline?: boolean;
   /** Drawing tools, offered while the shared pointer is on: a ray or a rectangle drawn on one chart shows on the ticker's other charts at the same time and price. */ draw?: { tool: DrawTool | null; onTool: (tool: DrawTool | null) => void; color: string; onColor: (color: string) => void; items: Drawing[]; onAdd: (d: Drawing) => void; /** The drawing picked by a click: the bin and the colour row act on it alone. */ picked: string | null; onPick: (id: string | null) => void; onRemove: (id: string) => void } | undefined;
@@ -73,6 +73,8 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
   const [lo, hi] = stretchRange(Math.min(...all), Math.max(...all), stretch);
   const plotH = H - padT - axis - 10;
   const flip = !!invert?.on;
+  // Upside down, every candle is outlined (in white, from INVERT_LINES) so its edges read as sharply as on a light chart.
+  const outline = outlineProp || flip;
   // Inverted, the scale runs the other way: every line, zone, box and tag follows from this one mapping.
   const y = (p: number) => padT + ((flip ? p - lo : hi - p) / (hi - lo || 1)) * plotH;
   // Upside down on black the candles take solid, saturated colours: the page's soft tones read as blurred there.
@@ -185,7 +187,7 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
             </g>
           )))}
           <g fill="none" strokeLinejoin="round" strokeLinecap="round">
-            {lines.map((l) => <path key={l.key} d={path(l.values)} strokeWidth={(l.width ?? 1.5) + (flip ? 0.5 : 0)} strokeDasharray={l.dash ?? ""} className={l.cls} />)}
+            {lines.map((l) => <path key={l.key} d={path(l.values)} strokeWidth={l.width ?? 1.5} strokeDasharray={l.dash ?? ""} className={l.cls} />)}
           </g>
           {box?.contacts.filter((c) => c.i >= 0).map((c, n) => <circle key={`${c.kind}${n}`} cx={x(c.i)} cy={y(c.price)} r={3} strokeWidth={1} className="fill-brand stroke-background" />)}
           {marks.map((m) => {
