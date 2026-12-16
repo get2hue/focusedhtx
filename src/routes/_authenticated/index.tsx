@@ -2,9 +2,25 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { dashboardHtmlQuery } from "@/lib/dashboard.query";
+import { useSessionLog, type Observed } from "@/hooks/use-session-log";
+
+/** What the dashboard reports for the session review: its entries for today, checked field by field before they are kept. */
+function readEntries(list: unknown): Observed[] {
+  if (!Array.isArray(list)) return [];
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  return list.slice(0, 2000).flatMap((raw: unknown): Observed[] => {
+    if (!raw || typeof raw !== "object") return [];
+    const e = raw as Record<string, unknown>, firedAt = num(e["firedAt"]), dir = e["dir"], result = e["result"];
+    if (typeof e["key"] !== "string" || typeof e["symbol"] !== "string" || typeof e["day"] !== "string" || firedAt == null || (dir !== "LONG" && dir !== "SHORT")) return [];
+    return [{
+      key: e["key"].slice(0, 80), symbol: e["symbol"].slice(0, 16), dir, setup: typeof e["setup"] === "string" ? e["setup"].slice(0, 60) : "", tf: typeof e["tf"] === "string" ? e["tf"].slice(0, 12) : "",
+      day: e["day"], firedAt, entry: num(e["entry"]), stop: num(e["stop"]), target: num(e["target"]), result: result === "WIN" || result === "LOSS" ? result : "OPEN",
+    }];
+  });
+}
 
 /** Pages the dashboard's own page picker may open. */
-const PAGE_PATHS = { calculator: "/calculator", ellyd: "/ellyd", potter: "/potter", matty: "/matty", foelydpot: "/foelydpot", account: "/account" } as const;
+const PAGE_PATHS = { calculator: "/calculator", ellyd: "/ellyd", potter: "/potter", matty: "/matty", foelydpot: "/foelydpot", review: "/review", account: "/account" } as const;
 const isPage = (v: unknown): v is keyof typeof PAGE_PATHS => typeof v === "string" && Object.hasOwn(PAGE_PATHS, v);
 
 const TITLE = "Focused Live Dashboard — SPY · QQQ · IWM";
@@ -33,6 +49,14 @@ function Index() {
     refetchInterval: 120_000,
     refetchOnWindowFocus: true,
   });
+  // The dashboard reports its entries here (it has no sign-in of its own); the session review keeps when each was first shown.
+  const [entries, setEntries] = useState<Observed[]>([]);
+  useEffect(() => {
+    const w = window as unknown as { __sessionLog?: (list: unknown) => void };
+    w.__sessionLog = (list) => setEntries(readEntries(list));
+    return () => { delete w.__sessionLog; };
+  }, []);
+  useSessionLog("focused", entries, true);
   // The dashboard's page picker asks this page to switch, so the next page opens without a full reload.
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {

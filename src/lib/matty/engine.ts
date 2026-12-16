@@ -129,6 +129,8 @@ export const thinInPath = (thin: Zone[], from: number, to: number) => thin.some(
 // ---- signals ----
 export type Setup = "Box" | "Gap Fill" | "Get Money" | "Blind Man";
 export const SETUPS: Setup[] = ["Box", "Gap Fill", "Get Money", "Blind Man"];
+/** The setups the scan produces with the timeframes in use: Gap Fill is a 15-minute setup. */
+export const ACTIVE_SETUPS: Setup[] = SETUPS.filter((x) => x !== "Gap Fill" || MATTY_CONFIG.setupTfs.includes("15m"));
 export type Status = "TRIGGERED" | "READY" | "WATCH";
 export type Side = "Calls" | "Puts";
 export type Flow = "Yes" | "No" | "Unavailable";
@@ -466,12 +468,14 @@ export function scanTicker(ticker: string, dailyRaw: Bar[], hourlyRaw: Bar[], m5
   const m5 = closedAt(withEnd(regular(m5Raw), 300), now), m15 = closedAt(to15m(m5), now);
   // A fresher quote than the candle feeds (the page's one-minute refresh) is the price; candles still decide every close.
   const live = liveNow != null && Number.isFinite(liveNow) ? liveNow : latestPrice(dailyRaw, hourlyRaw, m5Raw);
-  const levels = mergeLevels([...findLevels(w, "W", cfg), ...findLevels(d, "D", cfg), ...findLevels(h4, "4H", cfg), ...findLevels(h1, "1H", cfg)]);
+  const on = (tf: "1H" | "15m") => cfg.setupTfs.includes(tf);
+  const levels = mergeLevels([...findLevels(w, "W", cfg), ...findLevels(d, "D", cfg), ...findLevels(h4, "4H", cfg), ...(on("1H") ? findLevels(h1, "1H", cfg) : [])]);
   const thin = thinZones(d, cfg);
   const signals = [
-    boxSignal(ticker, "D", d, live, m15, levels, thin, cfg), boxSignal(ticker, "4H", h4, live, m15, levels, thin, cfg), boxSignal(ticker, "1H", h1, live, m15, levels, thin, cfg),
-    gapSignal(ticker, dAll, m15, live, thin, cfg),
-    getMoneySignal(ticker, "W", w, d, h1, "1H", live, thin, cfg) ?? getMoneySignal(ticker, "D", d, d, h1, "1H", live, thin, cfg),
+    boxSignal(ticker, "D", d, live, m15, levels, thin, cfg), boxSignal(ticker, "4H", h4, live, m15, levels, thin, cfg), on("1H") ? boxSignal(ticker, "1H", h1, live, m15, levels, thin, cfg) : null,
+    on("15m") ? gapSignal(ticker, dAll, m15, live, thin, cfg) : null,
+    // The fade is confirmed on the lowest timeframe in use: the 4H close once the 1H is out.
+    ...[on("1H") ? ([h1, "1H"] as const) : ([h4, "4H"] as const)].map(([confirm, tf]) => getMoneySignal(ticker, "W", w, d, confirm, tf, live, thin, cfg) ?? getMoneySignal(ticker, "D", d, d, confirm, tf, live, thin, cfg)),
     blindManSignal(ticker, levels, m5, live, atr(d, cfg.atrPeriod), thin, cfg),
   ].filter((s): s is Signal => s !== null);
   noChase(signals, live);

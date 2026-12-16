@@ -4,7 +4,7 @@ import { TF_NAME, type ScanResult, type Signal, type Tf } from "./engine";
 /** Display only: where a ticker sits in its box and what the playbook waits for. Never changes a signal. */
 export type Zone = "OUT_UP" | "AT_TOP" | "ABOVE_CB" | "AT_CB" | "BELOW_CB" | "AT_FLOOR" | "OUT_DOWN" | "NONE";
 export const MAP_GROUPS = [
-  ["LINE", "At a line", "The next close decides"],
+  ["LINE", "At the top or floor", "The next close decides"],
   ["UP", "Above cost basis", "Buyers in control, top is next"],
   ["DOWN", "Below cost basis", "Sellers in control, floor is next"],
   ["OUT", "Outside the box", "In empty space, heading for the next box"],
@@ -30,7 +30,8 @@ export type BoxRead = {
 };
 
 const fmt = (n: number) => n.toFixed(2);
-const groupOf = (z: Zone): MapGroup => z === "NONE" ? "NONE" : z === "OUT_UP" || z === "OUT_DOWN" ? "OUT" : z === "ABOVE_CB" ? "UP" : z === "BELOW_CB" ? "DOWN" : "LINE";
+/** Above / below cost basis hold every ticker inside its box on that side, a ticker sitting on cost basis included; only the top and the floor are "at a line". */
+const groupOf = (z: Zone, above: boolean): MapGroup => z === "NONE" ? "NONE" : z === "OUT_UP" || z === "OUT_DOWN" ? "OUT" : z === "AT_TOP" || z === "AT_FLOOR" ? "LINE" : above ? "UP" : "DOWN";
 
 export function boxRead(r: ScanResult, tf: Tf, stackTfs: readonly Tf[], cfg: PotterConfig = POTTER_CONFIG): BoxRead {
   const live = r.summary.price, d = r.byTf.find((x) => x.tf === tf), b = d?.box ?? null, name = TF_NAME[tf];
@@ -43,7 +44,9 @@ export function boxRead(r: ScanResult, tf: Tf, stackTfs: readonly Tf[], cfg: Pot
     return { ...base, zone: "NONE", group: "NONE", top: null, cb: null, floor: null, at: null, line: null, topTouches: 0, floorTouches: 0, clean: false, agree: 0, plan: `No box on the ${name}: price has not bounced ${cfg.minContactsPerSide} times off a top and a floor. Nothing to trade here; check another timeframe.` };
   }
   const near = cfg.readyAtr * b.atr;
-  const zone: Zone = live > b.top + near ? "OUT_UP" : live < b.floor - near ? "OUT_DOWN" : Math.abs(live - b.top) <= near ? "AT_TOP" : Math.abs(live - b.floor) <= near ? "AT_FLOOR" : Math.abs(live - b.cb) <= near ? "AT_CB" : live >= b.cb ? "ABOVE_CB" : "BELOW_CB";
+  // Inside the box a wall's band is at most a fifth of the box, so a narrow box still has a middle on each side of cost basis.
+  const wall = Math.min(near, 0.2 * (b.top - b.floor));
+  const zone: Zone = live > b.top + near ? "OUT_UP" : live < b.floor - near ? "OUT_DOWN" : live >= b.top - wall ? "AT_TOP" : live <= b.floor + wall ? "AT_FLOOR" : Math.abs(live - b.cb) <= near ? "AT_CB" : live >= b.cb ? "ABOVE_CB" : "BELOW_CB";
   const lines = ([["top", b.top], ["cost basis", b.cb], ["floor", b.floor]] as const).map(([n, p]) => ({ name: n, price: p, pct: (Math.abs(p - live) / live) * 100 })).sort((x, y) => x.pct - y.pct);
   const mine: Lean = live >= b.cb ? "UP" : "DOWN";
   const tradable = d.state === "BOX";
@@ -54,9 +57,9 @@ export function boxRead(r: ScanResult, tf: Tf, stackTfs: readonly Tf[], cfg: Pot
     const t = d.signal.targets[0];
     plan = `${d.signal.reason}${t ? ` Target 1: ${fmt(t.price)} (${t.label})${d.signal.rr1 == null ? "" : `, ${d.signal.rr1} to 1`}.` : ""}`;
   } else if (zone === "OUT_UP" || zone === "OUT_DOWN") plan = `Already closed ${zone === "OUT_UP" ? `above the top ${fmt(b.top)}` : `below the floor ${fmt(b.floor)}`} and travelling; the entry has passed or the next box is too close. Wait for a pullback into the box or a new box.`;
-  else plan = `Inside the box with no setup. Wait for a ${name} close through cost basis ${fmt(b.cb)}.`;
+  else plan = `Inside the box with nothing to arm yet. Calls above ${fmt(b.top)}, puts below ${fmt(b.floor)}: the entry is a 1H close out through the level that faces untouched empty space.`;
   return {
-    ...base, zone, group: tradable ? groupOf(zone) : "NONE", top: b.top, cb: b.cb, floor: b.floor,
+    ...base, zone, group: tradable ? groupOf(zone, live >= b.cb) : "NONE", top: b.top, cb: b.cb, floor: b.floor,
     at: b.top > b.floor ? (live - b.floor) / (b.top - b.floor) : null, line: lines[0] ?? null,
     topTouches: b.topTouches, floorTouches: b.floorTouches, clean: b.quality === "CLEAN",
     agree: stack.filter((s) => s.lean === mine).length, plan,

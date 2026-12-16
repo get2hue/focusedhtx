@@ -1,5 +1,5 @@
 // Display helpers shared by the Matty page, its setup list and its detail panel. Display only.
-import { nextClose, tradeBrief, type Urgency } from "@/lib/matty/brief";
+import { nextClose, ranPast, tradeBrief, type Urgency } from "@/lib/matty/brief";
 import { TF_NAME, type Signal, type Tf } from "@/lib/matty/engine";
 
 export const price = (n: number | null) => (n == null || !Number.isFinite(n) ? "—" : n.toFixed(2));
@@ -9,7 +9,7 @@ export const clockET = (t: number) => new Date(t * 1000).toLocaleTimeString("en-
 /** What the board shows: entries about to happen first, then the ones that just fired; a fired setup whose move is under way is "moved", never an entry. */
 export type View = "READY" | "TRIGGERED" | "WATCH" | "MISSED";
 export const VIEW_WORD: Record<View, string> = { READY: "Coming up", TRIGGERED: "Just fired", WATCH: "Watch", MISSED: "Already moved" };
-export const viewOf = (s: Signal, now: number): View => (s.status !== "TRIGGERED" ? s.status : tradeBrief(s, now).urgency === "NOW" ? "TRIGGERED" : "MISSED");
+export const viewOf = (s: Signal, now: number): View => (s.status !== "TRIGGERED" ? (ranPast(s, now) ? "MISSED" : s.status) : tradeBrief(s, now).urgency === "NOW" ? "TRIGGERED" : "MISSED");
 
 export const URGENCY_TONE: Record<Urgency, string> = {
   NOW: "bg-brand text-on-brand", MOVING: "bg-ready text-background", LATE: "bg-foreground text-background",

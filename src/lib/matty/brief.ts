@@ -8,7 +8,19 @@ export const BRIEF = {
   early: 1 / 3,
   /** ...and above which most of the move is done: the playbook's "do not chase". */
   late: 2 / 3,
+  /** With no target level to measure against: percent past the entry level at which a setup that has not fired has already run. */
+  chasePct: 1,
 };
+
+/** A setup still waiting for its closing candle whose price has already run past the entry level: a third of the way to Target 1, or `chasePct` percent
+ *  with no target. The move has happened, so it is not an entry coming up. A sweep enters on the close back, so it never counts. */
+export function ranPast(s: Pick<Signal, "setup" | "status" | "side" | "trigger" | "t1">, now: number): boolean {
+  if (s.status !== "READY" || s.setup === "Blind Man" || !(s.trigger > 0)) return false;
+  const sign = s.side === "Calls" ? 1 : -1, past = sign * (now - s.trigger);
+  if (past <= 0) return false;
+  const span = s.t1 == null ? 0 : sign * (s.t1 - s.trigger);
+  return span > 0 ? past / span >= BRIEF.early : (past / s.trigger) * 100 >= BRIEF.chasePct;
+}
 
 /** What the trade is, in the playbook's own terms: the bet, and what ends it. */
 export const SETUP_BET: Record<Setup, { kind: string; bet: string; out: string }> = {
@@ -51,6 +63,7 @@ export function tradeBrief(s: Pick<Signal, "setup" | "status" | "side" | "trigge
   if (s.status === "READY") {
     // Sweeps enter on the close back, so "through" only means something for the three close-beyond setups.
     const through = s.setup !== "Blind Man" && sign * (now - s.trigger) > 0;
+    if (ranPast(s, now)) return { ...base, urgency: "LATE", word: "Already ran", why: "Price ran past the entry level before its candle closed. The move has happened; chasing it is one of the two loss patterns.", progress: null, sincePct: null };
     return through
       ? { ...base, urgency: "READY", word: "Breaking now", why: "Price is through the level inside a candle that has not closed. The entry is that close, not before.", progress: null, sincePct: null }
       : { ...base, urgency: "READY", word: "Get ready", why: "Price is at the level. The entry is the closing candle, not before.", progress: null, sincePct: null };
@@ -91,14 +104,14 @@ export function nextClose(tf: Tf, now: number): number | null {
 }
 
 /**
- * The entries that have not happened yet, best first: Ready setups only. One already through its level inside
- * the forming candle leads (its close is the entry), then those with a level to aim at, then the nearest to the
- * price that makes the entry, then the scanner's own ranking.
+ * The entries that have not happened yet, best first: Ready setups only, and none whose price has already run
+ * past its entry (`ranPast`). Those with a level to aim at lead, then the nearest to the price that makes the
+ * entry (so a stock sitting at its level comes before one that is running), then the scanner's own ranking.
  */
 export function rankUpcoming(signals: readonly Signal[], priceOf: (ticker: string) => number | undefined): Signal[] {
   const through = (s: Signal) => { const now = priceOf(s.ticker); return now != null && s.setup !== "Blind Man" && (s.side === "Calls" ? now > s.trigger : now < s.trigger); };
   // A sweep enters on the close back over the level's far edge; the others on a close beyond the trigger. Tenths of a percent, so near-ties keep the scanner's order.
   const away = (s: Signal) => { const now = priceOf(s.ticker), at = s.setup === "Blind Man" ? (s.side === "Calls" ? s.zoneHigh : s.zoneLow) : s.trigger; return now == null || !(now > 0) ? Infinity : Math.round((Math.abs(now - at) / now) * 1000); };
-  const ranked = rankSignals(signals.filter((s) => s.status === "READY")), place = new Map(ranked.map((s, i) => [s, i]));
-  return ranked.sort((a, b) => Number(through(b)) - Number(through(a)) || Number(b.t1 != null) - Number(a.t1 != null) || away(a) - away(b) || (place.get(a) ?? 0) - (place.get(b) ?? 0));
+  const ranked = rankSignals(signals.filter((s) => s.status === "READY" && !ranPast(s, priceOf(s.ticker) ?? s.trigger))), place = new Map(ranked.map((s, i) => [s, i]));
+  return ranked.sort((a, b) => Number(b.t1 != null) - Number(a.t1 != null) || away(a) - away(b) || Number(through(b)) - Number(through(a)) || (place.get(a) ?? 0) - (place.get(b) ?? 0));
 }

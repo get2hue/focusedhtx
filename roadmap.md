@@ -296,3 +296,11 @@
 - [x] EllyD after the close: today's results back in the three lanes (Enter now / Get ready / Trend starting), each sorted leaders first
 - [x] EllyD: setups seen after the close must be called live in the lanes (replayed 2026-12-16; live charts now go to the stocks closest to an entry)
 - [x] EllyD: track live lane calls, lane placement and end-of-day outcomes to measure missed entries
+
+## Dec 16 23:10
+- [x] Session review: track every session on Focused, EllyD, Potter and Matty; after each session find missed qualifying entries, recurring patterns, and suggest what to review or which logic to rewrite.
+- [x] Focused phone only: the section in image-62 starts folded.
+- [x] Potter: "Above cost basis" / "Below cost basis" filters do not work — fix.
+- [x] Potter: charts shown are low-quality setups — deep dive and rewrite the logic to the playbook (big move, empty space, consolidation in a box, call and put levels marked, enter when it confirms by firing); test against the playbook.
+- [x] Matty: remove the 15m and 1H timeframes from the logic and the page; higher timeframes only.
+- [x] Matty: the page shows stocks that have already moved a lot — find setups before the move; fix the logic and verify cheaply.

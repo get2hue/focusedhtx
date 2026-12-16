@@ -639,15 +639,15 @@ type Draft = { setup: Setup; status: Status; dir: 1 | -1; trigger: number; stop:
 function insideDraft(box: Structure, lastBar: Bar, live: number, cfg: PotterConfig, name: string): Draft | null {
   const { top, floor, cb, atr } = box;
   const buf = cfg.breakAtr * atr, ready = cfg.readyAtr * atr;
-  if (lastBar.l < floor - buf && lastBar.c > floor) return { setup: "Floor Reclaim", status: "WATCH", dir: 1, trigger: cb, stop: floor, reason: `Price dipped under the floor ${fmt(floor)} and closed back above it; long only after a ${name} close above cost basis ${fmt(cb)}.` };
-  if (lastBar.h > top + buf && lastBar.c < top) return { setup: "Top Rejection", status: "WATCH", dir: -1, trigger: cb, stop: top, reason: `Price was rejected at the top ${fmt(top)} and closed back under it; short only after a ${name} close below cost basis ${fmt(cb)}.` };
+  if (!cfg.wallEntriesOnly && lastBar.l < floor - buf && lastBar.c > floor) return { setup: "Floor Reclaim", status: "WATCH", dir: 1, trigger: cb, stop: floor, reason: `Price dipped under the floor ${fmt(floor)} and closed back above it; long only after a ${name} close above cost basis ${fmt(cb)}.` };
+  if (!cfg.wallEntriesOnly && lastBar.h > top + buf && lastBar.c < top) return { setup: "Top Rejection", status: "WATCH", dir: -1, trigger: cb, stop: top, reason: `Price was rejected at the top ${fmt(top)} and closed back under it; short only after a ${name} close below cost basis ${fmt(cb)}.` };
   if (top - live <= ready && live > cb) return live > top + buf
     ? { setup: "Breakout", status: "READY", dir: 1, trigger: top, stop: top, reason: `Price is above the box top ${fmt(top)} right now; it fires if this ${name} candle closes above it.` }
     : { setup: "Breakout", status: "WATCH", dir: 1, trigger: top, stop: top, reason: `At the box top ${fmt(top)} (touch ${box.topTouches}) — arm it: the entry is a ${name} close above it.` };
   if (live - floor <= ready && live < cb) return live < floor - buf
     ? { setup: "Breakdown", status: "READY", dir: -1, trigger: floor, stop: floor, reason: `Price is below the box floor ${fmt(floor)} right now; it fires if this ${name} candle closes below it.` }
     : { setup: "Breakdown", status: "WATCH", dir: -1, trigger: floor, stop: floor, reason: `At the box floor ${fmt(floor)} (touch ${box.floorTouches}) — arm it: the entry is a ${name} close below it.` };
-  if (Math.abs(live - cb) <= ready) {
+  if (!cfg.wallEntriesOnly && Math.abs(live - cb) <= ready) {
     const up = lastBar.c <= cb;
     return { setup: "Cost Basis Break", status: "READY", dir: up ? 1 : -1, trigger: cb, stop: cb, reason: `Sitting at cost basis ${fmt(cb)}; needs a ${name} close ${up ? "above" : "below"} it.` };
   }
@@ -665,6 +665,10 @@ function draftSignal(ticker: string, tf: Tf, box: Structure, structures: Structu
   // A box qualifies only with untouched empty space beyond one of its walls.
   const untouched = Boolean(box.impulse && box.impulse.filled <= cfg.spaceFilledPct);
   if (cfg.requireUntouchedSpace && !untouched) return null;
+  // The playbook's setup: a big move, the empty space it left still untouched, and a break of the wall that faces it.
+  if (cfg.wallEntriesOnly && !breakSetup) return null;
+  if (cfg.intoSpaceOnly && !(untouched && box.impulse!.dir === -d.dir)) return null;
+  if (cfg.wallEntriesOnly && (box.impulse?.atrs ?? 0) < cfg.setupImpulseAtr) return null;
   // The standing plan the other way, from the opposite wall.
   const oppWall = d.dir > 0 ? floor : top;
   const back = pathLevels(d.dir > 0 ? -1 : 1, oppWall, box, structures, recent, cfg).targets;
@@ -739,7 +743,8 @@ export function applyHourlyEntries(ticker: string, byTf: TfAnalysis[], h1: TfBar
       const b = h1[i]!, p = h1[i - 1], s = side(b), when = ET_CLOSE.format(new Date(b.end * 1000));
       if (s !== 0) {
         // Crossed out on this candle (the one before was not already out there) and still holding.
-        if (box.phase === "back" || (p && side(p) === s) || side(lc) !== s) continue;
+        // With wall entries only, a box price came back into can break its walls again.
+        if ((box.phase === "back" && !cfg.wallEntriesOnly) || (p && side(p) === s) || side(lc) !== s) continue;
         const up = s > 0, line = up ? top : floor;
         d = { setup: up ? "Breakout" : "Breakdown", status: "TRIGGERED", dir: s, trigger: b.c, stop: line,
           reason: `The 1H candle that closed ${when} ET closed ${up ? "above" : "below"} the ${name} box ${up ? "top" : "floor"} at ${fmt(line)}, and the latest 1H close is still ${up ? "above" : "below"} it — the entry confirmation.` };
@@ -750,7 +755,7 @@ export function applyHourlyEntries(ticker: string, byTf: TfAnalysis[], h1: TfBar
       } else if (cfg.earlyEntries && p && box.phase !== "out" && (b.h > top + buf || side(p) === 1) && b.c < top && b.c > cb && lc.c < top && lc.c > cb) {
         d = { setup: "Top Rejection", status: "TRIGGERED", dir: -1, trigger: b.c, stop: top,
           reason: `The 1H candle that closed ${when} ET went over the ${name} box top at ${fmt(top)} and its body closed back inside: sellers hold the wall. First target is cost basis ${fmt(cb)}, then the floor ${fmt(floor)}.` };
-      } else if (p && box.phase !== "out") {
+      } else if (!cfg.wallEntriesOnly && p && box.phase !== "out") {
         const dir = p.c <= cb && b.c > cb ? 1 : p.c >= cb && b.c < cb ? -1 : 0;
         if (!dir || dir * (lc.c - cb) <= 0) continue;
         const up = dir > 0, word = up ? "above" : "below";

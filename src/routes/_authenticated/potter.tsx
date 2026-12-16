@@ -7,6 +7,9 @@ import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
 import { ChartInvertButton } from "@/components/ChartInvertButton";
 import { INVERT_BG, INVERT_CANDLE, INVERT_LINES, invertEdge, invertY, useChartInvert } from "@/lib/chart-invert";
 import { chartBackground, DEFAULT_CHART_BG, isChartBg, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
+import { useSessionLog, type Observed } from "@/hooks/use-session-log";
+import { etDayOf } from "@/lib/session/log";
+import { potterFired } from "@/lib/session/replay";
 import { BATCH, loadHalfHour, loadHourly, loadMonthly, preload } from "@/lib/potter/data";
 import { aggregate, entryDistancePct, HOURLY_TFS, rankSignals, regimeOf, scanTicker, signalsToCsv, withHalfHours, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
 import { boxMap, MAP_GROUPS, type BoxRead, type Lean, type MapGroup } from "@/lib/potter/box-map";
@@ -50,9 +53,9 @@ const TICKER = /^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/;
 const price = (n: number) => n.toFixed(2);
 /** The three states a setup can be in, in the order a decision reads them. */
 const STATES: [Status, string, string][] = [
-  ["TRIGGERED", "Fired", "The latest 1H close above the box, below it or through cost basis"],
-  ["READY", "Ready", "Through a line now, or at cost basis: needs the 1H close"],
-  ["WATCH", "Watch", "At the top or bottom of a box: arm it"],
+  ["TRIGGERED", "Fired", "The latest 1H candle closed through the call or put level"],
+  ["READY", "Ready", "Through the level now: needs the 1H close"],
+  ["WATCH", "Watch", "At the call or put level, facing empty space: arm it"],
 ];
 type Side = "ALL" | "Long" | "Short";
 /** The last finished scan, kept while the tab is open so coming back to this page shows it at once. */
@@ -77,6 +80,9 @@ function PotterPage() {
   const [results, setResults] = useState<ScanResult[]>(() => lastScan?.results ?? []);
   const watchlist = useMemo(() => [...POTTER_ALL, ...extras], [extras]);
   const map = useMemo(() => boxMap(results, tf, TF_CHOICES), [results, tf]);
+  // Session review: the fired entries this scan holds for today (whatever the filters show), so the first time each was on the page is kept.
+  const firedToday = useMemo(() => results.flatMap((r) => r.signals.filter((x) => TF_CHOICES.includes(x.tf)).flatMap((x): Observed[] => { const f = potterFired(x); return f ? [{ ...f, day: etDayOf(f.firedAt) }] : []; })), [results]);
+  useSessionLog("potter", firedToday);
   const [failed, setFailed] = useState<string[]>(() => lastScan?.failed ?? []);
   const [regime, setRegime] = useState<Regime | null>(() => lastScan?.regime ?? null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -348,7 +354,7 @@ function PotterPage() {
             <section aria-label="Box map" className="grid gap-3">
               <div>
                 <h2 className="text-lg font-bold">Box map <span className="text-[13px] font-medium text-muted-foreground">· where every ticker sits in its {TF_NAME[tf]} box</span></h2>
-                <p className="max-w-[80ch] text-[13px] text-muted-foreground">Cost basis is the middle of the box: above it the top is the next stop, below it the floor. The only entry is a fresh 1H close through the top, the floor or cost basis. Tap a ticker for its chart.</p>
+                <p className="max-w-[80ch] text-[13px] text-muted-foreground">Cost basis is the middle of the box: above it the top is the next stop, below it the floor. The only entry is a fresh 1H close out through the top (calls) or the floor (puts), toward untouched empty space. Tap a ticker for its chart.</p>
               </div>
               <div role="group" aria-label="Box map timeframe" className="flex flex-wrap items-center gap-1.5">
                 {TF_CHOICES.map((t) => (
@@ -520,7 +526,7 @@ function SignalCard({ s, dark, bg, onBg, colour = false }: { s: Signal; dark: bo
       <details className="text-[13.5px]">
         <summary className="cursor-pointer font-semibold text-muted-foreground">Box, stop, targets and contracts</summary>
         <p className="mt-2 text-[13px] text-muted-foreground">
-        Box: top <strong className="text-foreground">{price(s.top)}</strong> · cost basis <strong className="text-foreground">{price(s.cb)}</strong> · floor <strong className="text-foreground">{price(s.floor)}</strong> · bounces {s.topTouches} top / {s.floorTouches} floor · {s.quality === "CLEAN" ? "clean" : "dirty"}
+        Box: call level (top) <strong className="text-foreground">{price(s.top)}</strong> · cost basis <strong className="text-foreground">{price(s.cb)}</strong> · put level (floor) <strong className="text-foreground">{price(s.floor)}</strong> · bounces {s.topTouches} top / {s.floorTouches} floor · {s.quality === "CLEAN" ? "clean" : "dirty"}
         {s.box.impulse && <> · impulse into it <strong className="text-foreground">{price(s.box.impulse.from)} → {price(s.box.impulse.to)}</strong> in {s.box.impulse.toI - s.box.impulse.fromI + 1} candle{s.box.impulse.toI === s.box.impulse.fromI ? "" : "s"}</>}
       </p>
         <ul className="mt-2 grid gap-1.5">
@@ -570,7 +576,13 @@ function BoxChart({ s, dark, bg: pickedBg, onBg }: { s: Signal; dark: boolean; b
   const boxX = Math.max(0, s.box.startI - start) * step;
   // Price labels on the right never sit on top of each other.
   const shortLabel = (label: string) => label === "Trigger" ? "Entry" : label === "Stop = CB" ? "Out/CB" : label === "Stop" ? "Out" : label === "Final" ? "T2" : label;
-  const labels = [...visibleLines.map((l) => ({ text: `${shortLabel(l.label)} ${price(l.p)}`, at: y(l.p), cls: l.cls })), ...(stopIsCb ? [] : [{ text: `CB ${price(s.cb)}`, at: y(s.cb), cls: "fill-foreground" }])].sort((a, b) => a.at - b.at);
+  // The box walls are the levels to act on: calls above the top, puts below the floor. A stop or waiting entry that is the wall itself is not named twice.
+  const onWall = (p: number) => Math.abs(p - s.top) <= 0.05 * s.box.atr || Math.abs(p - s.floor) <= 0.05 * s.box.atr;
+  const labels = [
+    ...visibleLines.filter((l) => !((l.label === "Stop" || (l.label === "Trigger" && s.status !== "TRIGGERED")) && onWall(l.p))).map((l) => ({ text: `${shortLabel(l.label)} ${price(l.p)}`, at: y(l.p), cls: l.cls })),
+    { text: `Calls ${price(s.top)}`, at: y(s.top), cls: "fill-long" }, { text: `Puts ${price(s.floor)}`, at: y(s.floor), cls: "fill-short" },
+    ...(stopIsCb ? [] : [{ text: `CB ${price(s.cb)}`, at: y(s.cb), cls: "fill-foreground" }]),
+  ].sort((a, b) => a.at - b.at);
   for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 12) labels[i]!.at = labels[i - 1]!.at + 12;
   return (
     <div className="grid min-w-0 gap-1.5">

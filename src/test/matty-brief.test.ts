@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { entryRule, nextClose, rankUpcoming, tradeBrief } from "@/lib/matty/brief";
+import { entryRule, nextClose, ranPast, rankUpcoming, tradeBrief } from "@/lib/matty/brief";
 import type { Signal } from "@/lib/matty/engine";
 import { MATTY_CONFIG } from "@/lib/matty/config";
 
@@ -57,10 +57,15 @@ describe("Matty heads-up before the entry", () => {
     expect(nextClose("1H", et(8, 0))).toBeNull();
     expect(nextClose("1H", et(11, 0, 6))).toBeNull();
   });
-  it("ranks only Ready setups, one breaking now first", () => {
+  it("ranks only Ready setups, the one nearest its entry price first, and leaves out a stock that already ran", () => {
     const list = [sig({ ticker: "FIRED", status: "TRIGGERED" }), sig({ ticker: "FAR", tf: "W" }), sig({ ticker: "NEAR", tf: "D" }), sig({ ticker: "BREAK" }), sig({ ticker: "WATCH", status: "WATCH" })];
-    const price: Record<string, number> = { FAR: 97, NEAR: 99.9, BREAK: 100.4 };
-    // Breaking now leads; then the one nearest its entry price, whatever the timeframe.
-    expect(rankUpcoming(list, (t) => price[t]).map((s) => s.ticker)).toEqual(["BREAK", "NEAR", "FAR"]);
+    const price: Record<string, number> = { FAR: 97, NEAR: 99.9, BREAK: 100.4, RAN: 104 };
+    // Sitting at the level comes before running through it, whatever the timeframe.
+    expect(rankUpcoming(list, (t) => price[t]).map((s) => s.ticker)).toEqual(["NEAR", "BREAK", "FAR"]);
+    // 104 is four tenths of the way from the entry 100 to Target 1 at 110: the move has happened, so it is not coming up.
+    expect(rankUpcoming([...list, sig({ ticker: "RAN" })], (t) => price[t]).map((s) => s.ticker)).toEqual(["NEAR", "BREAK", "FAR"]);
+    expect([ranPast(sig({}), 103), ranPast(sig({}), 104), tradeBrief(sig({}), 104).word]).toEqual([false, true, "Already ran"]);
+    // With no target level, one percent past the entry is the cut; a sweep enters on the close back and never counts.
+    expect([ranPast(sig({ t1: null }), 100.9), ranPast(sig({ t1: null }), 101.1), ranPast(sig({ setup: "Blind Man" }), 104)]).toEqual([false, true, false]);
   });
 });

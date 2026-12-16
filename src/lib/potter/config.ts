@@ -67,8 +67,19 @@ export const POTTER_CONFIG = {
   stopRoomAtr: 0,
   /** Retest entry: after a break, price comes back to the wall and a 1H candle tags it and closes back outside. */
   retestEntries: true,
-  /** Early entries: a 1H candle wicks through the floor (or top) and its body closes back inside the box. */
-  earlyEntries: true,
+  /** Early entries: a 1H candle wicks through the floor (or top) and its body closes back inside the box. Off since Dec 16 (see `wallEntriesOnly`). */
+  earlyEntries: false,
+  /**
+   * Dec 16 playbook ("big move, empty space, consolidation in a box, mark call levels and put levels, enter when it confirms by firing"):
+   * the box top is the call level and the floor the put level, and a setup is a 1H close out through one of them (or the retest of that
+   * break). Cost basis crosses and wick entries inside the box are not setups. Why: a replay of 36 stocks over ten sessions fired 1,246
+   * entries, four in five of them inside the box, and the user called the charts low quality.
+   */
+  wallEntriesOnly: true,
+  /** ...and only toward the untouched empty space the big move left ("clear move down, take it up"): the wall on the other side is marked, never listed. */
+  intoSpaceOnly: true,
+  /** ...and the big move in front of a setup's box is at least this many ATRs (a box itself still needs `impulseAtr`). */
+  setupImpulseAtr: 3,
   /** A 1H candle closing out of a box or through its cost basis is the only entry, on every timeframe's box. */
   hourlyConfirm: true,
   /** ...and it stays Fired while that close is one of this many newest closed 1H candles (the user chose 1: gone at the next hourly close). */

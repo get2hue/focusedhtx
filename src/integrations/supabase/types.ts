@@ -131,6 +131,101 @@ export type Database = {
         }
         Relationships: []
       }
+      session_entries: {
+        Row: {
+          best_pct: number | null
+          created_at: string
+          day: string
+          delay_min: number | null
+          dir: string
+          entry: number | null
+          fired_at: string | null
+          id: string
+          key: string
+          page: string
+          result: string | null
+          setup: string
+          shown_at: string | null
+          stop: number | null
+          symbol: string
+          target: number | null
+          tf: string
+          user_id: string
+          verdict: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          best_pct?: number | null
+          created_at?: string
+          day: string
+          delay_min?: number | null
+          dir: string
+          entry?: number | null
+          fired_at?: string | null
+          id?: string
+          key: string
+          page: string
+          result?: string | null
+          setup?: string
+          shown_at?: string | null
+          stop?: number | null
+          symbol: string
+          target?: number | null
+          tf?: string
+          user_id?: string
+          verdict?: string | null
+        }
+        Update: {
+          best_pct?: number | null
+          created_at?: string
+          day?: string
+          delay_min?: number | null
+          dir?: string
+          entry?: number | null
+          fired_at?: string | null
+          id?: string
+          key?: string
+          page?: string
+          result?: string | null
+          setup?: string
+          shown_at?: string | null
+          stop?: number | null
+          symbol?: string
+          target?: number | null
+          tf?: string
+          user_id?: string
+          verdict?: string | null
+        }
+        Relationships: []
+      }
+      session_watch_spans: {
+        Row: {
+          day: string
+          from_at: string
+          id: string
+          page: string
+          to_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          day: string
+          from_at: string
+          id?: string
+          page: string
+          to_at: string
+          user_id?: string
+        }
+        Update: {
+          day?: string
+          from_at?: string
+          id?: string
+          page?: string
+          to_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string

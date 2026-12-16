@@ -19,6 +19,9 @@ function walk(points: number[]): TfBar[] {
 }
 const BOX = [80, 110, 100, 110, 100, 110, 100];
 const read = (points: number[]) => { const bars = walk(points); return analyzeTf("TEST", "1H", bars, bars[bars.length - 1]!.c); };
+// The entries the Dec 16 playbook switched off (cost basis crosses, wick entries, breaks away from the empty space) stay in the engine behind these switches.
+const LEGACY = { ...POTTER_CONFIG, wallEntriesOnly: false, intoSpaceOnly: false, earlyEntries: true };
+const readOld = (points: number[]) => { const bars = walk(points); return analyzeTf("TEST", "1H", bars, bars[bars.length - 1]!.c, LEGACY); };
 
 describe("PotterBox scanner", () => {
   it("detects a valid box with cost basis at the exact midpoint", () => {
@@ -51,9 +54,9 @@ describe("PotterBox scanner", () => {
   });
 
   it("triggers a punchback after a breakout, a return inside and a close back above cost basis", () => {
-    const before = read([...BOX, 114, 102, 105]);
+    const before = readOld([...BOX, 114, 102, 105]);
     expect(before.signal?.status).not.toBe("TRIGGERED");
-    const r = read([...BOX, 114, 102, 106]);
+    const r = readOld([...BOX, 114, 102, 106]);
     expect(r.signal?.setup).toBe("Punchback");
     expect(r.signal?.status).toBe("TRIGGERED");
     expect(r.signal?.dir).toBe("Long");
@@ -67,10 +70,10 @@ describe("PotterBox scanner", () => {
 
   it("blocks a short into cost basis until a candle closes below it", () => {
     for (const price of [108, 107, 106]) {
-      const s = read([...BOX, 110, price]).signal;
+      const s = readOld([...BOX, 110, price]).signal;
       expect(s?.status === "TRIGGERED" && s.dir === "Short").toBe(false);
     }
-    const s = read([...BOX, 110, 104]).signal;
+    const s = readOld([...BOX, 110, 104]).signal;
     expect(s?.setup).toBe("Cost Basis Break");
     expect(s?.status).toBe("TRIGGERED");
     expect(s?.dir).toBe("Short");
@@ -78,8 +81,8 @@ describe("PotterBox scanner", () => {
 
   it("triggers a breakout only on a close outside the box", () => {
     // At the top without a close through it: Watch, to be armed.
-    expect(read([...BOX, 110]).signal?.status).toBe("WATCH");
-    const s = read([...BOX, 111]).signal;
+    expect(readOld([...BOX, 110]).signal?.status).toBe("WATCH");
+    const s = readOld([...BOX, 111]).signal;
     expect(s?.setup).toBe("Breakout");
     expect(s?.status).toBe("TRIGGERED");
     expect(s?.stop).toBeCloseTo(110, 0);
@@ -163,7 +166,7 @@ describe("PotterBox scanner", () => {
   });
 
   it("sets the strike at the target and the expiry at one week per structure plus a buffer week", () => {
-    const s = read([...BOX, 111]).signal!;
+    const s = readOld([...BOX, 111]).signal!;
     const plan = optionsPlan({ ...s, structuresInPath: 4 }, "Range", Date.UTC(2026, 0, 5) / 1000);
     expect(plan.strike).toContain("call (at Target 1)");
     expect(plan.expiry).toContain("4 structures + 1 buffer = 5 weeks");
@@ -210,7 +213,7 @@ describe("PotterBox scanner", () => {
     const hours: Bar[] = closes.map((c, i) => ({ t: Date.UTC(2026, 11, 7, 5) / 1000 + i * 3600, o: i ? closes[i - 1]! : c, h: Math.max(c, closes[i - 1] ?? c) + 0.1, l: Math.min(c, closes[i - 1] ?? c) - 0.1, c }));
     const last = hours[hours.length - 1]!;
     const next = (c: number): Bar => ({ t: last.t + 3600, o: last.c, h: Math.max(c, last.c), l: Math.min(c, last.c), c });
-    const scan = (extra: Bar[]) => { const all = [...hours, ...extra]; return scanTicker("TEST", all, [], all[all.length - 1]!.t + 3600, "Range", POTTER_CONFIG, ["2H", "1H"]); };
+    const scan = (extra: Bar[]) => { const all = [...hours, ...extra]; return scanTicker("TEST", all, [], all[all.length - 1]!.t + 3600, "Range", LEGACY, ["2H", "1H"]); };
     const four = (r: ScanResult) => r.byTf.find((x) => x.tf === "2H")!;
     const base = four(scan([]));
     expect(base.state).toBe("BOX");
@@ -266,12 +269,12 @@ describe("PotterBox scanner", () => {
     // The 4H candle crossed cost basis, but no hourly candle just did: waiting, not Fired.
     const stale = fakeAnalysis("4H");
     stale.signal = { setup: "Cost Basis Break", status: "TRIGGERED" } as Signal;
-    applyHourlyEntries("TEST", [stale], hours(107, 107, 107), 107);
+    applyHourlyEntries("TEST", [stale], hours(107, 107, 107), 107, LEGACY);
     expect(stale.signal?.status).not.toBe("TRIGGERED");
     // A 1H candle closes up through cost basis 105: Fired on every timeframe's box.
     for (const tf of OFFERED) {
       const a = fakeAnalysis(tf);
-      applyHourlyEntries("TEST", [a], hours(103, 107), 107);
+      applyHourlyEntries("TEST", [a], hours(103, 107), 107, LEGACY);
       expect(a.signal?.setup).toBe("Cost Basis Break");
       expect(a.signal?.status).toBe("TRIGGERED");
       expect(a.signal?.dir).toBe("Long");
@@ -281,12 +284,12 @@ describe("PotterBox scanner", () => {
     }
     // ...and down through it is the short.
     const down = fakeAnalysis("24H");
-    applyHourlyEntries("TEST", [down], hours(107, 107, 103), 103);
+    applyHourlyEntries("TEST", [down], hours(107, 107, 103), 103, LEGACY);
     expect(down.signal?.status).toBe("TRIGGERED");
     expect(down.signal?.dir).toBe("Short");
     // One hourly close later it is no longer an entry.
     const late = fakeAnalysis("24H");
-    applyHourlyEntries("TEST", [late], hours(107, 103, 103), 103);
+    applyHourlyEntries("TEST", [late], hours(107, 103, 103), 103, LEGACY);
     expect(late.signal?.status).not.toBe("TRIGGERED");
   });
   it("stops showing Fired once the 1H close that broke the box is no longer one of the newest hourly candles", () => {
@@ -306,7 +309,7 @@ describe("PotterBox scanner", () => {
     expect(a.signal).toBeNull();
   });
   it("shows Watch at the top or floor of the box, Ready once price is through the line, nothing in mid-box", () => {
-    const at = (live: number, lastClose = live) => { const a = fakeAnalysis("4H"); applyHourlyEntries("TEST", [a], hours(lastClose > 105 ? 107 : 103, lastClose), live); return a.signal; };
+    const at = (live: number, lastClose = live) => { const a = fakeAnalysis("4H"); applyHourlyEntries("TEST", [a], hours(lastClose > 105 ? 107 : 103, lastClose), live, LEGACY); return a.signal; };
     const top = at(109.8);
     expect([top?.status, top?.setup, top?.dir, top?.trigger]).toEqual(["WATCH", "Breakout", "Long", 110]);
     const floor = at(100.2);
@@ -395,7 +398,7 @@ describe("PotterBox scanner", () => {
     // With the space spent the box no longer qualifies at all (the Dec 14 spec); the older, looser reading only flags it.
     expect(POTTER_CONFIG.requireUntouchedSpace).toBe(true);
     expect(analyzeTf("TEST", "1H", used, 109.5, POTTER_CONFIG).signal).toBeNull();
-    const spent = analyzeTf("TEST", "1H", used, 109.5, { ...POTTER_CONFIG, requireUntouchedSpace: false }).signal!;
+    const spent = analyzeTf("TEST", "1H", used, 109.5, { ...POTTER_CONFIG, requireUntouchedSpace: false, intoSpaceOnly: false }).signal!;
     expect(spent.box.impulse!.filled).toBeGreaterThan(POTTER_CONFIG.spaceFilledPct);
     expect(spent.flags).not.toContain("Empty space above to fill");
     expect(spent.flags.join(" / ")).toContain("Space above already traded into");
@@ -415,7 +418,31 @@ describe("PotterBox scanner", () => {
     expect(end.price).toBeLessThanOrEqual(81);
     expect(down.targets[0]!.price).toBeCloseTo((down.trigger + end.price) / 2, 5);
     // The break the other way is not the gap fade.
-    expect(read([...BOX, 110, 112]).signal!.flags).toContain("Away from the empty space");
+    expect(readOld([...BOX, 110, 112]).signal!.flags).toContain("Away from the empty space");
+    // ...and since Dec 16 it is not listed at all.
+    expect(read([...BOX, 110, 112]).signal).toBeNull();
+  });
+  it("lists only a break of the wall that faces the untouched empty space, after a big move (Dec 16 playbook)", () => {
+    expect([POTTER_CONFIG.wallEntriesOnly, POTTER_CONFIG.intoSpaceOnly, POTTER_CONFIG.earlyEntries, POTTER_CONFIG.setupImpulseAtr]).toEqual([true, true, false, 3]);
+    // The test box: a big move down from 130 into 100-110, so the empty space is above and the top is the call level.
+    const run = (closes: number[], live = closes[closes.length - 1]!, change?: (a: TfAnalysis) => void) => { const a = fakeAnalysis("4H"); change?.(a); applyHourlyEntries("TEST", [a], hours(...closes), live); return a.signal; };
+    // At the call level: Watch. A 1H close above it: Fired, stop at the wall, the put level kept as the plan the other way.
+    expect([run([107, 109.8])?.status, run([107, 109.8])?.setup]).toEqual(["WATCH", "Breakout"]);
+    const fired = run([105, 112])!;
+    expect([fired.status, fired.setup, fired.dir, fired.stop, fired.flip.trigger]).toEqual(["TRIGGERED", "Breakout", "Long", 110, 100]);
+    expect(fired.flags).toContain("Empty space above to fill");
+    // The put level faces no empty space: at it, or through it, nothing is listed.
+    expect(run([103, 100.2])).toBeNull();
+    expect(run([105, 98])).toBeNull();
+    // Inside the box nothing fires: not a close through cost basis, not a wick under the floor that closes back in.
+    expect(run([103, 107])).toBeNull();
+    const wick = fakeAnalysis("4H");
+    applyHourlyEntries("TEST", [wick], [hourlyClose(103, 100), { t: 200, end: 300, o: 103, h: 103, l: 98, c: 102 }], 102);
+    expect(wick.signal).toBeNull();
+    // A small move in front of the box is not the playbook's big move.
+    expect(run([105, 112], 112, (a) => { a.box!.impulse!.atrs = 2.5; })).toBeNull();
+    // Once price has traded back into the space it is no longer a setup.
+    expect(run([105, 112], 112, (a) => { a.box!.impulse!.filled = 0.5; })).toBeNull();
   });
   it("passes a box at two bounces a side and ranks the three-bounce standard box first", () => {
     expect(POTTER_CONFIG.minContactsPerSide).toBe(2);

@@ -892,6 +892,7 @@
         <option value="foelydpot">Combined</option>
         <option value="potter">Potter</option>
         <option value="matty">Matty</option>
+        <option value="review">Review</option>
         <option value="account">Account</option>
         <option value="calculator">Calculator</option>
 </select></span>
@@ -2935,6 +2936,8 @@
     mini: false,
     topFolded: false,
     toolsFolded: false,
+    // Phones (640px and narrower) keep their own choice: the sort and filter section starts folded there.
+    toolsFoldedPhone: true,
     tradeFolded: true,
     sort: "break",
     filters: { long: false, short: false, gap: false },
@@ -3695,15 +3698,18 @@
     document.getElementById("sectorClear").addEventListener("click", () => selectGroupSector(""));
     // Small charts: title and chart only, six a row, on every tab.
     const toolsFoldBtn = document.getElementById("toolsFoldBtn");
+    const phoneWidth = window.matchMedia("(max-width: 640px)");
+    const toolsFoldKey = () => (phoneWidth.matches ? "toolsFoldedPhone" : "toolsFolded");
     const showToolsFold = () => {
-      const shut = Boolean(settings.toolsFolded), word = shut ? "Show sort and filters" : "Fold sort and filters";
+      const shut = Boolean(settings[toolsFoldKey()]), word = shut ? "Show sort and filters" : "Fold sort and filters";
       grid.querySelector(".all-head").classList.toggle("tools-folded", shut);
       toolsFoldBtn.setAttribute("aria-expanded", String(!shut));
       toolsFoldBtn.setAttribute("aria-label", word);
       toolsFoldBtn.title = word;
     };
     showToolsFold();
-    toolsFoldBtn.addEventListener("click", () => { settings.toolsFolded = !settings.toolsFolded; saveJsonStorage(STORAGE_KEYS.settings, settings); showToolsFold(); });
+    toolsFoldBtn.addEventListener("click", () => { const key = toolsFoldKey(); settings[key] = !settings[key]; saveJsonStorage(STORAGE_KEYS.settings, settings); showToolsFold(); });
+    phoneWidth.addEventListener("change", showToolsFold);
     const miniBtn = document.getElementById("miniBtn");
     miniBtn.setAttribute("aria-pressed", String(Boolean(settings.mini)));
     miniBtn.addEventListener("click", () => {
@@ -5266,10 +5272,37 @@
     el.className = late ? "verify warn" : "verify";
   }
 
+  // Session review: every entry the rules hold for today is reported to the app page around this
+  // dashboard, which keeps when each was first shown. Reporting only; nothing here changes an entry.
+  let sessionLogAt = 0;
+  function reportSessionLog() {
+    if (Date.now() - sessionLogAt < 15000) return;
+    sessionLogAt = Date.now();
+    try {
+      const send = window.parent && window.parent.__sessionLog;
+      if (typeof send !== "function") return;
+      const list = [];
+      for (const sym of Object.keys(state.tickers)) {
+        const a = state.tickers[sym].analysis;
+        if (!a || !Array.isArray(a.entries) || !a.todayDate) continue;
+        for (const e of a.entries) {
+          const out = e.status === "INVALIDATED" ? exitOutcome(e) : "";
+          list.push({
+            key: `${sym}|${e.dir}|${e.entryTs}`, symbol: sym, dir: e.dir, setup: `${e.level} break${e.isAPlus ? " (A+)" : ""}`, tf: "2m", day: a.todayDate,
+            firedAt: e.entryTs, entry: e.entryPrice, stop: Number.isFinite(e.riskEma13) ? e.riskEma13 : null, target: e.targetPrice,
+            result: e.status === "AT TARGET" || out === "gain" ? "WIN" : out === "failed" ? "LOSS" : "OPEN",
+          });
+        }
+      }
+      send(list);
+    } catch { /* the review is optional: the dashboard also runs on its own */ }
+  }
+
   function startTimer() {
     setInterval(() => {
       queueRefit();
       updateRefreshInfo();
+      reportSessionLog();
       // In a background tab the cards are left alone, but while the market is open prices keep
       // coming so an entry still chimes.
       if (document.hidden) {
@@ -5360,7 +5393,7 @@
     // Page switcher: Calculator and Potter are separate pages of the app.
     const pageSelect = document.getElementById("pageSelect");
     pageSelect.addEventListener("change", () => {
-      if (!["potter", "calculator", "ellyd", "matty", "foelydpot", "account"].includes(pageSelect.value)) return;
+      if (!["potter", "calculator", "ellyd", "matty", "foelydpot", "review", "account"].includes(pageSelect.value)) return;
       const web = /^https?:/.test(window.location.origin);
       const target = `${web ? window.location.origin : APP_ORIGIN}/${pageSelect.value}`;
       const go = () => {

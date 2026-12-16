@@ -32,14 +32,19 @@ describe("Potter box map", () => {
     expect(up.stack).toEqual([{ tf: "1H", lean: "UP" }, { tf: "2H", lean: "NONE" }]);
     expect(boxRead(scan("DN", 102), "1H", ["1H"]).group).toBe("DOWN");
   });
-  it("calls a ticker sitting on cost basis 'at a line' and names that line", () => {
+  it("lists a ticker sitting on cost basis under its side of cost basis and names that line", () => {
     const r = boxRead(scan("CB", 105), "1H", ["1H"]);
     expect(r.zone).toBe("AT_CB");
-    expect(r.group).toBe("LINE");
+    expect(r.group).toBe("UP");
+    expect(boxRead(scan("CB", 104), "1H", ["1H"]).group).toBe("DOWN");
+    // Only the walls are "at a line".
+    expect(boxRead(scan("TOP", 110), "1H", ["1H"]).group).toBe("LINE");
+    expect(boxRead(scan("FLR", 100), "1H", ["1H"]).group).toBe("LINE");
     expect(r.line?.name).toBe("cost basis");
   });
   it("words the plan from the engine's own signal", () => {
-    const s = scan("CB", 105), r = boxRead(s, "1H", ["1H"]);
+    // At the floor of a box whose empty space is below: the put level is armed.
+    const s = scan("FL", 100), r = boxRead(s, "1H", ["1H"]);
     expect(r.signal).not.toBeNull();
     expect(r.plan.startsWith(r.signal!.reason)).toBe(true);
   });

@@ -10,13 +10,17 @@ import { SetupCard } from "@/components/matty/SetupCard";
 import { keyOf, price, viewOf, VIEW_WORD, type View } from "@/components/matty/shared";
 import { entryRule, nextClose, rankUpcoming, SETUP_BET } from "@/lib/matty/brief";
 import { MATTY_CONFIG } from "@/lib/matty/config";
+import { needsFiveMinute } from "@/lib/matty/intraday";
+import { useSessionLog, type Observed } from "@/hooks/use-session-log";
+import { sessionAt } from "@/lib/session/log";
+import { mattyFired } from "@/lib/session/replay";
 import { BATCH, loadDaily, loadFiveMinute, loadHourly, loadLivePrices, preloadFiveMinute, preloadScan } from "@/lib/matty/data";
-import { atr, rankSignals, scanTicker, SETUPS, TF_NAME, toDaily, type Level, type ScanResult, type Setup, type Signal, type Status } from "@/lib/matty/engine";
+import { atr, rankSignals, scanTicker, ACTIVE_SETUPS as SETUPS, TF_NAME, toDaily, type Level, type ScanResult, type Setup, type Signal, type Status } from "@/lib/matty/engine";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 import { matchesTimeframe, selectedTimeframes, TIMEFRAMES } from "@/lib/matty/timeframe-filter";
 
 const TITLE = "Matty — levels scanner";
-const DESCRIPTION = "Scans your watchlist the MattyDayTrades way: levels first, a two-way plan for every ticker, then Box, Gap Fill, Get Money and Blind Man setups. Scanner only — it never places trades.";
+const DESCRIPTION = "Scans your watchlist the MattyDayTrades way: levels first, a two-way plan for every ticker, then Box, Get Money and Blind Man setups on the weekly, daily and 4H charts. Scanner only — it never places trades.";
 
 export const Route = createFileRoute("/_authenticated/matty")({
   validateSearch: z.object({ tfs: z.array(z.string()).default([]).catch([]) }),
@@ -68,12 +72,6 @@ function chime() {
   } catch { /* sound is optional */ }
 }
 type SideFilter = "Calls" | "Puts" | "All";
-/** The 5-minute feed is only worth downloading when a gap is open or price is close to a major level. */
-function needsFiveMinute(r: ScanResult, dayAtr: number): boolean {
-  if (r.signals.some((s) => s.setup === "Gap Fill")) return true;
-  const p = r.plan.price;
-  return r.levels.some((l) => l.major && l.tf !== "1H" && Math.min(Math.abs(p - l.low), Math.abs(p - l.high)) <= 1.5 * dayAtr);
-}
 
 function MattyPage() {
   const { tfs } = Route.useSearch();
@@ -234,6 +232,9 @@ function MattyPage() {
   };
 
   const signals = useMemo(() => rankSignals(results.flatMap((r) => r.signals)), [results]);
+  // Session review: the fired entries on the page, so the first time each was shown is kept. Their own time comes from the end-of-session replay.
+  const firedNow = useMemo(() => { const day = sessionAt(Date.now() / 1000).day; return signals.flatMap((x): Observed[] => { const f = mattyFired(x, 0); return f ? [{ ...f, firedAt: null, day }] : []; }); }, [signals]);
+  useSessionLog("matty", firedNow);
   const resultOf = useMemo(() => new Map(results.map((r) => [r.plan.ticker, r])), [results]);
   const priceOf = useCallback((ticker: string) => resultOf.get(ticker)?.plan.price, [resultOf]);
   // A fired setup is an entry only while most of its move is still ahead; once it is under way it is "already moved".
@@ -287,7 +288,7 @@ function MattyPage() {
             <PopoverContent align="end" aria-label="Matty playbook" className="max-h-[min(640px,75dvh)] w-[min(420px,calc(100vw-24px))] overflow-y-auto border-edge bg-card text-foreground shadow-box">
               <h2 className="text-base font-bold">Levels first. Wait. Take the planned trade. Leave.</h2>
               <ol className="mt-2 grid list-decimal gap-1 pl-5 text-[13px] text-muted-foreground">
-                <li>Levels top-down: weekly, daily, 4H, 1H. Three touches make a level trade-grade.</li>
+                <li>Levels top-down: weekly, daily, 4H. Three touches make a level trade-grade.</li>
                 <li>Two-way plan: above the level calls, below it puts. The market picks.</li>
                 <li>Enter only on the setup's closing candle. Never before.</li>
                 <li>Trim at Target 1, let the runner work to Target 2.</li>

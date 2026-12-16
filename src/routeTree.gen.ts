@@ -18,6 +18,7 @@ import { Route as AuthenticatedEllydRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedFoelydpotRouteImport } from './routes/_authenticated/foelydpot'
 import { Route as AuthenticatedMattyRouteImport } from './routes/_authenticated/matty'
 import { Route as AuthenticatedPotterRouteImport } from './routes/_authenticated/potter'
+import { Route as AuthenticatedReviewRouteImport } from './routes/_authenticated/review'
 import { Route as ApiPublicDayrangesRouteImport } from './routes/api/public/dayranges'
 import { Route as ApiPublicGappersRouteImport } from './routes/api/public/gappers'
 import { Route as ApiPublicYahooRouteImport } from './routes/api/public/yahoo'
@@ -66,6 +67,11 @@ const AuthenticatedPotterRoute = AuthenticatedPotterRouteImport.update({
   path: '/potter',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedReviewRoute = AuthenticatedReviewRouteImport.update({
+  id: '/review',
+  path: '/review',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const ApiPublicDayrangesRoute = ApiPublicDayrangesRouteImport.update({
   id: '/api/public/dayranges',
   path: '/api/public/dayranges',
@@ -91,6 +97,7 @@ export interface FileRoutesByFullPath {
   '/foelydpot': typeof AuthenticatedFoelydpotRoute
   '/matty': typeof AuthenticatedMattyRoute
   '/potter': typeof AuthenticatedPotterRoute
+  '/review': typeof AuthenticatedReviewRoute
   '/api/public/dayranges': typeof ApiPublicDayrangesRoute
   '/api/public/gappers': typeof ApiPublicGappersRoute
   '/api/public/yahoo': typeof ApiPublicYahooRoute
@@ -103,6 +110,7 @@ export interface FileRoutesByTo {
   '/foelydpot': typeof AuthenticatedFoelydpotRoute
   '/matty': typeof AuthenticatedMattyRoute
   '/potter': typeof AuthenticatedPotterRoute
+  '/review': typeof AuthenticatedReviewRoute
   '/': typeof AuthenticatedIndexRoute
   '/api/public/dayranges': typeof ApiPublicDayrangesRoute
   '/api/public/gappers': typeof ApiPublicGappersRoute
@@ -118,6 +126,7 @@ export interface FileRoutesById {
   '/_authenticated/foelydpot': typeof AuthenticatedFoelydpotRoute
   '/_authenticated/matty': typeof AuthenticatedMattyRoute
   '/_authenticated/potter': typeof AuthenticatedPotterRoute
+  '/_authenticated/review': typeof AuthenticatedReviewRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/api/public/dayranges': typeof ApiPublicDayrangesRoute
   '/api/public/gappers': typeof ApiPublicGappersRoute
@@ -134,6 +143,7 @@ export interface FileRouteTypes {
     | '/foelydpot'
     | '/matty'
     | '/potter'
+    | '/review'
     | '/api/public/dayranges'
     | '/api/public/gappers'
     | '/api/public/yahoo'
@@ -146,6 +156,7 @@ export interface FileRouteTypes {
     | '/foelydpot'
     | '/matty'
     | '/potter'
+    | '/review'
     | '/'
     | '/api/public/dayranges'
     | '/api/public/gappers'
@@ -160,6 +171,7 @@ export interface FileRouteTypes {
     | '/_authenticated/foelydpot'
     | '/_authenticated/matty'
     | '/_authenticated/potter'
+    | '/_authenticated/review'
     | '/_authenticated/'
     | '/api/public/dayranges'
     | '/api/public/gappers'
@@ -239,6 +251,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPotterRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/review': {
+      id: '/_authenticated/review'
+      path: '/review'
+      fullPath: '/review'
+      preLoaderRoute: typeof AuthenticatedReviewRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/api/public/dayranges': {
       id: '/api/public/dayranges'
       path: '/api/public/dayranges'
@@ -270,6 +289,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedFoelydpotRoute: typeof AuthenticatedFoelydpotRoute
   AuthenticatedMattyRoute: typeof AuthenticatedMattyRoute
   AuthenticatedPotterRoute: typeof AuthenticatedPotterRoute
+  AuthenticatedReviewRoute: typeof AuthenticatedReviewRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
 }
 
@@ -280,6 +300,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedFoelydpotRoute: AuthenticatedFoelydpotRoute,
   AuthenticatedMattyRoute: AuthenticatedMattyRoute,
   AuthenticatedPotterRoute: AuthenticatedPotterRoute,
+  AuthenticatedReviewRoute: AuthenticatedReviewRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
 }
 

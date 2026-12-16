@@ -8,7 +8,10 @@ describe("Matty timeframe selection", () => {
   it("the newest choice replaces the previous timeframe", () => {
     const selected = selectedTimeframes(["D", "4H"]);
     expect(TIMEFRAMES.filter((tf) => matchesTimeframe(tf, selected))).toEqual(["4H"]);
-    expect(selectedTimeframes(["15m", "5m"])).toEqual(["5m"]);
+    expect(selectedTimeframes(["W", "D"])).toEqual(["D"]);
+    // Higher timeframes only: the 1H, 15m and 5m are not offered, and an old link to one falls back to All.
+    expect(TIMEFRAMES).toEqual(["W", "D", "4H"]);
+    expect(selectedTimeframes(["15m", "1H"])).toEqual([]);
   });
   it("ignores invalid URL choices and defaults to All when none are valid", () => {
     expect(selectedTimeframes(["12H", "nope"])).toEqual([]);
