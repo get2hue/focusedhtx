@@ -45,7 +45,7 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
     return () => el.removeEventListener("wheel", h);
   }, [drawn]);
 
-  const H = height ?? (W < 300 ? 420 : 520), padR = 48, padT = 16, axis = 20, padL = 4;
+  const H = height ?? (W < 300 ? 420 : 520), padR = 40, padT = 16, axis = 20, padL = 4;
   if (!drawn || !last) {
     return <div ref={holder} className="min-w-0"><p style={{ height: H, ...surface }} className={`grid place-items-center rounded-md border border-chart-frame bg-chart-surface p-5 text-center text-[13.5px] text-muted-foreground ${toneCls}`}>{empty}</p></div>;
   }
@@ -154,9 +154,9 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
           })}
         </g>
         {ticks.map((t, n) => <text key={t.i} x={n ? x(t.i) : Math.max(3, x(t.i) - 14)} y={H - 6} textAnchor={n ? "middle" : "start"} className="fill-muted-foreground text-[10px] font-semibold tabular-nums">{t.text}</text>)}
-        {labels.map((l) => <text key={`${l.label}${l.price}`} x={W - padR / 2} y={l.at - 4} textAnchor="middle" className={`text-[9.5px] font-bold tabular-nums ${l.cls.replace(/stroke-\S+\s*/g, "")}`}><tspan x={W - padR / 2}>{l.label}</tspan><tspan x={W - padR / 2} dy={10} className="text-[10px]">{l.price}</tspan></text>)}
+        {labels.map((l) => <text key={l.label} x={W - padR + 4} y={l.at + 3} className={`text-[10px] font-bold tabular-nums ${l.cls.replace(/stroke-\S+\s*/g, "")}`}>{l.label}</text>)}
         <rect x={W - padR + 2} y={tagY - 9} width={padR - 4} height={18} rx={9} className="fill-foreground" />
-        <text x={W - padR / 2} y={tagY + 4} textAnchor="middle" className="fill-background text-[11px] font-bold tabular-nums">{px(last.c)}</text>
+        <text x={W - padR / 2} y={tagY + 4} textAnchor="middle" className="fill-background text-[10px] font-bold tabular-nums">{px(last.c)}</text>
         {/* The frame: one black pixel all round, on top of everything, no shadow. */}
         <rect data-frame x={0.5} y={0.5} width={W - 1} height={H - 1} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />
         {zoomOn && <rect data-testid="price-scale" x={W - padR} y={0} width={padR} height={H} fill="transparent" style={{ touchAction: "none" }} className="cursor-ns-resize" onDoubleClick={() => setStretch(1)}><title>Drag up or down to change the candles' height · double-click to reset</title></rect>}

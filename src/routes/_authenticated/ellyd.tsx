@@ -1546,7 +1546,7 @@ function LevelsChart({ a, extra, dark, bg, onBg }: { a: Analysis; extra?: Analys
     window.addEventListener("resize", fit);
     return () => { ro.disconnect(); window.removeEventListener("resize", fit); };
   }, []);
-  const H = W < 640 ? 440 : 600, padR = 48, padY = 22, padL = W < 640 ? 10 : 20;
+  const H = W < 640 ? 440 : 600, padR = 40, padY = 22, padL = W < 640 ? 10 : 20;
   const bars = a.candles;
   // The chart starts locked on the whole day; unlocking allows zoom and pan inside today's candles only.
   const [zoomOn, setZoomOn] = useState(false);
@@ -1670,10 +1670,10 @@ function LevelsChart({ a, extra, dark, bg, onBg }: { a: Analysis; extra?: Analys
           </g>
         ))}
         </g>
-        {labels.map((l) => <text key={`${l.label}${l.price}`} x={W - padR / 2} y={l.at - 4} textAnchor="middle" className={`text-[9.5px] font-bold tabular-nums ${l.cls.replace(/stroke-\S+\s*/, "")}`}><tspan x={W - padR / 2}>{l.label}</tspan><tspan x={W - padR / 2} dy={10} className="text-[10px]">{l.price}</tspan></text>)}
+        {labels.map((l) => <text key={l.label} x={W - padR + 4} y={l.at + 3} className={`text-[10px] font-bold tabular-nums ${l.cls.replace(/stroke-\S+\s*/, "")}`}>{l.label}</text>)}
         {x(bars.length - 1) < W - padR && y(last.c) === tagY && <line x1={Math.max(0, x(bars.length - 1))} x2={W - padR} y1={tagY} y2={tagY} strokeWidth={1} strokeDasharray="1 3" className="stroke-foreground" />}
         <rect x={W - padR + 2} y={tagY - 9} width={padR - 6} height={18} rx={9} className="fill-foreground" />
-        <text x={W - padR / 2 - 1} y={tagY + 4} textAnchor="middle" className="fill-background text-[11px] font-bold tabular-nums">{money(last.c)}</text>
+        <text x={W - padR / 2 - 1} y={tagY + 4} textAnchor="middle" className="fill-background text-[9px] font-bold tabular-nums">{money(last.c)}</text>
         <rect data-frame x={0.5} y={0.5} width={W - 1} height={H - 1} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />
         {zoomOn && <rect data-testid="price-scale" x={W - padR} y={0} width={padR} height={H} fill="transparent" style={{ touchAction: "none" }} className="cursor-ns-resize" onDoubleClick={() => setStretch(1)}><title>Drag up or down to change the chart's height · double-click to reset</title></rect>}
       </svg>

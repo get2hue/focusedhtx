@@ -728,16 +728,11 @@
   .d-fold:hover { opacity: 1; background: var(--surface-2); }
   body.trade-open .d-fold { position: absolute; top: 4px; right: 4px; }
   body.trade-open .d-fold svg { transform: rotate(180deg); }
-  body.trade-open .decision, body.trade-open.view-grid .decision { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-height: 82px; padding: 8px 30px 8px 10px; }
-  body.trade-open .decision :is(.d-title, .d-text, .d-stats, .d-fold-board) { display: none; }
-  .d-market-details { display: none; }
-  body.trade-open .decision .d-market-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(86px, 1fr)); gap: 8px; width: 100%; }
-  .dm-item { display: grid; align-content: start; gap: 1px; min-width: 0; }
-  .dm-label { color: var(--text-muted); font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-  .dm-item strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-  .dm-sub { color: var(--text-soft); font-size: 9.5px; line-height: 1.25; }
+  body.trade-open .decision, body.trade-open.view-grid .decision { display: block; height: auto; min-height: 31px; padding: 4px 28px 4px 10px; }
+  body.trade-open .decision :is(.d-title, .d-text, .d-stats) { display: none; }
+  body.trade-open .decision .d-fold-board { display: grid; gap: 3px; }
   .d-fold-board { display: none; }
-  body:not(.trade-open) .decision { display: block; height: auto; min-height: 45px; padding: 4px 28px 4px 10px; overflow: hidden; }
+  body:not(.trade-open) .decision { display: block; height: auto; min-height: 31px; padding: 4px 28px 4px 10px; overflow: hidden; }
   body:not(.trade-open) .decision :is(.d-title, .d-text, .d-stats) { display: none; }
   body:not(.trade-open) .decision .d-fold-board { display: grid; gap: 3px; }
   body:not(.trade-open) .decision .d-fold { position: absolute; top: 50%; right: 4px; margin: 0; transform: translateY(-50%); }
@@ -2393,7 +2388,7 @@
   function computeMetrics(candles, viewport, width, height) {
     // Small charts (the six-per-row view) are all candles: no price column, no time row.
     const small = width < 220;
-    const axisWidth = small ? 0 : 48;
+    const axisWidth = small ? 0 : 40;
     const timeAxisHeight = small ? 0 : 24;
     const plotLeft = 0;
     const plotTop = 0;
@@ -2511,8 +2506,7 @@
 
     drawTickerWatermark(ctx, symbol, m);
 
-    // 1b. No gridlines: only a few price labels on the right axis.
-    const priceTicks = computePriceTicks(range, Math.max(2, Math.floor(plotHeight / 120)));
+    // 1b. No gridlines or automatic price ticks: only named levels and the current price on the scale.
 
     const timeStep = Math.max(1, Math.ceil(96 / Math.max(slotWidth, 1)));
     const timeTicks = [];
@@ -2765,21 +2759,10 @@
     const dropped = new Set([...offAbove, ...offBelow]);
     const placed = layoutAxisTags(rawTags.filter((t) => !dropped.has(t)), range, plotTop, plotHeight, 17);
 
-    ctx.font = "500 10.5px ui-monospace, monospace";
-    ctx.fillStyle = CHART_COLORS.axisText;
-    ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    for (const tick of priceTicks) {
-      const y = priceToY(tick, range, plotTop, plotHeight);
-      if (y < plotTop + 9 || y > plotBottom - 9) continue;
-      if (placed.some((tag) => Math.abs(tag.y - y) < 16)) continue;
-      ctx.fillText(tick.toFixed(2), plotRight + 6, y);
-    }
-
     ctx.font = "600 10px ui-monospace, monospace";
     for (const tag of placed) {
       const yT = Math.round(tag.y - 8.5);
-      const arrow = tag.clipped === "top" ? "▲" : tag.clipped === "bottom" ? "▼" : "";
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
       if (tag.id === "curr") {
@@ -2806,17 +2789,16 @@
         ctx.strokeStyle = CHART_COLORS.pillBorder;
         ctx.stroke();
         ctx.fillStyle = CHART_COLORS.tagText;
-        ctx.font = "600 10px ui-monospace, monospace";
-        ctx.fillText(tag.price.toFixed(2), plotRight + 8, tag.y + 0.5);
-      } else {
-        // Two short rows keep the full level name on the narrow scale, aligned with its line.
-        ctx.fillStyle = tag.color;
+        ctx.font = "600 9px ui-monospace, monospace";
         ctx.textAlign = "center";
-        ctx.font = "700 9.5px ui-monospace, monospace";
-        ctx.fillText(`${tag.label}${arrow}`, plotRight + axisWidth / 2, tag.y - 4);
-        ctx.font = "600 10px ui-monospace, monospace";
-        ctx.fillText(tag.price.toFixed(2), plotRight + axisWidth / 2, tag.y + 6);
+        ctx.fillText(tag.price.toFixed(2), plotRight + axisWidth / 2, tag.y + 0.5);
         ctx.textAlign = "left";
+      } else {
+        // The full level code sits on the narrow scale at its line; no repeated level price.
+        ctx.fillStyle = tag.color;
+        ctx.textAlign = "left";
+        ctx.font = "700 10px ui-monospace, monospace";
+        ctx.fillText(tag.label, plotRight + 4, tag.y + 0.5);
       }
     }
 
@@ -3792,7 +3774,6 @@
           <p class="d-text" data-el="dText">Getting today's prices.</p>
           <div class="d-stats" data-el="dStats"></div>
           <div class="d-fold-board" data-el="dFoldBoard" aria-label="Market context"></div>
-          <div class="d-market-details" data-el="dMarketDetails"></div>
           <button type="button" class="d-fold" aria-label="${settings.tradeFolded ? "Open the trade box" : "Fold the trade box"}" aria-expanded="${!settings.tradeFolded}" title="Fold or open the trade box on every card"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
         </section>
 
@@ -3861,7 +3842,6 @@
         dText: q("dText"),
         dStats: q("dStats"),
         dFoldBoard: q("dFoldBoard"),
-        dMarketDetails: q("dMarketDetails"),
         chartBox: q("chartBox"),
         canvas: q("canvas"),
         ohlc: q("ohlc"),
@@ -4237,19 +4217,10 @@
     d.dText.textContent = dec.text;
     d.dText.hidden = !dec.text;
     const context = marketContext(a, dispPrice);
-    const rangeText = context.rangePct === null ? "Day range unavailable" : `Day range ${Math.round(context.rangePct)}% · ${context.rangeWord.toLowerCase()}`;
-    const boardHtml = `<div class="df-state"><strong class="${context.biasClass}">${context.bias}</strong><span>${context.trend} · ${context.stretchWord}</span></div><div class="df-plans"><span class="df-plan">${context.location}</span><span class="df-plan">${rangeText}</span></div>`;
+    const rangeText = !settings.tradeFolded && context.rangePct !== null ? ` · Day ${Math.round(context.rangePct)}%` : "";
+    const locationText = context.location.replace("Inside PM range", "Inside PM");
+    const boardHtml = `<div class="df-state"><strong class="${context.biasClass}">${context.bias}</strong><span>${context.stretchWord.replace(" · ", " ")} · ${locationText}${rangeText}</span></div>`;
     if (d.dFoldBoard.innerHTML !== boardHtml) d.dFoldBoard.innerHTML = boardHtml;
-    const stretchText = context.stretchPct === null ? "—" : `${context.stretchPct >= 0 ? "+" : "−"}${Math.abs(context.stretchPct).toFixed(2)}%`;
-    const details = [
-      { label: "Bias", value: context.bias, sub: context.ladder },
-      { label: "EMA trend", value: context.trendValue, sub: context.trend },
-      { label: "Vs 13 EMA", value: stretchText, sub: context.stretchWord.split(" · ")[0] },
-      { label: "Level location", value: context.location, sub: "Price around key levels" },
-      { label: "Day range", value: context.rangePct === null ? "—" : `${Math.round(context.rangePct)}%`, sub: `${context.rangeWord}${context.rangeWidth === null ? "" : ` · ${context.rangeWidth.toFixed(2)}% wide`}` },
-    ];
-    const detailsHtml = details.map((item) => `<div class="dm-item"><span class="dm-label">${item.label}</span><strong>${item.value}</strong><span class="dm-sub">${item.sub}</span></div>`).join("");
-    if (d.dMarketDetails.innerHTML !== detailsHtml) d.dMarketDetails.innerHTML = detailsHtml;
     const statsHtml = dec.stats.map((s) => `
       <div class="d-stat ${s.tone || ""}">
         <div class="d-stat-label">${s.label}</div>
@@ -5415,6 +5386,8 @@
         btn.setAttribute("aria-expanded", String(!settings.tradeFolded));
         btn.setAttribute("aria-label", settings.tradeFolded ? "Open the trade box" : "Fold the trade box");
       });
+      // Fold changes chart height immediately; resize its bitmap now, not a frame later while CSS stretches it.
+      for (const t of Object.values(state.tickers)) if (t && t.dom && t.visible && t.analysis) redrawPanel(t.symbol);
       queueRefit();
     };
     applyTradeFold();
