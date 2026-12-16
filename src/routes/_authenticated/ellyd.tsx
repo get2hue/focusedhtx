@@ -95,7 +95,6 @@ type Feed = { five: EBar[]; daily: EBar[]; at: number };
 const analysed = new WeakMap<Feed, Analysis>(), analysedEarly = new WeakMap<Feed, Analysis>();
 /** A finished day never changes, so each ticker is replayed once per day. */
 const caughtCache = new Map<string, Caught[]>();
-const REVIEW_PER_PAGE = 8;
 const LEVEL_WORD = { PMH: "premarket high", PML: "premarket low", PDH: "yesterday's high", PDL: "yesterday's low" } as const;
 type Movers = { bull: Mover[]; bear: Mover[] };
 /** Feeds and the morning scan are kept while the tab is open, so coming back to this page shows the board at once. */
@@ -652,14 +651,15 @@ function EllyPage() {
   // After the close the same three lanes hold the day's record, leaders first: full-setup entries, tickers that ended at their
   // pullback with no entry, and early (one level) entries.
   const dayLanes = useMemo(() => {
-    if (!dayDone || !reviewOf) return null;
+    if (!showReview || !reviewOf) return null;
     const keep = (symbol: string, dir: Dir) => (bestSide === "ALL" || dir === bestSide) && (bestCap === "ALL" || capOf(symbol) === bestCap);
     const list = reviewOf.list.filter((c) => keep(c.symbol, c.dir));
-    const ready = rows.flatMap((a): [string, ReadyRead][] => { const r = readyRead(a, true); return r && keep(a.symbol, r.dir) ? [[a.symbol, r]] : []; });
+    // A past day keeps no end-of-day chart state, so its Get ready lane is not known.
+    const ready = !dayDone ? [] : rows.flatMap((a): [string, ReadyRead][] => { const r = readyRead(a, true); return r && keep(a.symbol, r.dir) ? [[a.symbol, r]] : []; });
     const info = new Map(ready.map((x) => [x, leadOf(x[0], x[1].dir)]));
-    return { full: list.filter((c) => !c.early), early: list.filter((c) => c.early), ready: leadRank(ready, (x) => info.get(x)?.at ?? null, (x) => info.get(x)?.move ?? 0) };
+    return { day: reviewOf.day, today: reviewOf.day !== "" && reviewOf.day === et(scanAt).day, list, full: list.filter((c) => !c.early), early: list.filter((c) => c.early), ready: leadRank(ready, (x) => info.get(x)?.at ?? null, (x) => info.get(x)?.move ?? 0) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dayDone, reviewOf, rows, bestSide, bestCap]);
+  }, [showReview, dayDone, reviewOf, rows, bestSide, bestCap, scanAt]);
   const ripeBySymbol = useMemo(() => new Map(watchAll.map((r) => [r.symbol, r])), [watchAll]);
   const groupOn = bestGroups.some((g) => g.type === bestGroup) ? bestGroup : "ALL";
   const best = useMemo(() => { const rows = sortBest(bestMatches, bestSort, momentum); return groupOn === "ALL" ? rows : rows.filter((r) => whyOf(r, tone).type === groupOn); }, [bestMatches, bestSort, momentum, groupOn, tone]);
@@ -812,14 +812,18 @@ function EllyPage() {
           <div id="trade-today-details" hidden={tradeFolded} className="grid content-start gap-3">
           {dayLanes && (() => {
             const WORD = { T1: "Target 1 hit", STOP: "Stopped", OPEN: "Open at close" } as const;
-            const row = (c: Caught) => <LaneRow key={`${c.symbol}:${c.dir}`} symbol={c.symbol} long={c.dir === "LONG"} on={picked === c.symbol} stage={c.early ? "TREND" : "ENTER"} early={c.early} result={c.result} onOpen={() => openChart(c.symbol)}
+            const row = (c: Caught) => <LaneRow key={`${c.symbol}:${c.dir}`} symbol={c.symbol} long={c.dir === "LONG"} on={picked === c.symbol} stage={c.early ? "TREND" : "ENTER"} early={c.early} result={c.result} off={!dayLanes.today} onOpen={() => openChart(c.symbol)}
               right={`broke ${clock(c.brokeAt)} · in ${clock(c.at)}`}
               line={`In $${money(c.entry)} · Stop $${money(c.stop)} · T1 $${money(c.t1)}`}
               sub={`${WORD[c.result]} · best ${pct(c.bestPct)} · day ${pct(c.dir === "LONG" ? c.dayPct : -c.dayPct)}`} />;
-            return (
-              <div role="group" aria-label="Today's setups by lane" data-testid="day-lanes" className="grid grid-cols-1 items-start gap-2 lg:grid-cols-3">
-                <TradeLane title="Enter now" hint="Past both levels · entered today · leaders first" empty="No full-setup entry today." lead rest>{dayLanes.full.map(row)}</TradeLane>
-                <TradeLane title="Get ready" hint="Past both levels at the close · no entry · leaders first" empty="Nothing ended at a pullback." rest>
+            const n = (r: Caught["result"]) => dayLanes.list.filter((c) => c.result === r).length;
+            return (<>
+              <p role="status" data-testid="day-count" className="text-[13px] text-muted-foreground">
+                {!dayLanes.day ? "No finished day in the prices yet." : <><span className="font-bold text-foreground">{dayLanes.day}</span> · {dayLanes.list.length} entries, leaders first · {n("T1")} hit Target 1 · {n("STOP")} stopped · {n("OPEN")} open{dayLanes.today ? "" : " · charts show today"}</>}
+              </p>
+              <div role="group" aria-label="Finished day's setups by lane" data-testid="day-lanes" className="grid grid-cols-1 items-start gap-2 lg:grid-cols-3">
+                <TradeLane title="Enter now" hint="Past both levels · entered that day · leaders first" empty="No full-setup entry that day." lead rest>{dayLanes.full.map(row)}</TradeLane>
+                <TradeLane title="Get ready" hint="Past both levels at the close · no entry · leaders first" empty={dayDone ? "Nothing ended at a pullback." : "Not kept for a past day."} rest>
                   {dayLanes.ready.map(([symbol, g]) => {
                     const long = g.dir === "LONG", ripeRow = ripeBySymbol.get(symbol);
                     return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="READY" onOpen={() => openChart(symbol)}
@@ -828,11 +832,10 @@ function EllyPage() {
                       sub={`${g.awayPct.toFixed(2)}% away · no entry today`} />;
                   })}
                 </TradeLane>
-                <TradeLane title="Trend starting" hint="One level broken · early entries · leaders first" empty="No early entry today." rest>{dayLanes.early.map(row)}</TradeLane>
+                <TradeLane title="Trend starting" hint="One level broken · early entries · leaders first" empty="No early entry that day." rest>{dayLanes.early.map(row)}</TradeLane>
               </div>
-            );
+            </>);
           })()}
-          {!dayLanes && showReview && reviewOf && <ReviewList day={reviewOf.day} list={reviewOf.list} picked={picked} {...(reviewOf.day !== "" && reviewOf.day === et(scanAt).day ? { onOpen: openChart } : {})} />}
           {!showReview && (
             <div className="grid gap-2">
             <div role="group" aria-label="Live setup callouts" className="grid grid-cols-1 items-start gap-2 lg:grid-cols-3">
@@ -1440,51 +1443,12 @@ function TradeLane({ title, hint, empty, lead = false, rest = false, children }:
   );
 }
 
-/** The newest finished day's entries, oldest first: what fired, where, and how it ended. Counts only, never a win rate. */
-function ReviewList({ day, list, picked, onOpen }: { day: string; list: Caught[]; picked: string; onOpen?: (symbol: string) => void }) {
-  const [page, setPage] = useState(0);
-  const pages = Math.max(1, Math.ceil(list.length / REVIEW_PER_PAGE)), at = Math.min(page, pages - 1);
-  const n = (r: Caught["result"]) => list.filter((c) => c.result === r).length;
-  const WORD = { T1: "Target 1 hit", STOP: "Stopped", OPEN: "Open at close" } as const;
-  return (
-    <section aria-label="Previous day setups" data-testid="review" className="grid gap-2">
-      <p role="status" className="text-[13px] text-muted-foreground">
-        {!day ? "No finished day in the prices yet." : <><span className="font-bold text-foreground">{day}</span> · {list.length} entries, leaders first · {n("T1")} hit Target 1 · {n("STOP")} stopped · {n("OPEN")} open{onOpen ? "" : " · charts show today"}</>}
-      </p>
-      {day && list.length === 0 && <p className="text-[14px] text-muted-foreground">The rules fired no entry that day on these stocks.</p>}
-      <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-        {list.slice(at * REVIEW_PER_PAGE, (at + 1) * REVIEW_PER_PAGE).map((c) => {
-          const long = c.dir === "LONG";
-          return (
-            <Button key={`${c.symbol}:${c.dir}`} type="button" variant="outline" data-symbol={c.symbol} data-result={c.result} disabled={!onOpen} aria-pressed={picked === c.symbol} onClick={() => onOpen?.(c.symbol)}
-              className={`grid h-auto min-w-0 justify-stretch gap-0.5 rounded-md border-[1.5px] border-l-[5px] px-2.5 py-1.5 text-left whitespace-normal disabled:opacity-100 ${long ? "border-l-long" : "border-l-short"} ${picked === c.symbol ? "border-brand bg-muted" : "border-edge bg-chart-warm"}`}>
-              <span className="flex min-w-0 items-center gap-1.5">
-                <span className={`text-[16px] font-extrabold leading-none ${long ? "text-long" : "text-short"}`}>{c.symbol}</span>
-                <SideTag long={long} word={long ? "Calls" : "Puts"} />
-                {c.early && <span title="Early: one of the two levels was broken" className="rounded-sm bg-brand px-1 text-[10px] font-extrabold uppercase leading-4 tracking-wide text-on-brand">Early</span>}
-                <span className="ml-auto shrink-0 text-[12px] font-bold tabular-nums text-muted-foreground">broke {clock(c.brokeAt)} · in {clock(c.at)}</span>
-              </span>
-              <span className="truncate text-[12.5px] font-bold tabular-nums">In ${money(c.entry)} · Stop ${money(c.stop)} · Target 1 ${money(c.t1)}</span>
-              <span className="truncate text-[11.5px] tabular-nums text-muted-foreground"><span className={`font-bold ${c.result === "T1" ? "text-long" : c.result === "STOP" ? "text-short" : ""}`}>{WORD[c.result]}</span> · best {pct(c.bestPct)} · day {pct(c.dir === "LONG" ? c.dayPct : -c.dayPct)}</span>
-            </Button>
-          );
-        })}
-      </div>
-      {pages > 1 && <nav aria-label="Previous day pages" className="flex items-center justify-center gap-3 pt-1">
-        <button type="button" aria-label="Previous page of past setups" className={ARROW} disabled={at === 0} onClick={() => setPage(at - 1)}><ChevronLeft aria-hidden className="size-5" strokeWidth={3} /></button>
-        <span role="status" className="text-xs tabular-nums text-muted-foreground">{at + 1} / {pages}</span>
-        <button type="button" aria-label="Next page of past setups" className={ARROW} disabled={at >= pages - 1} onClick={() => setPage(at + 1)}><ChevronRight aria-hidden className="size-5" strokeWidth={3} /></button>
-      </nav>}
-    </section>
-  );
-}
-
 /** One ticker in a lane: side, the price that matters, and the one thing to watch. */
-function LaneRow({ symbol, long, on, stage, right, line, sub, gates, early = false, result, onOpen }: { symbol: string; long: boolean; on: boolean; stage: "ENTER" | "READY" | "TREND" | "TURN"; right: string; line: string; sub: string; gates?: Why["gates"]; early?: boolean; result?: Caught["result"]; onOpen: () => void }) {
+function LaneRow({ symbol, long, on, stage, right, line, sub, gates, early = false, result, off = false, onOpen }: { symbol: string; long: boolean; on: boolean; stage: "ENTER" | "READY" | "TREND" | "TURN"; right: string; line: string; sub: string; gates?: Why["gates"]; early?: boolean; result?: Caught["result"]; off?: boolean; onOpen: () => void }) {
   return (
-    <Button type="button" variant="outline" data-symbol={symbol} data-stage={stage} data-result={result} aria-pressed={on} onClick={onOpen}
+    <Button type="button" variant="outline" data-symbol={symbol} data-stage={stage} data-result={result} disabled={off} aria-pressed={on} onClick={onOpen}
       title={`${symbol} · ${line}${sub ? ` · ${sub}` : ""}`}
-      className={`@container grid h-[4.5rem] min-w-0 content-center justify-stretch gap-0.5 overflow-hidden rounded-md border-[1.5px] border-l-[5px] px-2.5 py-1.5 text-left whitespace-normal ${long ? "border-l-long" : "border-l-short"} ${on ? "border-brand bg-muted" : "border-edge bg-chart-warm"}`}>
+      className={`@container grid h-[4.5rem] min-w-0 content-center disabled:opacity-100 justify-stretch gap-0.5 overflow-hidden rounded-md border-[1.5px] border-l-[5px] px-2.5 py-1.5 text-left whitespace-normal ${long ? "border-l-long" : "border-l-short"} ${on ? "border-brand bg-muted" : "border-edge bg-chart-warm"}`}>
       {/* A narrow card drops the bubbles, then the side word, before any price is cut. */}
       <span className="flex h-5 min-w-0 items-center gap-1.5">
         <span className={`shrink-0 text-[16px] font-extrabold leading-none ${long ? "text-long" : "text-short"}`}>{symbol}</span>
