@@ -383,6 +383,8 @@ function structuresAt(bars: Bar[], cfg: PotterConfig): Structure[] {
         else if (st.phase === "back" && (st.brokeDir > 0 ? bar.c < st.cb : bar.c > st.cb)) st.retested = true;
       }
     }
+    // Counted from the impulse's end to the last candle inside the lines, a tight consolidation lasts as long as it looks.
+    if (cfg.spanFromImpulse && st.kind === "RANGE" && isBox && impulse && st.endI - Math.min(impulse.toI, st.startI) + 1 >= cfg.minBoxBars) st.kind = "BOX";
     // The space has to be untouched: how far back into it price traded between the move's end and the
     // break out of the box (the break itself, and the ride after it, is the trade and not a touch).
     if (impulse) {

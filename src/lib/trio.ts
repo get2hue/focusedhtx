@@ -4,6 +4,7 @@
 import { DEFAULT_SETTINGS, ELLY_CONFIG } from "./elly/config";
 import { analyze, et, type Analysis, type EBar } from "./elly/engine";
 import { dailyZones, withZoneHistory, ZONE_RULES, type ZBar, type Zone } from "./zones";
+import { POTTER_CONFIG, type PotterConfig } from "./potter/config";
 import { aggregate, analyzeTf, applyHourlyEntries, type Bar, type Signal, type Structure, type Tf, type TfBar } from "./potter/engine";
 
 export const TRIO = {
@@ -189,19 +190,23 @@ export type PotterView = {
 /** Candle sizes from an hour up, cut as the Potter page cuts them. */
 const HOUR_TF: Record<number, Tf> = { 60: "1H", 120: "2H", 240: "4H" };
 /**
- * The newest structure formed after `pick` ended (after everything, with no pick): the one whose candles
- * end last, a box before a range on the same candles. The engine keeps an old wide range as its pick
- * for as long as price is within its height of it, long after newer boxes formed and broke; the chart
- * shows the latest consolidation instead. Null when `pick` is already the newest.
+ * The structure the chart shows when the engine has no setup: the newest consolidation that follows a
+ * clear one-way move (it has an impulse, so empty space), by its last bounce, a box before a range on
+ * the same candle. The engine's own pick is the last structure price is still within reach of, which
+ * can be a wide old range long after newer boxes formed and broke. Null when there is none newer than
+ * `pick` (a pick with no impulse in front of it always gives way).
  */
 export function newestStructure(structures: readonly Structure[], pick: Structure | null): Structure | null {
   let best: Structure | null = null;
   for (const s of structures) {
-    if (s === pick || (pick && s.startI <= pick.endI)) continue;
-    if (!best || s.endI > best.endI || (s.endI === best.endI && s.kind === "BOX" && best.kind !== "BOX")) best = s;
+    if (!s.impulse) continue;
+    if (!best || s.lastContactI > best.lastContactI || (s.lastContactI === best.lastContactI && s.kind === "BOX" && best.kind !== "BOX")) best = s;
   }
-  return best;
+  if (!best || best === pick) return null;
+  return !pick || !pick.impulse || best.lastContactI > pick.lastContactI ? best : null;
 }
+/** Combined's Potter chart reads intraday consolidations too: a box lasts from its impulse to its break. */
+const CHART_CFG: PotterConfig = { ...POTTER_CONFIG, spanFromImpulse: true };
 /** Candles of `minutes` with their closing time, cut as the Potter engine cuts its own. */
 export function potterBars(bars: readonly Bar[], minutes: number): TfBar[] {
   const sec = minutes * 60, out: TfBar[] = [];
@@ -226,11 +231,11 @@ export function potterView(symbol: string, bars: readonly Bar[], minutes: number
   if (closed.length < 20 || price == null) return { bars: closed, from: 0, box: null, state: "NONE", past: false, signal: null, price, forming };
   // Under an hour the engine only names the candle size in its wording, which this page never shows.
   const label: Tf = tf ?? (minutes >= 30 ? "30m" : "15m");
-  const an = analyzeTf(symbol, label, closed, price);
-  applyHourlyEntries(symbol, [an], aggregate([...src], "1H").filter((b) => b.end <= nowSec), price);
-  // With no live box and no setup, the newest finished structure is the one to look at, not an old range still in reach.
-  const newer = an.state !== "BOX" && !an.signal ? newestStructure(an.structures, an.box) : null;
-  const n = an.bars.length, box = newer ?? an.box;
+  const an = analyzeTf(symbol, label, closed, price, CHART_CFG);
+  applyHourlyEntries(symbol, [an], aggregate([...src], "1H").filter((b) => b.end <= nowSec), price, CHART_CFG);
+  // With no setup, the newest box after a clear move is the one to look at (while it is still on the chart), not an old range still in reach.
+  const n = an.bars.length, found = an.signal ? null : newestStructure(an.structures, an.box);
+  const newer = found && found.lastContactI >= n - TRIO.potterShow ? found : null, box = newer ?? an.box;
   const lead = box ? Math.min(box.impulse?.fromI ?? box.startI, box.startI) - TRIO.potterLead : n - 60;
   const from = Math.max(0, n - TRIO.potterShow, Math.min(lead, n - 40));
   return { bars: an.bars, from, box, state: newer ? newer.kind : an.state === "UNBOXABLE" ? "NONE" : an.state, past: !!newer, signal: an.signal, price, forming };

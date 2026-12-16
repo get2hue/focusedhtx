@@ -1,3 +1,5 @@
+import { findStructures } from "@/lib/potter/engine";
+import { POTTER_CONFIG } from "@/lib/potter/config";
 import { describe, expect, it } from "vitest";
 import { et, type EBar } from "@/lib/elly/engine";
 import { candleClosesIn, candlesOf, cleanSizes, ellyView, emaOf, focusedView, INITIAL_SIZES, potterBars, potterView, SHARED_SIZES, sessionDay, sizeWord, dayRead, newestStructure, agreement, focusedLean, TRIO } from "@/lib/trio";
@@ -160,22 +162,30 @@ describe("Combined Potter live candle", () => {
 });
 
 describe("Combined Potter box pick", () => {
-  const st = (kind: "BOX" | "RANGE", startI: number, endI: number) => ({ kind, startI, endI }) as Structure;
-  it("shows the newest finished box instead of an old range price is still within reach of", () => {
+  // `imp`: a clear one-way move sits in front of it (the playbook's empty space).
+  const st = (kind: "BOX" | "RANGE", startI: number, lastContactI: number, imp = true) => ({ kind, startI, lastContactI, endI: lastContactI, impulse: imp ? {} : null }) as Structure;
+  it("shows the newest box after a clear move instead of an old range price is still within reach of", () => {
     // SPY 2 hr, Dec 15: the engine held a Nov 23-25 range while boxes formed and broke on Dec 9 and Dec 11-14.
-    const old = st("RANGE", 10, 30), mid = st("BOX", 120, 140), sameRange = st("RANGE", 160, 178), last = st("BOX", 160, 180);
+    const old = st("RANGE", 10, 30, false), mid = st("BOX", 120, 140), sameRange = st("RANGE", 160, 180), last = st("BOX", 160, 180);
     expect(newestStructure([old, mid, sameRange, last], old)).toBe(last);
   });
-  it("prefers the box when a range ends on the same candle", () => {
+  it("prefers the box when a range has its last bounce on the same candle", () => {
     const range = st("RANGE", 50, 80), box = st("BOX", 55, 80);
     expect(newestStructure([box, range], null)).toBe(box);
-    expect(newestStructure([range, box], null)).toBe(box);
   });
-  it("keeps the engine's pick when nothing formed after it", () => {
-    const earlier = st("BOX", 5, 20), pick = st("RANGE", 40, 90);
-    expect(newestStructure([earlier, pick], pick)).toBeNull();
-    // A structure that overlaps the pick did not form after it.
-    expect(newestStructure([earlier, pick, st("BOX", 60, 95)], pick)).toBeNull();
+  it("shows today's box even when it formed inside a wide range the engine still holds", () => {
+    // AMZN 1 hr, Dec 16: a Dec 9-11 range "ended" this morning, hiding the overnight box under the Dec 15 drop.
+    const wide = st("RANGE", 100, 130, false), today = st("BOX", 213, 217);
+    expect(newestStructure([wide, today], wide)).toBe(today);
+  });
+  it("never shows bounces with no clear move in front of them", () => {
+    const pick = st("BOX", 100, 140), drift = st("RANGE", 150, 200, false);
+    expect(newestStructure([pick, drift], pick)).toBeNull();
+    expect(newestStructure([drift], null)).toBeNull();
+  });
+  it("keeps the engine's own box when nothing newer formed", () => {
+    const older = st("BOX", 20, 60), pick = st("BOX", 100, 140);
+    expect(newestStructure([older, pick], pick)).toBeNull();
   });
 });
 
@@ -233,5 +243,24 @@ describe("do the charts agree", () => {
     expect(c("short", null, "long")).toEqual({ tone: "split", text: "Split · Potter long · Focused short" });
     expect(c(null, null, null)).toEqual({ tone: "none", text: "No chart leans yet" });
     expect(agreement([{ name: "Potter", lean: "short" }])).toEqual({ tone: "short", text: "Potter short" });
+  });
+});
+
+describe("Combined Potter intraday box", () => {
+  // AMZN 1-hour candles, Dec 14 06:00 to Dec 16 09:00 ET (open, high, low, close): a clean drop on Dec 15,
+  // nine tight candles overnight, then the break down at the Dec 16 open.
+  const bars = ([[253.33,254.13,253.10,253.76],[253.79,254.00,252.62,253.35],[253.33,253.99,252.72,253.46],[253.41,256.24,250.74,255.73],[255.76,256.49,254.10,254.28],[254.30,255.52,253.29,253.41],[253.38,253.76,250.69,251.85],[251.89,254.69,251.69,254.13],[254.13,255.88,253.72,254.05],[254.05,254.45,253.09,253.26],[253.28,254.00,252.30,253.95],[253.69,253.90,253.11,253.27],[253.48,254.50,253.27,254.45],[254.52,254.70,254.33,254.69],[254.55,254.55,253.67,253.89],[253.96,254.59,253.82,254.47],[254.31,257.69,254.25,257.09],[257.15,258.15,256.99,258.00],[258.11,259.52,255.35,255.58],[255.62,256.36,253.53,253.79],[253.77,255.65,253.74,254.41],[254.42,254.61,253.37,253.76],[253.73,255.20,253.26,253.33],[253.31,254.80,252.60,253.78],[253.76,254.36,250.82,250.86],[250.84,251.74,250.60,251.49],[251.43,251.49,250.82,250.98],[251.40,251.73,250.02,250.02],[251.72,252.43,251.50,252.06],[251.93,252.00,250.90,251.20],[251.09,251.68,251.03,251.04],[251.35,252.60,250.90,251.91],[251.90,252.40,251.00,251.56],[251.41,251.55,246.02,246.13]] as const).map(([o, h, l, c], i) => ({ t: i * 3600, o, h, l, c }));
+  const overnight = (cfg = POTTER_CONFIG) => findStructures(bars, cfg).find((s) => s.kind === "BOX" && s.startI >= 26);
+  it("boxes the consolidation after the clean move, counted from the move's end to the break", () => {
+    const box = overnight({ ...POTTER_CONFIG, spanFromImpulse: true });
+    expect(box).toBeDefined();
+    expect(box!.floor).toBeCloseTo(250.02);
+    expect(box!.top).toBeCloseTo(252.06);
+    expect(box!.impulse?.dir).toBe(-1);
+    expect(box!.brokeDir).toBe(-1);
+  });
+  it("leaves the Potter page's own rule alone", () => {
+    expect(POTTER_CONFIG.spanFromImpulse).toBe(false);
+    expect(overnight()).toBeUndefined();
   });
 });
