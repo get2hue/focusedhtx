@@ -73,7 +73,7 @@ export function earlyRead(core: Analysis, early: Analysis): EarlyRead | null {
   return { dir: d, stage: early.state === "READY" ? "READY" : "TREND", broke, next, watch, awayPct: pctOf(price, watch.at), entry: null };
 }
 
-// ---- the scan's rough pick of early candidates, so the board follows them and their charts can confirm ----
+// ---- the scan's rough pick of early candidates: `boardPlan` (board.ts) reads their distance from the pullback ----
 export type EarlyScan = { symbol: string; dir: Dir; kind: "TREND" | "TURN"; awayPct: number; movePct: number };
 /** Closes only, so the high/low test is looser here than on the chart; the chart has the last word. */
 const SCAN_TEST_PCT = 0.3;
@@ -113,14 +113,4 @@ export function earlyScan(g: Gap, now: number, exact?: DayRange | null): EarlySc
     if (tested && awayPct <= C.early.reachPct) return { symbol: g.symbol, dir, kind: "TURN", awayPct, movePct };
   }
   return null;
-}
-
-/** The early candidates the board should follow: first-level trends by the size of their move (two thirds of the places),
- *  then heads-ups nearest their break; places one kind leaves empty go to the other. */
-export function earlyBoard(gaps: readonly Gap[], now: number, exact: Record<string, DayRange | undefined> = {}, count: number = C.early.board): string[] {
-  const all = gaps.flatMap((g) => { const e = earlyScan(g, now, exact[g.symbol]); return e ? [e] : []; });
-  const trend = all.filter((e) => e.kind === "TREND").sort((a, b) => b.movePct - a.movePct || a.symbol.localeCompare(b.symbol));
-  const turn = all.filter((e) => e.kind === "TURN").sort((a, b) => a.awayPct - b.awayPct || a.symbol.localeCompare(b.symbol));
-  const share = Math.ceil((count * 2) / 3);
-  return [...trend.slice(0, share), ...turn.slice(0, count - Math.min(share, trend.length)), ...trend.slice(share)].slice(0, count).map((e) => e.symbol);
 }

@@ -294,3 +294,4 @@
 - [x] EllyD: "What to trade today" shows the day's setups after the close instead of empty lanes
 - [x] EllyD watchlist rows: clearer level read (loading-pill style) than the tick track
 - [x] EllyD after the close: today's results back in the three lanes (Enter now / Get ready / Trend starting), each sorted leaders first
+- [x] EllyD: setups seen after the close must be called live in the lanes (replayed 2026-12-16; live charts now go to the stocks closest to an entry)

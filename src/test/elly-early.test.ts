@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, EARLY_SETTINGS, ELLY_CONFIG } from "@/lib/elly/config";
 import { analyze, type Alert, type Analysis, type EBar } from "@/lib/elly/engine";
-import { earlyBoard, earlyRead, earlyScan, turnRead } from "@/lib/elly/early";
+import { earlyRead, earlyScan, turnRead } from "@/lib/elly/early";
 import { gapOf, type GapFeed } from "@/lib/elly/gaps";
 
 // Wed 14 Jan 2026 (New York is UTC-5). Premarket 99.60–100.50; yesterday's range 97–103 is far away on both sides,
@@ -139,10 +139,5 @@ describe("earlyScan: which stocks the board follows for an early read", () => {
   it("picks a heads-up in the middle off the tested high, and nothing that never tested it", () => {
     expect(scan(feed("TURN", [100.9, 101, 100.2, 100, 99.8, 99.7]))).toMatchObject({ dir: "SHORT", kind: "TURN" });
     expect(scan(feed("MID", [100.2, 100.1, 100, 99.9, 99.8, 99.7]))).toBeNull();
-  });
-  it("puts first-level trends ahead of heads-ups, the biggest move first", () => {
-    const gaps = [feed("TURN", [100.9, 101, 100.2, 100, 99.8, 99.7]), feed("A", [100, 99.5, 98.5, 98.2, 98.2, 98.2]), feed("B", [100, 99.5, 98.5, 97.5, 97.5, 97.5])].map((f) => gapOf(f)!);
-    expect(earlyBoard(gaps, OPEN + 6 * 300)).toEqual(["B", "A", "TURN"]);
-    expect(earlyBoard(gaps, OPEN + 6 * 300, {}, 1)).toEqual(["B"]);
   });
 });

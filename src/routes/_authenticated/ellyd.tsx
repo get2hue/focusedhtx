@@ -19,7 +19,8 @@ import { BEST_SORTS, intradayMomentum, sortBest, type BestSort } from "@/lib/ell
 import { DEFAULT_SETTINGS, EARLY_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/lib/elly/config";
 import { knownDayRanges, loadDaily, loadDayRanges, loadFiveMinute, loadGapFeeds } from "@/lib/elly/data";
 import { gapOf, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type Pick } from "@/lib/elly/gaps";
-import { earlyBoard, earlyRead, type EarlyRead } from "@/lib/elly/early";
+import { earlyRead, earlyScan, type EarlyRead } from "@/lib/elly/early";
+import { boardPlan, screenRanks } from "@/lib/elly/board";
 import { caughtOf, firstBreak, leadRank, reviewDay, type Caught } from "@/lib/elly/review";
 import { bestOf, boardOf, confirmRipe, entryRead, groupBest, readyRead, marketRead, rankLive, rankRipe, rankWatch, SETUP_TYPES, steadyBest, strengthOf, whyOf, type EntryRead, type Live, type ReadyRead, type Ripe, type SetupType, type Why } from "@/lib/elly/live";
 import { belongsToBoard, isNewDay, lastOpen, lastStart } from "@/lib/elly/session";
@@ -285,12 +286,16 @@ function EllyPage() {
   const tone = market?.tone ?? null;
   // Every stock the scan would list, strongest first: they lead the board so the chart's rules can confirm each one.
   const candidates = useMemo(() => bestOf(ripe, tone, Infinity), [ripe, tone]);
-  // Early candidates (first level broken, or turning in the middle) hold some of the board's places so their charts can confirm them.
-  const earlyKey = useMemo(() => sessionOpen ? earlyBoard(gaps, Date.now() / 1000, knownDayRanges(gaps.map((g) => g.symbol), et(scanAt).day)) : [], [gaps, sessionOpen, scanAt]);
+  // The board's places go to the stocks closest to an entry (`boardPlan`): the lanes' own tickers stay, then the picks of a
+  // pre-check that runs the rules on every stock's scan closes, then everything past its levels by its distance from the pullback.
+  const inLanes = useRef<string[]>([]);
   const pickKey = useMemo(() => {
     const rest = [...new Set([...candidates.map((r) => r.symbol), ...ripe.map((r) => r.symbol), ...boardOf(trade, live, ELLY_CONFIG.boardCount)])];
-    return [...new Set([...rest.slice(0, ELLY_CONFIG.boardCount - ELLY_CONFIG.early.board), ...earlyKey, ...rest])].slice(0, ELLY_CONFIG.boardCount).join(",");
-  }, [candidates, ripe, trade, live, earlyKey]);
+    if (!sessionOpen) return rest.slice(0, ELLY_CONFIG.boardCount).join(",");
+    const now = Date.now() / 1000, exact = knownDayRanges(gaps.map((g) => g.symbol), et(scanAt).day);
+    const early = gaps.flatMap((g) => { const e = earlyScan(g, now, exact[g.symbol]); return e ? [e] : []; });
+    return boardPlan({ sticky: inLanes.current, ranks: screenRanks(gaps, exact, now), live, early, rest }).join(",");
+  }, [candidates, ripe, trade, live, gaps, sessionOpen, scanAt]);
   const [sort, setSort] = useState<ListSort>("SIGNAL");
   const [show, setShow] = useState<Show>("ALL");
   const [listPage, setListPage] = useState(0);
@@ -698,6 +703,7 @@ function EllyPage() {
   const lastSession = scanAt > 0 && et(scanAt).day !== et(Date.now() / 1000).day;
   // The tickers in view are the ones refreshed every few seconds.
   const everyView = bestView === "EVERY";
+  inLanes.current = [...new Set([...enterNow.map(([symbol]) => symbol), ...getReady.map(([symbol]) => symbol), ...starting.filter(([, r]) => r.stage === "ENTER" || r.stage === "READY").map(([symbol]) => symbol)])];
   onScreen.current = [...new Set([...enterNow.map(([symbol]) => symbol), ...getReady.map(([symbol]) => symbol), ...starting.map(([symbol]) => symbol), ...best.map((r) => r.symbol), ...(everyView ? listed.slice(0, FAST_MAX) : []).map((r) => r.symbol), ...PINNED, ...(topPick ? [topPick.symbol] : [])])];
   pickedRef.current = selected?.symbol ?? "";
   // The newest entry is announced while it is fresh (its 5-minute bar plus the freshness window).

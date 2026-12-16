@@ -63,7 +63,9 @@ export const ELLY_CONFIG = {
   },
   /** Every stock that qualifies is listed, this many per page; this many stocks join the board by themselves (see `boardOf`). */
   picksPerPage: 10,
-  boardCount: 70,
+  boardCount: 110,
+  /** The board's pre-check (`board.ts`): an entry it sees on the scan's closes keeps its stock on the board for this many minutes. */
+  board: { freshMin: 45 },
   /** Bullish / bearish through the day: this many per side get exact levels and are listed, this many per page. */
   moverVerify: 20,
   /** Live setups: the 8 EMA needs this many finished 10-minute closes (premarket included); rows per page. */
@@ -79,11 +81,10 @@ export const ELLY_CONFIG = {
     /** Enter now / Get ready list a ticker's first entry of the day its way only (a later one is a re-entry of a move already made), and nothing from this minute on (15:45 ET): too little session left to work a trade. */
     lastEntryMin: 945 },
   /** Early setups: a trend caught on its first broken level (the premarket high or low), before yesterday's level goes too.
-   *  This many of the board's places are held for them (two thirds for first-level trends that have moved at least
-   *  `minMovePct` percent their way since the open, the rest for heads-ups). A heads-up (still in the middle) needs this many straight 10-minute
+   *  The scan lists a first-level trend once it has moved at least `minMovePct` percent its way since the open. A heads-up (still in the middle) needs this many straight 10-minute
    *  closes across the 8 EMA after the day's high or low came within `testPct` percent of the level behind it, and is
    *  listed only within `reachPct` percent of the level it has to break. */
-  early: { board: 30, minMovePct: 0.3, closes: 2, testPct: 0.1, reachPct: 2 },
+  early: { minMovePct: 0.3, closes: 2, testPct: 0.1, reachPct: 2 },
   moversPerPage: 5,
 } as const;
 
