@@ -9,16 +9,20 @@ type Analysis = {
   entries: Entry[]; sessionClosed: boolean; curEmas: { ema13: number };
   biasClass?: string; emaState?: { state: string }; emaLadder?: string;
   pmh?: number; pml?: number; pdh?: number; pdl?: number;
-  dayHigh?: number; dayLow?: number; priorClose?: number;
+  dayHigh?: number; dayLow?: number; priorClose?: number; levels?: Record<string, Level>;
 };
 type Decision = { tone: string; kind: string; title: string; text: string; stats: { label: string; value: string; sub?: string }[] };
 type MarketContext = {
   bias: string; biasClass: string; trend: string; trendValue: string; stretchPct: number | null; stretchWord: string;
   location: string; rangePct: number | null; rangeWord: string; rangeWidth: number | null; ladder: string;
 };
-const { deriveDecision, marketContext } = new Function("fmtPrice", `${source}; return { deriveDecision, marketContext };`)((n: number) => n.toFixed(2)) as {
+type Side = { code: string; price: number; pct: number | null; level: boolean } | null;
+type TradeRead = { state: string; tone: string; cls: string; note: string; up: Side; down: Side; ema13: number | null };
+type Level = { name: string; price: number; armedDir: string | null; armedTs: number | null };
+const { deriveDecision, marketContext, tradeRead } = new Function("fmtPrice", `${source}; return { deriveDecision, marketContext, tradeRead };`)((n: number) => n.toFixed(2)) as {
   deriveDecision: (a: Analysis) => Decision;
   marketContext: (a: Analysis, refPrice: number) => MarketContext;
+  tradeRead: (a: Analysis, refPrice: number) => TradeRead;
 };
 const entry: Entry = { dir: "LONG", status: "OPEN", entryTs: 100, entryPrice: 734.59, entryLabel: "13:08", targetPrice: 740, riskPrice: 733, riskLabel: "13:10" };
 const analysis = (entries: Entry[], sessionClosed = false): Analysis => ({ entries, sessionClosed, curEmas: { ema13: 734 } });
@@ -85,5 +89,38 @@ describe("market context panel", () => {
     const a = analysis([]);
     Object.assign(a, { biasClass: "chop", emaState: { state: "MIXED" }, curEmas: { ema13: 250 }, pmh: 255, pml: 245 });
     expect(marketContext(a, 250)).toMatchObject({ bias: "CHOP", trend: "EMAs mixed", location: "Inside PM range", rangePct: null, rangeWord: "Unavailable" });
+  });
+});
+
+describe("folded trade dashboard", () => {
+  const lv = (name: string, price: number, armedDir: string | null = null): Level => ({ name, price, armedDir, armedTs: armedDir ? 1000 : null });
+  const base = (entries: Entry[] = []): Analysis => {
+    const a = analysis(entries);
+    Object.assign(a, { biasClass: "chop", curEmas: { ema13: 257.4 }, dayHigh: 259, dayLow: 254, levels: { PMH: lv("PMH", 258.1), PML: lv("PML", 256.4), PDH: lv("PDH", 258.6), PDL: lv("PDL", 255.1) } });
+    return a;
+  };
+  it("in chop names the nearest level each side and how far it is", () => {
+    const r = tradeRead(base(), 257.47);
+    expect(r).toMatchObject({ state: "CHOP", tone: "wait", note: "No break holding · wait" });
+    expect(r.up).toMatchObject({ code: "PMH", price: 258.1, level: true });
+    expect(r.down).toMatchObject({ code: "PML", price: 256.4, level: true });
+    expect(r.up?.pct).toBeCloseTo(0.2447, 3);
+    expect(r.down?.pct).toBeCloseTo(0.4156, 3);
+  });
+  it("reads a held break as armed with the 13 EMA pullback price", () => {
+    const a = base();
+    a.levels = { ...a.levels, PMH: lv("PMH", 258.1, "LONG"), PDH: lv("PDH", 258.6, "LONG") };
+    const r = tradeRead(a, 258.9);
+    expect(r).toMatchObject({ state: "LONG ARMED", tone: "long", note: "Over PMH · entry at 13 EMA 257.40" });
+    // Above every level: the day's high stands in, and is not called a long trigger.
+    expect(r.up).toMatchObject({ code: "Day high", price: 259, level: false });
+    expect(r.down).toMatchObject({ code: "PDH", price: 258.6 });
+  });
+  it("reads an open trade with its exit line, and nothing as on after the close", () => {
+    const short = { ...entry, dir: "SHORT" };
+    expect(tradeRead(base([short]), 256)).toMatchObject({ state: "SHORT ON", tone: "short", note: "Out on 2m close over 257.40" });
+    const closed = base([short]);
+    closed.sessionClosed = true;
+    expect(tradeRead(closed, 256)).toMatchObject({ state: "CHOP", tone: "wait", note: "Session over" });
   });
 });

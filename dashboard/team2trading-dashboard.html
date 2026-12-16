@@ -728,25 +728,34 @@
   .d-fold:hover { opacity: 1; background: var(--surface-2); }
   body.trade-open .d-fold { position: absolute; top: 4px; right: 4px; }
   body.trade-open .d-fold svg { transform: rotate(180deg); }
-  body.trade-open .decision, body.trade-open.view-grid .decision { display: block; height: auto; min-height: 31px; padding: 4px 28px 4px 10px; }
+  body.trade-open .decision, body.trade-open.view-grid .decision { display: block; height: auto; min-height: 31px; padding: 5px 28px 5px 10px; }
   body.trade-open .decision :is(.d-title, .d-text, .d-stats) { display: none; }
   body.trade-open .decision .d-fold-board { display: grid; gap: 3px; }
   .d-fold-board { display: none; }
-  body:not(.trade-open) .decision { display: block; height: auto; min-height: 31px; padding: 4px 28px 4px 10px; overflow: hidden; }
+  body:not(.trade-open) .decision { display: block; height: auto; min-height: 31px; padding: 5px 28px 5px 10px; overflow: hidden; }
   body:not(.trade-open) .decision :is(.d-title, .d-text, .d-stats) { display: none; }
   body:not(.trade-open) .decision .d-fold-board { display: grid; gap: 3px; }
   body:not(.trade-open) .decision .d-fold { position: absolute; top: 50%; right: 4px; margin: 0; transform: translateY(-50%); }
-  .df-state { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 11.5px; line-height: 16px; }
-  .df-state strong { flex: 0 0 auto; font-size: 11px; letter-spacing: 0.04em; }
-  .df-state strong.bull { color: var(--up-strong); }
-  .df-state strong.bear { color: var(--down-strong); }
-  .df-state strong.chop { color: var(--ready); }
-  .df-state span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-soft); }
-  .df-plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .df-plan { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 600; line-height: 18px; }
-  .df-plan.long { color: var(--up-strong); }
-  .df-plan.short { color: var(--down-strong); }
-  @container (max-width: 400px) { body:not(.trade-open) .decision .df-plans { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+  .df-dash { display: grid; grid-template-columns: minmax(0, 1.25fr) repeat(2, minmax(0, 1fr)); align-items: center; }
+  .df-cell { min-width: 0; display: grid; line-height: 16px; }
+  .df-cell + .df-cell { border-left: 1px solid var(--divider); padding-left: 10px; margin-left: 10px; }
+  .df-k, .df-v, .df-more { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .df-k { font-size: 9.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-soft); }
+  .df-v { font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); }
+  .df-v small { margin-left: 5px; font-size: 10.5px; font-weight: 600; color: var(--text-soft); }
+  .df-cell.long .df-k { color: var(--up-strong); }
+  .df-cell.short .df-k { color: var(--down-strong); }
+  .df-main .df-v { font-size: 12.5px; letter-spacing: 0.04em; }
+  .df-main .df-k { font-size: 10.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-soft); }
+  .df-main.bull .df-v, .df-main.long .df-v { color: var(--up-strong); }
+  .df-main.bear .df-v, .df-main.short .df-v { color: var(--down-strong); }
+  .df-main.chop .df-v { color: var(--ready); }
+  .df-more { font-size: 10.5px; line-height: 15px; color: var(--text-soft); }
+  @container (max-width: 360px) {
+    .df-dash { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .df-main { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; }
+    .df-main + .df-cell { border-left: 0; padding-left: 0; margin-left: 0; }
+  }
   body:not(.trade-open) .chart-box { height: 290px; }
   body:not(.trade-open) .ticker-panel.tf-2m .chart-box { height: 510px; }
   @media (max-width: 600px) { body:not(.trade-open) .ticker-panel.tf-2m .chart-box { height: 430px; } }
@@ -2480,6 +2489,8 @@
     const candles = series.candles;
     const m = computeMetrics(candles, vp, width, height);
     const { plotLeft, plotTop, plotWidth, plotHeight, axisWidth, timeAxisHeight, range, slotWidth } = m;
+    // Levels whose line is drawn: the scale tags only these, so a tag always has its line.
+    const drawnLevels = new Set();
     const plotRight = plotLeft + plotWidth;
     const plotBottom = plotTop + plotHeight;
     const startIdx = Math.max(0, Math.floor(vp.startIndex) - 1);
@@ -2594,8 +2605,9 @@
     for (const lv of lines) {
       if (lv.price == null) continue;
       const rawY = priceToY(lv.price, range, plotTop, plotHeight);
-      // A level outside today's range has no line; its tag stays on the price axis.
+      // A level outside the chart's range has no line and no scale tag.
       if (rawY < plotTop || rawY > plotBottom) continue;
+      drawnLevels.add(lv.name);
       ctx.save();
       ctx.strokeStyle = lv.color;
       ctx.lineWidth = 2;
@@ -2757,11 +2769,8 @@
       { id: "pdh", label: "PDH", price: analysis.pdh, color: CHART_COLORS.pdhLevel, priority: 7 },
       { id: "pdl", label: "PDL", price: analysis.pdl, color: CHART_COLORS.pdlLevel, priority: 7 },
     ].filter((t) => Number.isFinite(t.price));
-    // Levels outside today's range: keep only the nearest one above and the nearest one below.
-    const offAbove = rawTags.filter((t) => t.price > range.max).sort((x, y) => x.price - y.price).slice(1);
-    const offBelow = rawTags.filter((t) => t.price < range.min).sort((x, y) => y.price - x.price).slice(1);
-    const dropped = new Set([...offAbove, ...offBelow]);
-    const placed = layoutAxisTags(rawTags.filter((t) => !dropped.has(t)), range, plotTop, plotHeight, 17);
+    // A level is tagged only where its line is drawn, so every tag sits on a visible line.
+    const placed = layoutAxisTags(rawTags.filter((t) => t.id === "curr" || drawnLevels.has(t.label)), range, plotTop, plotHeight, 17);
 
     ctx.textBaseline = "middle";
     ctx.font = "600 10px ui-monospace, monospace";
@@ -2773,8 +2782,9 @@
         // The current price keeps its dark outlined pill.
         ctx.fillStyle = tag.color;
         ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(plotRight + 2, yT, axisWidth - 6, 17, 8.5);
-        else ctx.rect(plotRight + 2, yT, axisWidth - 6, 17);
+        // The pill reaches a few pixels into the plot so the price is not squeezed by the narrow scale.
+        if (ctx.roundRect) ctx.roundRect(plotRight - 5, yT, axisWidth + 1, 17, 8.5);
+        else ctx.rect(plotRight - 5, yT, axisWidth + 1, 17);
         // Drop shadow under the pill, then a thin contrasting outline around it.
         ctx.save();
         ctx.shadowColor = settings.theme === "dark" ? "rgba(0,0,0,0.4)" : "rgba(44,49,56,0.45)";
@@ -2787,15 +2797,15 @@
         ctx.strokeStyle = CHART_COLORS.tagText;
         ctx.stroke();
         ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(plotRight + 0.5, yT - 1.5, axisWidth - 3, 20, 10);
-        else ctx.rect(plotRight + 0.5, yT - 1.5, axisWidth - 3, 20);
+        if (ctx.roundRect) ctx.roundRect(plotRight - 6.5, yT - 1.5, axisWidth + 4, 20, 10);
+        else ctx.rect(plotRight - 6.5, yT - 1.5, axisWidth + 4, 20);
         ctx.lineWidth = 1;
         ctx.strokeStyle = CHART_COLORS.pillBorder;
         ctx.stroke();
         ctx.fillStyle = CHART_COLORS.tagText;
         ctx.font = "600 9px ui-monospace, monospace";
         ctx.textAlign = "center";
-        ctx.fillText(tag.price.toFixed(2), plotRight + axisWidth / 2, tag.y + 0.5);
+        ctx.fillText(tag.price.toFixed(2), plotRight - 5 + (axisWidth + 1) / 2, tag.y + 0.5);
         ctx.textAlign = "left";
       } else {
         // Original level colour becomes the label's background, with white code text like the reference.
@@ -4172,6 +4182,36 @@
     const rangeWidth = hasRange && a.priorClose > 0 ? ((a.dayHigh - a.dayLow) / a.priorClose) * 100 : null;
     return { bias, biasClass, trend, trendValue, stretchPct, stretchWord, location, rangePct, rangeWord, rangeWidth, ladder: a.emaLadder || "WAIT" };
   }
+  // The folded card's trade dashboard: the state now, the level a 15min close must clear for a long and
+  // for a short (nearest named level each side), and the 13 EMA the pullback entry or the exit uses.
+  // Reads the engine's levels, entries and EMAs only; it decides nothing.
+  function tradeRead(a, refPrice) {
+    const ctx = marketContext(a, refPrice);
+    const levels = ["PMH", "PML", "PDH", "PDL"].map((n) => (a.levels || {})[n]).filter((lv) => lv && Number.isFinite(lv.price));
+    const away = (p) => (refPrice > 0 ? (Math.abs(p - refPrice) / refPrice) * 100 : null);
+    const sideOf = (above) => {
+      const pool = levels.filter((lv) => (above ? lv.price > refPrice : lv.price < refPrice)).sort((x, y) => (above ? x.price - y.price : y.price - x.price));
+      if (pool[0]) return { code: pool[0].name, price: pool[0].price, pct: away(pool[0].price), level: true };
+      const ext = above ? a.dayHigh : a.dayLow;
+      return Number.isFinite(ext) ? { code: above ? "Day high" : "Day low", price: ext, pct: away(ext), level: false } : null;
+    };
+    const ema13 = a.curEmas && Number.isFinite(a.curEmas.ema13) ? a.curEmas.ema13 : null;
+    const emaText = ema13 === null ? "" : fmtPrice(ema13);
+    const open = a.sessionClosed ? null : (a.entries || []).find((e) => e.status === "OPEN");
+    let armed = null;
+    for (const lv of levels) if (lv.armedDir && (!armed || (lv.armedTs || 0) > (armed.armedTs || 0))) armed = lv;
+    let state = ctx.bias, tone = "wait", cls = ctx.biasClass, note = a.sessionClosed ? "Session over" : "No break holding · wait";
+    if (open) {
+      const long = open.dir === "LONG";
+      state = long ? "LONG ON" : "SHORT ON"; tone = cls = long ? "long" : "short";
+      note = emaText ? `Out on 2m close ${long ? "under" : "over"} ${emaText}` : "Trade is on";
+    } else if (armed && !a.sessionClosed) {
+      const long = armed.armedDir === "LONG";
+      state = long ? "LONG ARMED" : "SHORT ARMED"; tone = cls = long ? "long" : "short";
+      note = `${long ? "Over" : "Under"} ${armed.name}${emaText ? ` · entry at 13 EMA ${emaText}` : ""}`;
+    }
+    return { state, tone, cls, note, up: sideOf(true), down: sideOf(false), ema13, rangePct: ctx.rangePct, trend: ctx.trendValue };
+  }
   /*ENTRY_CARD_END*/
 
   function redrawPanel(sym) {
@@ -4221,15 +4261,20 @@
     d.dBreak.hidden = !dec.breakLine;
     d.dBreak.className = `d-break ${dec.breakLine ? dec.breakLine.dir : ""}`;
     d.dBreak.textContent = dec.breakLine ? dec.breakLine.text : "";
-    d.decision.className = `decision ${dec.tone}`;
+    const read = tradeRead(a, dispPrice);
+    d.decision.className = `decision ${read.tone}`;
     d.decision.removeAttribute("data-pending");
     d.dTitle.textContent = dec.title;
     d.dText.textContent = dec.text;
     d.dText.hidden = !dec.text;
-    const context = marketContext(a, dispPrice);
-    const rangeText = !settings.tradeFolded && context.rangePct !== null ? ` · Day ${Math.round(context.rangePct)}%` : "";
-    const locationText = context.location.replace("Inside PM range", "Inside PM");
-    const boardHtml = `<div class="df-state"><strong class="${context.biasClass}">${context.bias}</strong><span>${context.stretchWord.replace(" · ", " ")} · ${locationText}${rangeText}</span></div>`;
+    const cell = (side, long) => {
+      if (!side) return `<div class="df-cell ${long ? "long" : "short"}"><span class="df-k">${long ? "Long over" : "Short under"}</span><span class="df-v">–</span></div>`;
+      const label = side.level ? `${long ? "Long over" : "Short under"} ${side.code}` : side.code;
+      const pct = side.pct === null ? "" : `<small>${side.pct.toFixed(2)}% away</small>`;
+      return `<div class="df-cell ${long ? "long" : "short"}"><span class="df-k">${label}</span><span class="df-v">${fmtPrice(side.price)}${pct}</span></div>`;
+    };
+    const more = [read.ema13 === null ? "" : `13 EMA ${fmtPrice(read.ema13)}`, read.rangePct === null ? "" : `Day range ${Math.round(read.rangePct)}%`, `EMAs ${read.trend.toLowerCase()}`].filter(Boolean).join(" · ");
+    const boardHtml = `<div class="df-dash"><div class="df-cell df-main ${read.cls}"><span class="df-v">${read.state}</span><span class="df-k">${read.note}</span></div>${cell(read.up, true)}${cell(read.down, false)}</div>${settings.tradeFolded ? "" : `<div class="df-more">${more}</div>`}`;
     if (d.dFoldBoard.innerHTML !== boardHtml) d.dFoldBoard.innerHTML = boardHtml;
     const statsHtml = dec.stats.map((s) => `
       <div class="d-stat ${s.tone || ""}">

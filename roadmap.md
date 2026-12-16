@@ -244,3 +244,6 @@
 - [x] All charts: remove automatic numeric price ticks and level arrows; retain only the current-price pill and named level codes on the narrow scale.
 - [x] Focused: keep the original level line colors; place matching color fills behind white PMH/PML/PDH/PDL label text like the reference.
 - [x] Focused: diagnose and restore live price loading reported as "no data" before further styling.
+- [x] Focused: folded card becomes a brief trade dashboard (state, long/short break levels with distance).
+- [x] Charts: a scale tag only where its level line is drawn, at the line's height (user, Dec 16).
+- [x] Charts: current-price pill text is squished on the narrow scale; fix.
