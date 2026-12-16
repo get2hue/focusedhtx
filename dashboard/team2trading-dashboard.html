@@ -729,14 +729,19 @@
   body.trade-open .d-fold { position: absolute; top: 4px; right: 4px; }
   body.trade-open .d-fold svg { transform: rotate(180deg); }
   body.trade-open .decision, body.trade-open.view-grid .decision { min-height: 54px; padding-right: 30px; }
-  body:not(.trade-open) .decision { flex-wrap: nowrap; align-items: center; height: 28px; min-height: 0; padding: 0 4px 0 10px; gap: 8px; overflow: hidden; }
-  body:not(.trade-open) .decision .d-title { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 4ch; }
-  body:not(.trade-open) .decision .d-text { flex: 0 1 auto; min-width: 0; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  body:not(.trade-open) .decision .d-stats { flex: 0 0 auto; flex-wrap: nowrap; gap: 0 8px; }
-  body:not(.trade-open) .decision .d-stat-label { font-size: 10.5px; }
-  body:not(.trade-open) .decision .d-stat-value { font-size: 12.5px; }
-  body:not(.trade-open) .decision .d-stat-sub { font-size: 10px; }
-  @container (max-width: 330px) { body:not(.trade-open) .decision .d-stat-sub { display: none; } }
+  .d-fold-board { display: none; }
+  body:not(.trade-open) .decision { display: block; height: auto; min-height: 45px; padding: 4px 28px 4px 10px; overflow: hidden; }
+  body:not(.trade-open) .decision :is(.d-title, .d-text, .d-stats) { display: none; }
+  body:not(.trade-open) .decision .d-fold-board { display: grid; gap: 3px; }
+  body:not(.trade-open) .decision .d-fold { position: absolute; top: 50%; right: 4px; margin: 0; transform: translateY(-50%); }
+  .df-state { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 11.5px; line-height: 16px; }
+  .df-state strong { flex: 0 0 auto; font-size: 11px; letter-spacing: 0.04em; }
+  .df-state span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-soft); }
+  .df-plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .df-plan { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 600; line-height: 18px; }
+  .df-plan.long { color: var(--up-strong); }
+  .df-plan.short { color: var(--down-strong); }
+  @container (max-width: 400px) { body:not(.trade-open) .decision .df-plans { grid-template-columns: minmax(0, 1fr); gap: 0; } }
   body:not(.trade-open) .chart-box { height: 266px; }
   body:not(.trade-open) .ticker-panel.tf-2m .chart-box { height: 486px; }
   @media (max-width: 600px) { body:not(.trade-open) .ticker-panel.tf-2m .chart-box { height: 406px; } }
@@ -2794,9 +2799,16 @@
         ctx.font = "600 10px ui-monospace, monospace";
         ctx.fillText(tag.price.toFixed(2), plotRight + 8, tag.y + 0.5);
       } else {
+        // Full level names stay prominent at the line end inside the chart; the price scale stays narrow.
+        const label = `${tag.label} ${tag.price.toFixed(2)}${arrow}`;
+        ctx.font = "600 10px ui-monospace, monospace";
+        ctx.textAlign = "right";
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = CHART_COLORS.axisBg;
+        ctx.strokeText(label, plotRight - 4, tag.y + 0.5);
         ctx.fillStyle = tag.color;
-        ctx.font = "600 9px ui-monospace, monospace";
-        ctx.fillText(`${tag.label.slice(-1)} ${tag.price.toFixed(2)}${arrow}`, plotRight + 4, tag.y + 0.5);
+        ctx.fillText(label, plotRight - 4, tag.y + 0.5);
+        ctx.textAlign = "left";
       }
     }
 
@@ -3771,6 +3783,7 @@
           <div class="d-break" data-el="dBreak" hidden></div>
           <p class="d-text" data-el="dText">Getting today's prices.</p>
           <div class="d-stats" data-el="dStats"></div>
+          <div class="d-fold-board" data-el="dFoldBoard" aria-label="Trade state and 15-minute plans"></div>
           <button type="button" class="d-fold" aria-label="${settings.tradeFolded ? "Open the trade box" : "Fold the trade box"}" aria-expanded="${!settings.tradeFolded}" title="Fold or open the trade box on every card"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
         </section>
 
@@ -3838,6 +3851,7 @@
         name: q("name"),
         dText: q("dText"),
         dStats: q("dStats"),
+        dFoldBoard: q("dFoldBoard"),
         chartBox: q("chartBox"),
         canvas: q("canvas"),
         ohlc: q("ohlc"),
@@ -4137,12 +4151,36 @@
       const move = Number.isFinite(exitPrice) ? (isLong ? 1 : -1) * (exitPrice - entry.entryPrice) : null;
       const outcome = hit ? "target hit" : failed ? (kind === "gain" ? "gain" : kind === "flat" ? "break-even" : "loss") : "closed";
       const amount = move === null || kind === "flat" ? "" : `, ${move >= 0 ? "+" : "−"}$${Math.abs(move).toFixed(2)}`;
-      folded = {
-        title: "No open trade",
-        text: `Last ${side.toLowerCase()}: ${outcome}${amount} · Wait for a new 15m break + pullback.`,
-      };
+      folded = { result: `Last ${side.toLowerCase()}: ${outcome}${amount}` };
     }
     return { kind, tone, chip, chipTone: tone, title, text, stats, folded };
+  }
+
+  // Folded cards become a small decision board: current state on top, both valid 15m plans below.
+  function foldedTradeBoard(a, dec, refPrice) {
+    const levels = Object.values(a.levels || {}).filter((lv) => lv && Number.isFinite(lv.price));
+    const armed = levels.filter((lv) => lv.armedDir).sort((x, y) => (y.armedTs || 0) - (x.armedTs || 0))[0] || null;
+    const open = a.entries.find((e) => e.status === "OPEN");
+    let state = armed ? `${armed.armedDir} ARMED` : "WAIT";
+    let note = armed ? `Wait for the 2m entry at ${armed.name}` : (dec.folded ? dec.folded.result : "No open trade");
+    if (open) {
+      state = `${open.dir} OPEN`;
+      const move = (open.dir === "LONG" ? 1 : -1) * (refPrice - open.entryPrice);
+      const pct = open.entryPrice > 0 ? (move / open.entryPrice) * 100 : 0;
+      note = `In ${fmtPrice(open.entryPrice)} · ${move >= 0 ? "+" : "−"}$${Math.abs(move).toFixed(2)} (${move >= 0 ? "+" : "−"}${Math.abs(pct).toFixed(2)}%)`;
+    }
+    const plan = (dir) => {
+      const trigger = levels.filter((lv) => dir === "LONG" ? lv.price > refPrice : lv.price < refPrice)
+        .sort((x, y) => dir === "LONG" ? x.price - y.price : y.price - x.price)[0];
+      if (!trigger) return `${dir === "LONG" ? "Long" : "Short"} · wait for a retest`;
+      const target = levels.filter((lv) => dir === "LONG" ? lv.price > trigger.price : lv.price < trigger.price)
+        .sort((x, y) => dir === "LONG" ? x.price - y.price : y.price - x.price)[0];
+      const zone = dir === "LONG" ? a.nextTargetAbove : a.nextTargetBelow;
+      const zoneTarget = zone && Number.isFinite(zone.price) && (dir === "LONG" ? zone.price > trigger.price : zone.price < trigger.price) ? zone : null;
+      const targetText = target ? `${target.name} ${fmtPrice(target.price)}` : zoneTarget ? fmtPrice(zoneTarget.price) : "next zone";
+      return `${dir === "LONG" ? "Long" : "Short"} 15m ${dir === "LONG" ? ">" : "<"} ${trigger.name} ${fmtPrice(trigger.price)} → ${targetText}`;
+    };
+    return { state, note, long: plan("LONG"), short: plan("SHORT") };
   }
   /*ENTRY_CARD_END*/
 
@@ -4195,13 +4233,13 @@
     d.dBreak.textContent = dec.breakLine ? dec.breakLine.text : "";
     d.decision.className = `decision ${dec.tone}`;
     d.decision.removeAttribute("data-pending");
-    const folded = settings.tradeFolded ? dec.folded : null;
-    const title = folded ? folded.title : dec.title;
-    const text = folded ? folded.text : dec.text;
-    d.dTitle.textContent = title;
-    d.dText.textContent = text;
-    d.dText.hidden = !text;
-    const statsHtml = (folded ? [] : dec.stats).map((s) => `
+    d.dTitle.textContent = dec.title;
+    d.dText.textContent = dec.text;
+    d.dText.hidden = !dec.text;
+    const board = foldedTradeBoard(a, dec, dispPrice);
+    const boardHtml = `<div class="df-state"><strong>${board.state}</strong><span>${board.note}</span></div><div class="df-plans"><span class="df-plan long">${board.long}</span><span class="df-plan short">${board.short}</span></div>`;
+    if (d.dFoldBoard.innerHTML !== boardHtml) d.dFoldBoard.innerHTML = boardHtml;
+    const statsHtml = dec.stats.map((s) => `
       <div class="d-stat ${s.tone || ""}">
         <div class="d-stat-label">${s.label}</div>
         <div class="d-stat-value">${s.value}</div>
@@ -5365,9 +5403,6 @@
       document.querySelectorAll(".d-fold").forEach((btn) => {
         btn.setAttribute("aria-expanded", String(!settings.tradeFolded));
         btn.setAttribute("aria-label", settings.tradeFolded ? "Open the trade box" : "Fold the trade box");
-      });
-      Object.entries(state.tickers).forEach(([sym, t]) => {
-        if (t.dom && t.analysis && !t.dom.panel.classList.contains("off")) redrawPanel(sym);
       });
       queueRefit();
     };

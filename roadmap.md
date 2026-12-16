@@ -239,5 +239,6 @@
 - [ ] Focused: reduce the ticker watermark opacity to 7% (supersedes the 10% request).
 - [ ] Focused: repair the header layout across all cards and consolidate the price/change wording.
 - [ ] Focused: reset the red countdown warning when the next 15-minute countdown begins.
-- [ ] Focused: make every folded trade line a useful, unambiguous quick-decision summary.
-- [ ] All charts: slim the oversized right-hand level-label column, in height and width, so candles regain useful space.
+- [ ] Focused: redesign the folded strip as a compact trade-decision panel with useful entry, risk, target, and next-action data.
+- [ ] All charts: slim the right-hand price scale and keep full PMH/PML/PDH/PDL labels prominent inside the chart.
+- [ ] Focused: diagnose and restore live price loading reported as "no data" before further styling.

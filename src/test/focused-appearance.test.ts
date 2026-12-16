@@ -81,6 +81,8 @@ it("keeps an unknown saved background from sticking", () => {
 it("puts the candle-close countdown in the card header, not inside the chart", () => {
   const header = between('<header class="p-head">', "        </header>");
   const chart = between('<div class="chart-box" data-el="chartBox">', '<div class="chart-foot">');
+  expect(html).toContain('data-el="dFoldBoard"');
+  expect(html).toContain('dFoldBoard: q("dFoldBoard")');
   expect(header).toContain('class="candle-timer"');
   expect(header).toContain("<span>15m</span>");
   expect(chart).not.toContain('class="candle-timer"');

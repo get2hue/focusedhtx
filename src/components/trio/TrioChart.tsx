@@ -71,7 +71,7 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
     values.forEach((v, i) => { if (v == null || !Number.isFinite(v)) { pen = false; return; } d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)} `; pen = true; });
     return d;
   };
-  const labels = near.map((l) => ({ text: `${l.label.slice(-1)} ${px(l.p)}`, at: y(l.p), cls: l.cls })).filter((l) => l.at > 4 && l.at < H - axis).sort((p, q) => p.at - q.at);
+  const labels = near.map((l) => ({ text: `${l.label} ${px(l.p)}`, at: y(l.p), cls: l.cls })).filter((l) => l.at > 4 && l.at < H - axis).sort((p, q) => p.at - q.at);
   for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 12) labels[i]!.at = labels[i - 1]!.at + 12;
   const tagY = Math.max(10, Math.min(H - axis - 10, y(last.c)));
   // Time marks: the clock along a day, the date where a new day begins.
@@ -154,7 +154,7 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
           })}
         </g>
         {ticks.map((t, n) => <text key={t.i} x={n ? x(t.i) : Math.max(3, x(t.i) - 14)} y={H - 6} textAnchor={n ? "middle" : "start"} className="fill-muted-foreground text-[10px] font-semibold tabular-nums">{t.text}</text>)}
-        {labels.map((l) => <text key={l.text} x={W - padR + 4} y={l.at + 3} className={`text-[9.5px] font-semibold tabular-nums ${l.cls.replace(/stroke-\S+\s*/g, "")}`}>{l.text}</text>)}
+        {labels.map((l) => <text key={l.text} x={W - padR - 4} y={l.at + 3} textAnchor="end" strokeWidth={3} paintOrder="stroke" className={`stroke-chart-surface text-[10.5px] font-bold tabular-nums ${l.cls.replace(/stroke-\S+\s*/g, "")}`}>{l.text}</text>)}
         <rect x={W - padR + 2} y={tagY - 9} width={padR - 4} height={18} rx={9} className="fill-foreground" />
         <text x={W - padR / 2} y={tagY + 4} textAnchor="middle" className="fill-background text-[11px] font-bold tabular-nums">{px(last.c)}</text>
         {/* The frame: one black pixel all round, on top of everything, no shadow. */}
