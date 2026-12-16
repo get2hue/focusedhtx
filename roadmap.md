@@ -291,3 +291,5 @@
 - [x] EllyD Session movers: show the 'Above PDH + PMH' read as break bars (loading-pill style)
 - [x] EllyD watchlist rows: simpler level read (one track with the price dot) instead of four bars
 - [x] EllyD Session movers: tap Green / Red / Orange in the key to list the tickers with line charts of that colour
+- [x] EllyD: "What to trade today" shows the day's setups after the close instead of empty lanes
+- [x] EllyD watchlist rows: clearer level read (loading-pill style) than the tick track

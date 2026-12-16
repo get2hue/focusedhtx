@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, Children, useState, type React
 import { type ChartView, clampStretch, clampView, followView, isDefaultView, panView, stretchRange, zoomView, MIN_VIEW_BARS } from "@/lib/chart-view";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Star } from "lucide-react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag, useCrispBox, PageMenu } from "@/components/PageChrome";
-import { BreakBars, LevelTrack, type BreakLevels } from "@/components/BreakBars";
+import { BreakBars, LevelPill, type BreakLevels } from "@/components/BreakBars";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
 import { ChartInvertButton } from "@/components/ChartInvertButton";
 import { INVERT_BG, INVERT_CANDLE, INVERT_LINES, invertEdge, invertY, useChartInvert } from "@/lib/chart-invert";
@@ -499,8 +499,12 @@ function EllyPage() {
     return [a];
   })), [feeds, watchlist, epoch]);
   const bySymbol = useMemo(() => new Map(rows.map((r) => [r.symbol, r])), [rows]);
+  // After the close the lanes have nothing left to offer, so the card shows how the day's setups ended (until New Day or the next premarket).
+  const reviewDayNow = reviewDay(feeds["SPY"]?.five ?? [], Date.now() / 1000);
+  const dayDone = !marketLive && sessionOpen && reviewDayNow != null && reviewDayNow === et(scanAt).day;
+  const showReview = review || dayDone;
   const reviewOf = useMemo(() => {
-    if (!review) return null;
+    if (!showReview) return null;
     const day = reviewDay(feeds["SPY"]?.five ?? [], Date.now() / 1000);
     if (!day) return { day: "", list: [] as Caught[] };
     const list = watchlist.flatMap((sym) => {
@@ -511,7 +515,7 @@ function EllyPage() {
       return hit;
     });
     return { day, list: leadRank(list, (c) => c.brokeAt, (c) => c.dayPct) };
-  }, [review, feeds, watchlist]);
+  }, [showReview, feeds, watchlist]);
   /** The early pass of a board ticker (worked out once per feed), for its chart panel. */
   const earlyOf = (a: Analysis): Analysis | undefined => {
     const f = feeds[a.symbol];
@@ -773,16 +777,16 @@ function EllyPage() {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <h2 className="min-w-0 text-xl font-extrabold leading-8">What to trade today</h2>
             {tradeFolded && <div role="group" aria-label="Best tickers summary" className="order-3 flex w-full flex-wrap items-center gap-1.5 md:order-none md:w-auto md:flex-1">{enterNow.map(([symbol, e]) => <Button key={symbol} variant="ghost" size="sm" onClick={() => openChart(symbol)} title={`${symbol} · ${e.dir === "LONG" ? "Calls" : "Puts"} · Enter now`} className={`h-7 rounded-md px-2 text-xs font-bold text-background ${e.dir === "LONG" ? "bg-long hover:bg-long" : "bg-short hover:bg-short"}`}><span aria-hidden>{e.dir === "LONG" ? "▲" : "▼"}</span>{symbol}</Button>)}{best.map((r) => <Button key={r.symbol} variant="ghost" size="sm" onClick={() => openChart(r.symbol)} title={`${r.symbol} · ${r.dir === "LONG" ? "Calls" : "Puts"} · ${r.status === "WAIT" ? "Wait for pullback" : "At the pullback"}`} className={`h-7 rounded-md px-2 text-xs font-bold ${r.dir === "LONG" ? "bg-long/10 text-long" : "bg-short/10 text-short"}`}><span aria-hidden>{r.dir === "LONG" ? "▲" : "▼"}</span>{r.symbol}</Button>)}{!best.length && !enterNow.length && <span className="text-xs text-muted-foreground">No confirmed top setup yet</span>}</div>}
-              {!tradeFolded && !review && <span role="note" aria-label="Bubble legend" data-testid="gate-legend" className="order-3 flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-8 text-muted-foreground md:order-none md:w-auto md:flex-1 md:flex-nowrap md:justify-end md:whitespace-nowrap" title="One bubble per gate, in this order. Filled = passed, hollow = not yet.">
+              {!tradeFolded && !showReview && <span role="note" aria-label="Bubble legend" data-testid="gate-legend" className="order-3 flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-8 text-muted-foreground md:order-none md:w-auto md:flex-1 md:flex-nowrap md:justify-end md:whitespace-nowrap" title="One bubble per gate, in this order. Filled = passed, hollow = not yet.">
                 {(sessionOpen ? [["Yesterday", "Outside yesterday's range"], ["Premarket", "Out of the premarket range"], ["8 EMA", "8 EMA agrees"], ["Moving", "Still moving its way"]] : [["Yesterday", "Premarket beyond yesterday's range"], ["Gap", "Gapped or holding its side"]]).map(([label, full], i) => (
                   <span key={label} title={full} className="inline-flex items-center gap-1"><span aria-hidden className="grid size-3.5 place-items-center rounded-full bg-muted-foreground text-[9px] font-bold leading-none text-background">{i + 1}</span>{label}</span>
                 ))}
                 <span className="inline-flex items-center gap-1"><span aria-hidden className="size-2.5 rounded-full bg-muted-foreground" />pass<span aria-hidden className="ml-1 size-2.5 rounded-full border border-muted-foreground" />no</span>
               </span>}
-            {!review && <Button type="button" variant="outline" size="sm" aria-pressed={leaders} onClick={() => setLeaders(!leaders)} title="Order the lanes by who broke first and moved the most" className={`ml-auto h-8 shrink-0 rounded-full px-3 text-[12.5px] font-semibold ${leaders ? "border-brand bg-brand text-on-brand hover:bg-brand hover:text-on-brand" : "border-pill"}`}>Leaders first</Button>}
-            <label className={`${review ? "ml-auto " : ""}flex h-8 shrink-0 items-center gap-2 whitespace-nowrap text-[12.5px] font-semibold`} title="Show the entries the rules fired on the last finished day">
+            {!showReview && <Button type="button" variant="outline" size="sm" aria-pressed={leaders} onClick={() => setLeaders(!leaders)} title="Order the lanes by who broke first and moved the most" className={`ml-auto h-8 shrink-0 rounded-full px-3 text-[12.5px] font-semibold ${leaders ? "border-brand bg-brand text-on-brand hover:bg-brand hover:text-on-brand" : "border-pill"}`}>Leaders first</Button>}
+            {dayDone ? <span data-testid="day-done" className="ml-auto flex h-8 shrink-0 items-center rounded-full border border-pill px-3 text-[12.5px] font-semibold">Session closed · today’s results</span> : <label className={`${review ? "ml-auto " : ""}flex h-8 shrink-0 items-center gap-2 whitespace-nowrap text-[12.5px] font-semibold`} title="Show the entries the rules fired on the last finished day">
               <Switch checked={review} onCheckedChange={(on) => { setReview(on); if (on) setTradeFolded(false); }} aria-label="Previous day setups" />Previous day
-            </label>
+            </label>}
             <Button type="button" variant="ghost" size="icon" aria-label={tradeFolded ? "Expand What to trade today" : "Fold What to trade today"} title={tradeFolded ? "Expand What to trade today" : "Fold What to trade today"} aria-expanded={!tradeFolded} aria-controls="trade-today-details" onClick={() => setTradeFolded(!tradeFolded)} className="size-8 shrink-0">{tradeFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button>
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -790,13 +794,13 @@ function EllyPage() {
               <LiveClock at={pulledAt} live={marketLive} />
               <span>
               {gaps.length === 0 ? (scanFailed ? "The scan did not load — trying again shortly" : `Scanning all ${SCAN_UNIVERSE.length}…`)
-                : `· ${lastSession ? `${et(scanAt).day} · ` : ""}${sessionOpen ? review ? "previous day" : `${enterNow.length} enter · ${getReady.length} ready · ${starting.length} starting` : `${best.length} premarket picks`}${unchecked ? ` · ${unchecked} checking` : ""}`}
+                : `· ${lastSession ? `${et(scanAt).day} · ` : ""}${sessionOpen ? showReview ? (dayDone ? "today\u2019s results" : "previous day") : `${enterNow.length} enter · ${getReady.length} ready · ${starting.length} starting` : `${best.length} premarket picks`}${unchecked ? ` · ${unchecked} checking` : ""}`}
               </span>
             </div>
           </div>
           <div id="trade-today-details" hidden={tradeFolded} className="grid content-start gap-3">
-          {review && reviewOf && <ReviewList day={reviewOf.day} list={reviewOf.list} picked={picked} {...(reviewOf.day !== "" && reviewOf.day === et(scanAt).day ? { onOpen: openChart } : {})} />}
-          {!review && (
+          {showReview && reviewOf && <ReviewList day={reviewOf.day} list={reviewOf.list} picked={picked} {...(reviewOf.day !== "" && reviewOf.day === et(scanAt).day ? { onOpen: openChart } : {})} />}
+          {!showReview && (
             <div className="grid gap-2">
             <div role="group" aria-label="Live setup callouts" className="grid grid-cols-1 items-start gap-2 lg:grid-cols-3">
               <TradeLane title="Enter now" hint={`Past both levels · in the last ${ELLY_CONFIG.call.freshMin} min`} empty="No fresh entry." lead rest={entriesShut}>
@@ -945,7 +949,6 @@ function EllyPage() {
                       <span className="text-base font-extrabold tabular-nums">{n}</span><span className={`text-[11px] font-semibold ${watchShow === key ? "text-on-brand" : "text-muted-foreground"}`}>{label}</span>
                     </button>)}
                 </div>
-                <p data-testid="track-key" className="flex items-center justify-center gap-3 border-b border-divider px-2 py-1 text-[10.5px] font-semibold text-muted-foreground"><span><span aria-hidden className="mr-1 inline-block h-2.5 w-0.5 rounded-full bg-short align-[-1px]" />PDL · PML</span><span><span aria-hidden className="mr-1 inline-block h-2.5 w-0.5 rounded-full bg-long align-[-1px]" />PMH · PDH</span><span><span aria-hidden className="mr-1 inline-block size-2 rounded-full bg-foreground align-[-1px]" />price</span></p>
                 <div className="relative min-h-[28rem] flex-1">
                 <div data-testid="watch-scroll" className="absolute inset-0 overflow-y-auto px-2 pb-2">
               {([ ["LONG", etf ? "Bullish ETFs" : "Calls"], ["SHORT", etf ? "Bearish ETFs" : "Puts"], ["SAVED", everyView ? "No side yet" : "Saved tickers"] ] as ["LONG" | "SHORT" | "SAVED", string][]).map(([direction, label]) => {
@@ -971,7 +974,7 @@ function EllyPage() {
                 return <Button key={symbol} variant="ghost" aria-pressed={on} data-testid="watch-row" onClick={() => openChart(symbol)} className={`mb-0.5 grid h-[3.125rem] w-full grid-cols-[minmax(0,1fr)_auto] content-center gap-x-2 gap-y-0.5 overflow-hidden rounded-md px-3 py-1.5 text-left ${on ? "bg-brand text-on-brand hover:bg-brand hover:text-on-brand" : "bg-transparent"}`}>
                   <span className="flex min-w-0 items-center gap-2"><span className="font-bold">{symbol}</span>{st ? <span data-state={st.key} className={`truncate rounded-full px-2 py-px text-[11px] font-bold ${on ? "border border-on-brand text-on-brand" : st.key === "NOW" ? `text-background ${long ? "bg-long" : "bg-short"}` : "border border-pill text-muted-foreground"}`}>{st.word}</span> : <span className={`truncate text-[11px] ${on ? "text-on-brand" : "text-muted-foreground"}`}>{etf ? "" : extras.includes(symbol) ? "Saved" : "Open chart"}</span>}</span>
                   <span className="flex items-baseline gap-1.5 text-right font-semibold tabular-nums">{money(row?.price ?? fund?.price ?? (everyView ? table.get(symbol)?.price : undefined))}<span className={`text-[11px] font-semibold tabular-nums ${on ? "text-on-brand" : change == null ? "" : change >= 0 ? "text-long" : "text-short"}`}>{change != null ? `${change >= 0 ? "+" : ""}${change.toFixed(2)}%` : ""}</span></span>
-                  <span data-testid="watch-bars" title={[gates.map((g) => `${g.ok ? "✓" : "–"} ${g.label}`).join(" · "), away, fund?.name].filter(Boolean).join(" · ")} className="col-span-2 flex h-3 min-w-0 items-center">{levels && barPrice != null && <LevelTrack price={barPrice} levels={levels} plain={on} />}</span>
+                  <span data-testid="watch-bars" title={[gates.map((g) => `${g.ok ? "✓" : "–"} ${g.label}`).join(" · "), away, fund?.name].filter(Boolean).join(" · ")} className="col-span-2 flex h-3 min-w-0 items-center">{levels && barPrice != null && <LevelPill price={barPrice} levels={levels} dir={etf ? (direction === "SHORT" ? "SHORT" : "LONG") : setup?.dir ?? row?.dir ?? null} plain={on} />}</span>
                 </Button>;
                   })}</div>}
                   {!shut && (pages > 1 || direction !== "SAVED") && <nav aria-label={`${label} pages`} aria-hidden={pages < 2} className={`flex items-center justify-center gap-3 py-2 ${pages > 1 ? "" : "invisible"}`}>
