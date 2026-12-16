@@ -124,9 +124,9 @@ function TrioPage() {
     <div className="min-h-dvh bg-background text-foreground">
       <header className="page-topbar relative z-10 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-2.5 sm:gap-x-5 sm:gap-y-2 sm:px-6 sm:py-3">
         <PageSelect page="foelydpot" />
-        <LiveStatus at={have.length ? Math.max(...have.map((x) => x.at)) : 0} />
+        <div className="order-3 basis-full sm:order-none sm:basis-auto"><LiveStatus at={have.length ? Math.max(...have.map((x) => x.at)) : 0} /></div>
         <p data-testid="data-date" className="order-last min-w-0 flex-1 basis-full truncate text-[12.5px] font-semibold text-muted-foreground sm:order-none sm:basis-0">{date ? date.text.replace(/ · all 1 tickers verified on that date/, "") : "Loading prices…"}</p>
-        <div className="ml-auto sm:ml-0"><PageMenu><ThemeBulb dark={dark} onToggle={toggleTheme} /></PageMenu></div>
+        <div className="ml-auto sm:order-last sm:ml-0"><PageMenu><ThemeBulb dark={dark} onToggle={toggleTheme} /></PageMenu></div>
       </header>
       <BriefNotice text={notice} />
 
