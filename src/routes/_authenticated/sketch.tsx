@@ -313,12 +313,12 @@ function SketchPage() {
                 <input type="range" min="0" max="100" step="1" value={threshold} disabled={running} onChange={(e) => setThreshold(Number(e.target.value))} className="h-8 w-full accent-(--brand) sm:h-auto" />
                 <span className="flex justify-between text-[12px] font-normal"><span>More results</span><span>Closer shape</span></span>
               </label>
+            </div>
               <div className="grid max-sm:sticky max-sm:bottom-[calc(0.75rem+env(safe-area-inset-bottom))] max-sm:z-10">
               {running
                 ? <button type="button" className={`${primary} bg-short! max-sm:shadow-lg`} disabled={stopping} onClick={() => { cancel.current = true; setStopping(true); }}><Square className="size-4" aria-hidden />{stopping ? "Stopping after this group…" : "Stop scan"}</button>
                 : <button type="button" className={`${primary} max-sm:shadow-lg`} disabled={points.length < 2} onClick={() => void scan()}><Search className="size-4" aria-hidden />Scan {TOTAL} stocks</button>}
               </div>
-            </div>
           </section>
         </div>
 
@@ -407,7 +407,7 @@ function SketchPage() {
       </Dialog>
 
       <Dialog open={detailMatch != null} onOpenChange={(open) => { if (!open) { setDetailMatch(null); detailRequest.current++; } }}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent className="max-h-[92dvh] overflow-y-auto max-sm:p-4 sm:max-w-2xl">
           <DialogTitle>{detailMatch?.ticker} · Pattern history</DialogTitle>
           <DialogDescription>{scanInput.timeframe} prices · the current {scanInput.windowLen}-candle window is shaded</DialogDescription>
           {detailError ? (
