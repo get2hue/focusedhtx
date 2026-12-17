@@ -598,7 +598,8 @@
   }
   .topbar { background: var(--topbar-bg); }
   :root[data-theme="dark"] .topbar { border-bottom: 1px solid var(--border); }
-  .ticker-panel, .view-grid .ticker-panel { background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 16px; box-shadow: var(--card-shadow); }
+  .ticker-panel, .view-grid .ticker-panel { background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 16px; box-shadow: 0 2px 5px oklch(0.25 0.045 255 / 0.18), 0 8px 16px -4px oklch(0.25 0.045 255 / 0.24); }
+  :root[data-theme="dark"] .ticker-panel { box-shadow: 0 2px 5px oklch(0 0 0 / 0.35), 0 8px 16px -4px oklch(0 0 0 / 0.55), 0 0 10px oklch(0.65 0.045 255 / 0.10); }
   .view-grid .ticker-panel::before, .view-grid .ticker-panel::after { display: none; }
   .view-grid .charts-grid { --cg: 20px; gap: 20px var(--cg); }
   /* Match the shared soft chart glow; keep the bulb's colour inside the crisp frame. */
