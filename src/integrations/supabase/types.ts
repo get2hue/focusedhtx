@@ -226,6 +226,48 @@ export type Database = {
         }
         Relationships: []
       }
+      sketch_marks: {
+        Row: {
+          created_at: string
+          id: string
+          price: number | null
+          scan_id: string
+          score: number
+          ticker: string
+          user_id: string
+          verdict: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          price?: number | null
+          scan_id: string
+          score: number
+          ticker: string
+          user_id?: string
+          verdict: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          price?: number | null
+          scan_id?: string
+          score?: number
+          ticker?: string
+          user_id?: string
+          verdict?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sketch_marks_scan_id_fkey"
+            columns: ["scan_id"]
+            isOneToOne: false
+            referencedRelation: "sketch_scans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sketch_patterns: {
         Row: {
           created_at: string
@@ -267,6 +309,49 @@ export type Database = {
           cache_key?: string
           candles?: NonNullable<Json>
           fetched_at?: string
+        }
+        Relationships: []
+      }
+      sketch_scans: {
+        Row: {
+          created_at: string
+          id: string
+          matches: number
+          pattern: string
+          scanned: number
+          status: string
+          threshold: number
+          timeframe: string
+          top_score: number | null
+          user_id: string
+          window_len: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          matches?: number
+          pattern: string
+          scanned?: number
+          status?: string
+          threshold: number
+          timeframe: string
+          top_score?: number | null
+          user_id?: string
+          window_len: number
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          matches?: number
+          pattern?: string
+          scanned?: number
+          status?: string
+          threshold?: number
+          timeframe?: string
+          top_score?: number | null
+          user_id?: string
+          window_len?: number
         }
         Relationships: []
       }

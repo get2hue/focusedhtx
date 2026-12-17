@@ -36,6 +36,13 @@
       "when": 1797479945707,
       "tag": "0004_sketch_patterns_and_price_cache",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797482142069,
+      "tag": "0005_sketch_scan_tracking",
+      "breakpoints": true
     }
   ]
 }

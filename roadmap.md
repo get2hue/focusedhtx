@@ -316,3 +316,4 @@
 - [x] Sketch: measure the 12 patterns against real history (311 stocks, 4 timeframes) and replace unrealistic shapes
 - [x] Sketch: stricter match logic (every swing must show), default minimum match 80%
 - [x] Sketch: list only real setups — a chart missing any swing of the pattern is not a match
+- [ ] Sketch: record scan runs and match counts, Save / Dismiss on results, stats view
