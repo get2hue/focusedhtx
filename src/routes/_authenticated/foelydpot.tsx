@@ -358,7 +358,7 @@ function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZ
         // The mirrored set is the top set the other way up: inverted when the page is upright, upright when it is inverted.
         const bg = under ? mirrorBg : topBg, flipped = under ? { on: !invert, onToggle: () => onMirror(symbol) } : { on: invert, onToggle: onInvert }, tag = under ? " mirror" : "";
         return (
-        <div key={under ? "mirror" : "top"} data-mirror={under || undefined} className={`grid gap-3 ${COLS[visible.length] ?? ""}`}>
+        <div key={under ? "mirror" : "top"} data-mirror={under || undefined} className={`grid gap-3 ${COLS[visible.length] ?? ""} ${under ? "[&>section]:border-mirror-edge" : ""}`}>
           {sees("focused") && <ChartCard name="Focused" panel="focused" size={sizes.focused} onSize={setSize} onClose={onClose}
             read={focused?.price != null ? [side(focused.price, focused.emas[0]?.at(-1) ?? null, "13 EMA"), side(focused.price, focused.levels.PDH, "PDH"), side(focused.price, focused.levels.PDL, "PDL")].filter(Boolean).join(" · ") : waiting}
             legend={<><span><span className="text-ema-13">▬</span> 13</span><span><span className="text-ema-48">▬</span> 48</span><span><span className="text-ema-200">▬</span> 200</span><span><span className="text-short">━</span> PM</span><span><span className="text-ema-48">━</span> PD</span><span><span className="text-zone-edge">▁</span> zones</span></>}>
