@@ -1,8 +1,8 @@
 // Every MattyDayTrades rule is a named number here, so the strategy can be tuned in one place.
 export const MATTY_CONFIG = {
   atrPeriod: 14,
-  /** The timeframes setups and levels are read on. The user (Dec 16) took the 1H and 15m out: higher timeframes only. Gap Fill, the 15-minute setup, goes with them; Get Money confirms on the 4H close. */
-  setupTfs: ["W", "D", "4H"] as readonly ("W" | "D" | "4H" | "1H" | "15m")[],
+  /** Higher-timeframe setups, with Gap Fill as the sole 15m exception. No 1H boxes or levels; Get Money confirms on the 4H close. */
+  setupTfs: ["W", "D", "4H", "15m"] as readonly ("W" | "D" | "4H" | "1H" | "15m")[],
   /** Candles on each side that a high/low must beat to count as a prior high/low. */
   pivotSpan: 2,
   /** Prior highs/lows within this many ATRs of each other are one level zone. */

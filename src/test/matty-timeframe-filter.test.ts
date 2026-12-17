@@ -9,9 +9,10 @@ describe("Matty timeframe selection", () => {
     const selected = selectedTimeframes(["D", "4H"]);
     expect(TIMEFRAMES.filter((tf) => matchesTimeframe(tf, selected))).toEqual(["4H"]);
     expect(selectedTimeframes(["W", "D"])).toEqual(["D"]);
-    // Higher timeframes only: the 1H, 15m and 5m are not offered, and an old link to one falls back to All.
-    expect(TIMEFRAMES).toEqual(["W", "D", "4H"]);
-    expect(selectedTimeframes(["15m", "1H"])).toEqual([]);
+    // Gap Fill is the only 15m exception; 1H and 5m remain unavailable.
+    expect(TIMEFRAMES).toEqual(["W", "D", "4H", "15m"]);
+    expect(selectedTimeframes(["15m", "1H"])).toEqual(["15m"]);
+    expect(selectedTimeframes(["1H", "5m"])).toEqual([]);
   });
   it("ignores invalid URL choices and defaults to All when none are valid", () => {
     expect(selectedTimeframes(["12H", "nope"])).toEqual([]);

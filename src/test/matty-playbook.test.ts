@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MATTY_CONFIG } from "@/lib/matty/config";
-import { blindManSignal, boxSignal, findBox, findImpulse, gapSignal, getMoneySignal, latestPrice, rankSignals, scanTicker, type Candle, type Level } from "@/lib/matty/engine";
+import { ACTIVE_SETUPS, blindManSignal, boxSignal, findBox, findImpulse, gapSignal, getMoneySignal, latestPrice, rankSignals, scanTicker, type Candle, type Level } from "@/lib/matty/engine";
+import { needsFiveMinute } from "@/lib/matty/intraday";
 
 const BASE = Date.UTC(2026, 5, 1, 13, 30) / 1000;
 type Row = [number, number, number, number];
@@ -12,6 +13,24 @@ const validRows = (): Row[] => [...cycle, ...cycle, ...cycle, ...calm(2)];
 const valid = () => bars(validRows());
 
 describe("Matty playbook corrections", () => {
+  it("scans Gap Fill as the sole 15m exception without restoring 1H boxes or levels", () => {
+    const daily = bars([...Array.from({ length: 20 }, (): Row => [100, 101, 99, 100]), [96, 98, 95, 97]]);
+    const t = daily.at(-1)!.t;
+    const now = t + 1800;
+    const firstPass = scanTicker("T", daily, [], [], now);
+    expect(ACTIVE_SETUPS).toContain("Gap Fill");
+    expect(firstPass.signals).toContainEqual(expect.objectContaining({ setup: "Gap Fill", tf: "15m" }));
+    expect(needsFiveMinute(firstPass, firstPass.plan.dayAtr)).toBe(true);
+    const five = bars([
+      [96, 96.5, 95, 96], [96, 96.5, 95.5, 96], [96, 96.5, 95.5, 96],
+      [96, 97, 95.5, 97], [97, 97, 96, 97], [97, 97, 96, 97],
+    ], 300).map((b, i) => ({ ...b, t: t + i * 300, end: t + (i + 1) * 300 }));
+    const result = scanTicker("T", daily, [], five, now);
+    expect(result.signals).toContainEqual(expect.objectContaining({ setup: "Gap Fill", tf: "15m", confirmTf: "15m", status: "TRIGGERED" }));
+    expect(result.signals.filter((s) => s.tf === "15m").every((s) => s.setup === "Gap Fill")).toBe(true);
+    expect(result.signals.some((s) => s.tf === "1H" || s.confirmTf === "1H")).toBe(false);
+    expect(result.levels.some((l) => l.tf === "1H")).toBe(false);
+  });
   it("requires three separate confirmed bounces on both box edges", () => {
     expect(MATTY_CONFIG.boxMinTests).toBe(3);
     expect(findBox(valid(), 19)).toMatchObject({ top: 110, bottom: 100, topTests: 3, bottomTests: 3 });
