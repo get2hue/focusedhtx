@@ -304,3 +304,5 @@
 - [x] Potter: charts shown are low-quality setups — deep dive and rewrite the logic to the playbook (big move, empty space, consolidation in a box, call and put levels marked, enter when it confirms by firing); test against the playbook.
 - [x] Matty: only 4H, Daily and Weekly setups; remove 1H and the 15m Gap Fill exception entirely (corrected Dec 17).
 - [x] Matty: the page shows stocks that have already moved a lot — find setups before the move; fix the logic and verify cheaply.
+
+- [x] Matty: add Monthly alongside Weekly, Daily and 4H, including levels, setups and timeframe selection.

@@ -2,7 +2,7 @@
 export const MATTY_CONFIG = {
   atrPeriod: 14,
   /** Only 4H and higher setups. No Gap Fill, 15m or 1H choices; Get Money confirms on the 4H close. */
-  setupTfs: ["W", "D", "4H"] as readonly ("W" | "D" | "4H" | "1H" | "15m")[],
+  setupTfs: ["M", "W", "D", "4H"] as readonly ("M" | "W" | "D" | "4H" | "1H" | "15m")[],
   /** Candles on each side that a high/low must beat to count as a prior high/low. */
   pivotSpan: 2,
   /** Prior highs/lows within this many ATRs of each other are one level zone. */
@@ -10,7 +10,7 @@ export const MATTY_CONFIG = {
   /** Touches a zone needs to be trade-grade (major). Fewer = minor, context only. */
   majorTouches: 3,
   /** Closed candles read per timeframe when drawing levels. */
-  levelLookback: { W: 104, D: 250, "4H": 250, "1H": 300 },
+  levelLookback: { M: 60, W: 104, D: 250, "4H": 250, "1H": 300 },
   /** Thin price action: a daily candle this many ATRs tall, mostly body, that few other candles sit inside. */
   thinRangeAtr: 1.8,
   thinBodyPct: 0.7,
@@ -38,7 +38,7 @@ export const MATTY_CONFIG = {
   impulseMedianLookback: 20,
   impulseBodyPct: 0.5,
   /** Candles back an impulse may be, per timeframe. */
-  impulseLookback: { W: 4, D: 10 },
+  impulseLookback: { M: 3, W: 4, D: 10 },
   /** A burst impulse: up to this many candles in a row the same way, together this many ATRs tall. */
   impulseBurstBars: 3,
   impulseBurstAtr: 4,
@@ -66,6 +66,6 @@ export const MATTY_CONFIG = {
   gammaStack: 1_500_000_000,
   chartBars: 90,
   /** Contract length for the banner: the trading days Target 1 is away at the usual daily range, times `cushion`, never under the setup timeframe's floor nor over `maxDays` (calendar days to expiry). */
-  contract: { cushion: 3, maxDays: 60, minDays: { "5m": 2, "15m": 3, "1H": 5, "4H": 7, D: 14, W: 30 } },
+  contract: { cushion: 3, maxDays: 60, minDays: { "5m": 2, "15m": 3, "1H": 5, "4H": 7, D: 14, W: 30, M: 60 } },
 };
 export type MattyConfig = typeof MATTY_CONFIG;

@@ -1,6 +1,6 @@
 import { MATTY_CONFIG, type MattyConfig } from "./config";
 import { etMinuteOfDay, etOffsetSec } from "@/lib/potter/engine";
-import { rankSignals, TF_NAME, type Setup, type Signal, type Tf } from "./engine";
+import { monthClose, rankSignals, TF_NAME, type Setup, type Signal, type Tf } from "./engine";
 
 /** Display only: words a signal the scanner already made. It never changes a signal. */
 export const BRIEF = {
@@ -96,6 +96,7 @@ export function nextClose(tf: Tf, now: number): number | null {
   const dayStart = now - (min * 60 + (local % 60));
   const at = (m: number) => dayStart + Math.min(960, m) * 60;
   const step = (size: number, from: number) => from + (Math.floor((min - from) / size) + 1) * size;
+  if (tf === "M") return monthClose(now);
   if (tf === "5m") return at(step(5, 570));
   if (tf === "15m") return at(step(15, 570));
   if (tf === "1H") return at(step(60, 570));

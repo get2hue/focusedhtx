@@ -20,6 +20,7 @@ export const URGENCY_TONE: Record<Urgency, string> = {
 export function closeWord(tf: Tf, nowSec: number): string {
   const at = nextClose(tf, nowSec);
   if (at == null) return `${TF_NAME[tf]} close, next session`;
+  if (tf === "M") return `Next Monthly close ${new Date(at * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" })} ${clockET(at)} ET`;
   return `Next ${TF_NAME[tf]} close ${tf === "W" ? "Friday " : ""}${clockET(at)} ET`;
 }
 /** The price whose close makes the entry: a sweep that has not fired enters on the close back over the level's far edge. */

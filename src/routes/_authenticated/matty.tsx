@@ -20,7 +20,7 @@ import { POTTER_ALL } from "@/lib/potter/watchlist";
 import { matchesTimeframe, selectedTimeframes, TIMEFRAMES } from "@/lib/matty/timeframe-filter";
 
 const TITLE = "Matty — levels scanner";
-const DESCRIPTION = "Scans your watchlist the MattyDayTrades way: levels first, a two-way plan for every ticker, then Box, Get Money and Blind Man setups on the weekly, daily and 4H charts. Scanner only — it never places trades.";
+const DESCRIPTION = "Scans your watchlist the MattyDayTrades way: levels first, a two-way plan for every ticker, then Box, Get Money and Blind Man setups on the monthly, weekly, daily and 4H charts. Scanner only — it never places trades.";
 
 export const Route = createFileRoute("/_authenticated/matty")({
   validateSearch: z.object({ tfs: z.array(z.string()).default([]).catch([]) }),
@@ -288,7 +288,7 @@ function MattyPage() {
             <PopoverContent align="end" aria-label="Matty playbook" className="max-h-[min(640px,75dvh)] w-[min(420px,calc(100vw-24px))] overflow-y-auto border-edge bg-card text-foreground shadow-box">
               <h2 className="text-base font-bold">Levels first. Wait. Take the planned trade. Leave.</h2>
               <ol className="mt-2 grid list-decimal gap-1 pl-5 text-[13px] text-muted-foreground">
-                <li>Levels top-down: weekly, daily, 4H. Three touches make a level trade-grade.</li>
+                <li>Levels top-down: monthly, weekly, daily, 4H. Three touches make a level trade-grade.</li>
                 <li>Two-way plan: above the level calls, below it puts. The market picks.</li>
                 <li>Enter only on the setup's closing candle. Never before.</li>
                 <li>Trim at Target 1, let the runner work to Target 2.</li>

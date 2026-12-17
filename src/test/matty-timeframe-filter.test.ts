@@ -10,9 +10,13 @@ describe("Matty timeframe selection", () => {
     expect(TIMEFRAMES.filter((tf) => matchesTimeframe(tf, selected))).toEqual(["4H"]);
     expect(selectedTimeframes(["W", "D"])).toEqual(["D"]);
     // Only 4H and higher choices; old lower-timeframe selections are ignored.
-    expect(TIMEFRAMES).toEqual(["W", "D", "4H"]);
+    expect(TIMEFRAMES).toEqual(["M", "W", "D", "4H"]);
     expect(selectedTimeframes(["15m", "1H"])).toEqual([]);
     expect(selectedTimeframes(["1H", "5m"])).toEqual([]);
+  });
+  it("selects Monthly independently", () => {
+    expect(selectedTimeframes(["M"])).toEqual(["M"]);
+    expect(TIMEFRAMES.filter((tf) => matchesTimeframe(tf, ["M"]))).toEqual(["M"]);
   });
   it("ignores invalid URL choices and defaults to All when none are valid", () => {
     expect(selectedTimeframes(["12H", "nope"])).toEqual([]);

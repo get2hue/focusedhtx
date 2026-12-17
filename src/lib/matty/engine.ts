@@ -5,9 +5,9 @@ import { etMinuteOfDay, etOffsetSec, type Bar } from "@/lib/potter/engine";
 import { MATTY_CONFIG, type MattyConfig } from "./config";
 
 export type Candle = Bar & { end: number };
-export type Tf = "W" | "D" | "4H" | "1H" | "15m" | "5m";
-export const TF_NAME: Record<Tf, string> = { W: "Weekly", D: "Daily", "4H": "4H", "1H": "1H", "15m": "15m", "5m": "5m" };
-const TF_RANK: Record<Tf, number> = { W: 4, D: 3, "4H": 2, "1H": 1, "15m": 0, "5m": 0 };
+export type Tf = "M" | "W" | "D" | "4H" | "1H" | "15m" | "5m";
+export const TF_NAME: Record<Tf, string> = { M: "Monthly", W: "Weekly", D: "Daily", "4H": "4H", "1H": "1H", "15m": "15m", "5m": "5m" };
+const TF_RANK: Record<Tf, number> = { M: 5, W: 4, D: 3, "4H": 2, "1H": 1, "15m": 0, "5m": 0 };
 
 // ---- candles ----
 const etDay = (t: number) => Math.floor((t + etOffsetSec(t)) / 86400);
@@ -28,6 +28,19 @@ function group(bars: Candle[], keyOf: (b: Candle) => number, endOf: (b: Candle) 
 }
 /** Monday-to-Friday weeks; a week closes Friday 16:00 ET. */
 export const toWeekly = (daily: Candle[]) => group(daily, (b) => Math.floor((etDay(b.t) + 3) / 7), (b) => (Math.floor((etDay(b.t) + 3) / 7) * 7 + 1) * 86400 + 16 * 3600 - etOffsetSec(b.t));
+/** Calendar month, closed at the last weekday's 16:00 ET (exchange holidays are not supplied). */
+export function monthClose(t: number): number {
+  const local = new Date((t + etOffsetSec(t)) * 1000);
+  const last = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth() + 1, 0, 16));
+  while (last.getUTCDay() === 0 || last.getUTCDay() === 6) last.setUTCDate(last.getUTCDate() - 1);
+  const stamp = last.getTime() / 1000;
+  return stamp - etOffsetSec(stamp);
+}
+/** Monthly OHLC from the existing daily feed; omit its first, potentially partial calendar month. */
+export const toMonthly = (daily: Candle[]) => group(daily, (b) => {
+  const d = new Date((b.t + etOffsetSec(b.t)) * 1000);
+  return d.getUTCFullYear() * 12 + d.getUTCMonth();
+}, (b) => monthClose(b.t)).slice(1);
 /** Two candles a session: 09:30–13:30 and 13:30–16:00 ET. */
 export const to4H = (hourly: Candle[]) => group(hourly, (b) => etDay(b.t) * 2 + (etMinuteOfDay(b.t) >= 810 ? 1 : 0), (b) => etDay(b.t) * 86400 + (etMinuteOfDay(b.t) >= 810 ? 16 : 13.5) * 3600 - etOffsetSec(b.t));
 export const to15m = (m5: Candle[]) => group(m5, (b) => Math.floor(b.t / 900), (b) => (Math.floor(b.t / 900) + 1) * 900);
@@ -89,7 +102,7 @@ function cluster(points: Pivot[], tol: number): (Zone & { touches: number; lastT
 }
 
 /** Levels of one timeframe: prior highs cluster into resistance zones, prior lows into support zones. */
-export function findLevels(bars: Candle[], tf: "W" | "D" | "4H" | "1H", cfg: MattyConfig = MATTY_CONFIG): Level[] {
+export function findLevels(bars: Candle[], tf: "M" | "W" | "D" | "4H" | "1H", cfg: MattyConfig = MATTY_CONFIG): Level[] {
   const use = bars.slice(-cfg.levelLookback[tf]);
   const tol = cfg.zoneAtr * atr(use, cfg.atrPeriod);
   const ps = pivots(use, cfg.pivotSpan, true);
@@ -152,7 +165,7 @@ export type Signal = {
 };
 type Draft = Omit<Signal, "premiumStop" | "thin" | "flow" | "risk">;
 function finish(d: Draft, thin: Zone[], cfg: MattyConfig): Signal {
-  const swing = d.setup !== "Blind Man" && (d.tf === "W" || d.tf === "D"); // Blind Man is a day trade whatever timeframe its level is from
+  const swing = d.setup !== "Blind Man" && (d.tf === "M" || d.tf === "W" || d.tf === "D"); // Blind Man is a day trade whatever timeframe its level is from
   return {
     ...d,
     premiumStop: swing ? cfg.premiumStopSwing : cfg.premiumStopDay,
@@ -204,7 +217,7 @@ export function findBox(bars: Bar[], end: number, cfg: MattyConfig = MATTY_CONFI
 }
 
 /** `bars` are closed candles of the box's own timeframe; `m15` closed 15-minute candles for the confirmation note. */
-export function boxSignal(ticker: string, tf: "D" | "4H" | "1H", bars: Candle[], live: number, m15: Candle[], levels: Level[], thin: Zone[], cfg: MattyConfig = MATTY_CONFIG): Signal | null {
+export function boxSignal(ticker: string, tf: "M" | "D" | "4H" | "1H", bars: Candle[], live: number, m15: Candle[], levels: Level[], thin: Zone[], cfg: MattyConfig = MATTY_CONFIG): Signal | null {
   const n = bars.length;
   const build = (box: Box, long: boolean, status: Status): Signal => {
     const edge = long ? box.top : box.bottom, height = box.top - box.bottom;
@@ -284,8 +297,8 @@ export function gapSignal(ticker: string, daily: Candle[], m15: Candle[], live: 
 }
 
 // ---- setup 3: Get Money (impulse fade) ----
-export type Impulse = { tf: "W" | "D"; up: boolean; high: number; low: number; start: number; close: number; t: number; end: number; index: number };
-export function findImpulse(bars: Candle[], tf: "W" | "D", cfg: MattyConfig = MATTY_CONFIG): Impulse | null {
+export type Impulse = { tf: "M" | "W" | "D"; up: boolean; high: number; low: number; start: number; close: number; t: number; end: number; index: number };
+export function findImpulse(bars: Candle[], tf: "M" | "W" | "D", cfg: MattyConfig = MATTY_CONFIG): Impulse | null {
   for (let i = bars.length - 1; i >= Math.max(cfg.atrPeriod, bars.length - cfg.impulseLookback[tf]); i--) {
     const b = bars[i]!, range = b.h - b.l;
     const med = median(bars.slice(Math.max(0, i - cfg.impulseMedianLookback), i).map((x) => x.h - x.l));
@@ -312,7 +325,7 @@ export function findImpulse(bars: Candle[], tf: "W" | "D", cfg: MattyConfig = MA
  * candles of the impulse's timeframe, `daily` closed daily candles (trapped levels), `confirm` closed
  * candles of the confirmation timeframe.
  */
-export function getMoneySignal(ticker: string, tf: "W" | "D", bars: Candle[], daily: Candle[], confirm: Candle[], confirmTf: Tf, live: number, thin: Zone[], cfg: MattyConfig = MATTY_CONFIG): Signal | null {
+export function getMoneySignal(ticker: string, tf: "M" | "W" | "D", bars: Candle[], daily: Candle[], confirm: Candle[], confirmTf: Tf, live: number, thin: Zone[], cfg: MattyConfig = MATTY_CONFIG): Signal | null {
   const imp = findImpulse(bars, tf, cfg);
   if (!imp) return null;
   const s = imp.up ? 1 : -1; // prices are mirrored for a down impulse, so the logic below reads as "impulse up, fade down"
@@ -379,9 +392,9 @@ function sweepLong(ses: Bar[], lo: number, mid: number, hi: number, buf: number,
   if (found?.status === "TRIGGERED" && ses.length - 1 - found.entryI >= cfg.blindFreshBars) return null; // too old to take: do not chase
   return found;
 }
-/** Levels come from the Daily, Weekly and 4H; `m5` are closed regular-session 5-minute candles. No sweep = no trade. */
+/** Levels come from Monthly, Weekly, Daily and 4H; `m5` are closed regular-session 5-minute candles. No sweep = no trade. */
 export function blindManSignal(ticker: string, levels: Level[], m5: Candle[], live: number, dayAtr: number, thin: Zone[], cfg: MattyConfig = MATTY_CONFIG): Signal | null {
-  const majors = levels.filter((l) => l.major && (l.tf === "W" || l.tf === "D" || l.tf === "4H"));
+  const majors = levels.filter((l) => l.major && (l.tf === "M" || l.tf === "W" || l.tf === "D" || l.tf === "4H"));
   const lastBar = m5[m5.length - 1];
   if (!lastBar || !majors.length) return null;
   const ses = m5.filter((b) => etDay(b.t) === etDay(lastBar.t));
@@ -465,17 +478,18 @@ export function noChase(signals: Signal[], live: number): Signal[] {
 
 /** `dailyRaw` are exchange daily bars; `hourlyRaw` and `m5Raw` may include extended hours (they are cut to the regular session). */
 export function scanTicker(ticker: string, dailyRaw: Bar[], hourlyRaw: Bar[], m5Raw: Bar[], now: number, cfg: MattyConfig = MATTY_CONFIG, liveNow?: number): ScanResult {
-  const dAll = toDaily(dailyRaw), d = closedAt(dAll, now), w = closedAt(toWeekly(dAll), now);
+  const dAll = toDaily(dailyRaw), d = closedAt(dAll, now), w = closedAt(toWeekly(dAll), now), m = closedAt(toMonthly(dAll), now);
   const hAll = withEnd(regular(hourlyRaw), 3600), h1 = closedAt(hAll, now), h4 = closedAt(to4H(hAll), now);
   const m5 = closedAt(withEnd(regular(m5Raw), 300), now), m15 = closedAt(to15m(m5), now);
   // A fresher quote than the candle feeds (the page's one-minute refresh) is the price; candles still decide every close.
   const live = liveNow != null && Number.isFinite(liveNow) ? liveNow : latestPrice(dailyRaw, hourlyRaw, m5Raw);
   const on = (tf: "1H" | "15m") => cfg.setupTfs.includes(tf);
-  const levels = mergeLevels([...findLevels(w, "W", cfg), ...findLevels(d, "D", cfg), ...findLevels(h4, "4H", cfg), ...(on("1H") ? findLevels(h1, "1H", cfg) : [])]);
+  const levels = mergeLevels([...findLevels(m, "M", cfg), ...findLevels(w, "W", cfg), ...findLevels(d, "D", cfg), ...findLevels(h4, "4H", cfg), ...(on("1H") ? findLevels(h1, "1H", cfg) : [])]);
   const thin = thinZones(d, cfg);
   const signals = [
-    boxSignal(ticker, "D", d, live, m15, levels, thin, cfg), boxSignal(ticker, "4H", h4, live, m15, levels, thin, cfg), on("1H") ? boxSignal(ticker, "1H", h1, live, m15, levels, thin, cfg) : null,
+    boxSignal(ticker, "M", m, live, m15, levels, thin, cfg), boxSignal(ticker, "D", d, live, m15, levels, thin, cfg), boxSignal(ticker, "4H", h4, live, m15, levels, thin, cfg), on("1H") ? boxSignal(ticker, "1H", h1, live, m15, levels, thin, cfg) : null,
     on("15m") ? gapSignal(ticker, dAll, m15, live, thin, cfg) : null,
+    getMoneySignal(ticker, "M", m, d, on("1H") ? h1 : h4, on("1H") ? "1H" : "4H", live, thin, cfg),
     // The fade is confirmed on the lowest timeframe in use: the 4H close once the 1H is out.
     ...[on("1H") ? ([h1, "1H"] as const) : ([h4, "4H"] as const)].map(([confirm, tf]) => getMoneySignal(ticker, "W", w, d, confirm, tf, live, thin, cfg) ?? getMoneySignal(ticker, "D", d, d, confirm, tf, live, thin, cfg)),
     blindManSignal(ticker, levels, m5, live, atr(d, cfg.atrPeriod), thin, cfg),
