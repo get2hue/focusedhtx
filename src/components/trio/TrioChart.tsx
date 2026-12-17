@@ -25,8 +25,8 @@ const TOOL = "h-7 min-w-7 rounded-full border border-border bg-muted px-2.5 text
 /** Icon tools are round and narrow, so the whole row fits one line under a chart. */
 const ICON = `${TOOL} w-7 px-0!`;
 
-export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], levels = [], marks = [], zones = [], zonesOn = false, onZones, bg = DEFAULT_CHART_BG, onBg, box, empty, height, outline: outlineProp = false, cross, invert, draw }: {
-  title: string; /** Short name for the zoom controls, e.g. "SPY Focused". */ name: string; /** A new ticker returns the chart to its locked whole view. */ viewKey: string; /** Candle size: changing it keeps the same relative zoom and position. */ timeframe: number;
+export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], levels = [], marks = [], zones = [], zonesOn = false, onZones, bg = DEFAULT_CHART_BG, onBg, box, empty, height, outline: outlineProp = false, cross, invert, draw, room = false }: {
+  /** Zoomed out a little: room right of the candles and above and below them. */ room?: boolean; title: string; /** Short name for the zoom controls, e.g. "SPY Focused". */ name: string; /** A new ticker returns the chart to its locked whole view. */ viewKey: string; /** Candle size: changing it keeps the same relative zoom and position. */ timeframe: number;
   bars: ChartBarLike[]; lines?: ChartLine[]; levels?: ChartLevel[]; marks?: ChartMark[]; zones?: ChartZone[]; /** The zones switch: shown under the chart when `onZones` is given. */ zonesOn?: boolean; onZones?: (() => void) | undefined; /** The bulb: the chart background picked for the page's charts (inside the frame only); shown when `onBg` is given. */ bg?: ChartBgId; onBg?: ((id: ChartBgId) => void) | undefined; box?: ChartBox | undefined; empty: string; /** Chart height in pixels (the page sets it by how many charts share the line). */ height?: number; /** Candle borders and wicks in the outline colour (the Focused chart). */ outline?: boolean;
   /** Drawing tools, offered while the shared pointer is on: a ray or a rectangle drawn on one chart shows on the ticker's other charts at the same time and price. */ draw?: { tool: DrawTool | null; onTool: (tool: DrawTool | null) => void; color: string; onColor: (color: string) => void; items: Drawing[]; onAdd: (d: Drawing) => void; /** The drawing picked by a click: the bin and the colour row act on it alone. */ picked: string | null; onPick: (id: string | null) => void; onRemove: (id: string) => void } | undefined;
   /** The invert switch (beside the mouse icon): the chart is drawn upside down, so highs are at the bottom, with the candle colours swapped. The page picks the black background. */ invert?: { on: boolean; onToggle: () => void } | undefined;
@@ -60,7 +60,8 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
   if (!drawn || !last) {
     return <div ref={holder} className="min-w-0"><p style={{ height: H, ...surface }} className={`grid place-items-center rounded-md border border-chart-frame bg-chart-surface p-5 text-center text-[13.5px] text-muted-foreground ${toneCls}`}>{empty}</p></div>;
   }
-  const def: ChartView = { startIndex: 0, endIndex: Math.max(bars.length + 1, 12) - 1 };
+  // Zoomed out a little (`room`, the user's request for the Focused and EllyD charts): empty room right of the candles and above and below them.
+  const def: ChartView = { startIndex: 0, endIndex: Math.max(room ? Math.ceil(bars.length * 1.15) + 1 : bars.length + 1, 12) - 1 };
   const view = zoom ? (zoom.timeframe === timeframe ? followView(zoom.vp, zoom.def, def) : remapView(zoom.vp, zoom.def, def)) : def;
   const zoomed = !isDefaultView(view, def), span = view.endIndex - view.startIndex;
   const first = Math.max(0, Math.floor(view.startIndex)), end = Math.min(bars.length - 1, Math.ceil(view.endIndex));
@@ -70,7 +71,8 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
   const boxPrices = box ? [box.top, box.floor].filter((p) => p <= hod + reach * 2 && p >= lod - reach * 2) : [];
   const near = levels.filter((l) => l.p <= hod + reach && l.p >= lod - reach);
   const all = [hod, lod, ...boxPrices, ...near.map((l) => l.p)];
-  const [lo, hi] = stretchRange(Math.min(...all), Math.max(...all), stretch);
+  const allLo = Math.min(...all), allHi = Math.max(...all), air = room ? (allHi - allLo) * 0.12 : 0;
+  const [lo, hi] = stretchRange(allLo - air, allHi + air, stretch);
   const plotH = H - padT - axis - 10;
   const flip = !!invert?.on;
   // Upside down every candle is outlined, in a lighter shade of its own colour (`invertEdge`).
