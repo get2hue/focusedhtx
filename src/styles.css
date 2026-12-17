@@ -101,6 +101,7 @@
   --color-candle-down: var(--candle-down);
   --color-ema-13: var(--ema-13);
   --color-zone: var(--zone);
+  --color-zone-line: var(--zone-line);
   --color-zone-res: var(--zone-res);
   --color-zone-sup: var(--zone-sup);
   --color-zone-edge: var(--zone-edge);
@@ -208,8 +209,9 @@ section[data-lane] button[data-symbol][data-stage] {
   --candle-up: oklch(0.61 0.135 170);
   --candle-down: oklch(0.615 0.215 22);
   --ema-13: oklch(0.755 0.175 64);
-  /* Daily zones: pale red (high) or pale green (low) while untouched, grey once closed over; blue wick edge. */
-  --zone: oklch(0.42 0.015 258 / 0.17);
+  /* Daily zones: pale red (high) or pale green (low) while untouched, tan with a 1px outline once closed over (the user's colour); blue wick edge on untouched zones. */
+  --zone: #d5cbbc;
+  --zone-line: #6b655e;
   --zone-res: oklch(0.62 0.19 24 / 0.26);
   --zone-sup: oklch(0.62 0.14 155 / 0.26);
   --zone-edge: oklch(0.56 0.19 262);
@@ -284,7 +286,8 @@ section[data-lane] button[data-symbol][data-stage] {
   --candle-up: var(--long);
   --candle-down: var(--short);
   --ema-13: oklch(0.83 0.15 74);
-  --zone: oklch(0.7 0.02 258 / 0.2);
+  --zone: rgb(213 203 188 / 0.28);
+  --zone-line: rgb(213 203 188 / 0.7);
   --zone-res: oklch(0.72 0.18 18 / 0.24);
   --zone-sup: oklch(0.78 0.15 160 / 0.22);
   --zone-edge: oklch(0.73 0.13 258);

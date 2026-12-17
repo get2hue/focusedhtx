@@ -171,7 +171,10 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
           {zoneBoxes.map((z) => (
             <g key={z.key} data-zone={z.key} shapeRendering="crispEdges">
               <rect x={z.from} y={z.top} width={zoneEnd - z.from} height={z.h} className={z.fill} data-tone={z.tone} />
-              <rect x={z.from} y={z.line} width={zoneEnd - z.from} height={1} className="fill-zone-edge" />
+              {/* A broken zone carries a 1px outline all round; an untouched one keeps its blue wick edge. */}
+              {z.fill === "fill-zone"
+                ? <rect data-zone-outline x={z.from + 0.5} y={z.top + 0.5} width={Math.max(0, zoneEnd - z.from - 1)} height={Math.max(0, z.h - 1)} fill="none" strokeWidth={1} className="stroke-zone-line" />
+                : <rect x={z.from} y={z.line} width={zoneEnd - z.from} height={1} className="fill-zone-edge" />}
             </g>
           ))}
           {box && <>
