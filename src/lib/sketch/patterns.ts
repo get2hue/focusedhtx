@@ -170,3 +170,97 @@ export function resample4H(candles: Candle[]): Candle[] {
   }
   return [...groups.values()];
 }
+
+// ---- Finding a pattern on a chart: the chart's own swings, one for each turn of the shape ----
+export type Swing = { i: number; high: boolean; price: number };
+/** A chart's swing highs and lows: a turn counts once price has come back `size` from it. The last one is still forming. */
+export function zigzag(candles: Candle[], size: number): Swing[] {
+  const out: Swing[] = [];
+  let dir = 0, hi = 0, lo = 0;
+  for (let i = 1; i < candles.length; i++) {
+    const c = candles[i]!, H = candles[hi]!.high, L = candles[lo]!.low;
+    if (dir >= 0 && c.high > H) { hi = i; if (dir === 0 && c.high - L >= size) { out.push({ i: lo, high: false, price: L }); dir = 1; } continue; }
+    if (dir <= 0 && c.low < L) { lo = i; if (dir === 0 && H - c.low >= size) { out.push({ i: hi, high: true, price: H }); dir = -1; } continue; }
+    if (dir === 1 && H - c.low >= size) { out.push({ i: hi, high: true, price: H }); dir = -1; lo = i; }
+    else if (dir === -1 && c.high - L >= size) { out.push({ i: lo, high: false, price: L }); dir = 1; hi = i; }
+  }
+  if (dir === 1) out.push({ i: hi, high: true, price: candles[hi]!.high });
+  if (dir === -1) out.push({ i: lo, high: false, price: candles[lo]!.low });
+  return out;
+}
+/** A shape reduced to its turns (time and height, 0–1), with the full line kept for the stretches between them. */
+export type Shape = { xs: number[]; ys: number[]; curve: number[] };
+const CURVE = 201;
+export function shapeOf(points: Point[]): Shape {
+  const curve = normalize(resample(points, CURVE)), at = pivots(curve);
+  return { xs: at.map((i) => i / (CURVE - 1)), ys: at.map((i) => curve[i]!), curve };
+}
+const curveAt = (s: Shape, x: number) => { const p = Math.max(0, Math.min(1, x)) * (CURVE - 1), i = Math.min(CURVE - 2, Math.floor(p)); return s.curve[i]! + (s.curve[i + 1]! - s.curve[i]!) * (p - i); };
+/** Where a pattern sits on a chart: the candles it covers, the candle of each turn, and the pattern's own price at every candle. */
+export type Fit = { score: number; start: number; end: number; turns: number[]; line: number[] };
+export const FIT = {
+  /** How many of the latest candles a pattern may span, and the fewest it needs. */
+  look: 160, minLen: 12,
+  /** Swing sizes tried, in typical candle ranges: the same chart is read at small and large swings. */
+  scales: [1, 1.5, 2.2, 3.3, 5, 7.5, 11],
+  /** A pattern lower than this many typical candle ranges is noise. */
+  minHeight: 5,
+  /** Average miss (share of the pattern's height / length) that leaves no credit, and the single miss that rules a chart out. */
+  levelMiss: .16, levelMax: .22, timeMiss: .2, timeMax: .25, pathMiss: .22,
+  wLevel: .45, wTime: .2, wPath: .35,
+} as const;
+/**
+ * Finds the shape on the latest candles. The chart is read as swings (at several swing sizes); its latest swings are
+ * paired one for one with the shape's turns, the latest price being where the shape ends. The shape is then laid on
+ * those prices (least squares, in percent terms) and the chart is judged on three things: each turn at the shape's
+ * height (level), about when the shape turns (timing), and the candles between turns following the shape's line (path).
+ * A swing the shape does not have, or one it has and the chart lacks, changes the count of turns: no pairing, no match.
+ */
+export function findFit(shape: Shape, candles: Candle[]): Fit | null {
+  const k = shape.xs.length - 1;
+  if (k < 2) return null;
+  const base = Math.max(0, candles.length - FIT.look), n = candles.length - base;
+  if (n < FIT.minLen) return null;
+  const L = candles.slice(base).map((c) => ({ time: c.time, open: Math.log(c.open), high: Math.log(c.high), low: Math.log(c.low), close: Math.log(c.close) }));
+  const ranges = L.map((c) => c.high - c.low).sort((a, b) => a - b), unit = ranges[ranges.length >> 1]! || 1e-4, end = n - 1;
+  let best: Fit | null = null;
+  for (const scale of FIT.scales) {
+    const z = zigzag(L, scale * unit);
+    for (const drop of [0, 1]) {
+      // The swing still forming is either the shape's last turn, or part of its last leg.
+      const piv = drop ? z.slice(0, -1) : z;
+      if (piv.length < k || (!drop && piv.at(-1)!.i === end)) continue;
+      const q = piv.slice(-k);
+      if (q[k - 1]!.high !== shape.ys[k - 1]! > shape.ys[k - 2]!) continue;
+      const idx = [...q.map((p) => p.i), end], val = [...q.map((p) => p.price), L[end]!.close];
+      let sy = 0, sv = 0, syy = 0, syv = 0;
+      for (let j = 1; j <= k; j++) { const y = shape.ys[j]!, v = val[j]!; sy += y; sv += v; syy += y * y; syv += y * v; }
+      const den = k * syy - sy * sy;
+      if (den <= 0) continue;
+      const a = (k * syv - sy * sv) / den, b = (sv - a * sy) / k;
+      if (a < FIT.minHeight * unit) continue;
+      // The lead-in: a longer run into the pattern is cut where it passes the shape's first point.
+      const want0 = a * shape.ys[0]! + b, up = q[1]!.high;
+      let start = idx[0]!, miss0 = (val[0]! - want0) / a;
+      for (let i = idx[1]! - 1; i >= idx[0]!; i--) if (up ? L[i]!.low <= want0 : L[i]!.high >= want0) { start = i; miss0 = 0; break; }
+      const len = end - start;
+      if (len < FIT.minLen - 1) continue;
+      idx[0] = start;
+      let off = Math.abs(miss0), worst = off, late = 0, bad = false;
+      for (let j = 1; j <= k; j++) { const e = Math.abs(val[j]! - (a * shape.ys[j]! + b)) / a; off += e; worst = Math.max(worst, e); }
+      for (let j = 1; j < k; j++) { const d = Math.abs((idx[j]! - start) / len - shape.xs[j]!); late += d; if (d > FIT.timeMax) bad = true; }
+      if (bad || worst > FIT.levelMax) continue;
+      const line: number[] = [];
+      let dev = 0, j = 0;
+      for (let i = start; i <= end; i++) {
+        while (j < k - 1 && i > idx[j + 1]!) j++;
+        const span = idx[j + 1]! - idx[j]!, x = shape.xs[j]! + (span ? (i - idx[j]!) / span : 1) * (shape.xs[j + 1]! - shape.xs[j]!), want = a * curveAt(shape, x) + b;
+        line.push(Math.exp(want)); dev += Math.abs(L[i]!.close - want) / a;
+      }
+      const level = Math.max(0, 1 - off / (k + 1) / FIT.levelMiss), timing = k > 1 ? Math.max(0, 1 - late / (k - 1) / FIT.timeMiss) : 1, path = Math.max(0, 1 - dev / (len + 1) / FIT.pathMiss);
+      const score = 100 * (FIT.wLevel * level + FIT.wTime * timing + FIT.wPath * path);
+      if (!best || score > best.score) best = { score, start: base + start, end: base + end, turns: idx.map((i) => base + i), line };
+    }
+  }
+  return best;
+}

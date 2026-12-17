@@ -9,7 +9,7 @@ const candleSchema = z.array(z.object({ time: z.number(), open: z.number().posit
 const INTERVAL: Record<Timeframe, string> = { "4H": "60m", Daily: "1d", Weekly: "1wk", Monthly: "1mo" };
 const RANGE: Record<Timeframe, string> = { "4H": "730d", Daily: "2y", Weekly: "5y", Monthly: "max" };
 
-async function fromYahoo(ticker: string, timeframe: Timeframe): Promise<Candle[]> {
+export async function fromYahoo(ticker: string, timeframe: Timeframe): Promise<Candle[]> {
   const now = new Date(), first = new Date(now);
   first.setUTCFullYear(first.getUTCFullYear() - 25);
   const period = timeframe === "Monthly" ? `period1=${Math.floor(first.getTime() / 1000)}&period2=${Math.floor(now.getTime() / 1000)}` : `range=${RANGE[timeframe]}`;
