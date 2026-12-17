@@ -18,7 +18,7 @@ export const POTTER_CONFIG = {
   /** The empty space a box targets is the most recent clear one-way move in front of it, not the biggest. */
   recentSpace: true,
   /** ...and untouched: once price has traded back into more than this share of it, it is no longer the target. */
-  spaceFilledPct: 0.33,
+  spaceFilledPct: 0.5,
   /** A box with no untouched empty space beyond a wall is not a setup (Dec 14 spec: "the space must be untouched to qualify"). */
   requireUntouchedSpace: true,
   /** Share of the position taken off at Target 1. The playbook says 50-70%; 60 is this page's choice inside it. */
@@ -61,8 +61,10 @@ export const POTTER_CONFIG = {
   exhaustedContacts: 4,
   /** A close must clear a line by this many ATRs to count as through it. */
   breakAtr: 0.1,
+  /** The Box map's own reach around a line (display only): kept at half an ATR so widening `readyAtr` does not empty the cost-basis groups. */
+  mapNearAtr: 0.5,
   /** Price within this many ATRs of a trigger line is READY. */
-  readyAtr: 0.5,
+  readyAtr: 1,
   /** Extra room behind the stop in ATRs. 0 = the stop is the wall itself (a close back inside the box), as the Dec 14 spec states. Structure only, never a percentage. */
   stopRoomAtr: 0,
   /** Retest entry: after a break, price comes back to the wall and a 1H candle tags it and closes back outside. */
@@ -78,8 +80,8 @@ export const POTTER_CONFIG = {
   wallEntriesOnly: true,
   /** ...and only toward the untouched empty space the big move left ("clear move down, take it up"): the wall on the other side is marked, never listed. */
   intoSpaceOnly: true,
-  /** ...and the big move in front of a setup's box is at least this many ATRs (a box itself still needs `impulseAtr`). */
-  setupImpulseAtr: 3,
+  /** ...and the big move in front of a setup's box is at least this many ATRs. Dec 17: 3 to 2, with `readyAtr` 0.5 to 1 and `spaceFilledPct` 0.33 to 0.5, because the list was too short; a five-session replay of 301 stocks went from 63 to 146 tickers per scan and 95 to 218 entries a day, Target 1 first 49% to 54%. */
+  setupImpulseAtr: 2,
   /** A 1H candle closing out of a box or through its cost basis is the only entry, on every timeframe's box. */
   hourlyConfirm: true,
   /** ...and it stays Fired while that close is one of this many newest closed 1H candles (the user chose 1: gone at the next hourly close). */

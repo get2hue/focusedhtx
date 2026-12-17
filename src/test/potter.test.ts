@@ -423,7 +423,7 @@ describe("PotterBox scanner", () => {
     expect(read([...BOX, 110, 112]).signal).toBeNull();
   });
   it("lists only a break of the wall that faces the untouched empty space, after a big move (Dec 16 playbook)", () => {
-    expect([POTTER_CONFIG.wallEntriesOnly, POTTER_CONFIG.intoSpaceOnly, POTTER_CONFIG.earlyEntries, POTTER_CONFIG.setupImpulseAtr]).toEqual([true, true, false, 3]);
+    expect([POTTER_CONFIG.wallEntriesOnly, POTTER_CONFIG.intoSpaceOnly, POTTER_CONFIG.earlyEntries, POTTER_CONFIG.setupImpulseAtr]).toEqual([true, true, false, 2]);
     // The test box: a big move down from 130 into 100-110, so the empty space is above and the top is the call level.
     const run = (closes: number[], live = closes[closes.length - 1]!, change?: (a: TfAnalysis) => void) => { const a = fakeAnalysis("4H"); change?.(a); applyHourlyEntries("TEST", [a], hours(...closes), live); return a.signal; };
     // At the call level: Watch. A 1H close above it: Fired, stop at the wall, the put level kept as the plan the other way.
@@ -440,9 +440,9 @@ describe("PotterBox scanner", () => {
     applyHourlyEntries("TEST", [wick], [hourlyClose(103, 100), { t: 200, end: 300, o: 103, h: 103, l: 98, c: 102 }], 102);
     expect(wick.signal).toBeNull();
     // A small move in front of the box is not the playbook's big move.
-    expect(run([105, 112], 112, (a) => { a.box!.impulse!.atrs = 2.5; })).toBeNull();
+    expect(run([105, 112], 112, (a) => { a.box!.impulse!.atrs = 1.5; })).toBeNull();
     // Once price has traded back into the space it is no longer a setup.
-    expect(run([105, 112], 112, (a) => { a.box!.impulse!.filled = 0.5; })).toBeNull();
+    expect(run([105, 112], 112, (a) => { a.box!.impulse!.filled = 0.6; })).toBeNull();
   });
   it("passes a box at two bounces a side and ranks the three-bounce standard box first", () => {
     expect(POTTER_CONFIG.minContactsPerSide).toBe(2);

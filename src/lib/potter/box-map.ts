@@ -43,7 +43,7 @@ export function boxRead(r: ScanResult, tf: Tf, stackTfs: readonly Tf[], cfg: Pot
   if (!d || !b || !Number.isFinite(live)) {
     return { ...base, zone: "NONE", group: "NONE", top: null, cb: null, floor: null, at: null, line: null, topTouches: 0, floorTouches: 0, clean: false, agree: 0, plan: `No box on the ${name}: price has not bounced ${cfg.minContactsPerSide} times off a top and a floor. Nothing to trade here; check another timeframe.` };
   }
-  const near = cfg.readyAtr * b.atr;
+  const near = cfg.mapNearAtr * b.atr;
   // Inside the box a wall's band is at most a fifth of the box, so a narrow box still has a middle on each side of cost basis.
   const wall = Math.min(near, 0.2 * (b.top - b.floor));
   const zone: Zone = live > b.top + near ? "OUT_UP" : live < b.floor - near ? "OUT_DOWN" : live >= b.top - wall ? "AT_TOP" : live <= b.floor + wall ? "AT_FLOOR" : Math.abs(live - b.cb) <= near ? "AT_CB" : live >= b.cb ? "ABOVE_CB" : "BELOW_CB";
