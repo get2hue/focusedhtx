@@ -11,6 +11,7 @@ import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
 import { chartBackground, DEFAULT_CHART_BG, type ChartBgId } from "@/lib/chart-bg";
 import { clampStretch, clampView, followView, isDefaultView, MIN_VIEW_BARS, panView, remapView, stretchRange, zoomView, type ChartView, maxViewSpan } from "@/lib/chart-view";
 import { clock, et } from "@/lib/elly/engine";
+import { computePriceTicks } from "@/lib/chart-math";
 
 export type ChartBarLike = { t: number; o: number; h: number; l: number; c: number };
 export type ChartLine = { key: string; values: (number | null)[]; cls: string; width?: number; dash?: string };
@@ -25,7 +26,8 @@ const TOOL = "h-7 min-w-7 rounded-full border border-border bg-muted px-2.5 text
 /** Icon tools are round and narrow, so the whole row fits one line under a chart. */
 const ICON = `${TOOL} w-7 px-0!`;
 
-export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], levels = [], marks = [], zones = [], zonesOn = false, onZones, bg = DEFAULT_CHART_BG, onBg, box, empty, height, outline: outlineProp = false, cross, invert, draw, room = false }: {
+export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], levels = [], marks = [], zones = [], zonesOn = false, onZones, bg = DEFAULT_CHART_BG, onBg, box, empty, height, outline: outlineProp = false, cross, invert, draw, room = false, priceNumbers = false }: {
+  /** Numeric price ticks, enabled for EllyD only. */ priceNumbers?: boolean;
   /** Zoomed out a little: room right of the candles and above and below them. */ room?: boolean | "full"; title: string; /** Short name for the zoom controls, e.g. "SPY Focused". */ name: string; /** A new ticker returns the chart to its locked whole view. */ viewKey: string; /** Candle size: changing it keeps the same relative zoom and position. */ timeframe: number;
   bars: ChartBarLike[]; lines?: ChartLine[]; levels?: ChartLevel[]; marks?: ChartMark[]; zones?: ChartZone[]; /** The zones switch: shown under the chart when `onZones` is given. */ zonesOn?: boolean; onZones?: (() => void) | undefined; /** The bulb: the chart background picked for the page's charts (inside the frame only); shown when `onBg` is given. */ bg?: ChartBgId; onBg?: ((id: ChartBgId) => void) | undefined; box?: ChartBox | undefined; empty: string; /** Chart height in pixels (the page sets it by how many charts share the line). */ height?: number; /** Candle borders and wicks in the outline colour (the Focused chart). */ outline?: boolean;
   /** Drawing tools, offered while the shared pointer is on: a ray or a rectangle drawn on one chart shows on the ticker's other charts at the same time and price. */ draw?: { tool: DrawTool | null; onTool: (tool: DrawTool | null) => void; color: string; onColor: (color: string) => void; items: Drawing[]; onAdd: (d: Drawing) => void; /** The drawing picked by a click: the bin and the colour row act on it alone. */ picked: string | null; onPick: (id: string | null) => void; onRemove: (id: string) => void } | undefined;
@@ -56,7 +58,7 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
     return () => el.removeEventListener("wheel", h);
   }, [drawn]);
 
-  const H = height ?? (W < 300 ? 420 : 520), padR = 40, padT = 16, axis = 20, padL = 4;
+  const H = height ?? (W < 300 ? 420 : 520), padR = priceNumbers ? 48 : 40, padT = 16, axis = 20, padL = 4;
   if (!drawn || !last) {
     return <div ref={holder} className="min-w-0"><p style={{ height: H, ...surface }} className={`grid place-items-center rounded-md border border-chart-frame bg-chart-surface p-5 text-center text-[13.5px] text-muted-foreground ${toneCls}`}>{empty}</p></div>;
   }
@@ -93,6 +95,8 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
   const labels = near.map((l) => ({ label: l.label, at: y(l.p), cls: l.cls })).filter((l) => l.at > 4 && l.at < H - axis).sort((p, q) => p.at - q.at);
   for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 17) labels[i]!.at = labels[i - 1]!.at + 17;
   const tagY = Math.max(10, Math.min(H - axis - 10, y(last.c)));
+  const priceTicks = priceNumbers ? computePriceTicks({ min: lo, max: hi, span: hi - lo }, Math.floor(plotH / 65))
+    .filter((p) => Math.abs(y(p) - tagY) > 20 && labels.every((l) => Math.abs(y(p) - l.at) > 18)) : [];
   // Time marks: the clock along a day, the date where a new day begins.
   const every = Math.max(1, Math.ceil(62 / step)), ticks: { i: number; text: string }[] = [];
   let seenDay = "";
@@ -207,6 +211,7 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
           })}
         </g>
         {ticks.map((t, n) => <text key={t.i} x={n ? x(t.i) : Math.max(3, x(t.i) - 14)} y={H - 6} textAnchor={n ? "middle" : "start"} className="fill-muted-foreground text-[10px] font-semibold tabular-nums">{t.text}</text>)}
+        {priceTicks.map((p) => <text key={p} data-price-tick x={W - 4} y={y(p) + 3} textAnchor="end" className="fill-muted-foreground text-[9px] font-medium tabular-nums">{p.toFixed(2)}</text>)}
         {labels.map((l) => <g key={l.label}><rect x={W - padR + 1} y={l.at - 8} width={padR - 2} height={16} rx={2} className={l.cls.replace(/stroke-\S+\s*/g, "")} /><text x={W - padR / 2} y={l.at + 3} textAnchor="middle" className="fill-white text-[9.5px] font-bold tabular-nums">{l.label}</text></g>)}
         <rect data-price-pill x={W - padR - 5} y={tagY - 9} width={padR + 3} height={18} rx={9} className="fill-foreground" />
         <text x={W - padR / 2 - 3.5} y={tagY + 4} textAnchor="middle" className="fill-background text-[10px] font-bold tabular-nums">{px(last.c)}</text>

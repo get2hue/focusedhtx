@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, Children, useState, type ReactNode } from "react";
 import { type ChartView, clampStretch, clampView, followView, isDefaultView, panView, stretchRange, zoomView, MIN_VIEW_BARS, maxViewSpan } from "@/lib/chart-view";
+import { computePriceTicks } from "@/lib/chart-math";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Star } from "lucide-react";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag, useCrispBox, PageMenu } from "@/components/PageChrome";
 import { BreakBars, LevelPill, type BreakLevels } from "@/components/BreakBars";
@@ -1629,7 +1630,7 @@ function LevelsChart({ a, extra, dark, bg: pickedBg, onBg }: { a: Analysis; extr
     window.addEventListener("resize", fit);
     return () => { ro.disconnect(); window.removeEventListener("resize", fit); };
   }, []);
-  const H = W < 640 ? 520 : 720, padR = 36, padY = 16, padL = W < 640 ? 10 : 16;
+  const H = W < 640 ? 520 : 720, padR = 48, padY = 16, padL = W < 640 ? 10 : 16;
   const bars = a.candles;
   // The chart starts locked on the whole day; unlocking allows zoom and pan inside today's candles only.
   const [zoomOn, setZoomOn] = useState(false);
@@ -1717,6 +1718,8 @@ function LevelsChart({ a, extra, dark, bg: pickedBg, onBg }: { a: Analysis; extr
   }, [drawn]);
   // The newest price tag stays on the chart even when a zoomed stretch does not reach that price.
   const tagY = last ? Math.max(11, Math.min(H - 11, y(last.c))) : 0;
+  const priceTicks = computePriceTicks({ min: lo, max: hi, span: hi - lo }, Math.floor(H / 65))
+    .filter((p) => Math.abs(y(p) - tagY) > 20 && labels.every((l) => Math.abs(y(p) - l.at) > 18));
   const tool = "h-8 min-w-8 rounded-full border border-border bg-muted px-3 text-[13px] font-semibold text-muted-foreground hover:text-foreground disabled:opacity-40";
   const clip = `elly-clip-${a.symbol.replace(/[^A-Z0-9]/g, "")}`;
   return (
@@ -1756,6 +1759,7 @@ function LevelsChart({ a, extra, dark, bg: pickedBg, onBg }: { a: Analysis; extr
           </g>
         ))}
         </g>
+        {priceTicks.map((p) => <text key={p} data-price-tick x={W - 4} y={y(p) + 3} textAnchor="end" className="fill-muted-foreground text-[9px] font-medium tabular-nums">{money(p)}</text>)}
         {labels.map((l) => <g key={l.label}><rect x={W - padR + 1} y={l.at - 8} width={padR - 2} height={16} rx={2} className={l.cls.replace(/stroke-\S+\s*/, "")} /><text x={W - padR / 2} y={l.at + 3} textAnchor="middle" className="fill-white text-[9.5px] font-bold tabular-nums">{l.label}</text></g>)}
         {x(bars.length - 1) < W - padR && y(last.c) === tagY && <line x1={Math.max(0, x(bars.length - 1))} x2={W - padR} y1={tagY} y2={tagY} strokeWidth={1} strokeDasharray="1 3" className="stroke-foreground" />}
         <rect data-price-pill x={W - padR - 5} y={tagY - 9} width={padR + 3} height={18} rx={9} className="fill-foreground" />
