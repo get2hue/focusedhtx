@@ -313,3 +313,4 @@
 
 - [x] Sketch: patterns redrawn from the reference sheet, matches scored and shown on candles
 - [x] Sketch: optimise the whole page for phones
+- [x] Sketch: measure the 12 patterns against real history (311 stocks, 4 timeframes) and replace unrealistic shapes
