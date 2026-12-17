@@ -310,3 +310,6 @@
 ## Dec 17 03:55
 - [x] Sketch page (copy of Chart Pattern Matcher) under Matty: drawing tools, 12 presets, 311-stock Yahoo scans, saved patterns, historical results, light and dark.
 - [x] Sketch uses the same styling as the Focused page.
+
+- [ ] Sketch: patterns redrawn from the reference sheet, matches scored and shown on candles
+- [ ] Sketch: optimise the whole page for phones

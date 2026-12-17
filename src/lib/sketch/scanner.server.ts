@@ -1,11 +1,11 @@
-// Sketch's price history: Yahoo Finance closes, kept for 30 minutes in sketch_price_cache.
+// Sketch's price history: Yahoo Finance candles (open, high, low, close), kept for 30 minutes in sketch_price_cache.
 // The cache is read and written once per batch so a scan stays within the server's request budget.
 import { z } from "zod";
 import type { Candle, Timeframe } from "./patterns";
 import { resample4H } from "./patterns";
 
 const CACHE_MS = 30 * 60 * 1000;
-const candleSchema = z.array(z.object({ time: z.number(), close: z.number().positive() }));
+const candleSchema = z.array(z.object({ time: z.number(), open: z.number().positive(), high: z.number().positive(), low: z.number().positive(), close: z.number().positive() }));
 const INTERVAL: Record<Timeframe, string> = { "4H": "60m", Daily: "1d", Weekly: "1wk", Monthly: "1mo" };
 const RANGE: Record<Timeframe, string> = { "4H": "730d", Daily: "2y", Weekly: "5y", Monthly: "max" };
 
@@ -16,10 +16,16 @@ async function fromYahoo(ticker: string, timeframe: Timeframe): Promise<Candle[]
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=${INTERVAL[timeframe]}&${period}&includePrePost=false`;
   const response = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" }, signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error(response.status === 429 ? "Yahoo Finance is temporarily limiting requests." : `Yahoo Finance could not provide ${ticker} (${response.status}).`);
-  const raw = (await response.json()) as { chart: { result: { timestamp?: number[]; indicators: { quote: { close: (number | null)[] }[] } }[] | null } };
+  const raw = (await response.json()) as { chart: { result: { timestamp?: number[]; indicators: { quote: { open?: (number | null)[]; high?: (number | null)[]; low?: (number | null)[]; close: (number | null)[] }[] } }[] | null } };
   const result = raw.chart.result?.[0];
   if (!result) throw new Error(`No Yahoo Finance data for ${ticker}.`);
-  const candles = (result.timestamp ?? []).flatMap((time, i) => { const close = result.indicators.quote[0]?.close[i]; return close != null && Number.isFinite(close) && close > 0 ? [{ time, close }] : []; });
+  const q = result.indicators.quote[0];
+  const ok = (v: number | null | undefined): v is number => v != null && Number.isFinite(v) && v > 0;
+  const candles = (result.timestamp ?? []).flatMap((time, i) => {
+    const close = q?.close[i], open = q?.open?.[i] ?? close, high = q?.high?.[i] ?? close, low = q?.low?.[i] ?? close;
+    // A wick can never sit inside the body: bad prints are widened to the open and close.
+    return ok(close) && ok(open) && ok(high) && ok(low) ? [{ time, open, high: Math.max(high, open, close), low: Math.min(low, open, close), close }] : [];
+  });
   return timeframe === "4H" ? resample4H(candles) : candles;
 }
 

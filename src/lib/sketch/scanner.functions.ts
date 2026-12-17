@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { historyStats, resample, similarity } from "./patterns";
+import { historyStats, matchScore, resample, type Candle } from "./patterns";
 import { tickers } from "./universe";
 
 /** How many tickers one scan request covers. */
@@ -28,14 +28,14 @@ export const scanBatch = createServerFn({ method: "POST" })
     if (access.error || !access.data || access.data.length === 0) throw new Error(NO_ACCESS);
     const { fetchSeriesMany } = await import("./scanner.server");
     const target = resample(data.points, data.windowLen), batch = tickers.slice(data.offset, data.offset + SCAN_BATCH);
-    const matches: { ticker: string; score: number; price: number; closes: number[]; asOf: number; stats: ReturnType<typeof historyStats> }[] = [];
+    const matches: { ticker: string; score: number; price: number; candles: Candle[]; asOf: number; stats: ReturnType<typeof historyStats> }[] = [];
     const failures: { ticker: string; reason: string }[] = [];
     let insufficient = 0;
     for (const r of await fetchSeriesMany(batch, data.timeframe)) {
       if ("error" in r) { failures.push({ ticker: r.ticker, reason: r.error }); continue; }
       if (r.candles.length < data.windowLen) { insufficient++; continue; }
-      const closes = r.candles.slice(-data.windowLen).map((c) => c.close), score = similarity(target, closes);
-      if (score >= data.threshold) matches.push({ ticker: r.ticker, score, price: closes.at(-1)!, closes, asOf: r.candles.at(-1)!.time, stats: historyStats(r.candles, target, data.windowLen) });
+      const recent = r.candles.slice(-data.windowLen), score = matchScore(target, recent);
+      if (score >= data.threshold) matches.push({ ticker: r.ticker, score, price: recent.at(-1)!.close, candles: recent, asOf: r.candles.at(-1)!.time, stats: historyStats(r.candles, target, data.windowLen) });
     }
     return { matches: matches.sort((a, b) => b.score - a.score), failures, insufficient, scanned: batch.length };
   });
