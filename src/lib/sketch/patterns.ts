@@ -143,21 +143,6 @@ export function bestWindow(points: Point[], candles: Candle[], length: number): 
   return best;
 }
 const STRETCH = [1, .75, 1.25];
-export type Occurrence = { start: number; end: number; score: number; returns: (number | null)[] };
-export function historyStats(candles: Candle[], target: number[], length: number) {
-  const occurrences: Occurrence[] = [];
-  const last = candles.length - length;
-  for (let start = 0; start < last; start++) {
-    const end = start + length - 1;
-    const score = matchScore(target, candles.slice(start, end + 1));
-    if (score >= 80) occurrences.push({ start, end, score, returns: [5, 10, 20].map((h) => (candles[end + h] ? (candles[end + h]!.close / candles[end]!.close - 1) * 100 : null)) });
-  }
-  // Count independent occurrences, not dozens of adjacent windows of the same event.
-  const independent: Occurrence[] = [];
-  for (const o of [...occurrences].sort((a, b) => b.score - a.score)) if (!independent.some((p) => Math.abs(p.start - o.start) < length)) independent.push(o);
-  const averages = [0, 1, 2].map((i) => { const r = independent.map((o) => o.returns[i]).filter((v): v is number => v != null); return r.length ? r.reduce((s, v) => s + v, 0) / r.length : null; });
-  return { count: independent.length, averages, occurrences: independent.slice(0, 3) };
-}
 export function resample4H(candles: Candle[]): Candle[] {
   const groups = new Map<string, Candle>();
   const fmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -200,13 +185,13 @@ const curveAt = (s: Shape, x: number) => { const p = Math.max(0, Math.min(1, x))
 export type Fit = { score: number; start: number; end: number; turns: number[]; line: number[] };
 export const FIT = {
   /** How many of the latest candles a pattern may span, and the fewest it needs. */
-  look: 160, minLen: 12,
+  look: 160, minLen: 16, perLeg: 3,
   /** Swing sizes tried, in typical candle ranges: the same chart is read at small and large swings. */
-  scales: [1, 1.5, 2.2, 3.3, 5, 7.5, 11],
+  scales: [1, 1.3, 1.7, 2.2, 2.9, 3.8, 5, 6.5, 8.5, 11, 14],
   /** A pattern lower than this many typical candle ranges is noise. */
   minHeight: 5,
   /** Average miss (share of the pattern's height / length) that leaves no credit, and the single miss that rules a chart out. */
-  levelMiss: .16, levelMax: .22, timeMiss: .2, timeMax: .25, pathMiss: .22,
+  levelMiss: .32, levelMax: .22, timeMiss: .4, timeMax: .25, pathMiss: .4,
   wLevel: .45, wTime: .2, wPath: .35,
 } as const;
 /**
@@ -244,7 +229,7 @@ export function findFit(shape: Shape, candles: Candle[]): Fit | null {
       let start = idx[0]!, miss0 = (val[0]! - want0) / a;
       for (let i = idx[1]! - 1; i >= idx[0]!; i--) if (up ? L[i]!.low <= want0 : L[i]!.high >= want0) { start = i; miss0 = 0; break; }
       const len = end - start;
-      if (len < FIT.minLen - 1) continue;
+      if (len + 1 < Math.max(FIT.minLen, FIT.perLeg * k)) continue;
       idx[0] = start;
       let off = Math.abs(miss0), worst = off, late = 0, bad = false;
       for (let j = 1; j <= k; j++) { const e = Math.abs(val[j]! - (a * shape.ys[j]! + b)) / a; off += e; worst = Math.max(worst, e); }
@@ -263,4 +248,39 @@ export function findFit(shape: Shape, candles: Candle[]): Fit | null {
     }
   }
   return best;
+}
+
+/** A fixed length for a drawing with a single leg, which has no turns to pair with a chart's swings. */
+const ONE_LEG = 40;
+/** The one finder every scan, card overlay and past result uses: swings paired with turns, or the closing-line comparison for a one-leg drawing. */
+export function findPattern(points: Point[], candles: Candle[]): Fit | null {
+  const shape = shapeOf(points);
+  if (shape.xs.length >= 3) return findFit(shape, candles);
+  const w = bestWindow(points, candles, ONE_LEG);
+  if (!w) return null;
+  const n = w.candles.length, start = candles.length - n, closes = w.candles.map((c) => c.close), lo = Math.min(...closes), span = Math.max(...closes) - lo;
+  return { score: w.score, start, end: candles.length - 1, turns: [start, candles.length - 1], line: normalize(resample(points, n)).map((v) => lo + v * span) };
+}
+/** A match as a card draws it: the pattern's candles with a little of the chart before them, and the pattern's own price line. */
+export type Window = { candles: Candle[]; pad: number; turns: number[]; line: number[] };
+export function windowOf(candles: Candle[], fit: Fit, after = 0): Window {
+  const pad = Math.min(fit.start, Math.round((fit.end - fit.start) * LEAD));
+  return { candles: candles.slice(fit.start - pad, fit.end + 1 + after), pad, turns: fit.turns.map((i) => i - fit.start + pad), line: fit.line };
+}
+const LEAD = .25;
+export type Occurrence = { start: number; end: number; score: number; returns: (number | null)[]; fit: Fit };
+/** The earlier times the same chart made the pattern (found the same way, candle by candle, ending before `before`), and what price did 5, 10 and 20 candles later. */
+export function historyStats(candles: Candle[], points: Point[], before = candles.length - 1, min = 80) {
+  const found: Occurrence[] = [];
+  for (let end = FIT.minLen; end < before; end++) {
+    const from = Math.max(0, end + 1 - FIT.look), fit = findPattern(points, candles.slice(from, end + 1));
+    if (!fit || fit.score < min) continue;
+    const moved = { ...fit, start: fit.start + from, end, turns: fit.turns.map((i) => i + from) };
+    found.push({ start: moved.start, end, score: fit.score, fit: moved, returns: [5, 10, 20].map((h) => (candles[end + h] ? (candles[end + h]!.close / candles[end]!.close - 1) * 100 : null)) });
+  }
+  // Count independent occurrences, not the same event read on neighbouring candles.
+  const independent: Occurrence[] = [];
+  for (const o of found.sort((x, y) => y.score - x.score)) if (!independent.some((p) => o.start <= p.end && p.start <= o.end)) independent.push(o);
+  const averages = [0, 1, 2].map((i) => { const r = independent.map((o) => o.returns[i]).filter((v): v is number => v != null); return r.length ? r.reduce((t, v) => t + v, 0) / r.length : null; });
+  return { count: independent.length, averages, occurrences: independent.slice(0, 3) };
 }

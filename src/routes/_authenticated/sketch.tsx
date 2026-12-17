@@ -5,14 +5,14 @@ import { useId, useRef, useState, type PointerEvent, type ReactNode } from "reac
 import { ArrowRight, BarChart3, Bookmark, BookmarkCheck, CandlestickChart, Check, ChevronRight, CircleHelp, Layers, LineChart as LineIcon, LoaderCircle, PencilLine, RotateCcw, Search, Square, Trash2, X, XCircle } from "lucide-react";
 import { BackToTop, PageMenu, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { normalize, presets, resample, type Candle, type Point, type Preset, type Timeframe } from "@/lib/sketch/patterns";
+import { presets, type Candle, type Point, type Preset, type Timeframe } from "@/lib/sketch/patterns";
 import { getSeries, scanBatch, SCAN_BATCH } from "@/lib/sketch/scanner.functions";
 import { deletePattern, finishScan, listPatterns, loadTracking, markResult, savePattern, startScan, TRACK_DAYS, unmarkResult, type Verdict } from "@/lib/sketch/store";
 import { scanStats, STRICT_AT, type ScanGroup } from "@/lib/sketch/stats";
 import { tickers } from "@/lib/sketch/universe";
 
 const TITLE = "Sketch — draw a chart pattern and find the stocks that match";
-const DESCRIPTION = "Draw a chart pattern or pick one of 12 classic formations, scan 311 stocks and funds on Yahoo Finance prices, and see what followed similar shapes in the past.";
+const DESCRIPTION = "Draw a chart pattern or pick one of 12 classic formations, search 311 stocks and funds on 4H, Daily, Weekly and Monthly charts at once, and see what followed the same pattern in the past.";
 
 export const Route = createFileRoute("/_authenticated/sketch")({
   head: () => ({
@@ -33,7 +33,11 @@ type Detail = Awaited<ReturnType<typeof getSeries>>;
 type Tab = "library" | "draw" | "saved";
 const TOTAL = tickers.length;
 const TIMEFRAMES = ["4H", "Daily", "Weekly", "Monthly"] as const;
-const LENGTHS = [24, 40, 64] as const;
+/** Timeframes searched side by side; more at once risks the price source refusing requests. */
+const LANES = 2;
+const GROUPS = TIMEFRAMES.length * Math.ceil(tickers.length / SCAN_BATCH);
+const TF_TONE: Record<Timeframe, string> = { "4H": "bg-tf-4", Daily: "bg-tf-24", Weekly: "bg-tf-w", Monthly: "bg-tf-m" };
+const keyOf = (m: { ticker: string; timeframe: string }) => `${m.ticker}:${m.timeframe}`;
 const CUSTOM = "Custom drawing";
 /** Scans start strict: at 80% a chart has to make every swing of the pattern. */
 const DEFAULT_MATCH = 80;
@@ -50,7 +54,6 @@ const dateOf = (seconds: number | undefined) => new Date((seconds ?? 0) * 1000).
 const path = (points: Point[], w: number, h: number) => points.map((p, i) => `${i ? "L" : "M"}${(p.x * w).toFixed(2)},${((1 - p.y) * h).toFixed(2)}`).join(" ");
 const thumb = (p: Point): Point => ({ x: .06 + p.x * .88, y: .08 + p.y * .84 });
 const SHORT: Record<string, string> = { "Head and Shoulders": "Head & Shoulders", "Inverse Head and Shoulders": "Inverse H & S", "Ascending Triangle": "Asc. Triangle", "Descending Triangle": "Desc. Triangle" };
-const spread = (values: number[]) => normalize(values).map((y, i) => ({ x: i / Math.max(1, values.length - 1), y: .1 + y * .8 }));
 
 type View = "candles" | "line";
 
@@ -69,43 +72,49 @@ function PresetMarks({ preset, w, h, fit = (p) => p }: { preset: Preset; w: numb
   );
 }
 
-/** Prices in the chart frame, as candles or as a closing line, with the drawn pattern over them and the current window shaded. */
-function PriceChart({ candles, view, overlay, tall = false, shade = 0 }: { candles: Candle[]; view: View; overlay?: number[]; tall?: boolean; shade?: number }) {
+/** Prices in the chart frame, as candles or as a closing line, with the pattern drawn at its own prices over the candles it was found on (a dot on each turn) and the current window shaded. */
+function PriceChart({ candles, view, line, pad = 0, turns, tall = false, shade = 0 }: { candles: Candle[]; view: View; line?: number[]; pad?: number; turns?: number[]; tall?: boolean; shade?: number }) {
   const fill = useId();
-  const W = 800, H = 240, closes = candles.map((c) => c.close);
+  const W = 800, H = 240, fit = line && line.length > 1 ? line : [];
   const frame = `block w-full rounded-md border border-chart-frame bg-(--chart-std) ${tall ? "h-52 sm:h-64" : "h-36 sm:h-28"}`;
   const shadeRect = shade > 0 && <rect x={W * (1 - shade)} y="0" width={W * shade} height={H} fill="var(--brand)" opacity=".12" />;
+  const low = view === "line" ? candles.map((c) => c.close) : candles.map((c) => c.low), high = view === "line" ? low : candles.map((c) => c.high);
+  // Percent moves are what the pattern was matched on, so the scale is in percent terms too.
+  const lo = Math.log(Math.min(...low, ...fit)), span = Math.log(Math.max(...high, ...fit)) - lo || 1;
+  const y = (price: number) => H * (.92 - .84 * (Math.log(price) - lo) / span);
+  const step = W / Math.max(1, candles.length), x = (i: number) => step * (i + .5), body = Math.max(.6, step * .62);
+  const over = fit.map((v, i) => `${i ? "L" : "M"}${x(pad + i).toFixed(2)},${y(v).toFixed(2)}`).join(" ");
+  const marks = over && (
+    <g>
+      <path d={over} fill="none" stroke="var(--brand)" strokeWidth="2" strokeDasharray="6 5" vectorEffect="non-scaling-stroke" />
+      {(turns ?? []).map((i) => fit[i - pad] != null && <ellipse key={i} cx={x(i)} cy={y(fit[i - pad]!)} rx="4" ry="5" fill="var(--brand)" />)}
+    </g>
+  );
   if (view === "line") {
-    const d = path(spread(closes), W, H);
+    const d = candles.map((c, i) => `${i ? "L" : "M"}${x(i).toFixed(2)},${y(c.close).toFixed(2)}`).join(" ");
     return (
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Closing price chart" className={frame}>
         <defs><linearGradient id={fill} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--long)" stopOpacity=".2" /><stop offset="100%" stopColor="var(--long)" stopOpacity="0" /></linearGradient></defs>
         {shadeRect}
-        <path d={`${d} L${W},${H} L0,${H} Z`} fill={`url(#${fill})`} />
+        <path d={`${d} L${x(candles.length - 1)},${H} L${x(0)},${H} Z`} fill={`url(#${fill})`} />
         <path d={d} fill="none" stroke="var(--long)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-        {overlay && overlay.length > 1 && <path d={path(spread(overlay), W, H)} fill="none" stroke="var(--brand)" strokeWidth="2" strokeDasharray="6 5" vectorEffect="non-scaling-stroke" />}
+        {marks}
       </svg>
     );
   }
-  const lo = Math.min(...candles.map((c) => c.low)), span = Math.max(...candles.map((c) => c.high)) - lo || 1;
-  const y = (price: number) => H * (.92 - .84 * (price - lo) / span);
-  const step = W / Math.max(1, candles.length), body = Math.max(.6, step * .62);
-  // The pattern sits on the closing prices' own range, so it lines up with the candle bodies.
-  const cLo = Math.min(...closes), cSpan = Math.max(...closes) - cLo;
-  const over = overlay && overlay.length > 1 ? normalize(overlay).map((v, i) => `${i ? "L" : "M"}${(step * (i + .5)).toFixed(2)},${y(cLo + v * cSpan).toFixed(2)}`).join(" ") : "";
   return (
     <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Candle chart" className={frame}>
       {shadeRect}
       {candles.map((c, i) => {
-        const x = step * (i + .5), up = c.close >= c.open, colour = up ? "var(--long)" : "var(--short)", top = y(Math.max(c.open, c.close)), bottom = y(Math.min(c.open, c.close));
+        const up = c.close >= c.open, colour = up ? "var(--long)" : "var(--short)", top = y(Math.max(c.open, c.close)), bottom = y(Math.min(c.open, c.close));
         return (
           <g key={c.time} stroke={colour} fill={colour}>
-            <line x1={x} x2={x} y1={y(c.high)} y2={y(c.low)} strokeWidth="1" vectorEffect="non-scaling-stroke" />
-            <rect x={x - body / 2} y={top} width={body} height={Math.max(.8, bottom - top)} stroke="none" />
+            <line x1={x(i)} x2={x(i)} y1={y(c.high)} y2={y(c.low)} strokeWidth="1" vectorEffect="non-scaling-stroke" />
+            <rect x={x(i) - body / 2} y={top} width={body} height={Math.max(.8, bottom - top)} stroke="none" />
           </g>
         );
       })}
-      {over && <path d={over} fill="none" stroke="var(--brand)" strokeWidth="2" strokeDasharray="6 5" vectorEffect="non-scaling-stroke" />}
+      {marks}
     </svg>
   );
 }
@@ -150,7 +159,7 @@ function StatsView({ data }: { data: Awaited<ReturnType<typeof loadTracking>> })
         <h3 className="text-[14.5px] font-bold">Saved setups</h3>
         {!saved.length ? <p className="text-[13.5px] text-muted-foreground">Nothing saved yet.</p> : (
           <ul className="grid gap-1 text-[13.5px]">{saved.map((m) => { const run = byId.get(m.scan_id); return (
-            <li key={`${m.scan_id}:${m.ticker}`} className="grid grid-cols-[4rem_minmax(0,1fr)_auto] items-baseline gap-2 rounded-md bg-muted px-2 py-1.5"><strong>{m.ticker}</strong><span className="truncate text-muted-foreground">{run ? `${run.pattern} · ${run.timeframe} · ${run.threshold}% min` : "—"} · {new Date(m.created_at).toLocaleDateString()}</span><span className="font-bold tabular-nums text-brand">{Number(m.score).toFixed(1)}%</span></li>
+            <li key={`${m.scan_id}:${m.ticker}:${m.timeframe}`} className="grid grid-cols-[4rem_minmax(0,1fr)_auto] items-baseline gap-2 rounded-md bg-muted px-2 py-1.5"><strong>{m.ticker}</strong><span className="truncate text-muted-foreground">{run ? `${run.pattern} · ${m.timeframe || run.timeframe} · ${run.threshold}% min` : "—"} · {new Date(m.created_at).toLocaleDateString()}</span><span className="font-bold tabular-nums text-brand">{Number(m.score).toFixed(1)}%</span></li>
           ); })}</ul>
         )}
       </div>
@@ -174,8 +183,6 @@ function SketchPage() {
   const [selected, setSelected] = useState(presets[0]!.name);
   const [points, setPoints] = useState<Point[]>(presets[0]!.points);
   const [undo, setUndo] = useState<Point[]>([]);
-  const [timeframe, setTimeframe] = useState<Timeframe>("Daily");
-  const [windowLen, setWindowLen] = useState<(typeof LENGTHS)[number]>(40);
   const [threshold, setThreshold] = useState(DEFAULT_MATCH);
   const [matches, setMatches] = useState<Match[]>([]);
   const [scanned, setScanned] = useState(0);
@@ -197,7 +204,7 @@ function SketchPage() {
   const [marks, setMarks] = useState<Record<string, Verdict>>({});
   const [showDismissed, setShowDismissed] = useState(false);
   const [stats, setStats] = useState(false);
-  const [scanInput, setScanInput] = useState({ points, timeframe, windowLen, threshold });
+  const [scanInput, setScanInput] = useState({ points, threshold });
   const cancel = useRef(false), drawing = useRef(false), detailRequest = useRef(0);
   const results = useRef<HTMLElement>(null);
 
@@ -211,45 +218,50 @@ function SketchPage() {
   const deleteMutation = useMutation({ mutationFn: deletePattern, onSuccess: () => qc.invalidateQueries({ queryKey: SAVED_KEY }), onError: (e) => setError(e.message) });
 
   async function scan() {
-    const input = { points: [...points], timeframe, windowLen, threshold };
+    const input = { points: [...points], threshold };
     setScanInput(input); setScanId(null); setMarks({}); setShowDismissed(false); cancel.current = false; setStopping(false); setRunning(true); setStatus("idle"); setMatches([]); setFailed([]); setScanned(0); setSkipped(0); setError("");
-    // On a phone the results sit below the fold: bring them into view as the scan starts.
+    // On a phone the results sit below the fold: bring them into view as the search starts.
     if (window.matchMedia("(max-width: 640px)").matches) results.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    // The record of this run is kept beside the scan: a recording problem never stops or fails the scan itself.
-    const run = await startScan({ pattern: selected, timeframe, windowLen, threshold }).catch(() => null);
+    // The record of this run is kept beside the search: a recording problem never stops or fails the search itself.
+    const run = await startScan({ pattern: selected, threshold }).catch(() => null);
     setScanId(run);
-    let seen = 0, found = 0, top: number | null = null, ended: "done" | "stopped" = "stopped";
-    try {
-      for (let offset = 0; offset < TOTAL; offset += SCAN_BATCH) {
-        if (cancel.current) break;
-        const batch = await scanMutation.mutateAsync({ data: { ...input, offset } });
-        seen = offset + batch.scanned; found += batch.matches.length;
+    // Every timeframe is searched, group by group; LANES groups run side by side.
+    const jobs = TIMEFRAMES.flatMap((timeframe) => Array.from({ length: Math.ceil(TOTAL / SCAN_BATCH) }, (_, i) => ({ timeframe, offset: i * SCAN_BATCH })));
+    let next = 0, seen = 0, found = 0, top: number | null = null, ended: "done" | "stopped" = "stopped";
+    const lane = async () => {
+      while (next < jobs.length && !cancel.current) {
+        const job = jobs[next++]!, batch = await scanMutation.mutateAsync({ data: { ...input, ...job } });
+        seen += 1; found += batch.matches.length;
         for (const m of batch.matches) top = Math.max(top ?? 0, m.score);
         setScanned(seen);
-        setFailed((p) => [...p, ...batch.failures]);
+        setFailed((p) => [...p, ...batch.failures.map((f) => ({ ...f, ticker: `${f.ticker} ${job.timeframe}` }))]);
         setSkipped((p) => p + batch.insufficient);
         setMatches((p) => [...p, ...batch.matches].sort((a, b) => b.score - a.score));
       }
+    };
+    try {
+      await Promise.all(Array.from({ length: LANES }, lane));
       ended = cancel.current ? "stopped" : "done";
       setStatus(ended);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The scan could not finish. Please try again.");
+      cancel.current = true;
+      setError(e instanceof Error ? e.message : "The search could not finish. Please try again.");
       setStatus("stopped");
     } finally {
       setRunning(false);
-      if (run) void finishScan(run, { scanned: seen, matches: found, topScore: top, status: ended }).then(() => qc.invalidateQueries({ queryKey: TRACK_KEY })).catch(() => undefined);
+      if (run) void finishScan(run, { scanned: Math.min(TOTAL, Math.round((seen / GROUPS) * TOTAL)), matches: found, topScore: top, status: ended }).then(() => qc.invalidateQueries({ queryKey: TRACK_KEY })).catch(() => undefined);
     }
   }
   /** Save or dismiss one result; choosing the same again takes the choice back. */
   async function mark(m: Match, verdict: Verdict) {
     if (!scanId) return;
-    const before = marks[m.ticker], undo = before === verdict;
-    setMarks((p) => { const next = { ...p }; if (undo) delete next[m.ticker]; else next[m.ticker] = verdict; return next; });
+    const k = keyOf(m), before = marks[k], undo = before === verdict;
+    setMarks((p) => { const next = { ...p }; if (undo) delete next[k]; else next[k] = verdict; return next; });
     try {
-      if (undo) await unmarkResult({ scanId, ticker: m.ticker }); else await markResult({ scanId, ticker: m.ticker, verdict, score: m.score, price: m.price });
+      if (undo) await unmarkResult({ scanId, ticker: m.ticker, timeframe: m.timeframe }); else await markResult({ scanId, ticker: m.ticker, timeframe: m.timeframe, verdict, score: m.score, price: m.price });
       void qc.invalidateQueries({ queryKey: TRACK_KEY });
     } catch (e) {
-      setMarks((p) => { const next = { ...p }; if (before) next[m.ticker] = before; else delete next[m.ticker]; return next; });
+      setMarks((p) => { const next = { ...p }; if (before) next[k] = before; else delete next[k]; return next; });
       setError(e instanceof Error ? e.message : "Your choice could not be saved.");
     }
   }
@@ -257,7 +269,7 @@ function SketchPage() {
     const id = ++detailRequest.current;
     setDetailMatch(m); setDetail(null); setDetailError("");
     try {
-      const d = await detailMutation.mutateAsync({ data: { ticker: m.ticker, points: scanInput.points, timeframe: scanInput.timeframe, windowLen: scanInput.windowLen } });
+      const d = await detailMutation.mutateAsync({ data: { ticker: m.ticker, points: scanInput.points, timeframe: m.timeframe } });
       if (detailRequest.current === id) setDetail(d);
     } catch (e) { if (detailRequest.current === id) setDetailError(e instanceof Error ? e.message : "History could not be loaded."); }
   }
@@ -266,9 +278,9 @@ function SketchPage() {
   const clear = () => load(CUSTOM, []);
   const first = points[0], last = points.at(-1);
   const shown = presets.find((p) => p.name === selected && p.points === points);
-  const dismissed = matches.filter((m) => marks[m.ticker] === "dismissed").length;
-  const listed = showDismissed ? matches : matches.filter((m) => marks[m.ticker] !== "dismissed");
-  const allFailed = status === "done" && failed.length === TOTAL;
+  const dismissed = matches.filter((m) => marks[keyOf(m)] === "dismissed").length;
+  const listed = showDismissed ? matches : matches.filter((m) => marks[keyOf(m)] !== "dismissed");
+  const allFailed = status === "done" && failed.length === TOTAL * TIMEFRAMES.length;
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
@@ -284,7 +296,7 @@ function SketchPage() {
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:items-end">
           <div className="contents sm:block sm:min-w-0">
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Sketch</h1>
-            <p className="order-last col-span-2 text-[13.5px] text-muted-foreground sm:mt-1 sm:text-[14.5px]">Draw a shape or pick a classic pattern, then find the stocks whose chart looks like it now.</p>
+            <p className="order-last col-span-2 text-[13.5px] text-muted-foreground sm:mt-1 sm:text-[14.5px]">Draw a shape or pick a classic pattern, then search every timeframe for the stocks making it now.</p>
           </div>
           <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-pill bg-card px-3 py-1.5 text-[13px] font-semibold shadow-box"><Layers className="size-4" aria-hidden />{TOTAL} stocks<span className="max-sm:hidden">and funds</span></span>
         </div>
@@ -366,17 +378,8 @@ function SketchPage() {
             <p className="flex justify-between text-[12px] font-semibold text-muted-foreground"><span>Up is a higher price</span><span>Time runs left to right</span></p>
 
             <div className="grid gap-3 border-t border-divider pt-3">
-              <Step n="2" title="Set your scan" />
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div role="group" aria-label="Timeframe" className="grid gap-1.5">
-                  <span className="text-[13px] font-semibold text-muted-foreground">Timeframe</span>
-                  <div className="grid grid-cols-4 gap-1.5">{TIMEFRAMES.map((t) => <button key={t} type="button" disabled={running} aria-pressed={timeframe === t} onClick={() => setTimeframe(t)} className={`${pill(timeframe === t)} px-1!`}>{t}</button>)}</div>
-                </div>
-                <div role="group" aria-label="Pattern length" className="grid gap-1.5">
-                  <span className="text-[13px] font-semibold text-muted-foreground">Pattern length (candles)</span>
-                  <div className="grid grid-cols-3 gap-1.5">{LENGTHS.map((n) => <button key={n} type="button" disabled={running} aria-pressed={windowLen === n} onClick={() => setWindowLen(n)} className={pill(windowLen === n)}>{n}</button>)}</div>
-                </div>
-              </div>
+              <Step n="2" title="Search" />
+              <p className="text-[13.5px] text-muted-foreground">One search covers 4H, Daily, Weekly and Monthly charts; each result names the timeframe it was found on.</p>
               <label className="grid gap-1.5 text-[13px] font-semibold text-muted-foreground">
                 <span className="flex justify-between">Minimum match<strong className="text-[14.5px] tabular-nums text-foreground">{threshold}%</strong></span>
                 <input type="range" min="0" max="100" step="1" value={threshold} disabled={running} onChange={(e) => setThreshold(Number(e.target.value))} className="h-8 w-full accent-(--brand) sm:h-auto" />
@@ -385,8 +388,8 @@ function SketchPage() {
             </div>
               <div className="grid max-sm:sticky max-sm:bottom-[calc(0.75rem+env(safe-area-inset-bottom))] max-sm:z-10">
               {running
-                ? <button type="button" className={`${primary} bg-short! max-sm:shadow-lg`} disabled={stopping} onClick={() => { cancel.current = true; setStopping(true); }}><Square className="size-4" aria-hidden />{stopping ? "Stopping after this group…" : "Stop scan"}</button>
-                : <button type="button" className={`${primary} max-sm:shadow-lg`} disabled={points.length < 2} onClick={() => void scan()}><Search className="size-4" aria-hidden />Scan {TOTAL} stocks</button>}
+                ? <button type="button" className={`${primary} bg-short! max-sm:shadow-lg`} disabled={stopping} onClick={() => { cancel.current = true; setStopping(true); }}><Square className="size-4" aria-hidden />{stopping ? "Stopping after this group…" : "Stop search"}</button>
+                : <button type="button" className={`${primary} max-sm:shadow-lg`} disabled={points.length < 2} onClick={() => void scan()}><Search className="size-4" aria-hidden />Search</button>}
               </div>
           </section>
         </div>
@@ -402,38 +405,38 @@ function SketchPage() {
                 ))}
               </div>
             </div>
-            <p className="text-[13.5px] text-muted-foreground">{running ? "Matches appear as each group finishes." : status === "idle" ? "The closest matches to your pattern, best first." : `${scanInput.timeframe} · ${scanInput.windowLen} candles · ${scanInput.threshold}% minimum match · best first`}</p>
+            <p className="text-[13.5px] text-muted-foreground">{running ? "Matches appear as each group finishes." : status === "idle" ? "The closest matches to your pattern, best first." : `4H, Daily, Weekly and Monthly · ${scanInput.threshold}% minimum match · best first`}</p>
           </div>
           {(running || status !== "idle") && (
             <div className={`${card} grid gap-2 p-3`}>
               <div className="flex items-center justify-between gap-2 text-[13.5px] font-semibold">
-                <span className="inline-flex items-center gap-1.5">{running ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Check className="size-4" aria-hidden />}{running ? "Scanning" : status === "done" ? "Scan complete" : "Scan stopped"}</span>
-                <strong className="tabular-nums">Scanned {scanned} / {TOTAL}</strong>
+                <span className="inline-flex items-center gap-1.5">{running ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Check className="size-4" aria-hidden />}{running ? "Searching all timeframes" : status === "done" ? "Search complete" : "Search stopped"}</span>
+                <strong className="tabular-nums">{Math.round((scanned / GROUPS) * 100)}%</strong>
               </div>
-              <div role="progressbar" aria-label="Scan progress" aria-valuenow={scanned} aria-valuemin={0} aria-valuemax={TOTAL} className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-brand" style={{ width: `${(scanned / TOTAL) * 100}%` }} /></div>
-              {(failed.length > 0 || skipped > 0) && <button type="button" onClick={() => setShowFailures(true)} className="inline-flex items-center gap-1 justify-self-start text-[13px] font-semibold text-muted-foreground underline">{failed.length} unavailable · {skipped} with too little history<ChevronRight className="size-3.5" aria-hidden /></button>}
+              <div role="progressbar" aria-label="Scan progress" aria-valuenow={scanned} aria-valuemin={0} aria-valuemax={GROUPS} className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-brand" style={{ width: `${(scanned / GROUPS) * 100}%` }} /></div>
+              {(failed.length > 0 || skipped > 0) && <button type="button" onClick={() => setShowFailures(true)} className="inline-flex items-center gap-1 justify-self-start text-[13px] font-semibold text-muted-foreground underline">{failed.length} charts unavailable · {skipped} with too little history<ChevronRight className="size-3.5" aria-hidden /></button>}
             </div>
           )}
           {error && <p role="alert" className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border border-short bg-card px-3 py-2 text-[13.5px] font-semibold text-short">{error}<button type="button" aria-label="Dismiss error" onClick={() => setError("")}><X className="size-4" aria-hidden /></button></p>}
           {dismissed > 0 && <button type="button" onClick={() => setShowDismissed((v) => !v)} className="justify-self-start text-[13px] font-semibold text-muted-foreground underline">{dismissed} dismissed · {showDismissed ? "hide" : "show"}</button>}
           {!matches.length ? (
             <div className={`${card} grid justify-items-center gap-1 px-4 py-10 text-center`}>
-              <h3 className="text-[16px] font-bold">{running ? "Looking for your pattern…" : allFailed ? "Price data is temporarily unavailable" : status !== "idle" ? "No close matches" : "Pick a shape and scan"}</h3>
-              <p className="max-w-md text-[13.5px] text-muted-foreground">{running ? "Comparing candles and closing prices across the list." : allFailed ? "Yahoo Finance could not supply prices. Please try again later." : status !== "idle" ? "No chart is making this pattern right now. Try another timeframe, length or pattern; lowering the minimum lets in looser lookalikes." : "Choose a pattern, set the scan, and the matching charts show here."}</p>
+              <h3 className="text-[16px] font-bold">{running ? "Looking for your pattern…" : allFailed ? "Price data is temporarily unavailable" : status !== "idle" ? "No close matches" : "Pick a shape and search"}</h3>
+              <p className="max-w-md text-[13.5px] text-muted-foreground">{running ? "Reading each chart's swings on four timeframes." : allFailed ? "Yahoo Finance could not supply prices. Please try again later." : status !== "idle" ? "No chart is making this pattern right now on any timeframe. Try another pattern; lowering the minimum lets in looser fits." : "Choose a pattern, press Search, and the matching charts show here."}</p>
             </div>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {listed.map((m) => {
-                const verdict = marks[m.ticker], i = matches.indexOf(m);
+                const verdict = marks[keyOf(m)], i = matches.indexOf(m);
                 return (
-                <article key={m.ticker} aria-label={m.ticker} className={`${card} grid min-w-0 gap-2 p-3 ${verdict === "dismissed" ? "opacity-60" : ""} ${verdict === "saved" ? "border-brand!" : ""}`}>
-                  <button type="button" aria-label={`${m.ticker} pattern history`} onClick={() => void expand(m)} className="grid min-w-0 gap-2 text-left">
+                <article key={keyOf(m)} aria-label={`${m.ticker} ${m.timeframe}`} className={`${card} grid min-w-0 gap-2 p-3 ${verdict === "dismissed" ? "opacity-60" : ""} ${verdict === "saved" ? "border-brand!" : ""}`}>
+                  <button type="button" aria-label={`${m.ticker} ${m.timeframe} pattern history`} onClick={() => void expand(m)} className="grid min-w-0 gap-2 text-left">
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2">
-                    <span className="flex min-w-0 items-baseline gap-2"><span className="text-[12px] font-bold text-muted-foreground">#{i + 1}</span><strong className="text-xl font-bold">{m.ticker}</strong><span className="truncate text-[13.5px] tabular-nums text-muted-foreground">{money(m.price)}</span></span>
+                    <span className="flex min-w-0 items-baseline gap-2"><span className="text-[12px] font-bold text-muted-foreground">#{i + 1}</span><strong className="text-xl font-bold">{m.ticker}</strong><span data-testid="timeframe" className={`shrink-0 self-center rounded-full px-2 py-0.5 text-[12px] font-bold text-white ${TF_TONE[m.timeframe]}`}>{m.timeframe}</span><span className="truncate text-[13.5px] tabular-nums text-muted-foreground">{money(m.price)}</span></span>
                     <span className="text-xl font-bold tabular-nums text-brand">{m.score.toFixed(1)}<small className="ml-0.5 text-[12px] font-semibold text-muted-foreground">% match</small></span>
                   </div>
-                  <PriceChart candles={m.candles} view={view} overlay={resample(scanInput.points, m.candles.length)} />
-                  <p className="flex flex-wrap gap-x-3 text-[12px] font-semibold text-muted-foreground"><span className="inline-flex items-center gap-1"><i className="h-0.5 w-4 bg-long" aria-hidden />{view === "candles" ? "Candles" : "Closing price"}</span><span className="inline-flex items-center gap-1"><i className="h-0 w-4 border-t-2 border-dashed border-brand" aria-hidden />Your pattern</span></p>
+                  <PriceChart candles={m.candles} view={view} line={m.line} pad={m.pad} turns={m.turns} />
+                  <p className="flex flex-wrap gap-x-3 text-[12px] font-semibold text-muted-foreground"><span className="inline-flex items-center gap-1"><i className="h-0.5 w-4 bg-long" aria-hidden />{view === "candles" ? "Candles" : "Closing price"}</span><span className="inline-flex items-center gap-1"><i className="h-0 w-4 border-t-2 border-dashed border-brand" aria-hidden />Your pattern on its turns</span><span>{m.candles.length - m.pad} {m.timeframe} candles</span></p>
                   <p className="text-[13px] font-semibold">{m.stats.count} past {m.stats.count === 1 ? "time" : "times"} at 80%+ match · average move after</p>
                   <Returns values={m.stats.averages} label={(n) => `+${n} candles`} />
                   </button>
@@ -471,8 +474,8 @@ function SketchPage() {
           <DialogDescription>One shape, compared with {TOTAL} charts.</DialogDescription>
           <div className="grid gap-3 text-[13.5px]">
             <p><strong className="block">1 · Choose or draw</strong>Pick a classic pattern, draw one line from left to right, or load a saved shape.</p>
-            <p><strong className="block">2 · Compare shapes</strong>The chart has to make every swing of your shape: each high is read from the candles' highs and each low from their lows, and it must turn at about the same time and height, each leg going the same way about as far. A chart that misses a swing, or whose latest price is far from where your shape ends, is cut to half and drops off the list. The rest of the score is how closely the closing line and the candles' highs and lows follow the shape. The latest stretch is tried a little shorter and longer than the length you pick. Price level and size of the swings don't change the score.</p>
-            <p><strong className="block">3 · Read the history</strong>Past results count separate 80%+ matches of the same stock. The moves shown are averages 5, 10 and 20 candles later — what happened before, not a forecast.</p>
+            <p><strong className="block">2 · Search every timeframe</strong>Each chart is read as its own swing highs and lows on 4H, Daily, Weekly and Monthly candles. The latest swings are paired one for one with the turns of your shape, ending at the latest price, so a pattern is found at whatever length it took. A chart with one swing too many or too few is not a match. The score is how close each turn sits to the shape's height, how close in time, and how well the candles between the turns follow its line. The dashed line on a card is your shape at its own prices, with a dot on each turn.</p>
+            <p><strong className="block">3 · Read the history</strong>Past results count the separate earlier times the same stock made the pattern on that timeframe at 80% or more. The moves shown are averages 5, 10 and 20 candles later — what happened before, not a forecast.</p>
             <p className="text-muted-foreground">4H candles join regular-session hourly prices into four-hour blocks. Prices are kept for 30 minutes; this is not a live quote feed.</p>
           </div>
         </DialogContent>
@@ -495,28 +498,28 @@ function SketchPage() {
       <Dialog open={showFailures} onOpenChange={setShowFailures}>
         <DialogContent>
           <DialogTitle>Scan coverage</DialogTitle>
-          <DialogDescription>{failed.length} unavailable; {skipped} have fewer than {scanInput.windowLen} candles. No ticker was swapped for another.</DialogDescription>
-          <ul className="grid max-h-72 gap-1 overflow-y-auto text-[13.5px]">{failed.map((f) => <li key={f.ticker} className="grid grid-cols-[4rem_minmax(0,1fr)] gap-2"><strong>{f.ticker}</strong><span className="text-muted-foreground">{f.reason}</span></li>)}</ul>
+          <DialogDescription>{failed.length} charts unavailable; {skipped} have too few candles on a timeframe. No ticker was swapped for another.</DialogDescription>
+          <ul className="grid max-h-72 gap-1 overflow-y-auto text-[13.5px]">{failed.map((f) => <li key={f.ticker} className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-2"><strong>{f.ticker}</strong><span className="text-muted-foreground">{f.reason}</span></li>)}</ul>
         </DialogContent>
       </Dialog>
 
       <Dialog open={detailMatch != null} onOpenChange={(open) => { if (!open) { setDetailMatch(null); detailRequest.current++; } }}>
         <DialogContent className="max-h-[92dvh] overflow-y-auto max-sm:p-4 sm:max-w-2xl">
           <DialogTitle>{detailMatch?.ticker} · Pattern history</DialogTitle>
-          <DialogDescription>{scanInput.timeframe} prices · the current {detailMatch?.candles.length ?? scanInput.windowLen}-candle window is shaded</DialogDescription>
+          <DialogDescription>{detailMatch?.timeframe} prices · the pattern's {detailMatch ? detailMatch.candles.length - detailMatch.pad : 0} candles are shaded</DialogDescription>
           {detailError ? (
             <div role="alert" className="grid justify-items-start gap-2 text-[13.5px]">{detailError}<button type="button" className={ghost} onClick={() => detailMatch && void expand(detailMatch)}>Try again</button></div>
           ) : !detail ? (
             <p className="inline-flex items-center gap-2 text-[13.5px] text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden />Loading price history…</p>
           ) : (
             <div className="grid gap-3">
-              <PriceChart candles={detail.candles} view={view} tall shade={(detailMatch?.candles.length ?? scanInput.windowLen) / Math.max(1, detail.candles.length)} />
+              <PriceChart candles={detail.candles} view={view} tall shade={(detailMatch ? detailMatch.candles.length - detailMatch.pad : 0) / Math.max(1, detail.candles.length)} />
               <p className="flex justify-between text-[12px] font-semibold text-muted-foreground"><span>{dateOf(detail.candles[0]?.time)}</span><span>{dateOf(detail.candles.at(-1)?.time)}</span></p>
               <h3 className="text-[14.5px] font-bold">Closest past times this shape showed up</h3>
               {!detail.occurrences.length ? <p className="text-[13.5px] text-muted-foreground">No earlier stretch reached an 80% match.</p> : detail.occurrences.map((o) => (
                 <div key={o.start} className="grid gap-2 rounded-md border border-edge p-2.5">
                   <p className="flex justify-between text-[13.5px] font-semibold"><strong>{dateOf(o.date)}</strong><span className="tabular-nums text-brand">{o.score.toFixed(1)}% match</span></p>
-                  <PriceChart candles={o.candles} view={view} />
+                  <PriceChart candles={o.candles} view={view} line={o.line} pad={o.pad} turns={o.turns} />
                   <Returns values={o.returns} label={(n) => `${n} candles later`} />
                 </div>
               ))}

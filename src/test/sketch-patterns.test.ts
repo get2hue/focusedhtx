@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { presets, resample, similarity, historyStats, resample4H, candleFit, matchScore, legFit, pivots, bestWindow } from "@/lib/sketch/patterns";
+import { presets, resample, similarity, historyStats, resample4H, candleFit, matchScore, legFit, pivots, bestWindow, zigzag, shapeOf, findFit, findPattern, windowOf, type Point } from "@/lib/sketch/patterns";
 import { tickers } from "@/lib/sketch/universe";
 import { scanStats } from "@/lib/sketch/stats";
 
@@ -45,8 +45,34 @@ describe("Sketch scanner rules", () => {
   it("gives a perfect match 100 regardless of price level or volatility size", () => { expect(similarity([0, 1, .5, 2], [100, 110, 105, 120])).toBeCloseTo(100); });
   it("does not qualify an inverted shape at the default 60 percent threshold", () => { expect(similarity([0, 1, 0, 1], [1, 0, 1, 0])).toBeLessThan(60); });
   it("handles flat prices without NaN", () => { expect(similarity([1, 1, 1], [5, 5, 5])).toBe(100); expect(Number.isFinite(similarity([0, 1, 2], [5, 5, 5]))).toBe(true); });
-  it("excludes the current window and unavailable forward outcomes", () => { const c = Array.from({ length: 24 }, (_, i) => flat(i + 1, i)); const stats = historyStats(c, c.map((p) => p.close), 24); expect(stats.count).toBe(0); expect(stats.averages).toEqual([null, null, null]); });
-  it("computes exact historical forward returns and deduplicates overlapping events", () => { const c = Array.from({ length: 80 }, (_, i) => flat(i + 1, i)); const stats = historyStats(c, [1, 2, 3, 4], 4); expect(stats.count).toBe(19); expect(stats.occurrences[0]!.returns[0]).toBeCloseTo(125); expect(stats.occurrences[0]!.returns[2]).toBeCloseTo(500); });
+  /** A chart that walks through the given turns (candle index, price), with small candles around each close. */
+  const chart = (turns: [number, number][], wick = .3) => { const out = []; for (let k = 1; k < turns.length; k++) { const [i0, p0] = turns[k - 1]!, [i1, p1] = turns[k]!; for (let i = k === 1 ? i0 : i0 + 1; i <= i1; i++) { const c = p0 + (p1 - p0) * (i - i0) / (i1 - i0); out.push({ time: i, open: c, high: c + wick, low: c - wick, close: c }); } } return out; };
+  it("reads a chart as swings: a turn counts once price has come back the swing size", () => { const z = zigzag(chart([[0, 100], [10, 120], [20, 105], [30, 125]]), 5); expect(z.map((p) => [p.i, p.high])).toEqual([[0, false], [10, true], [20, false], [30, true]]); expect(zigzag(chart([[0, 100], [10, 120], [20, 118], [30, 125]]), 5)).toHaveLength(2); });
+  it("finds a pattern on the chart's own swings whatever length it took, and lays the shape on its prices", () => {
+    // A double top that took 60 candles after a long unrelated run-up: two equal highs, a dip between, price now falling.
+    const c = chart([[0, 60], [40, 80], [60, 100], [75, 120], [88, 113], [100, 120], [110, 104]]), fit = findFit(shapeOf(shape("Double Top").points), c)!;
+    expect(fit.score).toBeGreaterThan(80); expect(fit.end).toBe(110); expect(fit.turns.slice(1, 4)).toEqual([75, 88, 100]);
+    // The run-up is cut where it passes the shape's first point, not taken from its far-off start.
+    expect(fit.start).toBeGreaterThan(40); expect(fit.line).toHaveLength(fit.end - fit.start + 1); expect(fit.line.at(-1)!).toBeCloseTo(104, -1);
+    const w = windowOf(c, fit); expect(w.candles.at(-1)!.time).toBe(110); expect(w.turns[1]! - w.pad).toBe(75 - fit.start);
+  });
+  it("does not match a chart with a swing missing or a swing too many", () => {
+    const dt = shapeOf(shape("Double Top").points);
+    // One top only: up and straight back down.
+    expect(findFit(dt, chart([[0, 80], [40, 100], [70, 120], [110, 104]]))?.score ?? 0).toBeLessThan(80);
+    // Three tops where the shape has two.
+    expect(findFit(dt, chart([[0, 80], [30, 100], [50, 120], [60, 113], [70, 120], [80, 113], [90, 120], [110, 104]]))?.score ?? 0).toBeLessThan(80);
+    // Second top far above the first: the turns are there but not at the shape's heights.
+    expect(findFit(dt, chart([[0, 60], [40, 80], [60, 100], [75, 110], [88, 106], [100, 135], [110, 120]]))?.score ?? 0).toBeLessThan(80);
+  });
+  it("matches in percent terms, so a pattern on a stock that has grown many times over still counts", () => { const c = chart([[0, 6], [40, 8], [60, 10], [75, 12], [88, 11.3], [100, 12], [110, 10.4]], .03); expect(findPattern(shape("Double Top").points, c)!.score).toBeGreaterThan(80); });
+  it("uses the closing-line comparison for a one-leg drawing, which has no turns to pair", () => { const line: Point[] = [{ x: 0, y: 0 }, { x: 1, y: 1 }], c = Array.from({ length: 60 }, (_, i) => flat(50 + i, i)); const fit = findPattern(line, c)!; expect(fit.score).toBeCloseTo(100); expect(fit.end - fit.start + 1).toBe(40); });
+  it("counts the earlier times the same chart made the pattern, once each, with what followed", () => {
+    const first = chart([[0, 60], [20, 100], [35, 120], [48, 113], [60, 120], [70, 104], [100, 90]]), c = [...first, ...chart([[100, 90], [130, 110], [145, 132], [158, 124.3], [170, 132], [180, 114.4]]).slice(1)];
+    const now = findPattern(shape("Double Top").points, c)!, stats = historyStats(c, shape("Double Top").points, now.start);
+    expect(now.end).toBe(180); expect(stats.count).toBe(1); const o = stats.occurrences[0]!; expect(o.end).toBeGreaterThanOrEqual(64); expect(o.end).toBeLessThanOrEqual(76);
+    expect(o.returns[0]!).toBeLessThan(0); expect(historyStats(first.slice(0, 40), shape("Double Top").points).count).toBe(0);
+  });
   it("resamples hourly closes within exchange-local session blocks, not across days", () => { const times = ["2026-06-01T13:30:00Z", "2026-06-01T14:30:00Z", "2026-06-01T17:30:00Z", "2026-06-02T13:30:00Z"]; const bars = resample4H([{ time: 1780320600, open: 10, high: 12, low: 9, close: 11 }, { time: 1780324200, open: 11, high: 15, low: 8, close: 14 }]); expect(bars).toEqual([{ time: 1780324200, open: 10, high: 15, low: 8, close: 14 }]); expect(resample4H(times.map((t, i) => flat(i + 1, Date.parse(t) / 1000))).map((c) => c.close)).toEqual([2, 3, 4]); });
   it("sums up scan runs, match counts and what was saved or dismissed, strict scans apart from looser ones", () => {
     const scans = [{ id: "a", threshold: 80, matches: 4, status: "done" }, { id: "b", threshold: 85, matches: 0, status: "stopped" }, { id: "c", threshold: 60, matches: 100, status: "done" }, { id: "d", threshold: 80, matches: 9, status: "running" }];

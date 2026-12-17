@@ -43,6 +43,13 @@
       "when": 1797482142069,
       "tag": "0005_sketch_scan_tracking",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797484827936,
+      "tag": "0006_sketch_all_timeframes",
+      "breakpoints": true
     }
   ]
 }

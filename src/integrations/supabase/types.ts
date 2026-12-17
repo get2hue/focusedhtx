@@ -234,6 +234,7 @@ export type Database = {
           scan_id: string
           score: number
           ticker: string
+          timeframe: string
           user_id: string
           verdict: string
         }
@@ -245,6 +246,7 @@ export type Database = {
           scan_id: string
           score: number
           ticker: string
+          timeframe?: string
           user_id?: string
           verdict: string
         }
@@ -255,6 +257,7 @@ export type Database = {
           scan_id?: string
           score?: number
           ticker?: string
+          timeframe?: string
           user_id?: string
           verdict?: string
         }
