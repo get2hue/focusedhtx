@@ -759,6 +759,7 @@
   /* Top bar: desktop fold arrow; phone and tablet controls sit behind a closed menu. */
   .topbar-btns { display: flex; align-items: center; gap: 6px; }
   .topbar-btns .btn { border: 1px solid var(--pill-border); }
+  #allZonesBtn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
   .menu-btn { display: none; }
   .fold-btn svg { transition: transform 0.15s; }
   .topbar.folded .fold-btn svg { transform: rotate(180deg); }
@@ -918,6 +919,7 @@
       <button type="button" id="themeBtn" class="btn icon-btn" aria-label="Switch to dark mode" title="Switch to dark mode"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="bulb-glass" d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></button>
       </div>
     <div class="topbar-btns">
+      <button type="button" id="allZonesBtn" class="btn icon-btn" aria-label="Zones on all Focused charts" aria-pressed="true" title="Hide zones on all Focused charts"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/><rect x="3" y="14" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/></svg></button>
       <button type="button" id="menuBtn" class="btn icon-btn menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="topTools connStatus topActions"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <button type="button" id="topFoldBtn" class="btn icon-btn fold-btn" aria-label="Fold the top bar" aria-expanded="true" title="Fold the top bar"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
     </div>
@@ -2952,9 +2954,11 @@
     warmCards: true,
     warmCardsVersion: 2,
     frostyCards: false,
-    // The bulb's chart background ("" = the look's own) and the tickers whose zones are switched on (none to begin with).
+    // The chart background and zone visibility: default on, with per-ticker exceptions.
     chartBg: CHART_BGS[0].id,
     zonesOn: {},
+    zonesDefault: true,
+    zonesVersion: 2,
     // The invert icon: charts upside down on black with the candle colours swapped.
     invert: false,
     groupFolded: false,
@@ -2979,22 +2983,46 @@
   if (!CHART_BGS.some((c) => c.id === settings.chartBg)) settings.chartBg = "";
   if (!settings.zonesOn || typeof settings.zonesOn !== "object" || Array.isArray(settings.zonesOn)) settings.zonesOn = {};
   delete settings.showZones;
-  // Zones are per chart and start off: only a ticker switched on by its own button draws them.
-  const zonesShown = (sym) => settings.zonesOn[sym] === true;
-  // The zones choice follows the account: the app page around this dashboard keeps it (the standalone file
-  // has no account, so it stays in this browser). The saved list replaces this device's when the page opens.
+  /*FOCUSED_ZONE_VISIBILITY_START*/
+  // A marked list stores the default plus exceptions; old on-only lists migrate to all on.
+  function focusedZoneState(list) {
+    const marked = Array.isArray(list) && list.includes("*");
+    const defaultOn = !marked || !list.includes("!");
+    const overrides = {};
+    if (marked) for (const sym of list) if (/^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/.test(sym)) overrides[sym] = !defaultOn;
+    return { defaultOn, overrides };
+  }
+  function focusedZoneList(defaultOn, overrides) {
+    return ["*", ...(!defaultOn ? ["!"] : []), ...Object.keys(overrides).filter((sym) => overrides[sym] !== defaultOn)];
+  }
+  function focusedZonesShown(defaultOn, overrides, sym) {
+    return typeof overrides[sym] === "boolean" ? overrides[sym] : defaultOn;
+  }
+  function allFocusedZonesOn(defaultOn, overrides) {
+    return defaultOn && !Object.values(overrides).includes(false);
+  }
+  function setAllFocusedZones(on) { return { defaultOn: on, overrides: {} }; }
+  /*FOCUSED_ZONE_VISIBILITY_END*/
+  if (savedSettings.zonesVersion !== 2) {
+    settings.zonesDefault = true;
+    settings.zonesOn = {};
+    settings.zonesVersion = 2;
+  }
+  if (typeof settings.zonesDefault !== "boolean") settings.zonesDefault = true;
+  const zonesShown = (sym) => focusedZonesShown(settings.zonesDefault, settings.zonesOn, sym);
   const zonePrefs = () => { try { const p = window.parent && window.parent.__zonePrefs; return p && typeof p.load === "function" ? p : null; } catch (err) { return null; } };
   function saveZoneChoice() {
     const p = zonePrefs();
-    if (p) Promise.resolve(p.save(Object.keys(settings.zonesOn).filter(zonesShown))).catch(() => {});
+    if (p) Promise.resolve(p.save(focusedZoneList(settings.zonesDefault, settings.zonesOn))).catch(() => {});
   }
   function loadZoneChoice() {
     const p = zonePrefs();
     if (!p) return;
     Promise.resolve(p.load()).then((list) => {
-      if (!Array.isArray(list)) { if (Object.keys(settings.zonesOn).some(zonesShown)) saveZoneChoice(); return; }
-      settings.zonesOn = {};
-      for (const sym of list) if (typeof sym === "string") settings.zonesOn[sym] = true;
+      if (!Array.isArray(list)) { saveZoneChoice(); return; }
+      const choice = focusedZoneState(list);
+      settings.zonesDefault = choice.defaultOn;
+      settings.zonesOn = choice.overrides;
       saveJsonStorage(STORAGE_KEYS.settings, settings);
       applyAppearance();
     }).catch(() => {});
@@ -3986,8 +4014,7 @@
       const span = () => tState.viewport.endIndex - tState.viewport.startIndex;
       // Each chart has its own zones switch, remembered per ticker.
       tState.dom.zonesBtn.addEventListener("click", () => {
-        if (zonesShown(sym)) delete settings.zonesOn[sym];
-        else settings.zonesOn[sym] = true;
+        settings.zonesOn[sym] = !zonesShown(sym);
         saveJsonStorage(STORAGE_KEYS.settings, settings);
         saveZoneChoice();
         applyAppearance();
@@ -5435,6 +5462,10 @@
       t.dom.zonesBtn.setAttribute("aria-label", `${on ? "Hide" : "Show"} the zones on the ${sym} chart`);
       t.dom.zonesBtn.title = `${on ? "Hide" : "Show"} the zones on this chart`;
     }
+    const allZones = allFocusedZonesOn(settings.zonesDefault, settings.zonesOn);
+    const allZonesBtn = document.getElementById("allZonesBtn");
+    allZonesBtn.setAttribute("aria-pressed", String(allZones));
+    allZonesBtn.title = `${allZones ? "Hide" : "Show"} zones on all Focused charts`;
     const line = settings.chartType === "line";
     document.getElementById("chartCandleBtn").setAttribute("aria-pressed", String(!line));
     document.getElementById("chartLineBtn").setAttribute("aria-pressed", String(line));
@@ -5626,6 +5657,14 @@
       queueRefit();
     });
 
+    document.getElementById("allZonesBtn").addEventListener("click", () => {
+      const choice = setAllFocusedZones(!allFocusedZonesOn(settings.zonesDefault, settings.zonesOn));
+      settings.zonesDefault = choice.defaultOn;
+      settings.zonesOn = choice.overrides;
+      saveJsonStorage(STORAGE_KEYS.settings, settings);
+      saveZoneChoice();
+      applyAppearance();
+    });
     document.getElementById("themeBtn").addEventListener("click", () => {
       settings.theme = settings.theme === "dark" ? "light" : "dark";
       saveJsonStorage(STORAGE_KEYS.settings, settings);

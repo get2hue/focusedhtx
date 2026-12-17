@@ -11,7 +11,13 @@ export function combinedZonesOff(list: unknown): string[] {
   return Array.isArray(list) && list.includes(COMBINED_ZONES_DEFAULT) ? cleanZoneList(list) : [];
 }
 const cleanPageList = (page: ZonePage, list: unknown): string[] => page === "combined"
-  ? [COMBINED_ZONES_DEFAULT, ...combinedZonesOff(list)] : cleanZoneList(list);
+  ? [COMBINED_ZONES_DEFAULT, ...combinedZonesOff(list)] : cleanFocusedZoneList(list);
+
+/** Focused defaults on; ! switches the default off, with ticker exceptions in either direction. */
+export function cleanFocusedZoneList(list: unknown): string[] {
+  if (!Array.isArray(list) || !list.includes("*")) return ["*"];
+  return ["*", ...(list.includes("!") ? ["!"] : []), ...cleanZoneList(list)];
+}
 
 /** Only real ticker names, each once. */
 export function cleanZoneList(list: unknown): string[] {
