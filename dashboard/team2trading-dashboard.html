@@ -2418,7 +2418,7 @@
   function computeMetrics(candles, viewport, width, height) {
     // Small charts (the six-per-row view) are all candles: no price column, no time row.
     const small = width < 220;
-    const axisWidth = small ? 0 : 40;
+    const axisWidth = small ? 0 : 48;
     const timeAxisHeight = small ? 0 : 24;
     const plotLeft = 0;
     const plotTop = 0;
@@ -2802,6 +2802,18 @@
     ].filter((t) => Number.isFinite(t.price));
     // A level is tagged only where its line is drawn, so every tag sits on a visible line.
     const placed = layoutAxisTags(rawTags.filter((t) => t.id === "curr" || drawnLevels.has(t.label)), range, plotTop, plotHeight, 17);
+
+    // Numeric prices share the transparent scale; leave room around named tags and the live pill.
+    ctx.save();
+    ctx.fillStyle = CHART_COLORS.axisText;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.font = "500 9px ui-monospace, monospace";
+    for (const price of computePriceTicks(range, Math.max(2, Math.floor(plotHeight / 65)))) {
+      const y = priceToY(price, range, plotTop, plotHeight);
+      if (placed.every((tag) => Math.abs(tag.y - y) > 20)) ctx.fillText(price.toFixed(2), plotRight + axisWidth - 4, y);
+    }
+    ctx.restore();
 
     ctx.textBaseline = "middle";
     ctx.font = "600 10px ui-monospace, monospace";
