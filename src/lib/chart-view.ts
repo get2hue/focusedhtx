@@ -1,13 +1,18 @@
 // Zoom and pan for the React-page charts. Mirrors the CHART_VIEW block of the Focused dashboard file:
-// a view only ever narrows the default range, never reaches past its first or last slot.
+// zooming in stays inside the day; zooming out may add empty slots around the whole day.
 export type ChartView = { startIndex: number; endIndex: number };
 
 export const MIN_VIEW_BARS = 8;
 
+/** Zooming out may show up to three times the whole day, with the day kept inside the view. */
+export const MAX_ZOOM_OUT = 3;
+export function maxViewSpan(def: ChartView): number { return (def.endIndex - def.startIndex) * MAX_ZOOM_OUT; }
 export function clampView(vp: ChartView, def: ChartView): ChartView {
   const full = def.endIndex - def.startIndex;
-  const span = Math.max(Math.min(full, MIN_VIEW_BARS - 1), Math.min(full, vp.endIndex - vp.startIndex));
-  const start = Math.max(def.startIndex, Math.min(def.endIndex - span, vp.startIndex));
+  const span = Math.max(Math.min(full, MIN_VIEW_BARS - 1), Math.min(maxViewSpan(def), vp.endIndex - vp.startIndex));
+  const start = span > full
+    ? Math.max(def.endIndex - span, Math.min(def.startIndex, vp.startIndex))
+    : Math.max(def.startIndex, Math.min(def.endIndex - span, vp.startIndex));
   return { startIndex: start, endIndex: start + span };
 }
 
@@ -20,8 +25,8 @@ export function zoomView(vp: ChartView, def: ChartView, factor: number, anchor?:
   const span = vp.endIndex - vp.startIndex;
   if (!(span > 0) || !(factor > 0)) return clampView(vp, def);
   const a = anchor != null && Number.isFinite(anchor) ? Math.max(vp.startIndex, Math.min(vp.endIndex, anchor)) : (vp.startIndex + vp.endIndex) / 2;
-  const next = clampView({ startIndex: 0, endIndex: span / factor }, { startIndex: 0, endIndex: def.endIndex - def.startIndex });
-  const nextSpan = next.endIndex - next.startIndex;
+  const full = def.endIndex - def.startIndex;
+  const nextSpan = Math.max(Math.min(full, MIN_VIEW_BARS - 1), Math.min(maxViewSpan(def), span / factor));
   const start = a - (a - vp.startIndex) * (nextSpan / span);
   return clampView({ startIndex: start, endIndex: start + nextSpan }, def);
 }
@@ -43,7 +48,7 @@ export function remapView(vp: ChartView, oldDef: ChartView, newDef: ChartView): 
   const oldFull = oldDef.endIndex - oldDef.startIndex, newFull = newDef.endIndex - newDef.startIndex;
   if (!(oldFull > 0) || !(newFull > 0)) return { startIndex: newDef.startIndex, endIndex: newDef.endIndex };
   const oldSpan = vp.endIndex - vp.startIndex;
-  const span = Math.max(Math.min(newFull, MIN_VIEW_BARS - 1), Math.min(newFull, newFull * (oldSpan / oldFull)));
+  const span = Math.max(Math.min(newFull, MIN_VIEW_BARS - 1), Math.min(newFull * MAX_ZOOM_OUT, newFull * (oldSpan / oldFull)));
   const centre = ((vp.startIndex + vp.endIndex) / 2 - oldDef.startIndex) / oldFull;
   const atLeft = Math.abs(vp.startIndex - oldDef.startIndex) < 1e-6, atRight = Math.abs(vp.endIndex - oldDef.endIndex) < 1e-6;
   const start = atLeft ? newDef.startIndex : atRight ? newDef.endIndex - span : newDef.startIndex + centre * newFull - span / 2;

@@ -19,15 +19,22 @@ const inline = new Function(`${source}; return { clampView, zoomView, panView, f
 const day: View = { startIndex: 0, endIndex: 25 }; // 26 fifteen-minute candles
 
 describe.each([["Focused", inline], ["EllyD", shared as Fns]])("%s chart zoom and pan", (_name, { clampView, zoomView, panView, followView, isDefaultView }) => {
-  it("never zooms out past the whole day", () => {
-    expect(zoomView(day, day, 1 / 3)).toEqual(day);
-    expect(zoomView(zoomView(day, day, 2), day, 1 / 10)).toEqual(day);
+  it("zooms out past the whole day, up to three times as many slots, keeping the day in view", () => {
+    const out = zoomView(day, day, 1 / 1.5);
+    expect(out.endIndex - out.startIndex).toBeCloseTo(37.5);
+    expect(out.startIndex).toBeLessThanOrEqual(0);
+    expect(out.endIndex).toBeGreaterThanOrEqual(25);
+    const most = zoomView(day, day, 1 / 100);
+    expect(most.endIndex - most.startIndex).toBe(75);
   });
   it("never pans past the day's first or last candle", () => {
     const zoomed = zoomView(day, day, 2);
     expect(panView(zoomed, day, -100).startIndex).toBe(0);
     expect(panView(zoomed, day, 100).endIndex).toBe(25);
     expect(panView(day, day, 5)).toEqual(day);
+    const out = zoomView(day, day, 1 / 2);
+    expect(panView(out, day, 100).startIndex).toBe(0);
+    expect(panView(out, day, -100).endIndex).toBe(25);
   });
   it("keeps the candle under the cursor in place while zooming in", () => {
     const v = zoomView(day, day, 2, 20);
@@ -39,7 +46,8 @@ describe.each([["Focused", inline], ["EllyD", shared as Fns]])("%s chart zoom an
     expect(v.endIndex - v.startIndex).toBe(7);
   });
   it("reset view equals the default", () => {
-    expect(isDefaultView(clampView({ startIndex: -4, endIndex: 90 }, day), day)).toBe(true);
+    expect(isDefaultView(clampView({ startIndex: 0, endIndex: 25 }, day), day)).toBe(true);
+    expect(clampView({ startIndex: -40, endIndex: 90 }, day)).toEqual({ startIndex: -40, endIndex: 35 });
     expect(isDefaultView(zoomView(day, day, 2), day)).toBe(false);
   });
   it("a locked or untouched chart follows new candles as the whole day", () => {
@@ -61,6 +69,16 @@ describe.each([["Focused", inline], ["Combined", shared]])("%s candle-size chang
     expect(middle.endIndex - middle.startIndex).toBeCloseTo(12.5);
     expect(middle.startIndex).toBeCloseTo(6.25);
     expect(remapView({ startIndex: 39.5, endIndex: 79 }, fiveMinute, fifteenMinute)).toEqual({ startIndex: 12.5, endIndex: 25 });
+  });
+});
+
+describe.each([["Focused", inline], ["Combined", shared]])("%s zoomed-out timeframe", (_name, { remapView, followView, zoomView }) => {
+  it("preserves the expanded view across timeframe changes and new prices", () => {
+    const out = zoomView(day, day, 1 / 2);
+    const mapped = remapView(out, day, { startIndex: 0, endIndex: 79 });
+    expect(mapped.endIndex - mapped.startIndex).toBeCloseTo(158);
+    const updated = followView(out, day, { startIndex: 0, endIndex: 26 });
+    expect(updated.endIndex - updated.startIndex).toBeCloseTo(50);
   });
 });
 

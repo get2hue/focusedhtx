@@ -9,7 +9,7 @@ import { INVERT_LINES, invertEdge } from "@/lib/chart-invert";
 import { useCrispBox } from "@/components/PageChrome";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
 import { chartBackground, DEFAULT_CHART_BG, type ChartBgId } from "@/lib/chart-bg";
-import { clampStretch, clampView, followView, isDefaultView, MIN_VIEW_BARS, panView, remapView, stretchRange, zoomView, type ChartView } from "@/lib/chart-view";
+import { clampStretch, clampView, followView, isDefaultView, MIN_VIEW_BARS, panView, remapView, stretchRange, zoomView, type ChartView, maxViewSpan } from "@/lib/chart-view";
 import { clock, et } from "@/lib/elly/engine";
 
 export type ChartBarLike = { t: number; o: number; h: number; l: number; c: number };
@@ -248,7 +248,7 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
         {invert && <button type="button" aria-pressed={invert.on} aria-label="Invert the charts" title={invert.on ? "Turn the charts the right way up" : "Invert the charts: upside down on black, candle colours swapped"} onClick={invert.onToggle} className={`${ICON} grid place-items-center ${invert.on ? "border-brand! bg-brand! text-on-brand!" : ""}`}><FlipVertical2 className="size-[15px]" aria-hidden /></button>}
         {zoomOn && <>
           <button type="button" className={TOOL} aria-label="Move chart earlier" title="Earlier" disabled={!zoomed || view.startIndex <= def.startIndex + 1e-6} onClick={() => move(panView(view, def, -Math.max(1, span * 0.25)))}>‹</button>
-          <button type="button" className={TOOL} aria-label="Zoom chart out" title="Zoom out" disabled={!zoomed} onClick={() => move(zoomView(view, def, 1 / 1.5))}>−</button>
+          <button type="button" className={TOOL} aria-label="Zoom chart out" title="Zoom out" disabled={span >= maxViewSpan(def) - 1e-6} onClick={() => move(zoomView(view, def, 1 / 1.5))}>−</button>
           <button type="button" className={TOOL} aria-label="Zoom chart in" title="Zoom in" disabled={span <= Math.min(def.endIndex, MIN_VIEW_BARS - 1) + 1e-6} onClick={() => move(zoomView(view, def, 1.5))}>+</button>
           <button type="button" className={TOOL} aria-label="Move chart later" title="Later" disabled={!zoomed || view.endIndex >= def.endIndex - 1e-6} onClick={() => move(panView(view, def, Math.max(1, span * 0.25)))}>›</button>
           <button type="button" className={TOOL} aria-label="Candles shorter" title="Shorter candles" disabled={stretch <= 0.25 + 1e-6} onClick={() => setStretch((f) => clampStretch(f / 1.25))}>↧</button>

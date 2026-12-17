@@ -4489,12 +4489,16 @@
   }
 
   /*CHART_VIEW_START*/
-  // Zoom and pan only ever narrow today's default range: a view never reaches past its first or last candle.
+  // Zooming in stays inside today's candles; zooming out may add empty slots around the whole day.
   const MIN_VIEW_BARS = 8;
+  const MAX_ZOOM_OUT = 3;
+  function maxViewSpan(def) { return (def.endIndex - def.startIndex) * MAX_ZOOM_OUT; }
   function clampView(vp, def) {
     const full = def.endIndex - def.startIndex;
-    const span = Math.max(Math.min(full, MIN_VIEW_BARS - 1), Math.min(full, vp.endIndex - vp.startIndex));
-    const start = Math.max(def.startIndex, Math.min(def.endIndex - span, vp.startIndex));
+    const span = Math.max(Math.min(full, MIN_VIEW_BARS - 1), Math.min(maxViewSpan(def), vp.endIndex - vp.startIndex));
+    const start = span > full
+      ? Math.max(def.endIndex - span, Math.min(def.startIndex, vp.startIndex))
+      : Math.max(def.startIndex, Math.min(def.endIndex - span, vp.startIndex));
     return { startIndex: start, endIndex: start + span };
   }
   function isDefaultView(vp, def) {
@@ -4505,8 +4509,8 @@
     const span = vp.endIndex - vp.startIndex;
     if (!(span > 0) || !(factor > 0)) return clampView(vp, def);
     const a = Number.isFinite(anchor) ? Math.max(vp.startIndex, Math.min(vp.endIndex, anchor)) : (vp.startIndex + vp.endIndex) / 2;
-    const next = clampView({ startIndex: 0, endIndex: span / factor }, { startIndex: 0, endIndex: def.endIndex - def.startIndex });
-    const nextSpan = next.endIndex - next.startIndex;
+    const full = def.endIndex - def.startIndex;
+    const nextSpan = Math.max(Math.min(full, MIN_VIEW_BARS - 1), Math.min(maxViewSpan(def), span / factor));
     const start = a - (a - vp.startIndex) * (nextSpan / span);
     return clampView({ startIndex: start, endIndex: start + nextSpan }, def);
   }
@@ -4525,7 +4529,7 @@
     const oldFull = oldDef.endIndex - oldDef.startIndex, newFull = newDef.endIndex - newDef.startIndex;
     if (!(oldFull > 0) || !(newFull > 0)) return { startIndex: newDef.startIndex, endIndex: newDef.endIndex };
     const oldSpan = vp.endIndex - vp.startIndex;
-    const span = Math.max(Math.min(newFull, MIN_VIEW_BARS - 1), Math.min(newFull, newFull * (oldSpan / oldFull)));
+    const span = Math.max(Math.min(newFull, MIN_VIEW_BARS - 1), Math.min(newFull * MAX_ZOOM_OUT, newFull * (oldSpan / oldFull)));
     const centre = ((vp.startIndex + vp.endIndex) / 2 - oldDef.startIndex) / oldFull;
     const atLeft = Math.abs(vp.startIndex - oldDef.startIndex) < 1e-6, atRight = Math.abs(vp.endIndex - oldDef.endIndex) < 1e-6;
     const start = atLeft ? newDef.startIndex : atRight ? newDef.endIndex - span : newDef.startIndex + centre * newFull - span / 2;
@@ -4554,7 +4558,7 @@
     const def = t.viewDef, vp = t.viewport;
     const atDefault = !vp || !def || isDefaultView(vp, def);
     t.dom.zoomReset.hidden = atDefault;
-    t.dom.zoomOut.disabled = atDefault;
+    t.dom.zoomOut.disabled = !vp || !def || vp.endIndex - vp.startIndex >= maxViewSpan(def) - 1e-6;
     t.dom.zoomIn.disabled = !vp || !def || vp.endIndex - vp.startIndex <= Math.min(def.endIndex - def.startIndex, MIN_VIEW_BARS - 1) + 1e-6;
     t.dom.zoomLeft.disabled = atDefault || vp.startIndex <= def.startIndex + 1e-6;
     t.dom.zoomRight.disabled = atDefault || vp.endIndex >= def.endIndex - 1e-6;
