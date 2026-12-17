@@ -61,7 +61,7 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
     return <div ref={holder} className="min-w-0"><p style={{ height: H, ...surface }} className={`grid place-items-center rounded-md border border-chart-frame bg-chart-surface p-5 text-center text-[13.5px] text-muted-foreground ${toneCls}`}>{empty}</p></div>;
   }
   // Zoomed out a little (`room`, the user's request for the Focused and EllyD charts): empty room right of the candles and above and below them.
-  const def: ChartView = { startIndex: 0, endIndex: Math.max(room ? Math.ceil(bars.length * 1.15) + 1 : bars.length + 1, 12) - 1 };
+  const def: ChartView = { startIndex: 0, endIndex: Math.max(room ? Math.ceil(bars.length * 1.30) + 1 : bars.length + 1, 12) - 1 };
   const view = zoom ? (zoom.timeframe === timeframe ? followView(zoom.vp, zoom.def, def) : remapView(zoom.vp, zoom.def, def)) : def;
   const zoomed = !isDefaultView(view, def), span = view.endIndex - view.startIndex;
   const first = Math.max(0, Math.floor(view.startIndex)), end = Math.min(bars.length - 1, Math.ceil(view.endIndex));
@@ -71,7 +71,7 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
   const boxPrices = box ? [box.top, box.floor].filter((p) => p <= hod + reach * 2 && p >= lod - reach * 2) : [];
   const near = levels.filter((l) => l.p <= hod + reach && l.p >= lod - reach);
   const all = [hod, lod, ...boxPrices, ...near.map((l) => l.p)];
-  const allLo = Math.min(...all), allHi = Math.max(...all), air = room ? (allHi - allLo) * 0.12 : 0;
+  const allLo = Math.min(...all), allHi = Math.max(...all), air = room ? (allHi - allLo) * 0.20 : 0;
   const [lo, hi] = stretchRange(allLo - air, allHi + air, stretch);
   const plotH = H - padT - axis - 10;
   const flip = !!invert?.on;

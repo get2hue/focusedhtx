@@ -1368,7 +1368,7 @@ function MoverLine({ symbol, points: pts, frame, trend, bg, tall = false }: { sy
   const lo = Math.min(...pts), hi = Math.max(...pts);
   const mid = (hi + lo) / 2;
   const range = Math.max(hi - lo, Math.abs(mid) * 0.0001, 0.0001);
-  const x = (i: number) => 4 + (i / Math.max(1, pts.length - 1)) * (W - 8), y = (p: number) => H / 2 + ((mid - p) / range) * (H - 20);
+  const x = (i: number) => 4 + (i / Math.max(1, (pts.length - 1) * 1.30)) * (W - 8), y = (p: number) => H / 2 + ((mid - p) / (range * 1.40)) * (H - 20);
   const word = trend === "UP" ? "bullish" : trend === "DOWN" ? "bearish" : "neither bullish nor bearish";
   const midY = Math.round(H / 2) + 0.5;
   return (
@@ -1648,7 +1648,7 @@ function LevelsChart({ a, extra, dark, bg: pickedBg, onBg }: { a: Analysis; extr
   ].filter((l): l is { p: number; label: string; cls: string; dash: string } => l.p != null);
   // Candles share the full width: wide early in the day, narrowing as the session fills in.
   // Zoomed out a little (the user's request): empty room on the right, and above and below the candles.
-  const slots = Math.max(20, Math.ceil(bars.length * 1.15) + 1);
+  const slots = Math.max(20, Math.ceil(bars.length * 1.30) + 1);
   const def: ChartView = { startIndex: 0, endIndex: slots - 1 };
   const view = zoom ? followView(zoom.vp, zoom.def, def) : def;
   const zoomed = !isDefaultView(view, def);
@@ -1661,7 +1661,7 @@ function LevelsChart({ a, extra, dark, bg: pickedBg, onBg }: { a: Analysis; extr
   const reach = (hod - lod) * 0.2 || hod * 0.001 || 1;
   const near = lines.filter((l) => l.p <= hod + reach && l.p >= lod - reach);
   const all = [hod, lod, ...near.map((l) => l.p)];
-  const room = (Math.max(...all) - Math.min(...all)) * 0.12;
+  const room = (Math.max(...all) - Math.min(...all)) * 0.20;
   const [lo, hi] = stretchRange(Math.min(...all) - room, Math.max(...all) + room, stretch);
   const y = (p: number) => padY + invertY(invert, lo, hi, p) * (H - 2 * padY);
   const step = (W - padR - padL) / (view.endIndex - view.startIndex + 1), body = Math.min(26, Math.max(3, step * 0.72));
