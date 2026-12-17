@@ -361,6 +361,8 @@ export type EntryRead = {
   ranPct: number;
   /** Why it is too late, or null while it can still be entered. */
   late: "T1" | "STOP" | "BACK" | "AGAIN" | "EOD" | "RAN" | "OLD" | null;
+  /** Which entry of the day this is that way: 1 = the first, 2 = a re-entry. */
+  nth: number;
 };
 /** `holds` = also require the newest price beyond both levels (the core rules); the early pass trades before the second level goes. */
 export function entryRead(a: OpenTrade, holds = true): EntryRead | null {
@@ -370,14 +372,14 @@ export function entryRead(a: OpenTrade, holds = true): EntryRead | null {
   const { dir, entry, stop, t1 } = a.plan, sign = dir === "LONG" ? 1 : -1, reach = Math.abs(t1 - entry);
   const ageMin = Math.max(0, ((a.updated ?? trigger.t) - trigger.t) / 60);
   const ranPct = reach > 0 ? (sign * (a.price - entry) / reach) * 100 : 0;
-  const { freshMin, chasePct } = ELLY_CONFIG.call;
+  const { freshMin, chasePct } = ELLY_CONFIG.call, nth = a.alerts.filter((x) => x.kind === "TRIGGER" && x.dir === dir).length;
   // Back behind yesterday's level or the premarket level on the newest price: the break is not holding.
   const lv = a.levels, behind = lv && holds ? (dir === "LONG" ? [lv.PDH, lv.PMH] : [lv.PDL, lv.PML]).some((L) => L != null && sign * (a.price! - L) <= 0) : false;
   const late = a.alerts.some((x) => x.kind === "TARGET1" && x.t >= trigger.t) ? "T1" : sign * (a.price - stop) <= 0 ? "STOP" : behind ? "BACK"
-    // The move was already traded today: a second entry the same way is a re-entry, not the setup.
-    : a.alerts.filter((x) => x.kind === "TRIGGER" && x.dir === dir).length > 1 ? "AGAIN"
+    // The move was already traded twice today: a further entry the same way is not the setup any more.
+    : nth > ELLY_CONFIG.call.maxEntries ? "AGAIN"
     : minuteET(trigger.t) >= ELLY_CONFIG.call.lastEntryMin ? "EOD" : ranPct > chasePct ? "RAN" : ageMin > freshMin ? "OLD" : null;
-  return { dir, at: trigger.t, entry, stop, t1, ageMin, ranPct, late };
+  return { dir, at: trigger.t, entry, stop, t1, ageMin, ranPct, late, nth };
 }
 
 // ---- get ready: the chart's own READY state, re-checked on the newest price ----
@@ -402,13 +404,16 @@ export type ReadyRead = {
 /** `closed`: the session is over and the read is a record of how the day ended, so the last-entry time does not empty it. */
 export function readyRead(a: ReadyChart, closed = false): ReadyRead | null {
   if (a.premarket || a.state !== "READY" || !a.dir || a.price == null || a.ema8 == null || a.stopOuts > 0) return null;
-  // Only the first pullback of the day: a ticker already entered this way today has had its move.
-  if (a.alerts.some((x) => x.kind === "TRIGGER" && x.dir === a.dir)) return null;
+  // Only while the day's entries that way are not used up.
+  if (a.alerts.filter((x) => x.kind === "TRIGGER" && x.dir === a.dir).length >= ELLY_CONFIG.call.maxEntries) return null;
   if (!closed && a.updated != null && minuteET(a.updated) >= ELLY_CONFIG.call.lastEntryMin) return null;
   const long = a.dir === "LONG", sign = long ? 1 : -1;
   const pd = long ? a.levels.PDH : a.levels.PDL, pm = long ? a.levels.PMH : a.levels.PML;
   if (pd == null || pm == null || sign * (a.price - pd) <= 0 || sign * (a.price - pm) <= 0) return null;
   const level = a.broken && Math.abs(a.price - a.broken.price) < Math.abs(a.price - a.ema8) ? a.broken : null;
   const at = level ? level.price : a.ema8;
+  // Target 1 is the day's high or low: with the price already on it there is nothing to trade toward.
+  const t1 = long ? a.hod : a.lod;
+  if (!closed && t1 != null && (sign * (t1 - a.price) / a.price) * 100 < ELLY_CONFIG.call.minRoomPct) return null;
   return { dir: a.dir, watch: level ? "LEVEL" : "EMA", name: level ? level.name : "8 EMA", at, t1: long ? a.hod : a.lod, awayPct: (Math.abs(a.price - at) / a.price) * 100 };
 }

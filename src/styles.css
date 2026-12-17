@@ -137,6 +137,7 @@ svg[role="img"].border-chart-frame,
 section[data-lane] {
   box-shadow: var(--elly-chart-shadow);
 }
+.elly-timeframe-box,
 section[data-lane],
 section[data-lane] button[data-symbol][data-stage] {
   border: 1px solid #000;

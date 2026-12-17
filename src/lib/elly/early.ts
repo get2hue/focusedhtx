@@ -18,6 +18,8 @@ export type EarlyRead = {
   next: { name: LevelName; price: number } | null;
   /** The price to watch now (the pullback point, or for a heads-up the level to break) and how far away it is, percent. */
   watch: { name: string; at: number }; awayPct: number;
+  /** Target 1 of a setup still to come: the day's high (calls) or low (puts). */
+  t1: number | null;
   entry: EntryRead | null;
 };
 
@@ -41,7 +43,7 @@ export function turnRead(a: Analysis): EarlyRead | null {
     const tested = s > 0 ? a.lod <= PML * (1 + C.early.testPct / 100) : a.hod >= PMH * (1 - C.early.testPct / 100);
     const name: LevelName = s > 0 ? "PMH" : "PML", at = s > 0 ? PMH : PML, awayPct = pctOf(price, at);
     if (!tested || awayPct > C.early.reachPct) continue;
-    return { dir, stage: "TURN", broke: null, next: { name, price: at }, watch: { name, at }, awayPct, entry: null };
+    return { dir, stage: "TURN", broke: null, next: { name, price: at }, watch: { name, at }, awayPct, t1: null, entry: null };
   }
   return null;
 }
@@ -60,7 +62,7 @@ export function earlyRead(core: Analysis, early: Analysis): EarlyRead | null {
   const next = nextPrice != null && sign * (nextPrice - price) > 0 ? { name: nextName, price: nextPrice } : null;
   if (early.state === "TRIGGERED") {
     const entry = entryRead(early, false);
-    return entry && { dir: d, stage: entry.late ? "LATE" : "ENTER", broke, next, watch: { name: "entry", at: entry.entry }, awayPct: pctOf(price, entry.entry), entry };
+    return entry && { dir: d, stage: entry.late ? "LATE" : "ENTER", broke, next, watch: { name: "entry", at: entry.entry }, awayPct: pctOf(price, entry.entry), t1: entry.t1, entry };
   }
   // From here it is a setup still to come: the core lanes own it once both levels are through.
   if (core.dir === d && core.state !== "CHOP") return null;
@@ -70,7 +72,9 @@ export function earlyRead(core: Analysis, early: Analysis): EarlyRead | null {
   if (fired(early, d) || sign * (price - broke.price) <= 0) return null;
   const level = Math.abs(price - broke.price) < Math.abs(price - early.ema8);
   const watch = level ? { name: broke.name as string, at: broke.price } : { name: "8 EMA", at: early.ema8 };
-  return { dir: d, stage: early.state === "READY" ? "READY" : "TREND", broke, next, watch, awayPct: pctOf(price, watch.at), entry: null };
+  // At the pullback with room left to the day's high or low is READY; on the high or low already there is nothing to aim at yet.
+  const t1 = d === "LONG" ? early.hod : early.lod, room = t1 == null ? 0 : (sign * (t1 - price) / price) * 100;
+  return { dir: d, stage: early.state === "READY" && room >= C.call.minRoomPct ? "READY" : "TREND", broke, next, watch, awayPct: pctOf(price, watch.at), t1, entry: null };
 }
 
 // ---- the scan's rough pick of early candidates: `boardPlan` (board.ts) reads their distance from the pullback ----

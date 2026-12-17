@@ -81,7 +81,12 @@ export const ELLY_CONFIG = {
     /** A stock passing every gate but extended from its pullback is still listed (as "wait for the pullback") once it has moved this percent its way on the day. */
     runnerMinPct: 3 },
   /** "What to trade today" lanes: an open entry is still enterable for this many minutes and until price has covered this percent of the way from entry to Target 1; past either it is "too late to chase". Each lane shows this many rows. */
-  call: { freshMin: 30, chasePct: 35, perLane: 4, lateShown: 8,
+  /** Lanes: an entry is "Enter now" for `freshMin` minutes while the price is under `chasePct` percent of the way to Target 1; the first
+   *  `maxEntries` entries a day each way count (a later one is "again"); Get ready needs `minRoomPct` percent of room to Target 1.
+   *  Replay, 179 tickers x 4 sessions (Dec 2026): Target 1 first on 39% of first entries, 35% of second, 10% of third; an open entry
+   *  30-60 minutes old and still near its entry ended as well (34%) as a newer one (35%), 60+ minutes did not (15%);
+   *  early (one level) entries 38%. With core first entries only, Enter now was empty 57% of the session. */
+  call: { freshMin: 60, chasePct: 35, maxEntries: 2, minRoomPct: 0.15, perLane: 4, lateShown: 8,
     /** Enter now / Get ready list a ticker's first entry of the day its way only (a later one is a re-entry of a move already made), and nothing from this minute on (15:45 ET): too little session left to work a trade. */
     lastEntryMin: 945 },
   /** Tracking of what the lanes called live against what the rules fired that day. A live call counts for a fired entry when

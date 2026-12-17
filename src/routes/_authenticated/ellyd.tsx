@@ -595,15 +595,18 @@ function EllyPage() {
     }
     return out;
   }, [rows, feeds, openTrades, bestSide, bestCap, sessionOpen]);
-  // Enter now and its "Moved" line hold the core rules' entries only: both levels closed through on 10-minute candles.
-  type Entered = [symbol: string, e: EntryRead];
-  const entered = useMemo(() => [...openTrades].map(([symbol, e]): Entered => [symbol, e])
+  // The three lanes follow the trade, not the gate: Enter now = an entry the rules fired that can still be taken (both levels
+  // through, or an early one on the first level, marked Early); Get ready = at its pullback with no entry yet; Trend starting =
+  // trend formed but away from its pullback, then the heads-ups. "Moved" keeps the core entries that are past taking.
+  type Entered = [symbol: string, e: EntryRead, early: boolean];
+  const entered = useMemo(() => [...openTrades].map(([symbol, e]): Entered => [symbol, e, false])
     .sort((a, b) => b[1].at - a[1].at || a[0].localeCompare(b[0])), [openTrades]);
-  const enterNow = useMemo(() => entered.filter(([, e]) => !e.late), [entered]);
+  const enterNow = useMemo(() => [...entered.filter(([, e]) => !e.late), ...[...earlyReads].flatMap(([symbol, r]): Entered[] => (r.stage === "ENTER" && r.entry ? [[symbol, r.entry, true]] : []))]
+    .sort((a, b) => b[1].at - a[1].at || a[0].localeCompare(b[0])), [entered, earlyReads]);
   const tooLate = useMemo(() => entered.filter(([, e]) => e.late), [entered]);
   // Trend starting: everything with one level broken (early entry, then at its pullback, then away from it, nearest first),
   // then the heads-ups still in the middle (nearest their break first). None of it is past yesterday's level yet.
-  const starting = useMemo(() => { const order = ["ENTER", "READY", "TREND", "TURN"]; return [...earlyReads].filter(([, r]) => r.stage !== "LATE")
+  const starting = useMemo(() => { const order = ["ENTER", "READY", "TREND", "TURN"]; return [...earlyReads].filter(([, r]) => r.stage === "TREND" || r.stage === "TURN")
     .sort((a, b) => order.indexOf(a[1].stage) - order.indexOf(b[1].stage) || a[1].awayPct - b[1].awayPct || a[0].localeCompare(b[0])); }, [earlyReads]);
   // From the last-entry time the rules give no new setup, so Get ready and Trend starting are empty by rule, and say so.
   const lastEntry = ELLY_CONFIG.call.lastEntryMin, lastEntryText = `${Math.floor(lastEntry / 60)}:${String(lastEntry % 60).padStart(2, "0")} ET`;
@@ -644,9 +647,12 @@ function EllyPage() {
   // Get ready comes from the chart's 10-minute candles alone: READY by the engine and still beyond both levels on the newest price. Shortlist order first, then nearest to the pullback.
   const getReady = useMemo(() => {
     const rank = new Map(callouts.map((r, i) => [r.symbol, i]));
-    return rows.flatMap((a): [string, ReadyRead][] => { const r = readyRead(a); return r && (bestSide === "ALL" || r.dir === bestSide) && (bestCap === "ALL" || capOf(a.symbol) === bestCap) ? [[a.symbol, r]] : []; })
+    const core = rows.flatMap((a): [string, ReadyRead, boolean][] => { const r = readyRead(a); return r && (bestSide === "ALL" || r.dir === bestSide) && (bestCap === "ALL" || capOf(a.symbol) === bestCap) ? [[a.symbol, r, false]] : []; });
+    // The early pass at its first pullback (one level broken) is a pullback to get ready for too, marked Early.
+    const early = [...earlyReads].flatMap(([symbol, r]): [string, ReadyRead, boolean][] => (r.stage === "READY" ? [[symbol, { dir: r.dir, watch: r.watch.name === "8 EMA" ? "EMA" : "LEVEL", name: r.watch.name, at: r.watch.at, t1: r.t1, awayPct: r.awayPct }, true]] : []));
+    return [...core, ...early]
       .sort((a, b) => (rank.get(a[0]) ?? 999) - (rank.get(b[0]) ?? 999) || a[1].awayPct - b[1].awayPct || a[0].localeCompare(b[0]));
-  }, [rows, callouts, bestSide, bestCap]);
+  }, [rows, callouts, earlyReads, bestSide, bestCap]);
   // Leaders first, live: when the rules first gave the ticker its side, and its move that way since the open.
   const leadOf = (symbol: string, dir: Dir) => {
     const a = bySymbol.get(symbol), open = a?.candles[0]?.o;
@@ -672,10 +678,10 @@ function EllyPage() {
   }, [showReview, dayDone, reviewOf, rows, bestSide, bestCap, scanAt]);
   // Tracking: what the lanes list right now is recorded (first time per lane), and a finished day's entries are judged against it.
   const laneSeen = useMemo((): Seen[] => [
-    ...enterNow.map(([symbol, e]): Seen => ({ symbol, dir: e.dir, lane: "ENTER", entryAt: e.at })),
+    ...enterNow.map(([symbol, e, early]): Seen => ({ symbol, dir: e.dir, lane: early ? "START_ENTER" : "ENTER", entryAt: e.at })),
     ...tooLate.map(([symbol, e]): Seen => ({ symbol, dir: e.dir, lane: "LATE" })),
-    ...getReady.map(([symbol, g]): Seen => ({ symbol, dir: g.dir, lane: "READY" })),
-    ...starting.map(([symbol, r]): Seen => r.stage === "ENTER" && r.entry ? { symbol, dir: r.dir, lane: "START_ENTER", entryAt: r.entry.at } : { symbol, dir: r.dir, lane: "START" }),
+    ...getReady.map(([symbol, g, early]): Seen => ({ symbol, dir: g.dir, lane: early ? "START" : "READY" })),
+    ...starting.map(([symbol, r]): Seen => ({ symbol, dir: r.dir, lane: "START" })),
   ], [enterNow, tooLate, getReady, starting]);
   const nowET = et(Date.now() / 1000);
   const tracking = useSetupTracking({ today: nowET.day, live: marketLive && sessionOpen && !review && nowET.min >= ELLY_CONFIG.open && et(scanAt).day === nowET.day, seen: laneSeen,
@@ -863,19 +869,19 @@ function EllyPage() {
           {!showReview && (
             <div className="grid gap-2">
             <div role="group" aria-label="Live setup callouts" className="grid grid-cols-1 items-start gap-2 lg:grid-cols-3">
-              <TradeLane title="Enter now" hint={`Past both levels · in the last ${ELLY_CONFIG.call.freshMin} min`} empty="No fresh entry." lead rest={entriesShut}>
-                {enterShown.map(([symbol, e]) => {
+              <TradeLane title="Enter now" hint={`Entry fired · last ${ELLY_CONFIG.call.freshMin} min · still near the entry`} empty="No entry to take right now." lead rest={entriesShut}>
+                {enterShown.map(([symbol, e, early]) => {
                   const long = e.dir === "LONG";
-                  return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="ENTER" onOpen={() => openChart(symbol)}
+                  return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="ENTER" onOpen={() => openChart(symbol)} early={early}
                     right={`${clock(e.at)} · ${Math.round(e.ageMin)}m ago`}
-                    line={`In $${money(e.entry)} · Stop $${money(e.stop)} · T1 $${money(e.t1)}`}
+                    line={`${e.nth > 1 ? "Re-entry" : "In"} $${money(e.entry)} · Stop $${money(e.stop)} · T1 $${money(e.t1)}`}
                     sub={`Now $${money(bySymbol.get(symbol)?.price)} · ${e.ranPct <= 0 ? "at the entry or better" : `${Math.round(e.ranPct)}% to T1`}`} />;
                 })}
               </TradeLane>
-              <TradeLane title={sessionOpen ? "Get ready" : "Premarket picks"} hint={sessionOpen ? "Past both levels · at first pullback" : "Wait for the open and the break"} rest={entriesShut} empty={entriesShut ? `No new setups after ${lastEntryText}.` : sessionOpen ? "Nothing at a pullback." : "No premarket pick."}>
-                {sessionOpen ? readyShown.map(([symbol, g]) => {
+              <TradeLane title={sessionOpen ? "Get ready" : "Premarket picks"} hint={sessionOpen ? "At the pullback · no entry yet" : "Wait for the open and the break"} rest={entriesShut} empty={entriesShut ? `No new setups after ${lastEntryText}.` : sessionOpen ? "Nothing at a pullback." : "No premarket pick."}>
+                {sessionOpen ? readyShown.map(([symbol, g, early]) => {
                   const long = g.dir === "LONG", ripeRow = ripeBySymbol.get(symbol);
-                  return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="READY" onOpen={() => openChart(symbol)}
+                  return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="READY" onOpen={() => openChart(symbol)} early={early}
                     right={`$${money(bySymbol.get(symbol)?.price)}`} {...(ripeRow ? { gates: whyOf(ripeRow, tone).gates } : {})}
                     line={`Watch ${g.watch === "LEVEL" ? `${g.name} retest` : "8 EMA tap"} $${money(g.at)}`}
                     sub={`${g.awayPct.toFixed(2)}% away${g.t1 != null ? ` · T1 $${money(g.t1)} (${long ? "HOD" : "LOD"})` : ""}`} />;
@@ -887,7 +893,7 @@ function EllyPage() {
                     sub={`Gap ${pct(r.gapPct)}`} />;
                 })}
               </TradeLane>
-              <TradeLane title="Trend starting" hint={`One level broken · not past yesterday's level`} rest={entriesShut} empty={entriesShut ? `No new setups after ${lastEntryText}.` : sessionOpen ? "No trend starting." : "Starts after the open."}>
+              <TradeLane title="Trend starting" hint="Trend formed · wait for the pullback" rest={entriesShut} empty={entriesShut ? `No new setups after ${lastEntryText}.` : sessionOpen ? "No trend starting." : "Starts after the open."}>
                 {startShown.map(([symbol, r]) => {
                   const long = r.dir === "LONG", turn = r.stage === "TURN";
                   return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage={turn ? "TURN" : "TREND"} onOpen={() => openChart(symbol)} early={!turn}
@@ -1346,7 +1352,7 @@ function FrameCharts({ symbol, price, bg, onBg }: { symbol: string; price: numbe
         {FRAMES.map(([frame, label]) => {
           const trend = t?.[frame] ?? "FLAT";
           return (
-            <div key={frame} className="elly-timeframe-box grid min-w-0 grid-rows-[auto_minmax(0,1fr)] gap-1 rounded-md bg-chart-warm p-2 ring-1 ring-inset ring-border">
+            <div key={frame} className="elly-timeframe-box grid min-w-0 grid-rows-[auto_minmax(0,1fr)] gap-1 rounded-md bg-chart-warm p-2">
               <div className="flex h-4 items-center justify-between gap-2 text-xs font-bold">
                 <span>{label}</span>
                 {t && <span className={trend === "UP" ? "text-long" : trend === "DOWN" ? "text-short" : "text-brand"}>{trend === "UP" ? "▲ Bullish" : trend === "DOWN" ? "▼ Bearish" : "Neither"}</span>}

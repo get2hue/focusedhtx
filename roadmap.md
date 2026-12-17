@@ -321,3 +321,5 @@
 ## Dec 17 05:13
 - [x] (page check signed in still open) Sketch: one Search button scanning 4H, Daily, Weekly and Monthly together, timeframe shown on each card; rework matching (`findFit` written in patterns.ts, not wired, untested; test data in /tmp/sk may be gone)
 - [x] Potter: logic is right but finds too few setups/tickers — find more
+- [x] EllyD: rewrite Enter now / Get ready / Trend starting so Enter now is not empty all afternoon (measure on real sessions first)
+- [x] EllyD: 1px black outline around the outer boxes the user marked (screenshot 177)

@@ -21,9 +21,9 @@ describe("entryRead: is the open entry still enterable", () => {
     expect(entryRead(trade(100.6, 5))?.late).toBeNull();
     expect(entryRead(trade(100.8, 5))?.late).toBe("RAN");
   });
-  it("is too late more than 30 minutes after the entry", () => {
-    expect(entryRead(trade(100.1, 30))?.late).toBeNull();
-    expect(entryRead(trade(100.1, 35))?.late).toBe("OLD");
+  it("is too late more than 60 minutes after the entry", () => {
+    expect(entryRead(trade(100.1, 60))?.late).toBeNull();
+    expect(entryRead(trade(100.1, 65))?.late).toBe("OLD");
   });
   it("is too late once Target 1 was reached, even if price came back", () => {
     expect(entryRead(trade(100.1, 10, [{ kind: "TARGET1", t: T0 + 300 }]))?.late).toBe("T1");
@@ -69,22 +69,30 @@ describe("readyRead: only the chart's own pullbacks are Get ready", () => {
     expect(readyRead(chart({ price: 100.9 }))).toBeNull();
     expect(readyRead(chart({ price: 99.5 }))).toBeNull();
     expect(readyRead(chart({ dir: "SHORT", price: 96 }))).toBeNull();
-    expect(readyRead(chart({ dir: "SHORT", price: 94.5, ema8: 94.6, broken: { name: "PDL", price: 95 } }))?.t1).toBe(99);
+    expect(readyRead(chart({ dir: "SHORT", price: 94.5, ema8: 94.6, lod: 94, broken: { name: "PDL", price: 95 } }))?.t1).toBe(94);
   });
 });
 it("an entry whose price is at or through its stop is not enterable", () => {
   expect(entryRead(trade(98.9, 1))?.late).toBe("STOP");
 });
 
-describe("only the day's first entry is a setup", () => {
-  it("a second entry the same way today is a re-entry, not Enter now", () => {
-    expect(entryRead(trade(100.1, 5, [{ kind: "TRIGGER", t: T0 - 3600, dir: "LONG" }, { kind: "STOPPED", t: T0 - 1800, dir: "LONG" }]))?.late).toBe("AGAIN");
+describe("the day's first two entries each way are setups", () => {
+  it("a second entry the same way is an enterable re-entry, a third is not", () => {
+    const first = [{ kind: "TRIGGER", t: T0 - 3600, dir: "LONG" }, { kind: "STOPPED", t: T0 - 1800, dir: "LONG" }];
+    expect(entryRead(trade(100.1, 5, first))).toMatchObject({ late: null, nth: 2 });
+    expect(entryRead(trade(100.1, 5))?.nth).toBe(1);
+    expect(entryRead(trade(100.1, 5, [{ kind: "TRIGGER", t: T0 - 7200, dir: "LONG" }, ...first]))?.late).toBe("AGAIN");
     // An earlier trade the other way does not count against it.
     expect(entryRead(trade(100.1, 5, [{ kind: "TRIGGER", t: T0 - 3600, dir: "SHORT" }]))?.late).toBeNull();
   });
-  it("a ticker already entered this way today is not Get ready again", () => {
-    expect(readyRead(chart({ alerts: [{ kind: "TRIGGER", dir: "LONG" }] }))).toBeNull();
+  it("a ticker entered twice this way today is not Get ready again", () => {
+    expect(readyRead(chart({ alerts: [{ kind: "TRIGGER", dir: "LONG" }] }))).not.toBeNull();
+    expect(readyRead(chart({ alerts: [{ kind: "TRIGGER", dir: "LONG" }, { kind: "TRIGGER", dir: "LONG" }] }))).toBeNull();
     expect(readyRead(chart({ alerts: [{ kind: "TRIGGER", dir: "SHORT" }] }))).not.toBeNull();
+  });
+  it("a pullback with the price already on the day's high has no room to Target 1 and is not Get ready", () => {
+    expect(readyRead(chart({ hod: 102.1 }))).toBeNull();
+    expect(readyRead(chart({ hod: 102.2 }))).not.toBeNull();
   });
   it("nothing is an entry or a setup from 15:45 ET", () => {
     const late = Date.UTC(2026, 5, 1, 19, 50) / 1000; // 15:50 ET
@@ -95,6 +103,6 @@ describe("only the day's first entry is a setup", () => {
   it("after the close the day's record still lists a ticker that ended at its pullback with no entry", () => {
     const late = Date.UTC(2026, 5, 1, 19, 55) / 1000; // 15:55 ET, the last bar
     expect(readyRead(chart({ updated: late }), true)).toMatchObject({ dir: "LONG" });
-    expect(readyRead(chart({ updated: late, alerts: [{ kind: "TRIGGER", dir: "LONG" }] }), true)).toBeNull();
+    expect(readyRead(chart({ updated: late, alerts: [{ kind: "TRIGGER", dir: "LONG" }, { kind: "TRIGGER", dir: "LONG" }] }), true)).toBeNull();
   });
 });
