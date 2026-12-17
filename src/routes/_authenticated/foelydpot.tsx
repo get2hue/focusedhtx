@@ -14,6 +14,7 @@ import { loadFiveMinute as loadMonth, loadHalfHour, loadHourly } from "@/lib/pot
 import { cleanBars, withHalfHours, type Bar } from "@/lib/potter/engine";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { loadZoneHistory } from "@/lib/zones-data";
+import { loadZonePrefs, saveZonePrefs } from "@/lib/zone-prefs";
 import type { ZBar } from "@/lib/zones";
 import { BreakBars } from "@/components/BreakBars";
 import { agreement, candleClosesIn, cleanSizes, dayRead, ellyView, focusedLean, focusedView, INITIAL_SIZES, potterView, SHARED_SIZES, sizeWord, TRIO, type ChartLean, type Levels, type Panel, type Sizes } from "@/lib/trio";
@@ -77,6 +78,24 @@ function TrioPage() {
   const [tab, setTab] = useState<Panel>("focused");
   // Zones start off; each ticker's Focused chart switches its own on.
   const [zonesOn, setZonesOn] = useState<string[]>([]);
+  // The zones choice follows the account: the saved list replaces this device's once, then every change is saved.
+  const zonesSaved = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    const key = JSON.stringify([...zonesOn].sort());
+    if (zonesSaved.current == null) {
+      zonesSaved.current = "";
+      void loadZonePrefs("combined").then((saved) => {
+        if (saved) { zonesSaved.current = JSON.stringify([...saved].sort()); setZonesOn(saved); }
+        else if (zonesOn.length) { zonesSaved.current = key; void saveZonePrefs("combined", zonesOn).catch(() => undefined); }
+        else zonesSaved.current = key;
+      }).catch(() => { zonesSaved.current = null; });
+      return;
+    }
+    if (zonesSaved.current === "" || zonesSaved.current === key) return;
+    zonesSaved.current = key;
+    void saveZonePrefs("combined", zonesOn).catch(() => undefined);
+  }, [ready, zonesOn]);
   const flipZones = useCallback((name: string) => setZonesOn((on) => (on.includes(name) ? on.filter((s) => s !== name) : [...on, name])), []);
   const [chartBg, setChartBg] = useState<ChartBgId>(DEFAULT_CHART_BG);
   const [reads, setReads] = useState<Record<string, RowRead>>({});
@@ -118,7 +137,8 @@ function TrioPage() {
     setSizes(cleanSizes(read(SIZE_KEY)));
     const wasOpen = read(OPEN_KEY), keep = Array.isArray(wasOpen) ? ALL_OPEN.filter((p) => wasOpen.includes(p)) : [];
     if (keep.length) setOpen(keep);
-    setZonesOn(names(read(ZONES_KEY)).filter((s) => use.includes(s)));
+    // Kept whole, also for tickers off this device's list: the choice is shared with the account.
+    setZonesOn(names(read(ZONES_KEY)));
     const wasBg = read(BG_KEY);
     if (isChartBg(wasBg)) setChartBg(wasBg);
     const wasTab = read(TAB_KEY);

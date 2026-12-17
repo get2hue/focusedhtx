@@ -50,6 +50,13 @@
       "when": 1797484827936,
       "tag": "0006_sketch_all_timeframes",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797538888261,
+      "tag": "0007_zone_prefs",
+      "breakpoints": true
     }
   ]
 }

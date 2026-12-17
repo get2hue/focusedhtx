@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { dashboardHtmlQuery } from "@/lib/dashboard.query";
+import { cleanZoneList, loadZonePrefs, saveZonePrefs } from "@/lib/zone-prefs";
 import { useSessionLog, type Observed } from "@/hooks/use-session-log";
 
 /** What the dashboard reports for the session review: its entries for today, checked field by field before they are kept. */
@@ -57,6 +58,12 @@ function Index() {
     return () => { delete w.__sessionLog; };
   }, []);
   useSessionLog("focused", entries, true);
+  // The dashboard's zones choice is kept with the account through this page (it has no sign-in of its own).
+  useEffect(() => {
+    const w = window as unknown as { __zonePrefs?: { load: () => Promise<string[] | null>; save: (list: unknown) => Promise<void> } };
+    w.__zonePrefs = { load: () => loadZonePrefs("focused"), save: (list) => saveZonePrefs("focused", cleanZoneList(list)) };
+    return () => { delete w.__zonePrefs; };
+  }, []);
   // The dashboard's page picker asks this page to switch, so the next page opens without a full reload.
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {

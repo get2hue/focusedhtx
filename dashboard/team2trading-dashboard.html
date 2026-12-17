@@ -2981,6 +2981,24 @@
   delete settings.showZones;
   // Zones are per chart and start off: only a ticker switched on by its own button draws them.
   const zonesShown = (sym) => settings.zonesOn[sym] === true;
+  // The zones choice follows the account: the app page around this dashboard keeps it (the standalone file
+  // has no account, so it stays in this browser). The saved list replaces this device's when the page opens.
+  const zonePrefs = () => { try { const p = window.parent && window.parent.__zonePrefs; return p && typeof p.load === "function" ? p : null; } catch (err) { return null; } };
+  function saveZoneChoice() {
+    const p = zonePrefs();
+    if (p) Promise.resolve(p.save(Object.keys(settings.zonesOn).filter(zonesShown))).catch(() => {});
+  }
+  function loadZoneChoice() {
+    const p = zonePrefs();
+    if (!p) return;
+    Promise.resolve(p.load()).then((list) => {
+      if (!Array.isArray(list)) { if (Object.keys(settings.zonesOn).some(zonesShown)) saveZoneChoice(); return; }
+      settings.zonesOn = {};
+      for (const sym of list) if (typeof sym === "string") settings.zonesOn[sym] = true;
+      saveJsonStorage(STORAGE_KEYS.settings, settings);
+      applyAppearance();
+    }).catch(() => {});
+  }
   // Only whole multiples of a 15-minute candle are allowed, so every pull lands on a candle close.
   if (![900, 1800, 3600].includes(settings.refreshSec)) settings.refreshSec = MIN_REFRESH_SEC;
   if (!LIVE_CHOICES.includes(settings.liveSec)) settings.liveSec = 60;
@@ -3971,6 +3989,7 @@
         if (zonesShown(sym)) delete settings.zonesOn[sym];
         else settings.zonesOn[sym] = true;
         saveJsonStorage(STORAGE_KEYS.settings, settings);
+        saveZoneChoice();
         applyAppearance();
       });
       // The invert icon turns every chart upside down on black (one switch for the page, as on Combined).
@@ -5755,6 +5774,7 @@
       sync();
     })();
   applyAppearance();
+  loadZoneChoice();
   applyView();
   initControls();
   renderAlertLog();

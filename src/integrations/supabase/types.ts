@@ -380,6 +380,28 @@ export type Database = {
         }
         Relationships: []
       }
+      zone_prefs: {
+        Row: {
+          combined: string[] | null
+          focused: string[] | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          combined?: string[] | null
+          focused?: string[] | null
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          combined?: string[] | null
+          focused?: string[] | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       elly_track_days: {
