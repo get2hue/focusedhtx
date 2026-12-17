@@ -133,7 +133,8 @@ svg[role="img"].border-chart-frame,
   box-shadow: var(--elly-chart-shadow);
 }
 
-.elly-timeframe-box {
+.elly-timeframe-box,
+section[data-lane] {
   box-shadow: var(--elly-chart-shadow);
 }
 .elly-timeframe-box :is(svg[role="img"], span[role="img"]).bg-chart-surface {
