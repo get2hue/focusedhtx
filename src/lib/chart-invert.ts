@@ -12,9 +12,9 @@ export const INVERT_CANDLE = { up: "stroke-[#f6465d] fill-[#f6465d]", down: "str
  * Candles are solid red and green; their border and wick come from `invertEdge`. */
 export const INVERT_LINES = { "--ema-13": "oklch(0.9 0.17 85)", "--ema-48": "oklch(0.84 0.19 316)", "--ema-200": "oklch(0.82 0.18 35)", "--ema-8": "oklch(0.78 0.16 250)", "--ema-21": "oklch(0.84 0.19 305)", "--vwap": "oklch(0.86 0.19 350)" } as CSSProperties;
 
-/** The inverted candle's one-pixel border and wick: a lighter shade of its own red or green (the user's choice).
+/** The inverted candle's one-pixel border and wick: a slightly deepened light shade of its own red or green.
  * Spread on the candle's group; the chart's edge rects read `--candle-edge`. */
-export const invertEdge = (up: boolean) => ({ "--candle-edge": up ? "#ff9aa6" : "#7ff0c0" }) as CSSProperties;
+export const invertEdge = (up: boolean) => ({ "--candle-edge": up ? "#f27a88" : "#4edda6" }) as CSSProperties;
 
 const subs = new Map<string, Set<() => void>>();
 const cache = new Map<string, boolean>();
