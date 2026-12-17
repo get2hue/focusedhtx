@@ -226,6 +226,50 @@ export type Database = {
         }
         Relationships: []
       }
+      sketch_patterns: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          points: NonNullable<Json>
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          points: NonNullable<Json>
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          points?: NonNullable<Json>
+          user_id?: string
+        }
+        Relationships: []
+      }
+      sketch_price_cache: {
+        Row: {
+          cache_key: string
+          candles: NonNullable<Json>
+          fetched_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cache_key: string
+          candles: NonNullable<Json>
+          fetched_at?: string
+        }
+        Update: {
+          cache_key?: string
+          candles?: NonNullable<Json>
+          fetched_at?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string

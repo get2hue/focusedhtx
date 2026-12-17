@@ -29,6 +29,13 @@
       "when": 1797462831789,
       "tag": "0003_session_review_log",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797479945707,
+      "tag": "0004_sketch_patterns_and_price_cache",
+      "breakpoints": true
     }
   ]
 }

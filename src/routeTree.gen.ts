@@ -19,6 +19,7 @@ import { Route as AuthenticatedFoelydpotRouteImport } from './routes/_authentica
 import { Route as AuthenticatedMattyRouteImport } from './routes/_authenticated/matty'
 import { Route as AuthenticatedPotterRouteImport } from './routes/_authenticated/potter'
 import { Route as AuthenticatedReviewRouteImport } from './routes/_authenticated/review'
+import { Route as AuthenticatedSketchRouteImport } from './routes/_authenticated/sketch'
 import { Route as ApiPublicDayrangesRouteImport } from './routes/api/public/dayranges'
 import { Route as ApiPublicGappersRouteImport } from './routes/api/public/gappers'
 import { Route as ApiPublicYahooRouteImport } from './routes/api/public/yahoo'
@@ -72,6 +73,11 @@ const AuthenticatedReviewRoute = AuthenticatedReviewRouteImport.update({
   path: '/review',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedSketchRoute = AuthenticatedSketchRouteImport.update({
+  id: '/sketch',
+  path: '/sketch',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const ApiPublicDayrangesRoute = ApiPublicDayrangesRouteImport.update({
   id: '/api/public/dayranges',
   path: '/api/public/dayranges',
@@ -98,6 +104,7 @@ export interface FileRoutesByFullPath {
   '/matty': typeof AuthenticatedMattyRoute
   '/potter': typeof AuthenticatedPotterRoute
   '/review': typeof AuthenticatedReviewRoute
+  '/sketch': typeof AuthenticatedSketchRoute
   '/api/public/dayranges': typeof ApiPublicDayrangesRoute
   '/api/public/gappers': typeof ApiPublicGappersRoute
   '/api/public/yahoo': typeof ApiPublicYahooRoute
@@ -111,6 +118,7 @@ export interface FileRoutesByTo {
   '/matty': typeof AuthenticatedMattyRoute
   '/potter': typeof AuthenticatedPotterRoute
   '/review': typeof AuthenticatedReviewRoute
+  '/sketch': typeof AuthenticatedSketchRoute
   '/': typeof AuthenticatedIndexRoute
   '/api/public/dayranges': typeof ApiPublicDayrangesRoute
   '/api/public/gappers': typeof ApiPublicGappersRoute
@@ -127,6 +135,7 @@ export interface FileRoutesById {
   '/_authenticated/matty': typeof AuthenticatedMattyRoute
   '/_authenticated/potter': typeof AuthenticatedPotterRoute
   '/_authenticated/review': typeof AuthenticatedReviewRoute
+  '/_authenticated/sketch': typeof AuthenticatedSketchRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/api/public/dayranges': typeof ApiPublicDayrangesRoute
   '/api/public/gappers': typeof ApiPublicGappersRoute
@@ -144,6 +153,7 @@ export interface FileRouteTypes {
     | '/matty'
     | '/potter'
     | '/review'
+    | '/sketch'
     | '/api/public/dayranges'
     | '/api/public/gappers'
     | '/api/public/yahoo'
@@ -157,6 +167,7 @@ export interface FileRouteTypes {
     | '/matty'
     | '/potter'
     | '/review'
+    | '/sketch'
     | '/'
     | '/api/public/dayranges'
     | '/api/public/gappers'
@@ -172,6 +183,7 @@ export interface FileRouteTypes {
     | '/_authenticated/matty'
     | '/_authenticated/potter'
     | '/_authenticated/review'
+    | '/_authenticated/sketch'
     | '/_authenticated/'
     | '/api/public/dayranges'
     | '/api/public/gappers'
@@ -258,6 +270,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedReviewRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/sketch': {
+      id: '/_authenticated/sketch'
+      path: '/sketch'
+      fullPath: '/sketch'
+      preLoaderRoute: typeof AuthenticatedSketchRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/api/public/dayranges': {
       id: '/api/public/dayranges'
       path: '/api/public/dayranges'
@@ -290,6 +309,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedMattyRoute: typeof AuthenticatedMattyRoute
   AuthenticatedPotterRoute: typeof AuthenticatedPotterRoute
   AuthenticatedReviewRoute: typeof AuthenticatedReviewRoute
+  AuthenticatedSketchRoute: typeof AuthenticatedSketchRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
 }
 
@@ -301,6 +321,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedMattyRoute: AuthenticatedMattyRoute,
   AuthenticatedPotterRoute: AuthenticatedPotterRoute,
   AuthenticatedReviewRoute: AuthenticatedReviewRoute,
+  AuthenticatedSketchRoute: AuthenticatedSketchRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
 }
 

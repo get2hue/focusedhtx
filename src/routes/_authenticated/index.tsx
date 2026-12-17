@@ -20,7 +20,7 @@ function readEntries(list: unknown): Observed[] {
 }
 
 /** Pages the dashboard's own page picker may open. */
-const PAGE_PATHS = { calculator: "/calculator", ellyd: "/ellyd", potter: "/potter", matty: "/matty", foelydpot: "/foelydpot", review: "/review", account: "/account" } as const;
+const PAGE_PATHS = { calculator: "/calculator", ellyd: "/ellyd", potter: "/potter", matty: "/matty", sketch: "/sketch", foelydpot: "/foelydpot", review: "/review", account: "/account" } as const;
 const isPage = (v: unknown): v is keyof typeof PAGE_PATHS => typeof v === "string" && Object.hasOwn(PAGE_PATHS, v);
 
 const TITLE = "Focused Live Dashboard — SPY · QQQ · IWM";

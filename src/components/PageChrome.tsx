@@ -12,6 +12,7 @@ const PAGES = [
   { value: "foelydpot", label: "Combined", to: "/foelydpot" },
   { value: "potter", label: "Potter", to: "/potter" },
   { value: "matty", label: "Matty", to: "/matty" },
+  { value: "sketch", label: "Sketch", to: "/sketch" },
   { value: "review", label: "Review", to: "/review" },
   { value: "account", label: "Account", to: "/account" },
   { value: "calculator", label: "Calculator", to: "/calculator" },

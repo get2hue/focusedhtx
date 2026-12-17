@@ -306,3 +306,7 @@
 - [x] Matty: the page shows stocks that have already moved a lot — find setups before the move; fix the logic and verify cheaply.
 
 - [x] Matty: add Monthly alongside Weekly, Daily and 4H, including levels, setups and timeframe selection.
+
+## Dec 17 03:55
+- [x] Sketch page (copy of Chart Pattern Matcher) under Matty: drawing tools, 12 presets, 311-stock Yahoo scans, saved patterns, historical results, light and dark.
+- [x] Sketch uses the same styling as the Focused page.
