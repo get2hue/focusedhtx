@@ -36,7 +36,7 @@ export const Route = createFileRoute("/_authenticated/foelydpot")({
   component: TrioPage,
 });
 
-const WATCH_KEY = "foelydpot.watch", PICK_KEY = "foelydpot.picked", SIZE_KEY = "foelydpot.sizes", OPEN_KEY = "foelydpot.open", TAB_KEY = "foelydpot.tab", ZONES_KEY = "foelydpot.zonesOn", MIRROR_KEY = "foelydpot.mirror", BG_KEY = "foelydpot.chartBg", CROSS_KEY = "foelydpot.cross", FAV_KEY = "foelydpot.favs", INVERT_KEY = "foelydpot.invert", DRAW_KEY = "foelydpot.drawings", DRAW_COLOR_KEY = "foelydpot.drawColor";
+const WATCH_KEY = "foelydpot.watch", PICK_KEY = "foelydpot.picked", SIZE_KEY = "foelydpot.sizes", OPEN_KEY = "foelydpot.open", TAB_KEY = "foelydpot.tab", ZONES_KEY = "foelydpot.zonesOn", BG_KEY = "foelydpot.chartBg", CROSS_KEY = "foelydpot.cross", FAV_KEY = "foelydpot.favs", INVERT_KEY = "foelydpot.invert", DRAW_KEY = "foelydpot.drawings", DRAW_COLOR_KEY = "foelydpot.drawColor";
 /** Inverted charts are drawn on the picker's black. */
 const INVERT_BG: ChartBgId = "slate";
 const PANELS: { panel: Panel; name: string }[] = [{ panel: "focused", name: "Focused" }, { panel: "elly", name: "EllyD" }, { panel: "potter", name: "Potter" }];
@@ -104,7 +104,7 @@ function TrioPage() {
   // The mouse icon by the bulb: one switch for the page, marking the mouse's spot on a ticker's other charts.
   const [crossOn, setCrossOn] = useState(false);
   const flipCross = useCallback(() => setCrossOn((on) => !on), []);
-  // The mirror switch on a ticker's line: its charts again underneath, the other way up (the inverse beside the original).
+  // Mirrors start off on every visit; switches only change this visit, never a saved preference.
   const [mirror, setMirror] = useState<string[]>([]);
   const flipMirror = useCallback((name: string) => setMirror((on) => (on.includes(name) ? on.filter((s) => s !== name) : [...on, name])), []);
   // The invert icon: every chart upside down on black, candle colours swapped.
@@ -142,7 +142,6 @@ function TrioPage() {
     if (keep.length) setOpen(keep);
     // Kept whole, also for tickers off this device's list: the choice is shared with the account.
     setZonesOn(combinedZonesOff(read(ZONES_KEY)));
-    setMirror(names(read(MIRROR_KEY)).filter((s) => use.includes(s)));
     const wasBg = read(BG_KEY);
     if (isChartBg(wasBg)) setChartBg(wasBg);
     const wasTab = read(TAB_KEY);
@@ -156,7 +155,7 @@ function TrioPage() {
     setFavs(names(read(FAV_KEY)).filter((s) => use.includes(s)));
     setReady(true);
   }, []);
-  useEffect(() => { if (ready) { save(WATCH_KEY, list); save(PICK_KEY, picked); save(SIZE_KEY, sizes); save(OPEN_KEY, open); save(TAB_KEY, tab); save(ZONES_KEY, [COMBINED_ZONES_DEFAULT, ...zonesOn]); save(MIRROR_KEY, mirror); save(BG_KEY, chartBg); save(CROSS_KEY, crossOn); save(FAV_KEY, favs); save(INVERT_KEY, invert); save(DRAW_KEY, draws); save(DRAW_COLOR_KEY, drawColor); } }, [ready, list, picked, sizes, open, tab, zonesOn, mirror, chartBg, crossOn, favs, invert, draws, drawColor]);
+  useEffect(() => { if (ready) { save(WATCH_KEY, list); save(PICK_KEY, picked); save(SIZE_KEY, sizes); save(OPEN_KEY, open); save(TAB_KEY, tab); save(ZONES_KEY, [COMBINED_ZONES_DEFAULT, ...zonesOn]); save(BG_KEY, chartBg); save(CROSS_KEY, crossOn); save(FAV_KEY, favs); save(INVERT_KEY, invert); save(DRAW_KEY, draws); save(DRAW_COLOR_KEY, drawColor); } }, [ready, list, picked, sizes, open, tab, zonesOn, chartBg, crossOn, favs, invert, draws, drawColor]);
 
   const add = () => {
     const name = draft.trim().toUpperCase();
