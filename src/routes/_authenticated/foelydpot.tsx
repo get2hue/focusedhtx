@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Star, X } from "lucide-react";
+import { FlipVertical2, Star, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { crossStore, DRAW_COLORS, isDrawing, MAX_DRAWINGS, type Drawing, type DrawTool } from "@/lib/chart-cross";
 import { DEFAULT_CHART_BG, isChartBg, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
@@ -36,7 +36,7 @@ export const Route = createFileRoute("/_authenticated/foelydpot")({
   component: TrioPage,
 });
 
-const WATCH_KEY = "foelydpot.watch", PICK_KEY = "foelydpot.picked", SIZE_KEY = "foelydpot.sizes", OPEN_KEY = "foelydpot.open", TAB_KEY = "foelydpot.tab", ZONES_KEY = "foelydpot.zonesOn", BG_KEY = "foelydpot.chartBg", CROSS_KEY = "foelydpot.cross", FAV_KEY = "foelydpot.favs", INVERT_KEY = "foelydpot.invert", DRAW_KEY = "foelydpot.drawings", DRAW_COLOR_KEY = "foelydpot.drawColor";
+const WATCH_KEY = "foelydpot.watch", PICK_KEY = "foelydpot.picked", SIZE_KEY = "foelydpot.sizes", OPEN_KEY = "foelydpot.open", TAB_KEY = "foelydpot.tab", ZONES_KEY = "foelydpot.zonesOn", MIRROR_KEY = "foelydpot.mirror", BG_KEY = "foelydpot.chartBg", CROSS_KEY = "foelydpot.cross", FAV_KEY = "foelydpot.favs", INVERT_KEY = "foelydpot.invert", DRAW_KEY = "foelydpot.drawings", DRAW_COLOR_KEY = "foelydpot.drawColor";
 /** Inverted charts are drawn on the picker's black. */
 const INVERT_BG: ChartBgId = "slate";
 const PANELS: { panel: Panel; name: string }[] = [{ panel: "focused", name: "Focused" }, { panel: "elly", name: "EllyD" }, { panel: "potter", name: "Potter" }];
@@ -104,6 +104,9 @@ function TrioPage() {
   // The mouse icon by the bulb: one switch for the page, marking the mouse's spot on a ticker's other charts.
   const [crossOn, setCrossOn] = useState(false);
   const flipCross = useCallback(() => setCrossOn((on) => !on), []);
+  // The mirror switch on a ticker's line: its charts again underneath, the other way up (the inverse beside the original).
+  const [mirror, setMirror] = useState<string[]>([]);
+  const flipMirror = useCallback((name: string) => setMirror((on) => (on.includes(name) ? on.filter((s) => s !== name) : [...on, name])), []);
   // The invert icon: every chart upside down on black, candle colours swapped.
   const [invert, setInvert] = useState(false);
   const flipInvert = useCallback(() => setInvert((on) => !on), []);
@@ -139,6 +142,7 @@ function TrioPage() {
     if (keep.length) setOpen(keep);
     // Kept whole, also for tickers off this device's list: the choice is shared with the account.
     setZonesOn(names(read(ZONES_KEY)));
+    setMirror(names(read(MIRROR_KEY)).filter((s) => use.includes(s)));
     const wasBg = read(BG_KEY);
     if (isChartBg(wasBg)) setChartBg(wasBg);
     const wasTab = read(TAB_KEY);
@@ -152,7 +156,7 @@ function TrioPage() {
     setFavs(names(read(FAV_KEY)).filter((s) => use.includes(s)));
     setReady(true);
   }, []);
-  useEffect(() => { if (ready) { save(WATCH_KEY, list); save(PICK_KEY, picked); save(SIZE_KEY, sizes); save(OPEN_KEY, open); save(TAB_KEY, tab); save(ZONES_KEY, zonesOn); save(BG_KEY, chartBg); save(CROSS_KEY, crossOn); save(FAV_KEY, favs); save(INVERT_KEY, invert); save(DRAW_KEY, draws); save(DRAW_COLOR_KEY, drawColor); } }, [ready, list, picked, sizes, open, tab, zonesOn, chartBg, crossOn, favs, invert, draws, drawColor]);
+  useEffect(() => { if (ready) { save(WATCH_KEY, list); save(PICK_KEY, picked); save(SIZE_KEY, sizes); save(OPEN_KEY, open); save(TAB_KEY, tab); save(ZONES_KEY, zonesOn); save(MIRROR_KEY, mirror); save(BG_KEY, chartBg); save(CROSS_KEY, crossOn); save(FAV_KEY, favs); save(INVERT_KEY, invert); save(DRAW_KEY, draws); save(DRAW_COLOR_KEY, drawColor); } }, [ready, list, picked, sizes, open, tab, zonesOn, mirror, chartBg, crossOn, favs, invert, draws, drawColor]);
 
   const add = () => {
     const name = draft.trim().toUpperCase();
@@ -241,7 +245,7 @@ function TrioPage() {
           {PANELS.map(({ panel, name }) => <button key={panel} type="button" role="tab" aria-selected={tab === panel} onClick={() => setTab(panel)} className={`rounded-full py-2 text-[14px] font-bold ${tab === panel ? "bg-brand text-on-brand" : "bg-muted text-muted-foreground"}`}>{name}</button>)}
         </div>
 
-        {shown.map((s) => <TickerRow key={s} symbol={s} dark={dark} sizes={sizes} visible={visible} height={phone ? PHONE_H : CHART_H[visible.length] ?? 520} onClose={phone || visible.length < 2 ? undefined : flip} zonesOn={zonesOn.includes(s)} onZones={flipZones} bg={invert ? INVERT_BG : chartBg} onBg={setChartBg} crossOn={crossOn} onCross={flipCross} invert={invert} onInvert={flipInvert} tool={tool} onTool={setTool} drawColor={drawColor} onDrawColor={setDrawColor} drawings={draws[s] ?? NO_DRAWINGS} onDraws={editDraws} pickedDraw={pickedDraw} onPickDraw={setPickedDraw} onRead={onRead} onSize={setSize} onNotice={setNotice} onFeed={onFeed} />)}
+        {shown.map((s) => <TickerRow key={s} symbol={s} dark={dark} sizes={sizes} visible={visible} height={phone ? PHONE_H : CHART_H[visible.length] ?? 520} onClose={phone || visible.length < 2 ? undefined : flip} zonesOn={zonesOn.includes(s)} onZones={flipZones} mirror={mirror.includes(s)} onMirror={flipMirror} bg={invert ? INVERT_BG : chartBg} mirrorBg={invert ? chartBg : INVERT_BG} onBg={setChartBg} crossOn={crossOn} onCross={flipCross} invert={invert} onInvert={flipInvert} tool={tool} onTool={setTool} drawColor={drawColor} onDrawColor={setDrawColor} drawings={draws[s] ?? NO_DRAWINGS} onDraws={editDraws} pickedDraw={pickedDraw} onPickDraw={setPickedDraw} onRead={onRead} onSize={setSize} onNotice={setNotice} onFeed={onFeed} />)}
       </main>
       <BackToTop />
     </div>
@@ -249,13 +253,12 @@ function TrioPage() {
 }
 
 /** One ticker's line: its three charts, fed by its own prices. */
-function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZones, bg, onBg, crossOn, onCross, invert, onInvert, tool, onTool, drawColor, onDrawColor, drawings, onDraws, pickedDraw, onPickDraw, onRead, onSize: setSize, onNotice: setNotice, onFeed }: { symbol: string; dark: boolean; /** This line's own zones switch. */ zonesOn: boolean; onZones: (symbol: string) => void; /** The bulb's chart background, one for every chart. */ bg: ChartBgId; onBg: (id: ChartBgId) => void; /** The page's shared-pointer switch. */ crossOn: boolean; onCross: () => void; /** The page's invert switch. */ invert: boolean; onInvert: () => void; /** Drawing: the tool in hand, its colour and this ticker's drawings. */ tool: DrawTool | null; onTool: (tool: DrawTool | null) => void; drawColor: string; onDrawColor: (color: string) => void; drawings: Drawing[]; onDraws: (symbol: string, edit: (now: Drawing[]) => Drawing[]) => void; pickedDraw: string | null; onPickDraw: (id: string | null) => void; onRead: (symbol: string, read: RowRead | null) => void; sizes: Sizes; /** Charts drawn on this line, in page order. */ visible: Panel[]; height: number; onClose: ((panel: Panel) => void) | undefined; onSize: (panel: Panel, m: number) => void; onNotice: (text: string) => void; onFeed: (symbol: string, t: number, at: number) => void }) {
+function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZones, mirror, onMirror, bg: topBg, mirrorBg, onBg, crossOn, onCross, invert, onInvert, tool, onTool, drawColor, onDrawColor, drawings, onDraws, pickedDraw, onPickDraw, onRead, onSize: setSize, onNotice: setNotice, onFeed }: { symbol: string; dark: boolean; /** This line's own zones switch. */ zonesOn: boolean; onZones: (symbol: string) => void; /** The mirror switch: the same charts again underneath, the other way up, on `mirrorBg`. */ mirror: boolean; onMirror: (symbol: string) => void; mirrorBg: ChartBgId; /** The bulb's chart background, one for every chart. */ bg: ChartBgId; onBg: (id: ChartBgId) => void; /** The page's shared-pointer switch. */ crossOn: boolean; onCross: () => void; /** The page's invert switch. */ invert: boolean; onInvert: () => void; /** Drawing: the tool in hand, its colour and this ticker's drawings. */ tool: DrawTool | null; onTool: (tool: DrawTool | null) => void; drawColor: string; onDrawColor: (color: string) => void; drawings: Drawing[]; onDraws: (symbol: string, edit: (now: Drawing[]) => Drawing[]) => void; pickedDraw: string | null; onPickDraw: (id: string | null) => void; onRead: (symbol: string, read: RowRead | null) => void; sizes: Sizes; /** Charts drawn on this line, in page order. */ visible: Panel[]; height: number; onClose: ((panel: Panel) => void) | undefined; onSize: (panel: Panel, m: number) => void; onNotice: (text: string) => void; onFeed: (symbol: string, t: number, at: number) => void }) {
   const [mine, setFeed] = useState<Feed | null>(null);
   // This ticker's shared pointer: the mouse on one of its charts is marked on its others.
   const pointer = useMemo(crossStore, []);
   useEffect(() => { if (!crossOn) pointer.set(null); }, [crossOn, pointer]);
   const cross = (id: Panel) => ({ on: crossOn, onToggle: onCross, store: pointer, id });
-  const flipped = { on: invert, onToggle: onInvert };
   const draw = {
     tool, onTool, items: drawings, picked: pickedDraw, onPick: onPickDraw,
     // The colour row sets the next drawing's colour, and recolours the picked drawing when it is this ticker's.
@@ -346,12 +349,20 @@ function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZ
         <h2 className="text-xl font-bold tracking-tight">{symbol} <span className="tabular-nums text-muted-foreground">{money(focused?.price ?? potter?.price)}</span>{day?.pct != null && <span className="ml-2 text-[15px] tabular-nums">{change(day.pct)}</span>}</h2>
         {agree.text && <p data-testid="agree" data-tone={agree.tone} title="Counts which way each open chart leans; it adds no signal of its own" className={`rounded-full px-2.5 py-0.5 text-[13px] font-bold ${AGREE_TONE[agree.tone]}`}>{agree.text}</p>}
         {focused?.price != null && <BreakBars price={focused.price} levels={focused.levels} />}
+        <button type="button" role="switch" aria-checked={mirror} aria-label={`Mirror the ${symbol} charts`} title={mirror ? "Close the mirrored charts" : "Open the same charts underneath, the other way up"} onClick={() => onMirror(symbol)} className="-mr-1 ml-auto flex shrink-0 items-center gap-1.5 rounded-full py-1 pl-2 text-[13px] font-bold text-muted-foreground hover:text-foreground">
+          <FlipVertical2 className="size-[15px]" aria-hidden />Mirror
+          <span aria-hidden className={`relative block h-5 w-9 rounded-full border transition-colors ${mirror ? "border-brand bg-brand" : "border-border bg-muted"}`}><span className={`absolute top-1/2 block size-3.5 -translate-y-1/2 rounded-full transition-[left] ${mirror ? "left-[18px] bg-on-brand" : "left-0.5 bg-muted-foreground"}`} /></span>
+        </button>
       </div>
-        <div className={`grid gap-3 ${COLS[visible.length] ?? ""}`}>
+      {(mirror ? [false, true] : [false]).map((under) => {
+        // The mirrored set is the top set the other way up: inverted when the page is upright, upright when it is inverted.
+        const bg = under ? mirrorBg : topBg, flipped = under ? { on: !invert, onToggle: () => onMirror(symbol) } : { on: invert, onToggle: onInvert }, tag = under ? " mirror" : "";
+        return (
+        <div key={under ? "mirror" : "top"} data-mirror={under || undefined} className={`grid gap-3 ${COLS[visible.length] ?? ""}`}>
           {sees("focused") && <ChartCard name="Focused" panel="focused" size={sizes.focused} onSize={setSize} onClose={onClose}
             read={focused?.price != null ? [side(focused.price, focused.emas[0]?.at(-1) ?? null, "13 EMA"), side(focused.price, focused.levels.PDH, "PDH"), side(focused.price, focused.levels.PDL, "PDL")].filter(Boolean).join(" · ") : waiting}
             legend={<><span><span className="text-ema-13">▬</span> 13</span><span><span className="text-ema-48">▬</span> 48</span><span><span className="text-ema-200">▬</span> 200</span><span><span className="text-short">━</span> PM</span><span><span className="text-ema-48">━</span> PD</span><span><span className="text-zone-edge">▁</span> zones</span></>}>
-            <TrioChart priceNumbers room="full" height={height} name={`${symbol} Focused`} viewKey={symbol} timeframe={sizes.focused} title={`${symbol} Focused ${sizes.focused}-minute candles with the 13, 48 and 200 EMA and PDH, PDL, PMH, PML`} empty={waiting || "No session candles yet."}
+            <TrioChart priceNumbers room="full" height={height} name={`${symbol} Focused${tag}`} viewKey={symbol} timeframe={sizes.focused} title={`${symbol} Focused ${sizes.focused}-minute candles with the 13, 48 and 200 EMA and PDH, PDL, PMH, PML`} empty={waiting || "No session candles yet."}
               bars={focused?.bars ?? []} outline={outlinedCandles(dark, bg)} zonesOn={zonesOn} onZones={() => onZones(symbol)} bg={bg} onBg={onBg} cross={cross("focused")} invert={flipped} draw={draw}
               zones={focused?.zones.map((z) => ({ t: z.t, top: z.top, bottom: z.bottom, edge: z.kind === "R" ? "top" as const : "bottom" as const, tone: z.wasBroken ? "broken" as const : z.kind === "R" ? "res" as const : "sup" as const })) ?? []}
               lines={focused ? [{ key: "200", values: focused.emas[2] ?? [], cls: "stroke-ema-200" }, { key: "48", values: focused.emas[1] ?? [], cls: "stroke-ema-48" }, { key: "13", values: focused.emas[0] ?? [], cls: "stroke-ema-13", width: 2 }] : []}
@@ -361,7 +372,7 @@ function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZ
           {showElly && <ChartCard name="EllyD" panel="elly" size={sizes.elly} onSize={setSize} onClose={onClose}
             read={ellyRead}
             legend={<><span><span className="text-ema-8">▬</span> 8</span><span><span className="text-ema-21">▬</span> 21</span><span><span className="text-vwap">┅</span> VWAP</span><span><span className="text-short">━</span> PMH</span><span><span className="text-short">━</span> PML</span><span><span className="text-ema-21">━</span> PD</span></>}>
-            <TrioChart priceNumbers room="full" height={height} name={`${symbol} EllyD`} viewKey={symbol} timeframe={sizes.elly} title={`${symbol} EllyD ${sizes.elly}-minute candles with the 8 EMA, the 21 EMA, VWAP, PDH, PDL, PMH, PML and the day's entries`} empty={waiting || "No session candles yet."}
+            <TrioChart priceNumbers room="full" height={height} name={`${symbol} EllyD${tag}`} viewKey={symbol} timeframe={sizes.elly} title={`${symbol} EllyD ${sizes.elly}-minute candles with the 8 EMA, the 21 EMA, VWAP, PDH, PDL, PMH, PML and the day's entries`} empty={waiting || "No session candles yet."}
               bars={elly?.bars ?? []} outline={outlinedCandles(dark, bg)} bg={bg} onBg={onBg} cross={cross("elly")} invert={flipped} draw={draw}
               lines={elly ? [{ key: "vwap", values: elly.vwap, cls: "stroke-vwap", dash: "7 5" }, { key: "21", values: elly.e21, cls: "stroke-ema-21" }, { key: "8", values: elly.e8, cls: "stroke-ema-8", width: 2 }] : []}
               levels={elly ? [...levelLines(elly.a.levels, ["stroke-short fill-short", "stroke-short fill-short"], "stroke-ema-21 fill-ema-21"), ...(elly.a.plan ? [{ p: elly.a.plan.stop, label: "Stop", cls: "stroke-short fill-short", dash: "6 4" }] : [])] : []}
@@ -371,12 +382,14 @@ function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZ
           {showPotter && <ChartCard name="Potter" panel="potter" ext size={sizes.potter} onSize={setSize} onClose={onClose}
             read={potterRead}
             legend={<><span>▭ box</span><span>┅ CB</span><span><span className="text-brand">●</span> bounce</span><span><span className="text-brand">━</span> trigger</span><span><span className="text-short">━</span> stop</span><span><span className="text-long">━</span> target</span></>}>
-            <TrioChart priceNumbers height={height} name={`${symbol} Potter`} viewKey={symbol} timeframe={sizes.potter} title={`${symbol} Potter ${sizeWord(sizes.potter)} candles with the box, cost basis, bounces, trigger, stop and targets`} empty={potterWait || "Not enough candles for a box yet."}
+            <TrioChart priceNumbers height={height} name={`${symbol} Potter${tag}`} viewKey={symbol} timeframe={sizes.potter} title={`${symbol} Potter ${sizeWord(sizes.potter)} candles with the box, cost basis, bounces, trigger, stop and targets`} empty={potterWait || "Not enough candles for a box yet."}
               bars={shown} outline={outlinedCandles(dark, bg)} bg={bg} onBg={onBg} cross={cross("potter")} invert={flipped} draw={draw}
               box={box && potter ? { toI: box.phase === "in" ? undefined : box.endI - potter.from, fromI: box.startI - potter.from, top: box.top, floor: box.floor, cb: box.cb, contacts: box.contacts.map((c) => ({ ...c, i: c.i - potter.from })), space: sig?.spaceEnd != null ? { a: sig.spaceEnd, b: sig.spaceSide === "above" ? box.top : box.floor } : undefined } : undefined}
               levels={sig ? [{ p: sig.trigger, label: "Trig", cls: "stroke-brand fill-brand", dash: "2 3" }, { p: sig.stop, label: "Stop", cls: "stroke-short fill-short", dash: "2 3" }, ...sig.targets.slice(0, 2).map((t, i) => ({ p: t.price, label: i ? "Final" : "TP1", cls: "stroke-long fill-long", dash: "2 3" }))] : []} />
           </ChartCard>}
         </div>
+        );
+      })}
     </section>
   );
 }
