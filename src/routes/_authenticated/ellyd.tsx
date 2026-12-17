@@ -1629,7 +1629,7 @@ function LevelsChart({ a, extra, dark, bg: pickedBg, onBg }: { a: Analysis; extr
     window.addEventListener("resize", fit);
     return () => { ro.disconnect(); window.removeEventListener("resize", fit); };
   }, []);
-  const H = W < 640 ? 440 : 600, padR = 36, padY = 22, padL = W < 640 ? 10 : 20;
+  const H = W < 640 ? 520 : 720, padR = 36, padY = 16, padL = W < 640 ? 10 : 16;
   const bars = a.candles;
   // The chart starts locked on the whole day; unlocking allows zoom and pan inside today's candles only.
   const [zoomOn, setZoomOn] = useState(false);
@@ -1647,8 +1647,8 @@ function LevelsChart({ a, extra, dark, bg: pickedBg, onBg }: { a: Analysis; extr
     ...(a.plan ? [{ p: a.plan.stop, label: "Stop", cls: "stroke-short fill-short", dash: "6 4" }] : []),
   ].filter((l): l is { p: number; label: string; cls: string; dash: string } => l.p != null);
   // Candles share the full width: wide early in the day, narrowing as the session fills in.
-  // Zoomed out a little (the user's request): empty room on the right, and above and below the candles.
-  const slots = Math.max(20, Math.ceil(bars.length * 1.30) + 1);
+  // Use the chart width for the whole session, with just one spare candle slot.
+  const slots = Math.max(12, bars.length + 1);
   const def: ChartView = { startIndex: 0, endIndex: slots - 1 };
   const view = zoom ? followView(zoom.vp, zoom.def, def) : def;
   const zoomed = !isDefaultView(view, def);
@@ -1661,10 +1661,10 @@ function LevelsChart({ a, extra, dark, bg: pickedBg, onBg }: { a: Analysis; extr
   const reach = (hod - lod) * 0.2 || hod * 0.001 || 1;
   const near = lines.filter((l) => l.p <= hod + reach && l.p >= lod - reach);
   const all = [hod, lod, ...near.map((l) => l.p)];
-  const room = (Math.max(...all) - Math.min(...all)) * 0.20;
+  const room = (Math.max(...all) - Math.min(...all)) * 0.10;
   const [lo, hi] = stretchRange(Math.min(...all) - room, Math.max(...all) + room, stretch);
   const y = (p: number) => padY + invertY(invert, lo, hi, p) * (H - 2 * padY);
-  const step = (W - padR - padL) / (view.endIndex - view.startIndex + 1), body = Math.min(26, Math.max(3, step * 0.72));
+  const step = (W - padR - padL) / (view.endIndex - view.startIndex + 1), body = Math.min(18, Math.max(3, step * 0.56));
   // `padL` keeps the first candle off the box edge. Bodies are an odd number of pixels wide so the 1px wick sits dead centre.
   const half = Math.max(1, Math.round((body - 1) / 2));
   const x = (i: number) => padL + (i - view.startIndex + 0.5) * step;
