@@ -586,7 +586,7 @@ function BoxChart({ s, dark, bg: pickedBg, onBg }: { s: Signal; dark: boolean; b
   for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 12) labels[i]!.at = labels[i - 1]!.at + 12;
   return (
     <div className="grid min-w-0 gap-1.5">
-    <div ref={holder} className="min-w-0 overflow-hidden">
+    <div ref={holder} className="min-w-0">
       <svg data-inverted={invert || undefined} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface, ...(invert ? INVERT_LINES : null) }} className={`block rounded-md bg-chart-surface ${toneCls}`} role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with ${s.topTouches} bounces on the top and ${s.floorTouches} on the floor, cost basis, trigger, stop and targets${s.spaceEnd != null ? `; untouched empty space ${s.spaceSide} the box to ${price(s.spaceEnd)}` : ""}`}>
       {/* The untouched empty space beyond the wall: the destination, shaded from the wall to where the move began. */}
       {s.spaceEnd != null && (

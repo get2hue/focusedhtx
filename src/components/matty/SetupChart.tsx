@@ -52,7 +52,7 @@ export function SetupChart({ s, now, levels, dark, bg: pickedBg, onBg, height = 
   const ticks = [0, Math.floor(bars.length / 2), bars.length - 1];
   return (
     <figure className="grid min-w-0 gap-1.5">
-      <div ref={holder} className="min-w-0 overflow-hidden">
+      <div ref={holder} className="min-w-0">
         <svg data-testid="setup-chart" data-inverted={invert || undefined} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface, ...(invert ? INVERT_LINES : null) }} className={`block rounded-md bg-chart-surface ${toneCls}`} role="img" aria-label={`${s.ticker} ${TF_NAME[s.chartTf]} candles with the ${ZONE_WORD[s.setup].toLowerCase()}, the major levels, entry, stop and targets`}>
           {impFrom >= 0 && impTo >= impFrom && <>
             <rect data-mark="impulse" x={Math.round(impFrom * step)} y={0} width={Math.max(3, Math.round((impTo - impFrom + 1) * step))} height={H - padBottom} className="fill-brand/10" />

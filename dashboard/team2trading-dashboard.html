@@ -601,10 +601,10 @@
   .ticker-panel, .view-grid .ticker-panel { background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 16px; box-shadow: var(--card-shadow); }
   .view-grid .ticker-panel::before, .view-grid .ticker-panel::after { display: none; }
   .view-grid .charts-grid { --cg: 20px; gap: 20px var(--cg); }
-  /* The chart sits in a plain 1px black frame, no shadow (the user's choice); the bulb's colour fills only inside it. */
-  .chart-box { box-shadow: none; border: 1px solid #000; border-radius: 10px; background: var(--chart-bg); }
+  /* Match the shared soft chart glow; keep the bulb's colour inside the crisp frame. */
+  .chart-box { box-shadow: 0 2px 5px oklch(0.25 0.045 255 / 0.18), 0 8px 16px -4px oklch(0.25 0.045 255 / 0.24); border: 1px solid #000; border-radius: 10px; background: var(--chart-bg); }
   /* Dark look: the frame is white (the user's choice), around a chart that is black by default. */
-  :root[data-theme="dark"] .chart-box { border-color: #fff; }
+  :root[data-theme="dark"] .chart-box { border-color: #fff; box-shadow: 0 2px 5px oklch(0 0 0 / 0.35), 0 8px 16px -4px oklch(0 0 0 / 0.55), 0 0 10px oklch(0.65 0.045 255 / 0.10); }
   :root[data-theme="dark"] .bg-swatch { border-color: #fff; }
   .chart-box .chart-empty { background: var(--chart-bg); }
   :root[data-chart-tone="dark"] .chart-box { --text: #f4f6f9; --text-muted: #c0cad7; --overlay: #303b49; --pill-border: #718298; color: var(--text); }

@@ -126,6 +126,13 @@
   --elly-chart-shadow: 0 2px 5px oklch(0 0 0 / 0.35), 0 8px 16px -4px oklch(0 0 0 / 0.55), 0 0 10px oklch(0.65 0.045 255 / 0.10);
 }
 
+/* Glow only the chart rectangle, not its candles, labels or tool icons. */
+svg[role="img"]:has(rect[data-frame], rect[data-frame-outline]),
+svg[role="img"].border-chart-frame,
+:is(p, span[role="img"]).border-chart-frame.bg-chart-surface {
+  box-shadow: var(--elly-chart-shadow);
+}
+
 /* `.chart-tone-light` / `.chart-tone-dark` give one chart the other look's colours when its picked background needs them. */
 :root, .chart-tone-light {
   --candle-edge: oklch(0 0 0);

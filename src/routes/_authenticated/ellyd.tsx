@@ -1372,7 +1372,7 @@ function MoverLine({ symbol, points: pts, frame, trend, bg, tall = false }: { sy
   const word = trend === "UP" ? "bullish" : trend === "DOWN" ? "bearish" : "neither bullish nor bearish";
   const midY = Math.round(H / 2) + 0.5;
   return (
-    <span ref={holder} className={`relative block w-full min-w-0 overflow-hidden ${tall ? "h-40 sm:h-60" : "h-24 sm:h-28"}`}>
+    <span ref={holder} className={`relative block w-full min-w-0 ${tall ? "h-40 sm:h-60" : "h-24 sm:h-28"}`}>
       {pts.length < 2 ? <span style={surface} className={`absolute inset-0 block animate-pulse rounded-md bg-chart-surface ${toneCls} border border-chart-frame`} role="img" aria-label={`Loading ${symbol} ${name} chart`} /> : (
         <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface, position: "absolute" }} className={`block rounded-md bg-chart-surface ${toneCls}`} role="img" data-frame={frame} data-trend={trend} data-points={pts.length} aria-label={`${symbol} ${name} line chart, ${word}`}>
           <title>{symbol} {frame === "m15" ? "15-minute closes from the latest session's opening price" : frame === "h1" ? "hourly closes over about the last two weeks" : "4-hour closes over the last month"}, regular sessions only, ending at the newest price — {word}; dashed line is the range midpoint.</title>
