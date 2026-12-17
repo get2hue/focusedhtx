@@ -2414,6 +2414,7 @@
     return best;
   }
 
+  const VIEW_ROOM = { right: 0.15, price: 0.12 };
   function computeMetrics(candles, viewport, width, height) {
     // Small charts (the six-per-row view) are all candles: no price column, no time row.
     const small = width < 220;
@@ -2423,9 +2424,10 @@
     const plotTop = 0;
     const plotWidth = Math.max(small ? 40 : 80, width - axisWidth);
     const plotHeight = Math.max(small ? 60 : 120, height - timeAxisHeight);
-    const visibleBars = Math.max(8, viewport.endIndex - viewport.startIndex + 1);
+    // Zoomed out a little (the user's request): candles leave empty room on the right and above and below (`VIEW_ROOM`).
+    const visibleBars = Math.max(12, (viewport.endIndex - viewport.startIndex + 1) * (1 + VIEW_ROOM.right));
     const slotWidth = plotWidth / visibleBars;
-    const range = computeTightCandleRange(candles, viewport.startIndex, viewport.endIndex, 0.025);
+    const range = computeTightCandleRange(candles, viewport.startIndex, viewport.endIndex, VIEW_ROOM.price);
     return { plotLeft, plotTop, plotWidth, plotHeight, axisWidth, timeAxisHeight, range, slotWidth };
   }
 

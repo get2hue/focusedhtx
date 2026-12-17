@@ -50,6 +50,22 @@ describe("EllyD replay: the base day", () => {
   });
 });
 
+describe("EllyD replay: a pullback that turns just above the 8 EMA", () => {
+  // The run up, then a dip whose low stops short of the line, then higher lows (QQQ, Dec 17: called two hours late).
+  const dipTo = (dip: number): Step[] => [...BREAK_UP, 101.9, 102.0, 101.8, 101.6, dip, dip + 0.1, dip + 0.25, dip + 0.4, 102.3, 102.5];
+  it("fires on the first higher low once the wick came within the pullback zone, without touching the line", () => {
+    const r = run(dipTo(101.4), DEFAULT_SETTINGS), t = triggers(r.alerts);
+    expect(t).toHaveLength(1);
+    expect(t[0]!.plan).toMatchObject({ dir: "LONG", trigger: "E", entry: 101.65 });
+    // No candle up to the entry touched the 8 EMA.
+    const upTo = r.candles.filter((c) => c.t <= t[0]!.t && c.t >= at(14, 10, 0));
+    expect(Math.min(...upTo.map((c) => c.l - c.e8))).toBeGreaterThan(0.1);
+  });
+  it("gives no entry while the dip stays further from the line than the zone", () => {
+    expect(triggers(run(dipTo(101.45), DEFAULT_SETTINGS).alerts)).toHaveLength(0);
+  });
+});
+
 describe("EllyD replay rules", () => {
   it("1. never alerts between PMH and PML", () => {
     // A whole day chopping inside the premarket range, crossing the 8 EMA again and again.

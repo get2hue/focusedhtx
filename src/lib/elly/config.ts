@@ -10,7 +10,11 @@ export const ELLY_CONFIG = {
   /** Price this far (share of price) beyond the 8 EMA counts as "extended" before an EMA tap. */
   extendPct: 0.001,
   /** Price within this share of a broken level or the 8 EMA is "pulling back" (READY). */
-  readyPct: 0.0015,
+  readyPct: 0.0025,
+  /** An 8 EMA pullback counts as a tap once a wick comes within this share of price of the line (Dec 17: was a touch only;
+   *  QQQ's 10:40 pullback turned 0.09% above the line and the call came at 12:25. A five-session replay of 117 stocks:
+   *  first entries reaching Target 1 before the stop 39% to 42%, median entry ten minutes earlier). `readyPct` stays wider, so Get ready comes first. */
+  tapPct: 0.0015,
   /** A tap stays usable for this many 5-minute steps. */
   tapSteps: 3,
   /** Giant-wick veto: candle this many average ranges tall with a wick taking this share of it. */

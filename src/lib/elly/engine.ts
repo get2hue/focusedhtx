@@ -334,7 +334,9 @@ export function analyze({ symbol, fiveMin, daily, oneMin, index, settings: S, do
     // ---- entries: only on a pullback, never on the break candle (a break registers at its close) ----
     if (s && !pos && !justClosed && (state === "WATCH" || state === "READY") && cur.t !== lastTriggerCandle && min >= C.noEntryBefore) {
       const adverse = s > 0 ? b.l : b.h;
-      if (s * (adverse - ema8) > price * C.extendPct) { extended[s] = true; tap[s] = null; }
+      // The pullback zone: a wick that comes this close to the 8 EMA is the tap, it need not touch the line.
+      const zone = Math.max(tol, price * C.tapPct);
+      if (s * (adverse - ema8) > Math.max(price * C.extendPct, 2 * zone)) { extended[s] = true; tap[s] = null; }
       const tp = tap[s];
       if (tp && i - tp.last > C.tapSteps) tap[s] = null;
       let cand: { type: TriggerType; level: LevelName; entry: number } | null = null, veto = "";
@@ -353,9 +355,9 @@ export function analyze({ symbol, fiveMin, daily, oneMin, index, settings: S, do
         const lvl = names.slice().sort((x, y) => (breaks[y] ?? 0) - (breaks[x] ?? 0))[0]!;
         if (s > 0) {
           if (t0 && i > t0.first && b.l > t0.ext && price > ema8) cand = { type: "E", level: lvl, entry: price };
-        } else if (b.h >= ema8 - tol && price < ema8 && cur.h - Math.max(cur.o, price) >= C.rejectWickShare * (cur.h - cur.l)) cand = { type: "E", level: lvl, entry: price };
+        } else if (b.h >= ema8 - zone && price < ema8 && cur.h - Math.max(cur.o, price) >= C.rejectWickShare * (cur.h - cur.l)) cand = { type: "E", level: lvl, entry: price };
       }
-      if (s * (adverse - ema8) <= tol) { const t0 = tap[s]; tap[s] = t0 ? { ext: s > 0 ? Math.min(t0.ext, adverse) : Math.max(t0.ext, adverse), first: t0.first, last: i } : { ext: adverse, first: i, last: i }; }
+      if (s * (adverse - ema8) <= zone) { const t0 = tap[s]; tap[s] = t0 ? { ext: s > 0 ? Math.min(t0.ext, adverse) : Math.max(t0.ext, adverse), first: t0.first, last: i } : { ext: adverse, first: i, last: i }; }
       // 3M: open only, from the 1-minute feed.
       if (!cand) {
         const c3 = taps3.find((x) => x.s === s && x.t >= b.t && x.t < b.t + 300 && (S.levelSet !== "PD_ONLY" || x.level === (s > 0 ? "PDH" : "PDL")));
