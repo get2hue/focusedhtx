@@ -133,6 +133,13 @@ svg[role="img"].border-chart-frame,
   box-shadow: var(--elly-chart-shadow);
 }
 
+.elly-timeframe-box {
+  box-shadow: var(--elly-chart-shadow);
+}
+.elly-timeframe-box :is(svg[role="img"], span[role="img"]).bg-chart-surface {
+  box-shadow: none;
+}
+
 /* `.chart-tone-light` / `.chart-tone-dark` give one chart the other look's colours when its picked background needs them. */
 :root, .chart-tone-light {
   --candle-edge: oklch(0 0 0);

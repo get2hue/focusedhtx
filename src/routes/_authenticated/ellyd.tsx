@@ -1346,7 +1346,7 @@ function FrameCharts({ symbol, price, bg, onBg }: { symbol: string; price: numbe
         {FRAMES.map(([frame, label]) => {
           const trend = t?.[frame] ?? "FLAT";
           return (
-            <div key={frame} className="grid min-w-0 grid-rows-[auto_minmax(0,1fr)] gap-1 rounded-md bg-chart-warm p-2 shadow-box ring-1 ring-inset ring-border">
+            <div key={frame} className="elly-timeframe-box grid min-w-0 grid-rows-[auto_minmax(0,1fr)] gap-1 rounded-md bg-chart-warm p-2 ring-1 ring-inset ring-border">
               <div className="flex h-4 items-center justify-between gap-2 text-xs font-bold">
                 <span>{label}</span>
                 {t && <span className={trend === "UP" ? "text-long" : trend === "DOWN" ? "text-short" : "text-brand"}>{trend === "UP" ? "▲ Bullish" : trend === "DOWN" ? "▼ Bearish" : "Neither"}</span>}
