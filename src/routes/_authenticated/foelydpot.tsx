@@ -41,7 +41,7 @@ const INVERT_BG: ChartBgId = "slate";
 const PANELS: { panel: Panel; name: string }[] = [{ panel: "focused", name: "Focused" }, { panel: "elly", name: "EllyD" }, { panel: "potter", name: "Potter" }];
 const ALL_OPEN: Panel[] = PANELS.map((p) => p.panel);
 /** Chart height by how many share the line (fewer open = bigger), and on a phone, where one shows at a time. */
-const CHART_H: Record<number, number> = { 1: 640, 2: 580, 3: 520 }, PHONE_H = 400;
+const CHART_H: Record<number, number> = { 1: 760, 2: 700, 3: 640 }, PHONE_H = 520;
 const COLS: Record<number, string> = { 1: "", 2: "md:grid-cols-2", 3: "md:grid-cols-3" };
 const isPanel = (v: unknown): v is Panel => ALL_OPEN.includes(v as Panel);
 const NO_DRAWINGS: Drawing[] = [];
@@ -331,7 +331,7 @@ function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZ
           {sees("focused") && <ChartCard name="Focused" panel="focused" size={sizes.focused} onSize={setSize} onClose={onClose}
             read={focused?.price != null ? [side(focused.price, focused.emas[0]?.at(-1) ?? null, "13 EMA"), side(focused.price, focused.levels.PDH, "PDH"), side(focused.price, focused.levels.PDL, "PDL")].filter(Boolean).join(" · ") : waiting}
             legend={<><span><span className="text-ema-13">▬</span> 13</span><span><span className="text-ema-48">▬</span> 48</span><span><span className="text-ema-200">▬</span> 200</span><span><span className="text-short">━</span> PM</span><span><span className="text-ema-48">━</span> PD</span><span><span className="text-zone-edge">▁</span> zones</span></>}>
-            <TrioChart room height={height} name={`${symbol} Focused`} viewKey={symbol} timeframe={sizes.focused} title={`${symbol} Focused ${sizes.focused}-minute candles with the 13, 48 and 200 EMA and PDH, PDL, PMH, PML`} empty={waiting || "No session candles yet."}
+            <TrioChart room="full" height={height} name={`${symbol} Focused`} viewKey={symbol} timeframe={sizes.focused} title={`${symbol} Focused ${sizes.focused}-minute candles with the 13, 48 and 200 EMA and PDH, PDL, PMH, PML`} empty={waiting || "No session candles yet."}
               bars={focused?.bars ?? []} outline={outlinedCandles(dark, bg)} zonesOn={zonesOn} onZones={() => onZones(symbol)} bg={bg} onBg={onBg} cross={cross("focused")} invert={flipped} draw={draw}
               zones={focused?.zones.map((z) => ({ t: z.t, top: z.top, bottom: z.bottom, edge: z.kind === "R" ? "top" as const : "bottom" as const, tone: z.wasBroken ? "broken" as const : z.kind === "R" ? "res" as const : "sup" as const })) ?? []}
               lines={focused ? [{ key: "200", values: focused.emas[2] ?? [], cls: "stroke-ema-200" }, { key: "48", values: focused.emas[1] ?? [], cls: "stroke-ema-48" }, { key: "13", values: focused.emas[0] ?? [], cls: "stroke-ema-13", width: 2 }] : []}

@@ -678,7 +678,7 @@
      so cards and buttons do not jump under a finger. */
   .decision[data-pending] { min-height: 90px; }
   /* Shorter cards retain the full session; secondary chart tools stay folded. */
-  .chart-box, .view-grid .chart-box, .view-compact .chart-box { height: 294px; }
+  .chart-box, .view-grid .chart-box, .view-compact .chart-box { height: 400px; }
   .ticker-panel.tf-2m .chart-box, .view-grid .ticker-panel.tf-2m .chart-box { height: 514px; }
   .ticker-panel, .view-grid .ticker-panel { gap: 8px; padding-bottom: 12px; }
   .p-head, .view-grid .p-head { gap: 4px; }
@@ -752,7 +752,7 @@
   .df-more b { color: var(--text); font-variant-numeric: tabular-nums; }
   .df-more .long { color: var(--up-strong); }
   .df-more .short { color: var(--down-strong); }
-  body:not(.trade-open) .chart-box { height: 320px; }
+  body:not(.trade-open) .chart-box { height: 440px; }
   body:not(.trade-open) .ticker-panel.tf-2m .chart-box { height: 540px; }
   @media (max-width: 600px) { body:not(.trade-open) .ticker-panel.tf-2m .chart-box { height: 430px; } }
   /* Top bar: desktop fold arrow; phone and tablet controls sit behind a closed menu. */
@@ -2414,7 +2414,7 @@
     return best;
   }
 
-  const VIEW_ROOM = { right: 0.30, price: 0.20 };
+  const VIEW_ROOM = { right: 0.04, price: 0.10 };
   function computeMetrics(candles, viewport, width, height) {
     // Small charts (the six-per-row view) are all candles: no price column, no time row.
     const small = width < 220;
@@ -2649,7 +2649,7 @@
     // 1h. Thick TradingView-style candlesticks with full-length wicks
     // Candles never overlap: when they are packed tightly the body narrows and the wick fades.
     const tight = slotWidth < 5;
-    const bodyWidth = Math.max(quiet ? 2 : 1, Math.min(18, Math.floor(slotWidth * (quiet ? 0.84 : 0.56))));
+    const bodyWidth = Math.max(quiet ? 2 : 1, Math.min(18, Math.floor(slotWidth * 0.56)));
     // Screen pixels per drawing unit, used to snap candles to the pixel grid.
     const snapPx = (ctx.getTransform && ctx.getTransform().a) || 1;
     const snapY = (ctx.getTransform && ctx.getTransform().d) || 1;
