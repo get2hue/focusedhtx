@@ -14,7 +14,7 @@ import { loadFiveMinute as loadMonth, loadHalfHour, loadHourly } from "@/lib/pot
 import { cleanBars, withHalfHours, type Bar } from "@/lib/potter/engine";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { loadZoneHistory } from "@/lib/zones-data";
-import { loadZonePrefs, saveZonePrefs } from "@/lib/zone-prefs";
+import { COMBINED_ZONES_DEFAULT, combinedZonesOff, loadZonePrefs, saveZonePrefs } from "@/lib/zone-prefs";
 import type { ZBar } from "@/lib/zones";
 import { BreakBars } from "@/components/BreakBars";
 import { agreement, candleClosesIn, cleanSizes, dayRead, ellyView, focusedLean, focusedView, INITIAL_SIZES, potterView, SHARED_SIZES, sizeWord, TRIO, type ChartLean, type Levels, type Panel, type Sizes } from "@/lib/trio";
@@ -76,7 +76,7 @@ function TrioPage() {
   // Charts left open (all three to begin with); on a phone one chart shows at a time, picked by tab.
   const [open, setOpen] = useState<Panel[]>(ALL_OPEN);
   const [tab, setTab] = useState<Panel>("focused");
-  // Zones start off; each ticker's Focused chart switches its own on.
+  // Zones default on here only; the marked preference list keeps explicitly disabled tickers.
   const [zonesOn, setZonesOn] = useState<string[]>([]);
   // The zones choice follows the account: the saved list replaces this device's once, then every change is saved.
   const zonesSaved = useRef<string | null>(null);
@@ -86,15 +86,15 @@ function TrioPage() {
     if (zonesSaved.current == null) {
       zonesSaved.current = "";
       void loadZonePrefs("combined").then((saved) => {
-        if (saved) { zonesSaved.current = JSON.stringify([...saved].sort()); setZonesOn(saved); }
-        else if (zonesOn.length) { zonesSaved.current = key; void saveZonePrefs("combined", zonesOn).catch(() => undefined); }
+        if (saved) { const off = combinedZonesOff(saved); zonesSaved.current = JSON.stringify([...off].sort()); setZonesOn(off); }
+        else if (zonesOn.length) { zonesSaved.current = key; void saveZonePrefs("combined", [COMBINED_ZONES_DEFAULT, ...zonesOn]).catch(() => undefined); }
         else zonesSaved.current = key;
       }).catch(() => { zonesSaved.current = null; });
       return;
     }
     if (zonesSaved.current === "" || zonesSaved.current === key) return;
     zonesSaved.current = key;
-    void saveZonePrefs("combined", zonesOn).catch(() => undefined);
+    void saveZonePrefs("combined", [COMBINED_ZONES_DEFAULT, ...zonesOn]).catch(() => undefined);
   }, [ready, zonesOn]);
   const flipZones = useCallback((name: string) => setZonesOn((on) => (on.includes(name) ? on.filter((s) => s !== name) : [...on, name])), []);
   const [chartBg, setChartBg] = useState<ChartBgId>(DEFAULT_CHART_BG);
@@ -141,7 +141,7 @@ function TrioPage() {
     const wasOpen = read(OPEN_KEY), keep = Array.isArray(wasOpen) ? ALL_OPEN.filter((p) => wasOpen.includes(p)) : [];
     if (keep.length) setOpen(keep);
     // Kept whole, also for tickers off this device's list: the choice is shared with the account.
-    setZonesOn(names(read(ZONES_KEY)));
+    setZonesOn(combinedZonesOff(read(ZONES_KEY)));
     setMirror(names(read(MIRROR_KEY)).filter((s) => use.includes(s)));
     const wasBg = read(BG_KEY);
     if (isChartBg(wasBg)) setChartBg(wasBg);
@@ -156,7 +156,7 @@ function TrioPage() {
     setFavs(names(read(FAV_KEY)).filter((s) => use.includes(s)));
     setReady(true);
   }, []);
-  useEffect(() => { if (ready) { save(WATCH_KEY, list); save(PICK_KEY, picked); save(SIZE_KEY, sizes); save(OPEN_KEY, open); save(TAB_KEY, tab); save(ZONES_KEY, zonesOn); save(MIRROR_KEY, mirror); save(BG_KEY, chartBg); save(CROSS_KEY, crossOn); save(FAV_KEY, favs); save(INVERT_KEY, invert); save(DRAW_KEY, draws); save(DRAW_COLOR_KEY, drawColor); } }, [ready, list, picked, sizes, open, tab, zonesOn, mirror, chartBg, crossOn, favs, invert, draws, drawColor]);
+  useEffect(() => { if (ready) { save(WATCH_KEY, list); save(PICK_KEY, picked); save(SIZE_KEY, sizes); save(OPEN_KEY, open); save(TAB_KEY, tab); save(ZONES_KEY, [COMBINED_ZONES_DEFAULT, ...zonesOn]); save(MIRROR_KEY, mirror); save(BG_KEY, chartBg); save(CROSS_KEY, crossOn); save(FAV_KEY, favs); save(INVERT_KEY, invert); save(DRAW_KEY, draws); save(DRAW_COLOR_KEY, drawColor); } }, [ready, list, picked, sizes, open, tab, zonesOn, mirror, chartBg, crossOn, favs, invert, draws, drawColor]);
 
   const add = () => {
     const name = draft.trim().toUpperCase();
@@ -245,7 +245,7 @@ function TrioPage() {
           {PANELS.map(({ panel, name }) => <button key={panel} type="button" role="tab" aria-selected={tab === panel} onClick={() => setTab(panel)} className={`rounded-full py-2 text-[14px] font-bold ${tab === panel ? "bg-brand text-on-brand" : "bg-muted text-muted-foreground"}`}>{name}</button>)}
         </div>
 
-        {shown.map((s) => <TickerRow key={s} symbol={s} dark={dark} sizes={sizes} visible={visible} height={phone ? PHONE_H : CHART_H[visible.length] ?? 520} onClose={phone || visible.length < 2 ? undefined : flip} zonesOn={zonesOn.includes(s)} onZones={flipZones} mirror={mirror.includes(s)} onMirror={flipMirror} bg={invert ? INVERT_BG : chartBg} mirrorBg={invert ? chartBg : INVERT_BG} onBg={setChartBg} crossOn={crossOn} onCross={flipCross} invert={invert} onInvert={flipInvert} tool={tool} onTool={setTool} drawColor={drawColor} onDrawColor={setDrawColor} drawings={draws[s] ?? NO_DRAWINGS} onDraws={editDraws} pickedDraw={pickedDraw} onPickDraw={setPickedDraw} onRead={onRead} onSize={setSize} onNotice={setNotice} onFeed={onFeed} />)}
+        {shown.map((s) => <TickerRow key={s} symbol={s} dark={dark} sizes={sizes} visible={visible} height={phone ? PHONE_H : CHART_H[visible.length] ?? 520} onClose={phone || visible.length < 2 ? undefined : flip} zonesOn={!zonesOn.includes(s)} onZones={flipZones} mirror={mirror.includes(s)} onMirror={flipMirror} bg={invert ? INVERT_BG : chartBg} mirrorBg={invert ? chartBg : INVERT_BG} onBg={setChartBg} crossOn={crossOn} onCross={flipCross} invert={invert} onInvert={flipInvert} tool={tool} onTool={setTool} drawColor={drawColor} onDrawColor={setDrawColor} drawings={draws[s] ?? NO_DRAWINGS} onDraws={editDraws} pickedDraw={pickedDraw} onPickDraw={setPickedDraw} onRead={onRead} onSize={setSize} onNotice={setNotice} onFeed={onFeed} />)}
       </main>
       <BackToTop />
     </div>
