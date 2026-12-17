@@ -317,3 +317,7 @@
 - [x] Sketch: stricter match logic (every swing must show), default minimum match 80%
 - [x] Sketch: list only real setups — a chart missing any swing of the pattern is not a match
 - [x] Sketch: record scan runs and match counts, Save / Dismiss on results, stats view
+
+## Dec 17 05:13
+- [ ] (do first, user asked "NOW") Sketch: one Search button scanning 4H, Daily, Weekly and Monthly together, timeframe shown on each card; rework matching (`findFit` written in patterns.ts, not wired, untested; test data in /tmp/sk may be gone)
+- [ ] Potter: logic is right but finds too few setups/tickers — find more
