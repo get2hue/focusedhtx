@@ -179,7 +179,7 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
           ))}
           {box && <>
             {box.space && <rect x={0} width={W - padR} y={Math.round(Math.min(y(box.space.a), y(box.space.b)))} height={Math.max(1, Math.round(Math.abs(y(box.space.a) - y(box.space.b))))} className="fill-brand/10" />}
-            <rect x={boxX + 0.5} y={Math.round(Math.min(y(box.top), y(box.floor))) + 0.5} width={Math.max(1, boxEnd - boxX - 1)} height={Math.max(1, Math.round(Math.abs(y(box.floor) - y(box.top))))} strokeWidth={1} className="fill-foreground/5 stroke-foreground/60" />
+            <rect x={boxX + 0.5} y={Math.round(Math.min(y(box.top), y(box.floor))) + 0.5} width={Math.max(1, boxEnd - boxX - 1)} height={Math.max(1, Math.round(Math.abs(y(box.floor) - y(box.top))))} strokeWidth={1} fill="#facc15" fillOpacity={0.4} data-box className="stroke-foreground/60" />
             {boxEnd < W - padR && [box.top, box.floor].map((p) => <line key={p} data-wall x1={boxEnd} x2={W - padR} y1={Math.round(y(p)) + 0.5} y2={Math.round(y(p)) + 0.5} strokeWidth={1} strokeDasharray="2 4" shapeRendering="crispEdges" className="stroke-foreground/50" />)}
             <line x1={boxX} x2={boxEnd} y1={Math.round(y(box.cb)) + 0.5} y2={Math.round(y(box.cb)) + 0.5} strokeWidth={1} strokeDasharray="5 4" shapeRendering="crispEdges" className="stroke-foreground" />
           </>}
