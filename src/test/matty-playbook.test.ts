@@ -13,21 +13,20 @@ const validRows = (): Row[] => [...cycle, ...cycle, ...cycle, ...calm(2)];
 const valid = () => bars(validRows());
 
 describe("Matty playbook corrections", () => {
-  it("scans Gap Fill as the sole 15m exception without restoring 1H boxes or levels", () => {
+  it("excludes Gap Fill and lower-timeframe setups even when a gap has confirming candles", () => {
     const daily = bars([...Array.from({ length: 20 }, (): Row => [100, 101, 99, 100]), [96, 98, 95, 97]]);
     const t = daily.at(-1)!.t;
     const now = t + 1800;
     const firstPass = scanTicker("T", daily, [], [], now);
-    expect(ACTIVE_SETUPS).toContain("Gap Fill");
-    expect(firstPass.signals).toContainEqual(expect.objectContaining({ setup: "Gap Fill", tf: "15m" }));
-    expect(needsFiveMinute(firstPass, firstPass.plan.dayAtr)).toBe(true);
+    expect(ACTIVE_SETUPS).not.toContain("Gap Fill");
+    expect(firstPass.signals.some((s) => s.setup === "Gap Fill")).toBe(false);
+    expect(needsFiveMinute(firstPass, firstPass.plan.dayAtr)).toBe(false);
     const five = bars([
       [96, 96.5, 95, 96], [96, 96.5, 95.5, 96], [96, 96.5, 95.5, 96],
       [96, 97, 95.5, 97], [97, 97, 96, 97], [97, 97, 96, 97],
     ], 300).map((b, i) => ({ ...b, t: t + i * 300, end: t + (i + 1) * 300 }));
     const result = scanTicker("T", daily, [], five, now);
-    expect(result.signals).toContainEqual(expect.objectContaining({ setup: "Gap Fill", tf: "15m", confirmTf: "15m", status: "TRIGGERED" }));
-    expect(result.signals.filter((s) => s.tf === "15m").every((s) => s.setup === "Gap Fill")).toBe(true);
+    expect(result.signals.some((s) => s.setup === "Gap Fill" || s.tf === "15m" || s.confirmTf === "15m")).toBe(false);
     expect(result.signals.some((s) => s.tf === "1H" || s.confirmTf === "1H")).toBe(false);
     expect(result.levels.some((l) => l.tf === "1H")).toBe(false);
   });
@@ -48,6 +47,8 @@ describe("Matty playbook corrections", () => {
   it("uses the next two major levels as box targets, never minor waypoints", () => {
     const s = boxSignal("T", "D", bars([...validRows(), [105, 113, 104, 112]]), 112, [], [level(111, false), level(115), level(120)], []);
     expect(s).toMatchObject({ status: "TRIGGERED", trigger: 110, t1: 115, t2: 120 });
+    expect(s?.detail).not.toContain("15m");
+    expect(s?.detail).toContain("Daily close confirms the entry");
   });
   it("does not invent box-height targets when no major target exists", () => {
     const s = boxSignal("T", "D", bars([...validRows(), [105, 113, 104, 112]]), 112, [], [level(115, false)], []);

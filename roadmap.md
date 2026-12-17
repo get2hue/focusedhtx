@@ -302,5 +302,5 @@
 - [x] Focused phone only: the section in image-62 starts folded.
 - [x] Potter: "Above cost basis" / "Below cost basis" filters do not work — fix.
 - [x] Potter: charts shown are low-quality setups — deep dive and rewrite the logic to the playbook (big move, empty space, consolidation in a box, call and put levels marked, enter when it confirms by firing); test against the playbook.
-- [x] Matty: remove 1H setups and levels; keep higher timeframes with Gap Fill as the sole 15m exception (confirmed Dec 17).
+- [x] Matty: only 4H, Daily and Weekly setups; remove 1H and the 15m Gap Fill exception entirely (corrected Dec 17).
 - [x] Matty: the page shows stocks that have already moved a lot — find setups before the move; fix the logic and verify cheaply.

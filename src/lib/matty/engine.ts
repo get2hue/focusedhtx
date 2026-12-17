@@ -211,7 +211,9 @@ export function boxSignal(ticker: string, tf: "D" | "4H" | "1H", bars: Candle[],
     const next = nextLevels(levels.filter((l) => l.major), edge, long);
     const t1 = next[0]?.mid ?? null, t2 = next[1]?.mid ?? null;
     const last15 = m15[m15.length - 1];
-    const conf = !last15 ? "15m confirmation: no data" : (long ? last15.c > edge : last15.c < edge) ? "15m confirms" : "15m not confirming yet";
+    const conf = cfg.setupTfs.includes("15m")
+      ? !last15 ? "15m confirmation: no data" : (long ? last15.c > edge : last15.c < edge) ? "15m confirms" : "15m not confirming yet"
+      : `${TF_NAME[tf]} close confirms the entry`;
     const word = long ? "above the box top" : "below the box bottom";
     const reason = status === "TRIGGERED" ? `A ${TF_NAME[tf]} candle closed ${word} at ${px(edge)} after ${box.end - box.start + 1} candles sideways.`
       : status === "READY" ? (long ? live > edge : live < edge)
