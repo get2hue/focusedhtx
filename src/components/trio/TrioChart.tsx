@@ -3,6 +3,7 @@
 // It starts locked on all its candles; unlocked, it zooms and pans inside them and the price scale
 // on the right stretches the candles' height (`src/lib/chart-view.ts`, as on EllyD's chart).
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { usePinch } from "@/hooks/use-pinch";
 import { FlipVertical2, Minus, MousePointer2, Square, Trash2 } from "lucide-react";
 import { DRAW_COLORS, slotAtTime, timeAtSlot, type CrossStore, type Drawing, type DrawTool } from "@/lib/chart-cross";
 import { INVERT_LINES, invertEdge } from "@/lib/chart-invert";
@@ -46,6 +47,9 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
   // A rectangle being dragged out, and the colour row of the drawing tools.
   const [draft, setDraft] = useState<{ t1: number; p1: number; t2: number; p2: number } | null>(null);
   const [colorsOpen, setColorsOpen] = useState(false);
+  // Phones: two fingers zoom the unlocked chart about the point between them.
+  const pinch = usePinch<{ vp: ChartView; anchor: number }>();
+  useEffect(() => { if (!zoomOn) pinch.clear(); }, [zoomOn, pinch]);
   useEffect(() => { setZoom(null); setStretch(1); }, [viewKey]);
   const onWheel = useRef<(e: WheelEvent) => void>(() => {});
   const last = bars[bars.length - 1], drawn = bars.length >= 2 && !!last;
@@ -147,7 +151,10 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
             return;
           }
           if (drawing?.picked && !(e.target as Element).closest("[data-drawing]")) drawing.onPick(null);
-          if (!zoomOn || e.button > 0) return; const onScale = e.clientX - e.currentTarget.getBoundingClientRect().left >= W - padR; drag.current = { x: e.clientX, y: e.clientY, vp: view, stretch: onScale ? stretch : null }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
+          if (!zoomOn || e.button > 0) return; e.currentTarget.setPointerCapture?.(e.pointerId);
+          const left = e.currentTarget.getBoundingClientRect().left;
+          if (pinch.down(e, (midX) => ({ vp: view, anchor: view.startIndex + (midX - left - padL) / step - 0.5 }))) { drag.current = null; return; }
+          const onScale = e.clientX - e.currentTarget.getBoundingClientRect().left >= W - padR; drag.current = { x: e.clientX, y: e.clientY, vp: view, stretch: onScale ? stretch : null }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
         onPointerLeave={() => { if (cross?.on) cross.store.set(null); }}
         onPointerMove={(e) => { const d = drag.current;
           if (draft) { const at = spot(e); setDraft({ ...draft, t2: at.t, p2: at.p }); }
@@ -155,16 +162,18 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
             const r = e.currentTarget.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
             cross.store.set(mx >= 0 && mx <= W - padR && my >= 0 && my <= H - axis ? { t: timeAtSlot(bars, view.startIndex + (mx - padL) / step - 0.5, timeframe * 60), p: flip ? lo + ((my - padT) / plotH) * (hi - lo) : hi - ((my - padT) / plotH) * (hi - lo), from: cross.id } : null);
           }
+          const two = pinch.move(e);
+          if (two) { if (zoomOn) move(zoomView(two.start.vp, def, two.factor, two.start.anchor)); return; }
           if (!zoomOn || !d) return; if (d.stretch != null) setStretch(clampStretch(d.stretch * Math.exp((d.y - e.clientY) * 0.006))); else move(panView(d.vp, def, -(e.clientX - d.x) / step)); }}
-        onPointerUp={() => {
-          drag.current = null;
+        onPointerUp={(e) => {
+          pinch.up(e); drag.current = null;
           if (draft && drawing) {
             // A rectangle needs some size: a plain click draws nothing.
             if (Math.abs(xAt(draft.t2) - xAt(draft.t1)) > 3 && Math.abs(y(draft.p2) - y(draft.p1)) > 3) drawing.onAdd({ id: newId(), kind: "rect", color: drawing.color, t1: Math.min(draft.t1, draft.t2), t2: Math.max(draft.t1, draft.t2), p1: Math.max(draft.p1, draft.p2), p2: Math.min(draft.p1, draft.p2) });
             drawing.onTool(null);
           }
           setDraft(null);
-        }} onPointerCancel={() => { drag.current = null; setDraft(null); }}
+        }} onPointerCancel={(e) => { pinch.up(e); drag.current = null; setDraft(null); }}
         className={`block select-none rounded-md bg-chart-surface ${toneCls} ${tooling ? "cursor-crosshair" : zoomOn ? "cursor-grab active:cursor-grabbing" : ""}`}>
         <defs><clipPath id={clip}><rect x={0} y={0} width={W - padR} height={H - axis} /></clipPath></defs>
         <g clipPath={`url(#${clip})`}>

@@ -4019,17 +4019,38 @@
         const anchor = tState.viewport.startIndex + (e.clientX - rect.left - tState.metrics.plotLeft) / tState.metrics.slotWidth - 0.5;
         applyChartView(sym, zoomView(tState.viewport, tState.viewDef, Math.exp(-e.deltaY * unit * 0.0015), anchor));
       }, { passive: false });
+      const touches = new Map();
+      let pinch = null;
       canvas.addEventListener("pointerdown", (e) => {
         if (!tState.zoomOn || !tState.viewport || !tState.metrics || e.button > 0) return;
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+        // Phones: a second finger turns the drag into a pinch that zooms about the point between the fingers.
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touches.size === 2) {
+          const [a, b] = [...touches.values()], dist = Math.hypot(a.x - b.x, a.y - b.y);
+          if (dist >= 8) {
+            const left = canvas.getBoundingClientRect().left;
+            pinch = { dist, vp: tState.viewport, anchor: tState.viewport.startIndex + ((a.x + b.x) / 2 - left - tState.metrics.plotLeft) / tState.metrics.slotWidth - 0.5 };
+            tState.drag = null;
+            return;
+          }
+        }
         tState.drag = { x: e.clientX, vp: tState.viewport, slot: tState.metrics.slotWidth };
         tState.dom.chartBox.classList.add("panning");
         try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
       });
-      const endDrag = () => { tState.drag = null; tState.dom.chartBox.classList.remove("panning"); };
+      const endDrag = (e) => { touches.delete(e.pointerId); if (touches.size < 2) pinch = null; tState.drag = null; tState.dom.chartBox.classList.remove("panning"); };
       canvas.addEventListener("pointerup", endDrag);
       canvas.addEventListener("pointercancel", endDrag);
       canvas.addEventListener("pointermove", (e) => {
         if (!tState.analysis || !tState.viewport) return;
+        const finger = touches.get(e.pointerId);
+        if (finger) { finger.x = e.clientX; finger.y = e.clientY; }
+        if (pinch && touches.size >= 2) {
+          const [a, b] = [...touches.values()];
+          if (tState.zoomOn) applyChartView(sym, zoomView(pinch.vp, tState.viewDef, Math.hypot(a.x - b.x, a.y - b.y) / pinch.dist, pinch.anchor));
+          return;
+        }
         if (tState.drag && tState.zoomOn) {
           applyChartView(sym, panView(tState.drag.vp, tState.viewDef, -(e.clientX - tState.drag.x) / tState.drag.slot));
           return;

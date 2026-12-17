@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, Children, useState, type ReactNode } from "react";
+import { usePinch } from "@/hooks/use-pinch";
 import { type ChartView, clampStretch, clampView, followView, isDefaultView, panView, stretchRange, zoomView, MIN_VIEW_BARS, maxViewSpan } from "@/lib/chart-view";
 import { computePriceTicks } from "@/lib/chart-math";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Star } from "lucide-react";
@@ -1643,6 +1644,8 @@ function LevelsChart({ a, extra, dark, bg: pickedBg, onBg }: { a: Analysis; extr
   const [zoom, setZoom] = useState<{ vp: ChartView; def: ChartView } | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{ x: number; y: number; vp: ChartView; stretch: number | null } | null>(null);
+  // Phones: two fingers zoom the unlocked chart about the point between them.
+  const pinch = usePinch<{ vp: ChartView; anchor: number }>();
   // Unlocked, the price scale on the right stretches or squeezes the candles' height (drag it up or down).
   const [stretch, setStretch] = useState(1);
   useEffect(() => { setZoom(null); setStretch(1); }, [a.symbol]);
@@ -1732,9 +1735,9 @@ function LevelsChart({ a, extra, dark, bg: pickedBg, onBg }: { a: Analysis; extr
     <div ref={holder} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 pb-2">
       {bars.length < 2 || !last ? <p style={{ height: H, ...surface }} className={`grid place-items-center rounded-md border border-chart-frame bg-chart-surface shadow-elly-chart p-6 text-center text-[13.5px] text-muted-foreground ${toneCls}`}>The chart starts once the 09:30 ET session has two 10-minute candles.</p> : (
       <svg ref={svgRef} data-inverted={invert || undefined} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...surface, ...(invert ? INVERT_LINES : null), position: "relative", left: nudge.x, top: nudge.y, touchAction: zoomOn ? "pan-y" : undefined }}
-        onPointerDown={(e) => { if (!zoomOn || e.button > 0) return; const onScale = e.clientX - e.currentTarget.getBoundingClientRect().left >= W - padR; drag.current = { x: e.clientX, y: e.clientY, vp: view, stretch: onScale ? stretch : null }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
-        onPointerMove={(e) => { const d = drag.current; if (!zoomOn || !d) return; if (d.stretch != null) setStretch(clampStretch(d.stretch * Math.exp((d.y - e.clientY) * 0.006))); else move(panView(d.vp, def, -(e.clientX - d.x) / step)); }}
-        onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
+        onPointerDown={(e) => { if (!zoomOn || e.button > 0) return; e.currentTarget.setPointerCapture?.(e.pointerId); const left = e.currentTarget.getBoundingClientRect().left; if (pinch.down(e, (midX) => ({ vp: view, anchor: view.startIndex + (midX - left - padL) / step - 0.5 }))) { drag.current = null; return; } const onScale = e.clientX - e.currentTarget.getBoundingClientRect().left >= W - padR; drag.current = { x: e.clientX, y: e.clientY, vp: view, stretch: onScale ? stretch : null }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
+        onPointerMove={(e) => { const d = drag.current, two = pinch.move(e); if (two) { if (zoomOn) move(zoomView(two.start.vp, def, two.factor, two.start.anchor)); return; } if (!zoomOn || !d) return; if (d.stretch != null) setStretch(clampStretch(d.stretch * Math.exp((d.y - e.clientY) * 0.006))); else move(panView(d.vp, def, -(e.clientX - d.x) / step)); }}
+        onPointerUp={(e) => { pinch.up(e); drag.current = null; }} onPointerCancel={(e) => { pinch.up(e); drag.current = null; }}
         className={`block select-none rounded-md shadow-elly-chart ${zoomOn ? "cursor-grab active:cursor-grabbing" : ""} bg-chart-surface ${toneCls}`} role="img" aria-label={`${a.symbol} 10-minute candles for today's regular session with PDH, PDL, PMH, PML, the 8 EMA, the 21 EMA, VWAP and today's entries`}>
         <defs><clipPath id={clip}><rect x={0} y={0} width={W - padR} height={H} /></clipPath></defs>
         {near.map((l) => <line key={l.label} data-level={l.label} x1={0} x2={l.label === "Stop" ? W - padR : W} y1={Math.round(y(l.p))} y2={Math.round(y(l.p))} strokeWidth={2} strokeDasharray={l.dash} shapeRendering="crispEdges" className={l.cls} />)}
