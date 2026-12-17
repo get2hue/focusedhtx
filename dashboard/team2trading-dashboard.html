@@ -1091,7 +1091,7 @@
     pmlLevel: "#e53935",
     pdhLevel: "#9c27b0",
     pdlLevel: "#9c27b0",
-    zoneFill: "#d5cbbc",
+    zoneFill: "rgba(255, 152, 0, 0.15)",
     zoneLine: "#6b655e",
     zoneRes: "rgba(226, 84, 84, 0.26)",
     zoneSup: "rgba(46, 160, 98, 0.26)",
@@ -1126,7 +1126,7 @@
     candleUp: "#2ed6b2",
     candleDown: "#ff6578",
     candleEdge: null,
-    zoneFill: "rgba(213, 203, 188, 0.28)",
+    zoneFill: "rgba(255, 152, 0, 0.15)",
     zoneLine: "rgba(213, 203, 188, 0.7)",
     zoneRes: "rgba(255, 110, 122, 0.24)",
     zoneSup: "rgba(62, 210, 150, 0.22)",
@@ -2583,11 +2583,11 @@
         if (zBot < plotTop || zTop > plotBottom) continue;
         const zStart = Math.max(plotLeft, indexToX(Math.max(0, findBarIndexByTs(candles, z.t)), vp, m) - slotWidth * 0.5);
         if (zStart >= zoneEnd) continue;
-        // Untouched: pale red for a high, pale green for a low; tan with an outline once a candle has closed over it.
+        // Untouched: pale red for a high, pale green for a low; orange (15%) with an outline once a candle has closed over it.
         ctx.fillStyle = z.wasBroken ? CHART_COLORS.zoneFill : z.kind === "R" ? CHART_COLORS.zoneRes : CHART_COLORS.zoneSup;
         ctx.fillRect(zStart, zTop, zoneEnd - zStart, Math.max(1, zBot - zTop));
         if (z.wasBroken) {
-          // A broken zone: the user's tan with a 1px outline all round, on whole pixels.
+          // A broken zone: a 1px outline all round, on whole pixels.
           const bx = Math.round(zStart), by = Math.round(zTop), bw = Math.max(1, Math.round(zoneEnd) - bx), bh = Math.max(1, Math.round(zBot) - by);
           ctx.fillStyle = CHART_COLORS.zoneLine;
           ctx.fillRect(bx, by, bw, 1); ctx.fillRect(bx, by + bh - 1, bw, 1); ctx.fillRect(bx, by, 1, bh); ctx.fillRect(bx + bw - 1, by, 1, bh);

@@ -210,7 +210,7 @@ section[data-lane] button[data-symbol][data-stage] {
   --candle-down: oklch(0.615 0.215 22);
   --ema-13: oklch(0.755 0.175 64);
   /* Daily zones: pale red (high) or pale green (low) while untouched, tan with a 1px outline once closed over (the user's colour); blue wick edge on untouched zones. */
-  --zone: #d5cbbc;
+  --zone: rgb(255 152 0 / 0.15);
   --zone-line: #6b655e;
   --zone-res: oklch(0.62 0.19 24 / 0.26);
   --zone-sup: oklch(0.62 0.14 155 / 0.26);
@@ -286,7 +286,7 @@ section[data-lane] button[data-symbol][data-stage] {
   --candle-up: var(--long);
   --candle-down: var(--short);
   --ema-13: oklch(0.83 0.15 74);
-  --zone: rgb(213 203 188 / 0.28);
+  --zone: rgb(255 152 0 / 0.15);
   --zone-line: rgb(213 203 188 / 0.7);
   --zone-res: oklch(0.72 0.18 18 / 0.24);
   --zone-sup: oklch(0.78 0.15 160 / 0.22);
