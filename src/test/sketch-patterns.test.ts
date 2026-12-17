@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { presets, resample, similarity, historyStats, resample4H, candleFit, matchScore, legFit, pivots, bestWindow } from "@/lib/sketch/patterns";
 import { tickers } from "@/lib/sketch/universe";
+import { scanStats } from "@/lib/sketch/stats";
 
 const flat = (close: number, time = 0) => ({ time, open: close, high: close, low: close, close });
 /** How many times the line changes direction. */
@@ -47,4 +48,12 @@ describe("Sketch scanner rules", () => {
   it("excludes the current window and unavailable forward outcomes", () => { const c = Array.from({ length: 24 }, (_, i) => flat(i + 1, i)); const stats = historyStats(c, c.map((p) => p.close), 24); expect(stats.count).toBe(0); expect(stats.averages).toEqual([null, null, null]); });
   it("computes exact historical forward returns and deduplicates overlapping events", () => { const c = Array.from({ length: 80 }, (_, i) => flat(i + 1, i)); const stats = historyStats(c, [1, 2, 3, 4], 4); expect(stats.count).toBe(19); expect(stats.occurrences[0]!.returns[0]).toBeCloseTo(125); expect(stats.occurrences[0]!.returns[2]).toBeCloseTo(500); });
   it("resamples hourly closes within exchange-local session blocks, not across days", () => { const times = ["2026-06-01T13:30:00Z", "2026-06-01T14:30:00Z", "2026-06-01T17:30:00Z", "2026-06-02T13:30:00Z"]; const bars = resample4H([{ time: 1780320600, open: 10, high: 12, low: 9, close: 11 }, { time: 1780324200, open: 11, high: 15, low: 8, close: 14 }]); expect(bars).toEqual([{ time: 1780324200, open: 10, high: 15, low: 8, close: 14 }]); expect(resample4H(times.map((t, i) => flat(i + 1, Date.parse(t) / 1000))).map((c) => c.close)).toEqual([2, 3, 4]); });
+  it("sums up scan runs, match counts and what was saved or dismissed, strict scans apart from looser ones", () => {
+    const scans = [{ id: "a", threshold: 80, matches: 4, status: "done" }, { id: "b", threshold: 85, matches: 0, status: "stopped" }, { id: "c", threshold: 60, matches: 100, status: "done" }, { id: "d", threshold: 80, matches: 9, status: "running" }];
+    const marks = [{ scan_id: "a", verdict: "saved", score: 90 }, { scan_id: "a", verdict: "saved", score: 84 }, { scan_id: "a", verdict: "dismissed", score: 81 }, { scan_id: "c", verdict: "saved", score: 70 }, { scan_id: "c", verdict: "dismissed", score: 62 }, { scan_id: "c", verdict: "dismissed", score: 64 }, { scan_id: "c", verdict: "dismissed", score: 66 }, { scan_id: "d", verdict: "saved", score: 99 }];
+    const s = scanStats(scans, marks);
+    expect(s.strict).toMatchObject({ runs: 2, matches: 4, perRun: 2, empty: 1, saved: 2, dismissed: 1, savedScore: 87, dismissedScore: 81 }); expect(s.strict.saveRate).toBeCloseTo(66.67, 1);
+    expect(s.loose).toMatchObject({ runs: 1, matches: 100, perRun: 100, empty: 0, saved: 1, dismissed: 3, saveRate: 25 });
+    expect(s.all.runs).toBe(3); expect(scanStats([], []).all).toMatchObject({ runs: 0, perRun: null, saveRate: null, savedScore: null });
+  });
 });

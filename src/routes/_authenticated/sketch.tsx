@@ -2,12 +2,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { ArrowRight, Bookmark, CandlestickChart, Check, ChevronRight, CircleHelp, Layers, LineChart as LineIcon, LoaderCircle, PencilLine, RotateCcw, Search, Square, Trash2, X } from "lucide-react";
+import { ArrowRight, BarChart3, Bookmark, BookmarkCheck, CandlestickChart, Check, ChevronRight, CircleHelp, Layers, LineChart as LineIcon, LoaderCircle, PencilLine, RotateCcw, Search, Square, Trash2, X, XCircle } from "lucide-react";
 import { BackToTop, PageMenu, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { normalize, presets, resample, type Candle, type Point, type Preset, type Timeframe } from "@/lib/sketch/patterns";
 import { getSeries, scanBatch, SCAN_BATCH } from "@/lib/sketch/scanner.functions";
-import { deletePattern, listPatterns, savePattern } from "@/lib/sketch/store";
+import { deletePattern, finishScan, listPatterns, loadTracking, markResult, savePattern, startScan, TRACK_DAYS, unmarkResult, type Verdict } from "@/lib/sketch/store";
+import { scanStats, STRICT_AT, type ScanGroup } from "@/lib/sketch/stats";
 import { tickers } from "@/lib/sketch/universe";
 
 const TITLE = "Sketch — draw a chart pattern and find the stocks that match";
@@ -37,6 +38,7 @@ const CUSTOM = "Custom drawing";
 /** Scans start strict: at 80% a chart has to make every swing of the pattern. */
 const DEFAULT_MATCH = 80;
 const SAVED_KEY = ["sketch-patterns"] as const;
+const TRACK_KEY = ["sketch-tracking"] as const;
 
 const card = "rounded-lg border-[1.5px] border-edge bg-card shadow-box";
 const pill = (on: boolean) => `rounded-full border px-3 py-1.5 text-[13px] font-semibold max-sm:min-h-10 ${on ? "border-transparent bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`;
@@ -121,6 +123,41 @@ function Returns({ values, label }: { values: (number | null)[]; label: (n: numb
   );
 }
 
+const num = (v: number | null, digits = 1, unit = "") => (v == null ? "—" : `${v.toFixed(digits)}${unit}`);
+const STAT_ROWS: [string, (g: ScanGroup) => string][] = [
+  ["Scans run", (g) => String(g.runs)],
+  ["Matches per scan", (g) => num(g.perRun)],
+  ["Scans with no match", (g) => String(g.empty)],
+  ["Saved", (g) => String(g.saved)],
+  ["Dismissed", (g) => String(g.dismissed)],
+  ["Save rate", (g) => num(g.saveRate, 0, "%")],
+  ["Average score, saved", (g) => num(g.savedScore, 1, "%")],
+  ["Average score, dismissed", (g) => num(g.dismissedScore, 1, "%")],
+];
+function StatsView({ data }: { data: Awaited<ReturnType<typeof loadTracking>> }) {
+  const s = scanStats(data.scans, data.marks), byId = new Map(data.scans.map((x) => [x.id, x]));
+  const saved = data.marks.filter((m) => m.verdict === "saved").slice(0, 30);
+  if (!s.all.runs) return <p className="rounded-md bg-muted p-3 text-[13.5px] text-muted-foreground">No scans recorded yet. Run a scan, then Save the results worth keeping and Dismiss the ones that are not.</p>;
+  return (
+    <div className="grid gap-4">
+      <table className="w-full text-[13.5px]">
+        <thead><tr className="text-left text-[12px] text-muted-foreground"><th className="py-1 font-semibold">&nbsp;</th><th className="py-1 text-right font-semibold">Strict ({STRICT_AT}%+)</th><th className="py-1 text-right font-semibold">Looser</th><th className="py-1 text-right font-semibold">All</th></tr></thead>
+        <tbody>{STAT_ROWS.map(([label, read]) => (
+          <tr key={label} className="border-t border-divider"><th scope="row" className="py-1.5 pr-2 text-left font-semibold">{label}</th>{[s.strict, s.loose, s.all].map((g, i) => <td key={i} className="py-1.5 text-right font-bold tabular-nums">{read(g)}</td>)}</tr>
+        ))}</tbody>
+      </table>
+      <div className="grid gap-2">
+        <h3 className="text-[14.5px] font-bold">Saved setups</h3>
+        {!saved.length ? <p className="text-[13.5px] text-muted-foreground">Nothing saved yet.</p> : (
+          <ul className="grid gap-1 text-[13.5px]">{saved.map((m) => { const run = byId.get(m.scan_id); return (
+            <li key={`${m.scan_id}:${m.ticker}`} className="grid grid-cols-[4rem_minmax(0,1fr)_auto] items-baseline gap-2 rounded-md bg-muted px-2 py-1.5"><strong>{m.ticker}</strong><span className="truncate text-muted-foreground">{run ? `${run.pattern} · ${run.timeframe} · ${run.threshold}% min` : "—"} · {new Date(m.created_at).toLocaleDateString()}</span><span className="font-bold tabular-nums text-brand">{Number(m.score).toFixed(1)}%</span></li>
+          ); })}</ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Step({ n, title, children }: { n: string; title: string; children?: ReactNode }) {
   return (
     <div className="flex min-w-0 items-center gap-2">
@@ -156,6 +193,10 @@ function SketchPage() {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [detailError, setDetailError] = useState("");
   const [view, setView] = useState<View>("candles");
+  const [scanId, setScanId] = useState<string | null>(null);
+  const [marks, setMarks] = useState<Record<string, Verdict>>({});
+  const [showDismissed, setShowDismissed] = useState(false);
+  const [stats, setStats] = useState(false);
   const [scanInput, setScanInput] = useState({ points, timeframe, windowLen, threshold });
   const cancel = useRef(false), drawing = useRef(false), detailRequest = useRef(0);
   const results = useRef<HTMLElement>(null);
@@ -163,6 +204,7 @@ function SketchPage() {
   const qc = useQueryClient();
   const savedQuery = useQuery({ queryKey: SAVED_KEY, queryFn: listPatterns, retry: 1 });
   const saved = savedQuery.data ?? [];
+  const tracking = useQuery({ queryKey: TRACK_KEY, queryFn: loadTracking, enabled: stats, retry: 1 });
   const scanMutation = useMutation({ mutationFn: useServerFn(scanBatch) });
   const detailMutation = useMutation({ mutationFn: useServerFn(getSeries) });
   const saveMutation = useMutation({ mutationFn: savePattern, onSuccess: () => { void qc.invalidateQueries({ queryKey: SAVED_KEY }); setSaving(false); setName(""); setTab("saved"); } });
@@ -170,23 +212,46 @@ function SketchPage() {
 
   async function scan() {
     const input = { points: [...points], timeframe, windowLen, threshold };
-    setScanInput(input); cancel.current = false; setStopping(false); setRunning(true); setStatus("idle"); setMatches([]); setFailed([]); setScanned(0); setSkipped(0); setError("");
+    setScanInput(input); setScanId(null); setMarks({}); setShowDismissed(false); cancel.current = false; setStopping(false); setRunning(true); setStatus("idle"); setMatches([]); setFailed([]); setScanned(0); setSkipped(0); setError("");
     // On a phone the results sit below the fold: bring them into view as the scan starts.
     if (window.matchMedia("(max-width: 640px)").matches) results.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    // The record of this run is kept beside the scan: a recording problem never stops or fails the scan itself.
+    const run = await startScan({ pattern: selected, timeframe, windowLen, threshold }).catch(() => null);
+    setScanId(run);
+    let seen = 0, found = 0, top: number | null = null, ended: "done" | "stopped" = "stopped";
     try {
       for (let offset = 0; offset < TOTAL; offset += SCAN_BATCH) {
         if (cancel.current) break;
         const batch = await scanMutation.mutateAsync({ data: { ...input, offset } });
-        setScanned(offset + batch.scanned);
+        seen = offset + batch.scanned; found += batch.matches.length;
+        for (const m of batch.matches) top = Math.max(top ?? 0, m.score);
+        setScanned(seen);
         setFailed((p) => [...p, ...batch.failures]);
         setSkipped((p) => p + batch.insufficient);
         setMatches((p) => [...p, ...batch.matches].sort((a, b) => b.score - a.score));
       }
-      setStatus(cancel.current ? "stopped" : "done");
+      ended = cancel.current ? "stopped" : "done";
+      setStatus(ended);
     } catch (e) {
       setError(e instanceof Error ? e.message : "The scan could not finish. Please try again.");
       setStatus("stopped");
-    } finally { setRunning(false); }
+    } finally {
+      setRunning(false);
+      if (run) void finishScan(run, { scanned: seen, matches: found, topScore: top, status: ended }).then(() => qc.invalidateQueries({ queryKey: TRACK_KEY })).catch(() => undefined);
+    }
+  }
+  /** Save or dismiss one result; choosing the same again takes the choice back. */
+  async function mark(m: Match, verdict: Verdict) {
+    if (!scanId) return;
+    const before = marks[m.ticker], undo = before === verdict;
+    setMarks((p) => { const next = { ...p }; if (undo) delete next[m.ticker]; else next[m.ticker] = verdict; return next; });
+    try {
+      if (undo) await unmarkResult({ scanId, ticker: m.ticker }); else await markResult({ scanId, ticker: m.ticker, verdict, score: m.score, price: m.price });
+      void qc.invalidateQueries({ queryKey: TRACK_KEY });
+    } catch (e) {
+      setMarks((p) => { const next = { ...p }; if (before) next[m.ticker] = before; else delete next[m.ticker]; return next; });
+      setError(e instanceof Error ? e.message : "Your choice could not be saved.");
+    }
   }
   async function expand(m: Match) {
     const id = ++detailRequest.current;
@@ -201,6 +266,8 @@ function SketchPage() {
   const clear = () => load(CUSTOM, []);
   const first = points[0], last = points.at(-1);
   const shown = presets.find((p) => p.name === selected && p.points === points);
+  const dismissed = matches.filter((m) => marks[m.ticker] === "dismissed").length;
+  const listed = showDismissed ? matches : matches.filter((m) => marks[m.ticker] !== "dismissed");
   const allFailed = status === "done" && failed.length === TOTAL;
 
   return (
@@ -329,6 +396,7 @@ function SketchPage() {
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
               <Step n="3" title="Matching charts"><span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[13px] font-bold tabular-nums">{matches.length}</span></Step>
               <div role="group" aria-label="Chart type" className="flex shrink-0 gap-1.5">
+                <button type="button" aria-label="Scan stats" onClick={() => setStats(true)} className={`${pill(false)} inline-flex items-center gap-1.5`}><BarChart3 className="size-3.5" aria-hidden /><span className="max-sm:hidden">Stats</span></button>
                 {([["candles", "Candles", CandlestickChart], ["line", "Line", LineIcon]] as const).map(([id, label, Icon]) => (
                   <button key={id} type="button" aria-pressed={view === id} aria-label={label} onClick={() => setView(id)} className={`${pill(view === id)} inline-flex items-center gap-1.5`}><Icon className="size-3.5" aria-hidden /><span className="max-sm:hidden">{label}</span></button>
                 ))}
@@ -347,6 +415,7 @@ function SketchPage() {
             </div>
           )}
           {error && <p role="alert" className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border border-short bg-card px-3 py-2 text-[13.5px] font-semibold text-short">{error}<button type="button" aria-label="Dismiss error" onClick={() => setError("")}><X className="size-4" aria-hidden /></button></p>}
+          {dismissed > 0 && <button type="button" onClick={() => setShowDismissed((v) => !v)} className="justify-self-start text-[13px] font-semibold text-muted-foreground underline">{dismissed} dismissed · {showDismissed ? "hide" : "show"}</button>}
           {!matches.length ? (
             <div className={`${card} grid justify-items-center gap-1 px-4 py-10 text-center`}>
               <h3 className="text-[16px] font-bold">{running ? "Looking for your pattern…" : allFailed ? "Price data is temporarily unavailable" : status !== "idle" ? "No close matches" : "Pick a shape and scan"}</h3>
@@ -354,8 +423,11 @@ function SketchPage() {
             </div>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {matches.map((m, i) => (
-                <button key={m.ticker} type="button" onClick={() => void expand(m)} className={`${card} grid min-w-0 gap-2 p-3 text-left`}>
+              {listed.map((m) => {
+                const verdict = marks[m.ticker], i = matches.indexOf(m);
+                return (
+                <article key={m.ticker} aria-label={m.ticker} className={`${card} grid min-w-0 gap-2 p-3 ${verdict === "dismissed" ? "opacity-60" : ""} ${verdict === "saved" ? "border-brand!" : ""}`}>
+                  <button type="button" aria-label={`${m.ticker} pattern history`} onClick={() => void expand(m)} className="grid min-w-0 gap-2 text-left">
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2">
                     <span className="flex min-w-0 items-baseline gap-2"><span className="text-[12px] font-bold text-muted-foreground">#{i + 1}</span><strong className="text-xl font-bold">{m.ticker}</strong><span className="truncate text-[13.5px] tabular-nums text-muted-foreground">{money(m.price)}</span></span>
                     <span className="text-xl font-bold tabular-nums text-brand">{m.score.toFixed(1)}<small className="ml-0.5 text-[12px] font-semibold text-muted-foreground">% match</small></span>
@@ -364,8 +436,14 @@ function SketchPage() {
                   <p className="flex flex-wrap gap-x-3 text-[12px] font-semibold text-muted-foreground"><span className="inline-flex items-center gap-1"><i className="h-0.5 w-4 bg-long" aria-hidden />{view === "candles" ? "Candles" : "Closing price"}</span><span className="inline-flex items-center gap-1"><i className="h-0 w-4 border-t-2 border-dashed border-brand" aria-hidden />Your pattern</span></p>
                   <p className="text-[13px] font-semibold">{m.stats.count} past {m.stats.count === 1 ? "time" : "times"} at 80%+ match · average move after</p>
                   <Returns values={m.stats.averages} label={(n) => `+${n} candles`} />
-                </button>
-              ))}
+                  </button>
+                  <div className="grid grid-cols-2 gap-2 border-t border-divider pt-2">
+                    <button type="button" disabled={!scanId} aria-pressed={verdict === "saved"} onClick={() => void mark(m, "saved")} className={`${pill(verdict === "saved")} inline-flex items-center justify-center gap-1.5 disabled:opacity-50`}>{verdict === "saved" ? <BookmarkCheck className="size-3.5" aria-hidden /> : <Bookmark className="size-3.5" aria-hidden />}{verdict === "saved" ? "Saved" : "Save"}</button>
+                    <button type="button" disabled={!scanId} aria-pressed={verdict === "dismissed"} onClick={() => void mark(m, "dismissed")} className={`${pill(false)} inline-flex items-center justify-center gap-1.5 disabled:opacity-50`}><XCircle className="size-3.5" aria-hidden />{verdict === "dismissed" ? "Dismissed · undo" : "Dismiss"}</button>
+                  </div>
+                </article>
+                );
+              })}
             </div>
           )}
           <p className="text-center text-[12px] text-muted-foreground">A match is a resemblance, not a trading signal. Prices from Yahoo Finance, kept for 30 minutes.</p>
@@ -397,6 +475,20 @@ function SketchPage() {
             <p><strong className="block">3 · Read the history</strong>Past results count separate 80%+ matches of the same stock. The moves shown are averages 5, 10 and 20 candles later — what happened before, not a forecast.</p>
             <p className="text-muted-foreground">4H candles join regular-session hourly prices into four-hour blocks. Prices are kept for 30 minutes; this is not a live quote feed.</p>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={stats} onOpenChange={setStats}>
+        <DialogContent className="max-h-[92dvh] overflow-y-auto max-sm:p-4 sm:max-w-2xl">
+          <DialogTitle>Scan stats</DialogTitle>
+          <DialogDescription>The last {TRACK_DAYS} days. Strict scans use a minimum match of {STRICT_AT}% or more; a higher save rate means the results were worth keeping.</DialogDescription>
+          {tracking.isError ? (
+            <div role="alert" className="grid justify-items-start gap-2 text-[13.5px]">Scan stats could not be loaded.<button type="button" className={ghost} onClick={() => void tracking.refetch()}>Try again</button></div>
+          ) : !tracking.data ? (
+            <p className="inline-flex items-center gap-2 text-[13.5px] text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden />Loading…</p>
+          ) : (
+            <StatsView data={tracking.data} />
+          )}
         </DialogContent>
       </Dialog>
 
