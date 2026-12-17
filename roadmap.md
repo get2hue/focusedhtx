@@ -314,4 +314,5 @@
 - [x] Sketch: patterns redrawn from the reference sheet, matches scored and shown on candles
 - [x] Sketch: optimise the whole page for phones
 - [x] Sketch: measure the 12 patterns against real history (311 stocks, 4 timeframes) and replace unrealistic shapes
-- [ ] Sketch: stricter match logic (every swing must show), default minimum match 80%
+- [x] Sketch: stricter match logic (every swing must show), default minimum match 80%
+- [x] Sketch: list only real setups — a chart missing any swing of the pattern is not a match

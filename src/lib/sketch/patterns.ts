@@ -64,10 +64,85 @@ export function candleFit(target: number[], candles: Candle[]): number {
   if (target.length !== candles.length || !target.length) return 0;
   return (similarity(target, candles.map((c) => c.high)) + similarity(target, candles.map((c) => c.low))) / 2;
 }
-/** The score every scan, card and past result uses: the closing-price line and the candles must both look like the shape. */
-export function matchScore(target: number[], candles: Candle[]): number {
-  return (similarity(target, candles.map((c) => c.close)) + candleFit(target, candles)) / 2;
+/** Where the shape turns: the first point, every swing high and low worth a tenth of its height, and the last point. */
+export function pivots(target: number[]): number[] {
+  const t = normalize(target), out = [0];
+  let ext = 0, dir = 0;
+  for (let i = 1; i < t.length; i++) {
+    const move = t[i]! - t[ext]!;
+    if (dir === 0) { if (Math.abs(move) >= PIVOT_MOVE) { dir = Math.sign(move); ext = i; } }
+    else if (move * dir > 0) ext = i;
+    else if (-move * dir >= PIVOT_MOVE) { out.push(ext); dir = -dir; ext = i; }
+  }
+  if (out.at(-1) !== t.length - 1) out.push(t.length - 1);
+  return out;
 }
+const PIVOT_MOVE = .1;
+/**
+ * How well the chart makes the shape's swings. Each swing high is the highest candle high, and each swing low the
+ * lowest candle low, between the turns either side of it; the chart must turn about where the shape turns (timing),
+ * at about the same height (level), and every leg must go the same way about as far (agree). A chart that lacks a
+ * swing is not the pattern, however alike it looks: a leg going the wrong way or far too small, a turn made at the
+ * wrong time, or a latest price far from where the shape ends each halve the result, which keeps it off the list.
+ */
+export function legFit(target: number[], candles: Candle[]): number {
+  const n = target.length;
+  if (n !== candles.length || n < 2) return 0;
+  const lo = Math.min(...candles.map((c) => c.low)), span = Math.max(...candles.map((c) => c.high)) - lo;
+  if (!span) return similarity(target, candles.map((c) => c.close));
+  const t = normalize(target), at = pivots(target), last = at.length - 1, reach = Math.max(1, Math.round(n * .05));
+  let late = 0, broken = false;
+  const seen = at.map((i, k) => {
+    if (k === last) return (candles[i]!.close - lo) / span; // the latest price is where the shape ends
+    const high = k === 0 ? t[at[1]!]! < t[i]! : t[i]! > t[at[k - 1]!]!;
+    const from = k ? at[k - 1]! + 1 : 0, to = k ? at[k + 1]! - 1 : Math.min(reach, at[1]! - 1);
+    let v = high ? -Infinity : Infinity, where = i;
+    for (let j = from; j <= to; j++) { const c = high ? candles[j]!.high : candles[j]!.low; if (high ? c > v : c < v) { v = c; where = j; } }
+    if (k) { const miss = Math.min(1, Math.max(0, Math.abs(where - i) - 1) / Math.max(1, (at[k + 1]! - at[k - 1]!) / 2)); late += miss; if (miss >= TURN_MISS) broken = true; }
+    return (v - lo) / span;
+  });
+  let weight = 0, agree = 0, off = 0;
+  for (let k = 0; k <= last; k++) {
+    off += Math.abs(seen[k]! - t[at[k]!]!);
+    if (!k) continue;
+    const want = t[at[k]!]! - t[at[k - 1]!]!, got = seen[k]! - seen[k - 1]!, w = Math.abs(want);
+    weight += w;
+    const share = want * got > 0 ? Math.min(Math.abs(got), w) / Math.max(Math.abs(got), w) : 0;
+    agree += w * share;
+    if (share < LEG_MIN) broken = true;
+  }
+  if (!weight) return similarity(target, candles.map((c) => c.close));
+  const level = Math.max(0, 1 - off / (last + 1) / LEVEL_MISS), timing = last > 1 ? 1 - late / (last - 1) : 1;
+  let score = 100 * (.4 * agree / weight + .35 * level + .25 * timing);
+  if (broken || Math.abs(seen[last]! - t[at[last]!]!) > END_MISS) score /= 2;
+  return score;
+}
+/** Average distance, as a share of the chart's height, between where the chart turns and where the shape turns that leaves no credit for level. */
+const LEVEL_MISS = .4;
+/** A leg smaller than this share of the shape's leg (or larger than its inverse), or going the other way, is a missing swing. */
+const LEG_MIN = .4;
+/** A turn made this far from the shape's turn, as a share of the room between its neighbours, is a missing swing. */
+const TURN_MISS = .75;
+/** How far the latest price may sit from the shape's last point, as a share of the chart's height. */
+const END_MISS = .3;
+/** The score every scan, card and past result uses: the closing line and the candles must look like the shape, and the chart must make each of its swings. */
+export function matchScore(target: number[], candles: Candle[]): number {
+  // A chart that merely drifts the same way scores about 60 on looks alone, so looks only count above that.
+  const look = Math.max(0, ((similarity(target, candles.map((c) => c.close)) + candleFit(target, candles)) / 2 - LOOK_FLOOR) / (100 - LOOK_FLOOR)) * 100;
+  return W_LOOK * look + (1 - W_LOOK) * legFit(target, candles);
+}
+const W_LOOK = .4, LOOK_FLOOR = 40;
+/** Real patterns take a little more or less time than the chosen length: the latest stretch is tried at three lengths and the best one kept. */
+export function bestWindow(points: Point[], candles: Candle[], length: number): { score: number; candles: Candle[] } | null {
+  let best: { score: number; candles: Candle[] } | null = null;
+  for (const n of new Set(STRETCH.map((f) => Math.round(length * f)))) {
+    if (candles.length < n) continue;
+    const recent = candles.slice(-n), score = matchScore(resample(points, n), recent);
+    if (!best || score > best.score) best = { score, candles: recent };
+  }
+  return best;
+}
+const STRETCH = [1, .75, 1.25];
 export type Occurrence = { start: number; end: number; score: number; returns: (number | null)[] };
 export function historyStats(candles: Candle[], target: number[], length: number) {
   const occurrences: Occurrence[] = [];

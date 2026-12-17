@@ -34,6 +34,8 @@ const TOTAL = tickers.length;
 const TIMEFRAMES = ["4H", "Daily", "Weekly", "Monthly"] as const;
 const LENGTHS = [24, 40, 64] as const;
 const CUSTOM = "Custom drawing";
+/** Scans start strict: at 80% a chart has to make every swing of the pattern. */
+const DEFAULT_MATCH = 80;
 const SAVED_KEY = ["sketch-patterns"] as const;
 
 const card = "rounded-lg border-[1.5px] border-edge bg-card shadow-box";
@@ -137,7 +139,7 @@ function SketchPage() {
   const [undo, setUndo] = useState<Point[]>([]);
   const [timeframe, setTimeframe] = useState<Timeframe>("Daily");
   const [windowLen, setWindowLen] = useState<(typeof LENGTHS)[number]>(40);
-  const [threshold, setThreshold] = useState(60);
+  const [threshold, setThreshold] = useState(DEFAULT_MATCH);
   const [matches, setMatches] = useState<Match[]>([]);
   const [scanned, setScanned] = useState(0);
   const [running, setRunning] = useState(false);
@@ -348,7 +350,7 @@ function SketchPage() {
           {!matches.length ? (
             <div className={`${card} grid justify-items-center gap-1 px-4 py-10 text-center`}>
               <h3 className="text-[16px] font-bold">{running ? "Looking for your pattern…" : allFailed ? "Price data is temporarily unavailable" : status !== "idle" ? "No close matches" : "Pick a shape and scan"}</h3>
-              <p className="max-w-md text-[13.5px] text-muted-foreground">{running ? "Comparing candles and closing prices across the list." : allFailed ? "Yahoo Finance could not supply prices. Please try again later." : status !== "idle" ? "Nothing reached your minimum match. Try another pattern or lower the minimum." : "Choose a pattern, set the scan, and the matching charts show here."}</p>
+              <p className="max-w-md text-[13.5px] text-muted-foreground">{running ? "Comparing candles and closing prices across the list." : allFailed ? "Yahoo Finance could not supply prices. Please try again later." : status !== "idle" ? "No chart is making this pattern right now. Try another timeframe, length or pattern; lowering the minimum lets in looser lookalikes." : "Choose a pattern, set the scan, and the matching charts show here."}</p>
             </div>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -358,7 +360,7 @@ function SketchPage() {
                     <span className="flex min-w-0 items-baseline gap-2"><span className="text-[12px] font-bold text-muted-foreground">#{i + 1}</span><strong className="text-xl font-bold">{m.ticker}</strong><span className="truncate text-[13.5px] tabular-nums text-muted-foreground">{money(m.price)}</span></span>
                     <span className="text-xl font-bold tabular-nums text-brand">{m.score.toFixed(1)}<small className="ml-0.5 text-[12px] font-semibold text-muted-foreground">% match</small></span>
                   </div>
-                  <PriceChart candles={m.candles} view={view} overlay={resample(scanInput.points, scanInput.windowLen)} />
+                  <PriceChart candles={m.candles} view={view} overlay={resample(scanInput.points, m.candles.length)} />
                   <p className="flex flex-wrap gap-x-3 text-[12px] font-semibold text-muted-foreground"><span className="inline-flex items-center gap-1"><i className="h-0.5 w-4 bg-long" aria-hidden />{view === "candles" ? "Candles" : "Closing price"}</span><span className="inline-flex items-center gap-1"><i className="h-0 w-4 border-t-2 border-dashed border-brand" aria-hidden />Your pattern</span></p>
                   <p className="text-[13px] font-semibold">{m.stats.count} past {m.stats.count === 1 ? "time" : "times"} at 80%+ match · average move after</p>
                   <Returns values={m.stats.averages} label={(n) => `+${n} candles`} />
@@ -391,7 +393,7 @@ function SketchPage() {
           <DialogDescription>One shape, compared with {TOTAL} charts.</DialogDescription>
           <div className="grid gap-3 text-[13.5px]">
             <p><strong className="block">1 · Choose or draw</strong>Pick a classic pattern, draw one line from left to right, or load a saved shape.</p>
-            <p><strong className="block">2 · Compare shapes</strong>Half the score is the closing-price line and half is the candles: the run of their highs and the run of their lows must both follow your shape. Each is scaled to the same height as your shape, then scored on point-by-point distance and on how they move together. Price level and size of the swings don't change the score.</p>
+            <p><strong className="block">2 · Compare shapes</strong>The chart has to make every swing of your shape: each high is read from the candles' highs and each low from their lows, and it must turn at about the same time and height, each leg going the same way about as far. A chart that misses a swing, or whose latest price is far from where your shape ends, is cut to half and drops off the list. The rest of the score is how closely the closing line and the candles' highs and lows follow the shape. The latest stretch is tried a little shorter and longer than the length you pick. Price level and size of the swings don't change the score.</p>
             <p><strong className="block">3 · Read the history</strong>Past results count separate 80%+ matches of the same stock. The moves shown are averages 5, 10 and 20 candles later — what happened before, not a forecast.</p>
             <p className="text-muted-foreground">4H candles join regular-session hourly prices into four-hour blocks. Prices are kept for 30 minutes; this is not a live quote feed.</p>
           </div>
@@ -409,14 +411,14 @@ function SketchPage() {
       <Dialog open={detailMatch != null} onOpenChange={(open) => { if (!open) { setDetailMatch(null); detailRequest.current++; } }}>
         <DialogContent className="max-h-[92dvh] overflow-y-auto max-sm:p-4 sm:max-w-2xl">
           <DialogTitle>{detailMatch?.ticker} · Pattern history</DialogTitle>
-          <DialogDescription>{scanInput.timeframe} prices · the current {scanInput.windowLen}-candle window is shaded</DialogDescription>
+          <DialogDescription>{scanInput.timeframe} prices · the current {detailMatch?.candles.length ?? scanInput.windowLen}-candle window is shaded</DialogDescription>
           {detailError ? (
             <div role="alert" className="grid justify-items-start gap-2 text-[13.5px]">{detailError}<button type="button" className={ghost} onClick={() => detailMatch && void expand(detailMatch)}>Try again</button></div>
           ) : !detail ? (
             <p className="inline-flex items-center gap-2 text-[13.5px] text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden />Loading price history…</p>
           ) : (
             <div className="grid gap-3">
-              <PriceChart candles={detail.candles} view={view} tall shade={scanInput.windowLen / Math.max(1, detail.candles.length)} />
+              <PriceChart candles={detail.candles} view={view} tall shade={(detailMatch?.candles.length ?? scanInput.windowLen) / Math.max(1, detail.candles.length)} />
               <p className="flex justify-between text-[12px] font-semibold text-muted-foreground"><span>{dateOf(detail.candles[0]?.time)}</span><span>{dateOf(detail.candles.at(-1)?.time)}</span></p>
               <h3 className="text-[14.5px] font-bold">Closest past times this shape showed up</h3>
               {!detail.occurrences.length ? <p className="text-[13.5px] text-muted-foreground">No earlier stretch reached an 80% match.</p> : detail.occurrences.map((o) => (

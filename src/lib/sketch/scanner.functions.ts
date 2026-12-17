@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { historyStats, matchScore, resample, type Candle } from "./patterns";
+import { bestWindow, historyStats, resample, type Candle } from "./patterns";
 import { tickers } from "./universe";
 
 /** How many tickers one scan request covers. */
@@ -34,7 +34,9 @@ export const scanBatch = createServerFn({ method: "POST" })
     for (const r of await fetchSeriesMany(batch, data.timeframe)) {
       if ("error" in r) { failures.push({ ticker: r.ticker, reason: r.error }); continue; }
       if (r.candles.length < data.windowLen) { insufficient++; continue; }
-      const recent = r.candles.slice(-data.windowLen), score = matchScore(target, recent);
+      const best = bestWindow(data.points, r.candles, data.windowLen);
+      if (!best) { insufficient++; continue; }
+      const { score, candles: recent } = best;
       if (score >= data.threshold) matches.push({ ticker: r.ticker, score, price: recent.at(-1)!.close, candles: recent, asOf: r.candles.at(-1)!.time, stats: historyStats(r.candles, target, data.windowLen) });
     }
     return { matches: matches.sort((a, b) => b.score - a.score), failures, insufficient, scanned: batch.length };

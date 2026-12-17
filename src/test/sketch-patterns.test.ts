@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { presets, resample, similarity, historyStats, resample4H, candleFit, matchScore } from "@/lib/sketch/patterns";
+import { presets, resample, similarity, historyStats, resample4H, candleFit, matchScore, legFit, pivots, bestWindow } from "@/lib/sketch/patterns";
 import { tickers } from "@/lib/sketch/universe";
 
 const flat = (close: number, time = 0) => ({ time, open: close, high: close, low: close, close });
@@ -28,6 +28,18 @@ describe("Sketch scanner rules", () => {
     expect(candleFit(target, wicked)).toBeLessThan(80);
     expect(matchScore(target, wicked)).toBeLessThan(matchScore(target, line));
   });
+  it("finds the turns of a shape and ignores wiggles under a tenth of its height", () => { expect(pivots([0, 5, 10, 9.5, 10, 4, 8, 0])).toEqual([0, 2, 5, 6, 7]); expect(pivots([1, 2, 3, 4])).toEqual([0, 3]); });
+  it("does not list a chart that is missing a swing, however alike it looks", () => {
+    // A double top: up, a dip between two equal highs, down. The lookalike rises and falls but never dips in between.
+    const target = resample(shape("Double Top").points, 24), real = target.map((v, i) => flat(50 + v * 20, i));
+    const dome = target.map((_, i) => flat(50 + 20 * Math.sin(Math.PI * i / 23) + (i === 23 ? 4 : 0), i));
+    expect(matchScore(target, real)).toBeCloseTo(100);
+    expect(similarity(target, dome.map((c) => c.close))).toBeGreaterThan(80);
+    expect(legFit(target, dome)).toBeLessThan(50);
+    expect(matchScore(target, dome)).toBeLessThan(80);
+  });
+  it("drops a chart whose latest price is far from where the shape ends", () => { const target = resample(shape("Flag").points, 40), real = target.map((v, i) => flat(50 + v * 20, i)); const failed = real.map((c, i) => (i === 39 ? flat(50, i) : c)); expect(matchScore(target, real)).toBeCloseTo(100); expect(matchScore(target, failed)).toBeLessThan(80); });
+  it("tries the latest stretch a little shorter and longer than the chosen length", () => { const pts = shape("Head and Shoulders").points, slow = resample(pts, 50).map((v, i) => flat(50 + v * 20, 100 + i)); const lead = Array.from({ length: 30 }, (_, i) => flat(90 - i, i)); const best = bestWindow(pts, [...lead, ...slow], 40)!; expect(best.candles).toHaveLength(50); expect(best.score).toBeCloseTo(100); expect(bestWindow(pts, slow.slice(0, 20), 40)).toBeNull(); });
   it("resamples exactly 24, 40, or 64 points evenly over the drawing", () => { for (const n of [24, 40, 64]) { const s = resample([{ x: .2, y: 0 }, { x: .8, y: 1 }], n); expect(s).toHaveLength(n); expect(s[0]).toBeCloseTo(0); expect(s.at(-1)).toBeCloseTo(1); expect(s[1]).toBeCloseTo(1 / (n - 1)); } });
   it("gives a perfect match 100 regardless of price level or volatility size", () => { expect(similarity([0, 1, .5, 2], [100, 110, 105, 120])).toBeCloseTo(100); });
   it("does not qualify an inverted shape at the default 60 percent threshold", () => { expect(similarity([0, 1, 0, 1], [1, 0, 1, 0])).toBeLessThan(60); });
