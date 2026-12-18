@@ -34,6 +34,30 @@ export function withLive(line: readonly number[], price: number): number[] {
   return line.length && Number.isFinite(price) ? [...line.slice(0, -1), price] : [...line];
 }
 
+/** Mini lines are compared as percentage moves from their first displayed price, never as unrelated dollar ranges. */
+export function moverLineValues(line: readonly number[]): number[] {
+  const first = line[0];
+  return first != null && first > 0 && Number.isFinite(first) ? line.map((p) => (p / first - 1) * 100) : [];
+}
+
+export type MoverLineScale = { lo: number; hi: number };
+/**
+ * One percentage axis for a set of lines. Sharing it across the visible rows keeps a small move small instead of
+ * stretching every ticker to the same top and bottom; zero is always included and marks the starting price.
+ */
+export function moverLineScale(lines: readonly (readonly number[])[]): MoverLineScale {
+  const values = lines.flatMap(moverLineValues);
+  if (!values.length) return { lo: -0.5, hi: 0.5 };
+  let lo = Math.min(0, ...values), hi = Math.max(0, ...values);
+  if (hi - lo < 1) {
+    const mid = (lo + hi) / 2;
+    lo = mid - 0.5;
+    hi = mid + 0.5;
+  }
+  const pad = (hi - lo) * 0.12;
+  return { lo: lo - pad, hi: hi + pad };
+}
+
 /**
  * One line's trend: UP when the newest price is above the line's moving average and the average is rising,
  * DOWN when it is below a falling average, FLAT (neither) for anything in between or too little history.

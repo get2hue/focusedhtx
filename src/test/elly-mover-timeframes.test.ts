@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { alignedDir, liftAligned, MOVER_HISTORY, moverHistory, trendOf, withLive } from "@/lib/elly/mover-timeframes";
+import { alignedDir, liftAligned, MOVER_HISTORY, moverHistory, moverLineScale, moverLineValues, trendOf, withLive } from "@/lib/elly/mover-timeframes";
 
 // 15 regular sessions of hourly bars (09:30 … 15:30 ET, December = UTC-5), closes counting up from 1.
 const DAY0 = Date.UTC(2026, 10, 16, 14, 30) / 1000;
@@ -24,6 +24,24 @@ it("the 4hr chart has two closes per session across the whole history", () => {
 it("the last point follows the live price", () => {
   expect(withLive([1, 2, 3], 9)).toEqual([1, 2, 9]);
   expect(withLive([], 9)).toEqual([]);
+});
+
+it("mini lines use percentage moves from their own starting price", () => {
+  for (const values of [moverLineValues([100, 110, 90]), moverLineValues([10, 11, 9])]) {
+    expect(values[0]).toBe(0);
+    expect(values[1]).toBeCloseTo(10);
+    expect(values[2]).toBeCloseTo(-10);
+  }
+  expect(moverLineValues([])).toEqual([]);
+});
+
+it("visible lines share one percentage scale instead of each filling the whole box", () => {
+  const scale = moverLineScale([[100, 101], [100, 110]]);
+  expect(scale.lo).toBeCloseTo(-1.2);
+  expect(scale.hi).toBeCloseTo(11.2);
+  // The 1% move uses about one tenth of the positive axis; the 10% move reaches its top.
+  expect((1 - scale.lo) / (scale.hi - scale.lo)).toBeLessThan(0.2);
+  expect((10 - scale.lo) / (scale.hi - scale.lo)).toBeGreaterThan(0.85);
 });
 
 const rising = Array.from({ length: 20 }, (_, i) => 100 + i), falling = [...rising].reverse();
