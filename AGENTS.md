@@ -60,5 +60,4 @@ use the editor.
 - After-hours bars are never a ticker's newest price, day or state (EllyD `analyze` stops at the last premarket/regular bar; Focused `analyzeTicker` cuts trailing `afterhours` bars). Why: earnings moves after the bell showed as the day's price.
 - Entry latency: Focused long lists also pull off-screen tickers with an armed 15m break (`isArmed`, `ARMED_LIVE_MAX` per pull); Focused and EllyD keep pulling in a background tab during market hours; Potter and Matty rescan every 10 min of the session. Why: entries showed up to 15 min late or not at all.
 - Every page states the date its prices carry, read from price timestamps and counted per ticker (`src/lib/data-date.ts`; Focused `updateHeartbeat`). Why: the user verifies the data's day, not the clock's.
-- React pages use `src/styles.css`: light cards/charts cream with tan outlines, `.page-topbar` slate, selected pills `bg-brand text-on-brand`; dark unchanged. Why: match the reference.
-- Scanner cards show direction with a 5px `border-l-long/short` edge and `SideTag`, and price vs trigger with `NowTag` (both in `PageChrome.tsx`, display only). Why: direction readable at first glance on every page.
+- Page styling and scanner-card direction rules: `src/routes/AGENTS.md`.

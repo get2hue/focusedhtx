@@ -10,3 +10,5 @@
 - Potter and Matty keep their last finished scan in a module variable (`lastScan`) and show it at once on return while a new scan runs. Why: an empty page during every rescan felt slow.
 - `/api/public/yahoo` keeps slow history feeds (`SLOW_RANGES`) in the edge cache for ten minutes; live feeds are never kept. Why: repeat scans were slow and hit Yahoo for unchanged data.
 - The web font stylesheet is added by a small head script, not a blocking `<link>`. Why: first paint must not wait on Google Fonts.
+- React pages use `src/styles.css`: light cards/charts cream with tan outlines, `.page-topbar` slate, selected pills `bg-brand text-on-brand`; dark unchanged. Why: match the reference.
+- Scanner cards show direction with a 5px `border-l-long/short` edge and `SideTag`, and price vs trigger with `NowTag` (both in `PageChrome.tsx`, display only). Why: direction readable at first glance on every page.
