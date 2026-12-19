@@ -3,9 +3,11 @@
 import { parseBars } from "./elly/data";
 import { et } from "./elly/engine";
 import { ZONE_RULES, type ZBar } from "./zones";
+import { onPriceHeal } from "./data-heartbeat";
 
 const KEEP_MS = 6 * 60 * 60 * 1000, RETRY_MS = 10 * 60 * 1000;
 const cache = new Map<string, { at: number; bars: ZBar[] }>();
+onPriceHeal(({ symbol, range }) => { if (range === "zones-15") cache.delete(symbol); });
 
 /** Regular-session candles only, and only when they really are 15 minutes apart. */
 export function zoneBars(bars: readonly { t: number; o: number; h: number; l: number; c: number }[]): ZBar[] {

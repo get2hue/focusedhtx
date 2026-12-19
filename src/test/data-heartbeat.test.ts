@@ -19,4 +19,26 @@ it("labels closed-session and scan snapshots instead of claiming they are live",
 it("keeps each batch feed's own verification and marks failed feeds", () => {
   const result = feedHealthFromReply("batch", { feeds: { SPY: { "elly-d": { verification: { status: "matched", checkedAt: now, latest: now - 86400 } }, "potter-h": null } } }, now);
   expect(result.map(f => f.status)).toEqual(["matched", "failed"]);
+});import { healDue, healUrl, needsHeal, takesHealed } from "@/lib/data-heartbeat";
+it("self-heal: re-downloads failed, stale and unconfirmed replies, and only takes a confirmed repair", () => {
+  expect(needsHeal(false, null)).toBe(true);
+  expect(needsHeal(true, "stale")).toBe(true);
+  expect(needsHeal(true, "single-source")).toBe(true);
+  expect(needsHeal(true, "matched")).toBe(false);
+  expect(needsHeal(true, null)).toBe(false);
+  expect(healUrl("https://x.test/api/public/yahoo?symbol=SPY&range=elly-m")).toContain("fresh=1");
+  // An unconfirmed repair never replaces a reply that already worked; any working reply replaces a failure.
+  expect(takesHealed(true, true, "single-source")).toBe(false);
+  expect(takesHealed(true, true, "matched")).toBe(true);
+  expect(takesHealed(false, true, "single-source")).toBe(true);
+  expect(takesHealed(false, false, null)).toBe(false);
+});
+it("self-heal: says what is being repaired, what was repaired, and backs off a source that stays down", () => {
+  expect(heartbeatRead([{ ...feed, status: "failed" }], now).label).toBe("Repairing 1 feed");
+  expect(heartbeatRead([{ ...feed, status: "failed", tries: 3 }], now).label).toBe("1 feed not repaired yet · still retrying");
+  expect(heartbeatRead([{ ...feed, healed: true }], now)).toMatchObject({ tone: "long", label: "Price feeds checked · 1 repaired" });
+  expect(feedHealthFromReply("SPY:5d", { verification: { status: "matched", healed: true } }, now)[0]?.healed).toBe(true);
+  expect(healDue(0, 0, 15_000)).toBe(true);
+  expect(healDue(3, 0, 15_000)).toBe(false);
+  expect(healDue(3, 0, 120_000)).toBe(true);
 });

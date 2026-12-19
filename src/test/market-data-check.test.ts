@@ -36,9 +36,23 @@ it("fetches separate copies and reports a match, not an independent-provider cla
     expect(String(f.mock.calls[1]?.[0])).toContain("query2.finance.yahoo.com");
   } finally { vi.unstubAllGlobals(); }
 });
-it("rejects disagreements and labels single-copy fallback honestly", async () => {
-  const f = vi.fn().mockResolvedValueOnce(Response.json(chart())).mockResolvedValueOnce(Response.json(chart([{ ...bars[0]!, h: 107 }, bars[1]!]))); vi.stubGlobal("fetch", f);
-  try { await expect(verifiedYahooChart("SPY", "range=5d&interval=5m", "5m")).rejects.toThrow("disagree"); } finally { vi.unstubAllGlobals(); }
-  const single = vi.fn().mockResolvedValueOnce(Response.json(chart())).mockRejectedValueOnce(new Error("Unavailable")); vi.stubGlobal("fetch", single);
-  try { expect((await verifiedYahooChart("SPY", "range=5d&interval=5m", "5m")).verification.status).toBe("single-source"); } finally { vi.unstubAllGlobals(); }
+it("self-heal: a disagreement or a missing second copy is downloaded again, and still refused when it stays wrong", async () => {
+  const wrong = () => Response.json(chart([{ ...bars[0]!, h: 107 }, bars[1]!]));
+  // The copies disagree, then agree on the second download: repaired, with real candles only.
+  const f = vi.fn().mockResolvedValueOnce(Response.json(chart())).mockResolvedValueOnce(wrong()).mockImplementation(async () => Response.json(chart())); vi.stubGlobal("fetch", f);
+  try {
+    const r = await verifiedYahooChart("SPY", "range=5d&interval=5m", "5m");
+    expect(f).toHaveBeenCalledTimes(4);
+    expect(r.verification).toMatchObject({ status: "matched", healed: true });
+    expect(auditYahooCandles(r.json, "SPY", time).bars).toEqual(bars);
+  } finally { vi.unstubAllGlobals(); }
+  // They keep disagreeing: no candles are served.
+  const still = vi.fn().mockImplementation(async (u: unknown) => String(u).includes("query1") ? Response.json(chart()) : wrong()); vi.stubGlobal("fetch", still);
+  try { await expect(verifiedYahooChart("SPY", "range=5d&interval=5m", "5m")).rejects.toThrow("disagree"); expect(still).toHaveBeenCalledTimes(4); } finally { vi.unstubAllGlobals(); }
+  // The second host is down, then answers: repaired to a confirmed match.
+  const back = vi.fn().mockResolvedValueOnce(Response.json(chart())).mockRejectedValueOnce(new Error("Unavailable")).mockImplementation(async () => Response.json(chart())); vi.stubGlobal("fetch", back);
+  try { expect((await verifiedYahooChart("SPY", "range=5d&interval=5m", "5m")).verification).toMatchObject({ status: "matched", healed: true }); } finally { vi.unstubAllGlobals(); }
+  // It stays down: the single copy is served and labelled honestly, never called repaired.
+  const single = vi.fn().mockImplementation(async (u: unknown) => { if (String(u).includes("query2")) throw new Error("Unavailable"); return Response.json(chart()); }); vi.stubGlobal("fetch", single);
+  try { const r = await verifiedYahooChart("SPY", "range=5d&interval=5m", "5m"); expect(r.verification.status).toBe("single-source"); expect("healed" in r.verification).toBe(false); } finally { vi.unstubAllGlobals(); }
 });

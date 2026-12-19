@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { createPortal } from "react-dom";
-import { heartbeatRead, feedHealthFromReply, type FeedHealth } from "@/lib/data-heartbeat";
+import { heartbeatRead, feedHealthFromReply, healDue, healUrl, HEAL_EVENT, needsHeal, takesHealed, type FeedHealth, type HealDetail } from "@/lib/data-heartbeat";
 import { liveMarketNow } from "@/lib/market-data-check";
 
 const COLOR = { neutral: "text-muted-foreground", long: "text-long", short: "text-short", ready: "text-ready" };
@@ -20,29 +20,61 @@ export function DataHeartbeat() {
     setFeeds([]); probes.current.clear(); setOpen(false);
     let off = false;
     const original = window.fetch;
-    const record = (key: string, json: unknown) => {
+    // The page's feeds by key; a repair stays marked and its misses are counted.
+    const health = new Map<string, FeedHealth>(), tried = new Map<string, number>();
+    const push = (items: FeedHealth[], healed = false) => {
       if (off) return;
-      const next = feedHealthFromReply(key, json, Date.now() / 1000);
-      setFeeds(old => [...old.filter(f => !next.some(n => n.key === f.key)), ...next].slice(-64));
+      for (const f of items) {
+        const old = health.get(f.key);
+        health.delete(f.key);
+        health.set(f.key, { ...f, healed: healed || f.healed || old?.healed, tries: f.status === "matched" ? 0 : old?.tries });
+      }
+      while (health.size > 64) health.delete(health.keys().next().value ?? "");
+      setFeeds([...health.values()]);
     };
-    const failed = (key: string) => { if (!off) setFeeds(old => [...old.filter(f => f.key !== key), { key, latest: null, checkedAt: Date.now() / 1000, status: "failed" }].slice(-64) as FeedHealth[]); };
+    const record = (key: string, json: unknown, healed = false) => push(feedHealthFromReply(key, json, Date.now() / 1000), healed);
+    const failed = (key: string) => push([{ key, latest: null, checkedAt: Date.now() / 1000, status: "failed" }]);
     const watchUrl = (input: RequestInfo | URL) => {
       const url = new URL(input instanceof Request ? input.url : String(input), window.location.origin);
       return url.origin === window.location.origin && ["/api/public/yahoo", "/api/public/gappers", "/api/public/dayranges"].includes(url.pathname) ? url : null;
     };
-    const consume = async (url: URL, response: Response) => {
-      const key = url.searchParams.get("symbol") ? `${url.searchParams.get("symbol")}:${url.searchParams.get("range") ?? "5d"}` : `${url.pathname.split("/").at(-1)}:${url.searchParams.get("symbols") ?? ""}`;
+    const keyOf = (url: URL) => url.searchParams.get("symbol") ? `${url.searchParams.get("symbol")}:${url.searchParams.get("range") ?? "5d"}` : `${url.pathname.split("/").at(-1)}:${url.searchParams.get("symbols") ?? ""}`;
+    const flag = (r: Response) => r.headers.get("X-Candle-Verification");
+    const consume = async (url: URL, response: Response, healed = false) => {
+      const key = keyOf(url);
       if (url.pathname === "/api/public/yahoo" && url.searchParams.has("symbol")) {
         probes.current.set(key, url.href);
         if (probes.current.size > 32) probes.current.delete(probes.current.keys().next().value ?? "");
       }
       if (!response.ok) { failed(key); return; }
-      try { record(key, await response.clone().json()); } catch { failed(key); }
+      try { record(key, await response.clone().json(), healed); } catch { failed(key); }
+    };
+    // Self-heal on the fly: a reply that failed, is stale or has no second copy is asked for again past every
+    // cache, and the page is handed the repaired reply instead. One attempt per feed every 20 seconds.
+    const cool = new Map<string, number>();
+    const heal = async (url: URL, init?: RequestInit): Promise<Response | null> => {
+      const key = keyOf(url);
+      if (Date.now() - (cool.get(key) ?? 0) < 20_000) return null;
+      cool.set(key, Date.now());
+      if (cool.size > 200) cool.delete(cool.keys().next().value ?? "");
+      try { return await original.call(window, url.pathname === "/api/public/yahoo" ? healUrl(url.href) : url.href, { cache: "no-store", ...(init?.signal ? { signal: init.signal } : {}) }); } catch { return null; }
     };
     const wrapper: typeof fetch = async (input, init) => {
       const url = watchUrl(input);
-      try { const response = await original.call(window, input, init); if (url) void consume(url, response); return response; }
-      catch (e) { if (url) failed(url.searchParams.get("symbol") ?? url.pathname); throw e; }
+      if (!url) return original.call(window, input, init);
+      let response: Response;
+      try { response = await original.call(window, input, init); }
+      catch (e) {
+        const again = init?.signal?.aborted ? null : await heal(url, init);
+        if (again?.ok) { void consume(url, again, true); return again; }
+        failed(keyOf(url)); throw e;
+      }
+      if (needsHeal(response.ok, flag(response))) {
+        const again = await heal(url, init);
+        if (again && takesHealed(response.ok, again.ok, flag(again))) { void consume(url, again, true); return again; }
+      }
+      void consume(url, response);
+      return response;
     };
     window.fetch = wrapper;
     const message = (e: MessageEvent) => {
@@ -50,7 +82,7 @@ export function DataHeartbeat() {
       const url = watchUrl(e.data.url);
       if (url) {
         const key = `${url.searchParams.get("symbol")}:${url.searchParams.get("range")}`;
-        if (url.pathname === "/api/public/yahoo") probes.current.set(key, url.href);
+        if (url.pathname === "/api/public/yahoo") { url.searchParams.delete("fresh"); probes.current.set(key, url.href); }
         record(key, e.data.report);
       }
     };
@@ -58,10 +90,10 @@ export function DataHeartbeat() {
     const snapshot = (e: Event) => {
       const detail = (e as CustomEvent<{ key: string; latest: number; checkedAt: number; status: FeedHealth["status"] }>).detail;
       if (!detail) return;
-      setFeeds(old => [...old.filter(f => f.key !== detail.key), { ...detail, snapshot: true }].slice(-64));
+      push([{ ...detail, snapshot: true }]);
     };
     window.addEventListener("price-health-snapshot", snapshot);
-    let inFlight = false;
+    let inFlight = false, repairing = false;
     const tick = () => setNow(Date.now() / 1000); tick();
     const clock = window.setInterval(tick, 1000);
     const check = window.setInterval(() => {
@@ -74,7 +106,30 @@ export function DataHeartbeat() {
         try { await consume(new URL(href), await original.call(window, href, { cache: "no-store" })); } catch { failed(key); }
       })).finally(() => { inFlight = false; });
     }, 60_000);
-    return () => { off = true; if (window.fetch === wrapper) window.fetch = original; window.clearInterval(clock); window.clearInterval(check); window.removeEventListener("message", message); window.removeEventListener("price-health-snapshot", snapshot); };
+    // Repair: every 15 seconds each bad feed is downloaded again past every cache. Once it is confirmed, the
+    // page (and the Focused frame) is told to drop its copy and read the repaired prices.
+    const repair = window.setInterval(() => {
+      if (off || repairing) return;
+      const nowMs = Date.now();
+      const bad = [...health.values()].filter(f => !f.snapshot && (f.status === "failed" || f.status === "stale" || f.status === "single-source") && healDue(f.tries ?? 0, tried.get(f.key) ?? 0, nowMs))
+        .flatMap(f => { const href = probes.current.get(f.key) ?? (/^[A-Z0-9.^=-]{1,12}:[a-z0-9-]+$/.test(f.key) ? `${window.location.origin}/api/public/yahoo?symbol=${encodeURIComponent(f.key.split(":")[0] ?? "")}&range=${f.key.split(":")[1] ?? ""}&custom=1` : null); return href ? [{ f, href }] : []; }).slice(0, 4);
+      if (!bad.length) return;
+      repairing = true;
+      void Promise.all(bad.map(async ({ f, href }) => {
+        tried.set(f.key, nowMs);
+        const miss = () => { const cur = health.get(f.key); if (cur && !off) { health.set(f.key, { ...cur, tries: (cur.tries ?? 0) + 1 }); setFeeds([...health.values()]); } };
+        try {
+          const reply = await original.call(window, healUrl(href), { cache: "no-store" });
+          if (!reply.ok || flag(reply) !== "matched") { miss(); return; }
+          await consume(new URL(href), reply, true);
+          if (off) return;
+          const [symbol = "", range = ""] = f.key.split(":");
+          window.dispatchEvent(new CustomEvent<HealDetail>(HEAL_EVENT, { detail: { symbol, range } }));
+          document.querySelectorAll("iframe").forEach(frame => { try { frame.contentWindow?.postMessage({ type: "focused:heal", symbol }, window.location.origin); } catch { /* frame gone */ } });
+        } catch { miss(); }
+      })).finally(() => { repairing = false; });
+    }, 15_000);
+    return () => { off = true; if (window.fetch === wrapper) window.fetch = original; window.clearInterval(clock); window.clearInterval(check); window.clearInterval(repair); window.removeEventListener("message", message); window.removeEventListener("price-health-snapshot", snapshot); };
   }, [path]);
   if (path === "/auth" || !now) return null;
   const read = heartbeatRead(feeds, now), latestCheck = Math.max(0, ...feeds.map(f => f.checkedAt));
@@ -86,9 +141,10 @@ export function DataHeartbeat() {
     {open && <div className="fixed left-3 top-16 z-50 max-h-64 w-72 max-w-[calc(100vw-24px)] overflow-auto rounded-xl border border-border bg-card p-3 text-[11px] text-foreground shadow-box">
       <p className={`mb-1 font-bold ${COLOR[read.tone]}`}>{read.label}</p>
       <p>Checks the price feeds loaded on this page every minute while prices trade.</p>
+      <p className="mt-1">Repairs itself: a failed, stale or unconfirmed feed is downloaded again past every saved copy, and the page takes the repaired prices. Prices are never estimated.</p>
       <p className="mt-1 text-muted-foreground">Second check compares separate Yahoo replies, not an independent exchange feed. Scan results are snapshots, not streaming candles.</p>
       {!feeds.length && <p className="mt-1">No price feed received on this page yet.</p>}
-      {feeds.map(f => <p key={f.key} className="mt-1 tabular-nums">{f.key} · {f.status === "matched" ? "two copies match" : f.status}{f.latest ? ` · ${new Date(f.latest * 1000).toLocaleString()}` : ""}</p>)}
+      {feeds.map(f => <p key={f.key} className="mt-1 tabular-nums">{f.key} · {f.status === "matched" ? "two copies match" : f.status}{f.healed ? " · repaired" : ""}{f.latest ? ` · ${new Date(f.latest * 1000).toLocaleString()}` : ""}</p>)}
     </div>}
   </aside>;
   return slot ? createPortal(icon, slot) : icon;

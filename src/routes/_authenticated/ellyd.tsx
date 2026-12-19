@@ -13,6 +13,7 @@ import { chartBackground, DEFAULT_CHART_BG, isChartBg, outlinedCandles, type Cha
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { customMarketSymbol } from "@/lib/market-symbol";
+import { onPriceHeal } from "@/lib/data-heartbeat";
 import { readinessOf, steadyOrder, WATCH_PAGE_SIZE, watchPage, type Readiness, type Slot } from "@/lib/elly/watch-page";
 import { alignedDir, knownMoverHistory, liftAligned, loadMoverHistory, MOVER_HISTORY, moverLineScale, moverLineValues, trendsOf, withLive, type MoverLineScale, type Trend, type Trends } from "@/lib/elly/mover-timeframes";
 import { filterMovers, type MoverStage, type MoverSort } from "@/lib/elly/mover-filters";
@@ -399,6 +400,8 @@ function EllyPage() {
     if (--pending.current === 0) setBusy(false);
   }, []);
 
+  // Self-heal: a feed the heartbeat repaired is read again at once.
+  useEffect(() => onPriceHeal((d) => { if (watchlist.includes(d.symbol)) void refresh([d.symbol], false); }), [watchlist, refresh]);
   // Opening the page or adding a ticker loads only what is missing or old; the timer refreshes the whole board.
   useEffect(() => {
     if (!ready) return;

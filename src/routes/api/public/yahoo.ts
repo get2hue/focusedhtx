@@ -72,6 +72,7 @@ const YAHOO_HEADERS = {
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Expose-Headers": "X-Candle-Verification",
 };
 
 // The Potter page reads only time and open/high/low/close, so its year-long feeds are cut down to
@@ -97,17 +98,18 @@ const BATCH_SYMBOLS = 6, BATCH_RANGES = 2;
 
 /** Slow-moving feeds (hourly, daily, monthly history) are kept at the edge for ten minutes, so a
  *  repeat scan or a reload is answered at once and Yahoo is asked far less often. */
-async function cachedChart(symbol: string, range: string): Promise<Response> {
+/** `fresh` (the heartbeat's self-heal) skips the kept copy, downloads again and replaces it. */
+async function cachedChart(symbol: string, range: string, fresh = false): Promise<Response> {
   const edge = SLOW_RANGES.has(range) ? (globalThis as { caches?: { default?: Cache } }).caches?.default : undefined;
   const key = new Request(`https://edge-cache.local/yahoo/v2/${encodeURIComponent(symbol)}/${range}`);
-  if (edge) {
+  if (edge && !fresh) {
     try { const hit = await edge.match(key); if (hit) return hit; } catch { /* fall through to a fresh download */ }
   }
-  const fresh = range === "zones-15" ? await zoneChart(symbol) : await fetchYahooChart(symbol, range);
-  if (edge && fresh.ok) {
-    try { await edge.put(key, fresh.clone()); } catch { /* caching is optional */ }
+  const reply = range === "zones-15" ? await zoneChart(symbol, fresh) : await fetchYahooChart(symbol, range, fresh);
+  if (edge && reply.ok) {
+    try { await edge.put(key, reply.clone()); } catch { /* caching is optional */ }
   }
-  return fresh;
+  return reply;
 }
 
 const nyDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" });
@@ -122,8 +124,8 @@ function inRegularHours(t: number): boolean {
  * The zones' 15-minute history with every regular-session candle held inside its day's official high and low (three
  * months of exchange daily bars): a stray print in the candle feed would otherwise become a zone.
  */
-async function zoneChart(symbol: string): Promise<Response> {
-  const [bars, daily] = await Promise.all([fetchYahooChart(symbol, "zones-15"), cachedChart(symbol, "elly-d").catch(() => null)]);
+async function zoneChart(symbol: string, fresh = false): Promise<Response> {
+  const [bars, daily] = await Promise.all([fetchYahooChart(symbol, "zones-15", fresh), cachedChart(symbol, "elly-d", fresh).catch(() => null)]);
   if (!bars.ok || !daily?.ok) return bars;
   try {
     type Slim = { chart: { result: { timestamp: number[]; indicators: { quote: Record<"open" | "high" | "low" | "close", (number | null)[]>[] } }[] } };
@@ -143,11 +145,11 @@ async function zoneChart(symbol: string): Promise<Response> {
   }
 }
 
-async function fetchYahooChart(symbol: string, range: string): Promise<Response> {
+async function fetchYahooChart(symbol: string, range: string, fresh = false): Promise<Response> {
     const query = RANGE_QUERY[range] ?? `range=${range}&interval=1m&includePrePost=true`;
     try {
       const interval = new URLSearchParams(query).get("interval") ?? "1m";
-      const checked = await verifiedYahooChart(symbol, query, interval);
+      const checked = await verifiedYahooChart(symbol, query, interval, fresh);
       {
         const elly = range.startsWith("elly");
         const potter = range.startsWith("potter") || range.startsWith("matty") || range.startsWith("zones") || elly;
@@ -178,6 +180,7 @@ export const Route = createFileRoute("/api/public/yahoo")({
         const url = new URL(request.url);
         // Batch form for the scanners: ?symbols=A,B&ranges=potter-h,potter-mo answers every feed in one
         // response ({ feeds: { A: { "potter-h": chart | null } } }). History feeds only.
+        const fresh = url.searchParams.get("fresh") === "1";
         const many = url.searchParams.get("symbols");
         if (many != null) {
           const symbols = [...new Set(many.toUpperCase().split(",").map((x) => x.trim()).filter(Boolean))];
@@ -194,7 +197,7 @@ export const Route = createFileRoute("/api/public/yahoo")({
               const sym = symbols[cursor++]!;
               const charts: string[] = [];
               for (const r of ranges) {
-                try { const resp = await cachedChart(sym, r); charts.push(`${JSON.stringify(r)}:${resp.ok ? await resp.text() : "null"}`); } catch { charts.push(`${JSON.stringify(r)}:null`); }
+                try { const resp = await cachedChart(sym, r, fresh); charts.push(`${JSON.stringify(r)}:${resp.ok ? await resp.text() : "null"}`); } catch { charts.push(`${JSON.stringify(r)}:null`); }
               }
               parts.push(`${JSON.stringify(sym)}:{${charts.join(",")}}`);
             }
@@ -211,7 +214,7 @@ export const Route = createFileRoute("/api/public/yahoo")({
         }
         const rangeParam = url.searchParams.get("range") ?? "5d";
         const range = ALLOWED_RANGES.has(rangeParam) ? rangeParam : "5d";
-        return cachedChart(raw, range);
+        return cachedChart(raw, range, fresh);
       },
     },
   },

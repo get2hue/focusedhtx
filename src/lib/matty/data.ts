@@ -3,9 +3,11 @@
 import { BATCH, loadFiveMinute, loadHourly, parseChart, preload, takePreloaded } from "@/lib/potter/data";
 import type { Bar } from "@/lib/potter/engine";
 import { marketHistoryTtl } from "@/lib/market-data-check";
+import { onPriceHeal } from "@/lib/data-heartbeat";
 
 const KEEP_MS = 10 * 60 * 1000;
 const cache = new Map<string, { at: number; bars: Bar[] }>();
+onPriceHeal(({ symbol, range }) => { if (range === "matty-d") cache.delete(symbol); });
 
 export async function loadDaily(symbol: string): Promise<Bar[]> {
   const hit = cache.get(symbol);

@@ -2,6 +2,7 @@
 // bars change once a day, so they are kept ten minutes.
 import { et, type EBar } from "./engine";
 import { marketHistoryTtl } from "../market-data-check";
+import { onPriceHeal } from "../data-heartbeat";
 
 type Chart = { chart?: { result?: { timestamp?: number[]; indicators?: { quote?: { open?: (number | null)[]; high?: (number | null)[]; low?: (number | null)[]; close?: (number | null)[]; volume?: (number | null)[] }[] } }[] } };
 
@@ -27,6 +28,7 @@ async function load(symbol: string, range: "elly-m" | "elly-d" | "elly-1"): Prom
 
 const KEEP_MS = 10 * 60 * 1000;
 const dailyCache = new Map<string, { at: number; bars: EBar[] }>();
+onPriceHeal(({ symbol, range }) => { if (range === "elly-d") dailyCache.delete(symbol); });
 export async function loadDaily(symbol: string): Promise<EBar[]> {
   const hit = dailyCache.get(symbol);
   if (hit && Date.now() - hit.at < marketHistoryTtl()) return hit.bars;

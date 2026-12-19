@@ -3500,10 +3500,20 @@
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), ms);
     try {
-      const resp = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
+      let resp = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
+      // Self-heal: a failed, stale or unconfirmed reply from the app's price feed is downloaded again past
+      // every cache; the repaired reply is used only when it is confirmed (or the first one failed).
+      const flag = (r) => r.headers.get("X-Candle-Verification");
+      let healed = false;
+      if (url.indexOf("/api/public/yahoo?") !== -1 && (!resp.ok || flag(resp) === "stale" || flag(resp) === "single-source")) {
+        try {
+          const again = await fetch(`${url}&fresh=1`, { signal: ctrl.signal, cache: "no-store" });
+          if (again.ok && (!resp.ok || flag(again) === "matched")) { resp = again; healed = true; }
+        } catch { /* keep the first reply */ }
+      }
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const json = await resp.json();
-      try { window.parent.postMessage({ type: "focused:price-health", url, report: { verification: json.verification } }, window.location.origin); } catch { /* the standalone file has no host */ }
+      try { window.parent.postMessage({ type: "focused:price-health", url, report: { verification: Object.assign({}, json.verification, healed ? { healed: true } : null) } }, window.location.origin); } catch { /* the standalone file has no host */ }
       return json;
     } finally {
       clearTimeout(timer);
@@ -5050,6 +5060,18 @@
   }
 
   // onlyDue === "live" is the every-minute pull of the charts on screen.
+  // Self-heal: the page's heartbeat repaired this ticker's feed, so it is downloaded again in full at once.
+  window.addEventListener("message", (e) => {
+    if (e.origin !== window.location.origin || !e.data || e.data.type !== "focused:heal") return;
+    const sym = String(e.data.symbol || ""), t = state.tickers[sym];
+    if (!t || !activeSymbols().includes(sym)) return;
+    t.slimAt = 0;
+    fetchSymbolData(sym).then((res) => {
+      if (!res || !res.bars1m) return;
+      try { applyBarsToSymbol(sym, res.bars1m, res.route, res.fetchedAt); t.fetchFailed = !res.ok; updateFreshness(sym); } catch { /* the next update retries */ }
+    });
+  });
+
   async function refreshAll(onlyDue) {
     if (refreshInFlight) return;
     const live = onlyDue === "live";

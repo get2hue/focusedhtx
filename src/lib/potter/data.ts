@@ -3,9 +3,12 @@
 // price source is not hammered.
 import { cleanBars, type Bar } from "./engine";
 import { marketHistoryTtl } from "../market-data-check";
+import { onPriceHeal } from "../data-heartbeat";
 
 const KEEP_MS = 10 * 60 * 1000;
 const cache = new Map<string, { at: number; bars: Bar[] }>();
+// Self-heal: a repaired feed is read again instead of the kept copy.
+onPriceHeal(({ symbol, range }) => { cache.delete(`${symbol}:${range}`); });
 
 type Chart = { chart?: { result?: { timestamp?: number[]; indicators?: { quote?: { open?: (number | null)[]; high?: (number | null)[]; low?: (number | null)[]; close?: (number | null)[] }[] } }[] } };
 

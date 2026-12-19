@@ -12,6 +12,7 @@ import { ringSetup } from "@/lib/combined-setup-rings";
 import { TrioChart, type ChartLevel } from "@/components/trio/TrioChart";
 import { combinedMarketStatus } from "@/lib/combined-market-status";
 import { dataDate } from "@/lib/data-date";
+import { onPriceHeal } from "@/lib/data-heartbeat";
 import { ELLY_CONFIG } from "@/lib/elly/config";
 import { loadDaily, loadFiveMinute } from "@/lib/elly/data";
 import { clock, et, type EBar } from "@/lib/elly/engine";
@@ -332,7 +333,9 @@ function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, si
     };
     void pull();
     const timer = window.setInterval(() => { if (isMarketLive()) void pull(); }, LIVE_MS);
-    return () => { off = true; window.clearInterval(timer); };
+    // Self-heal: a feed the heartbeat repaired is read again at once.
+    const unheal = onPriceHeal((d) => { if (d.symbol === symbol) void pull(); });
+    return () => { off = true; window.clearInterval(timer); unheal(); };
   }, [symbol, onFeed, setNotice]);
 
   // The 1, 2 and 4-hour charts read the Potter page's own history (a year of hourly bars), asked for only while it is picked.
@@ -347,7 +350,8 @@ function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, si
       .catch(() => { if (!off) setNotice(`The hourly history for ${symbol} could not be loaded.`); });
     void pull();
     const timer = window.setInterval(() => { if (isMarketLive()) void pull(); }, 60_000);
-    return () => { off = true; window.clearInterval(timer); };
+    const unheal = onPriceHeal((d) => { if (d.symbol === symbol) void pull(); });
+    return () => { off = true; window.clearInterval(timer); unheal(); };
   }, [symbol, wantHours, setNotice]);
   // Sixty days of 15-minute candles for the Focused chart's older zones: past sessions, asked for once.
   const [zoneHist, setZoneHist] = useState<ZBar[]>([]);
