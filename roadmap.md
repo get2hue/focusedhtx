@@ -334,6 +334,9 @@
 
 - [x] Combined: same-strategy Pullback, Room left and Reward/risk rings; calculation tests and empty/populated desktop/mobile details verified.
 
-- [ ] All chart pages: audit live candle correctness and add a second independent verification layer; test live/current-session and historical timeframe handling.
-- [ ] Combined: reduce the marked ticker-header and folded-ring spacing without shrinking charts.
-- [ ] All pages: shared live heartbeat showing freshness and verification of loaded price feeds; distinguish closed market and unverified sources.
+- [x] Shared Yahoo and Sketch feeds: second separate-host OHLC comparison, validation and shorter market-hours caching; tested real endpoints and forming/closed timeframe rules. This is not independent-provider verification.
+- [x] Combined: compact ticker/header and folded-ring spacing; desktop/mobile checked, chart sizes unchanged.
+- [x] All pages: active-page heartbeat with freshness, closed-session, snapshot and unverified states; desktop/mobile checked. Monitoring runs while the website is open, not on unopened pages.
+- [x] Combined: dense candles have visible colored bodies and thinner edges; shared normal/inverse renderer, 5m browser and outline/zoom regressions checked.
+- [x] All pages: navbar heartbeat icon with colored state and seconds inside; details on tap, desktop/mobile checked.
+- [x] Navbar heartbeat: seconds since latest check inside the color-state animated ring; details only on tap.

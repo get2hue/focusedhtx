@@ -94,6 +94,8 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
   // keep the same 1px edge and only widen the minimum when their slots have room.
   const minHalf = outline ? (room === "full" && step >= 6 ? 2 : 1) : 0;
   const half = Math.max(minHalf, Math.round((Math.min(room === "full" ? 18 : 26, step * (room === "full" ? 0.56 : 0.72)) - 1) / 2));
+  // Dense 5m candles must not turn into black sticks: keep a coloured centre and a crisp half-pixel edge.
+  const candleEdge = outline && half < 2 ? 0.5 : 1;
   const path = (values: (number | null)[]) => {
     let d = "", pen = false;
     values.forEach((v, i) => { if (v == null || !Number.isFinite(v)) { pen = false; return; } d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)} `; pen = true; });
@@ -198,12 +200,12 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
           {near.map((l) => <line key={l.label} x1={0} x2={W - padR} y1={Math.round(y(l.p))} y2={Math.round(y(l.p))} strokeWidth={2} strokeDasharray={l.dash ?? ""} shapeRendering="crispEdges" className={l.cls} />)}
           {bars.map((b, i) => (i < first - 1 || i > end + 1 ? null : (
             <g key={b.t} shapeRendering="crispEdges" className={b.c >= b.o ? upCls : downCls} style={flip ? invertEdge(b.c >= b.o) : undefined}>
-              <rect x={Math.round(x(i))} y={Math.round(Math.min(y(b.h), y(b.l)))} width={1} height={Math.max(1, Math.abs(Math.round(y(b.l)) - Math.round(y(b.h))))} className={outline ? "fill-candle-edge" : undefined} />
+              <rect x={Math.round(x(i))} y={Math.round(Math.min(y(b.h), y(b.l)))} width={candleEdge} height={Math.max(1, Math.abs(Math.round(y(b.l)) - Math.round(y(b.h))))} className={outline ? "fill-candle-edge" : undefined} />
               {(() => {
                 // Outlined: every body has a one-pixel edge, even a doji; the candle's colour stays inside it.
                 const bx = Math.round(x(i)) - half, by = Math.round(Math.min(y(b.o), y(b.c))), bw = half * 2 + 1, bh = Math.max(outline ? 3 : 1, Math.round(Math.abs(y(b.o) - y(b.c))));
                 const edged = outline;
-                return <><rect x={bx} y={by} width={bw} height={bh} className={edged ? "fill-candle-edge" : undefined} data-edge={edged || undefined} />{edged && <rect x={bx + 1} y={by + 1} width={bw - 2} height={bh - 2} />}</>;
+                return <><rect x={bx} y={by} width={bw} height={bh} className={edged ? "fill-candle-edge" : undefined} data-edge={edged || undefined} />{edged && <rect x={bx + candleEdge} y={by + candleEdge} width={bw - candleEdge * 2} height={bh - candleEdge * 2} />}</>;
               })()}
             </g>
           )))}

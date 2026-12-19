@@ -237,6 +237,7 @@ function SketchPage() {
         setFailed((p) => [...p, ...batch.failures.map((f) => ({ ...f, ticker: `${f.ticker} ${job.timeframe}` }))]);
         setSkipped((p) => p + batch.insufficient);
         setMatches((p) => [...p, ...batch.matches].sort((a, b) => b.score - a.score));
+        for (const m of batch.matches) window.dispatchEvent(new CustomEvent("price-health-snapshot", { detail: { key: `${m.ticker}:${m.timeframe} snapshot`, latest: m.asOf, checkedAt: Date.now() / 1000, status: "unverified" } }));
       }
     };
     try {

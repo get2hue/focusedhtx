@@ -342,10 +342,12 @@ function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, si
   useEffect(() => {
     if (!wantHours) return;
     let off = false;
-    void Promise.all([loadHourly(symbol), loadHalfHour(symbol).catch(() => [] as Bar[])])
+    const pull = () => Promise.all([loadHourly(symbol), loadHalfHour(symbol).catch(() => [] as Bar[])])
       .then(([coarse, fine]) => { if (!off) setHours(withHalfHours(coarse, fine)); })
       .catch(() => { if (!off) setNotice(`The hourly history for ${symbol} could not be loaded.`); });
-    return () => { off = true; };
+    void pull();
+    const timer = window.setInterval(() => { if (isMarketLive()) void pull(); }, 60_000);
+    return () => { off = true; window.clearInterval(timer); };
   }, [symbol, wantHours, setNotice]);
   // Sixty days of 15-minute candles for the Focused chart's older zones: past sessions, asked for once.
   const [zoneHist, setZoneHist] = useState<ZBar[]>([]);

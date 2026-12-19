@@ -42,4 +42,13 @@ describe("candle outline (the Focused chart)", () => {
     expect(outlinedCandles(true, "")).toBe(false);
     expect(outlinedCandles(false, "slate")).toBe(false);
   });
+  it("keeps dense 5-minute candles coloured rather than outline-dominated", () => {
+    const dense = Array.from({ length: 78 }, (_, i) => ({ t: 1_800_000_000 + i * 300, o: 100, h: 102, l: 98, c: 101 }));
+    const c = render(<TrioChart title="dense" name="dense" viewKey="dense" timeframe={5} bars={dense} empty="none" outline room="full" />).container;
+    c.querySelectorAll("rect[data-edge]").forEach(r => {
+      const body = r.nextElementSibling;
+      expect(Number(body?.getAttribute("width"))).toBeGreaterThanOrEqual(2);
+      expect(Number(r.getAttribute("width")) - Number(body?.getAttribute("width"))).toBeLessThanOrEqual(2);
+    });
+  });
 });

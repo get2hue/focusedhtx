@@ -64,6 +64,7 @@ export function PageSelect({ page }: { page: PageName }) {
       </select>
       <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 size-3.5 -translate-y-1/2 text-background" aria-hidden />
       </span>
+      <span id="data-heartbeat-slot" className="inline-flex shrink-0" />
     </div>
   );
 }

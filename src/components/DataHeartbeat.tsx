@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
-import { Activity, ChevronDown } from "lucide-react";
+import { createPortal } from "react-dom";
 import { heartbeatRead, feedHealthFromReply, type FeedHealth } from "@/lib/data-heartbeat";
 import { liveMarketNow } from "@/lib/market-data-check";
 
@@ -10,6 +10,12 @@ export function DataHeartbeat() {
   const path = useRouterState({ select: s => s.location.pathname });
   const [feeds, setFeeds] = useState<FeedHealth[]>([]), [now, setNow] = useState(0), [open, setOpen] = useState(false);
   const probes = useRef(new Map<string, string>());
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const find = () => setSlot(document.getElementById("data-heartbeat-slot"));
+    find(); const observer = new MutationObserver(find); observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [path]);
   useEffect(() => {
     setFeeds([]); probes.current.clear(); setOpen(false);
     let off = false;
@@ -41,7 +47,12 @@ export function DataHeartbeat() {
     window.fetch = wrapper;
     const message = (e: MessageEvent) => {
       if (e.origin !== window.location.origin || e.data?.type !== "focused:price-health" || typeof e.data.url !== "string") return;
-      const url = watchUrl(e.data.url); if (url) record(`${url.searchParams.get("symbol")}:${url.searchParams.get("range")}`, e.data.report);
+      const url = watchUrl(e.data.url);
+      if (url) {
+        const key = `${url.searchParams.get("symbol")}:${url.searchParams.get("range")}`;
+        if (url.pathname === "/api/public/yahoo") probes.current.set(key, url.href);
+        record(key, e.data.report);
+      }
     };
     window.addEventListener("message", message);
     const snapshot = (e: Event) => {
@@ -67,15 +78,18 @@ export function DataHeartbeat() {
   }, [path]);
   if (path === "/auth" || !now) return null;
   const read = heartbeatRead(feeds, now), latestCheck = Math.max(0, ...feeds.map(f => f.checkedAt));
-  return <aside aria-label="Data heartbeat" className="fixed bottom-2 left-2 z-40 max-w-[calc(100vw-24px)] rounded-xl border border-border bg-card px-2.5 py-1.5 shadow-box">
-    <button type="button" aria-label="Data heartbeat details" aria-expanded={open} onClick={() => setOpen(v => !v)} className="flex min-h-8 items-center gap-2 text-[11px] font-bold">
-      <Activity className={`size-4 ${COLOR[read.tone]}`} aria-hidden /><span className={COLOR[read.tone]}>{read.label}</span><span className="tabular-nums text-muted-foreground">{latestCheck ? `${Math.max(0, Math.floor(now - latestCheck))}s ago` : ""}</span><ChevronDown className="size-3" aria-hidden />
+  const icon = <aside aria-label="Data heartbeat" className={slot ? "relative inline-flex" : "fixed right-14 top-2 z-40"}>
+    <button type="button" aria-label="Data heartbeat details" title={`${read.label} · seconds since latest check`} aria-expanded={open} onClick={() => setOpen(v => !v)} className={`relative grid size-9 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-brand ${COLOR[read.tone]}`}>
+      <svg viewBox="0 0 36 36" className="absolute inset-0 size-9" aria-hidden><circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" strokeWidth="2" opacity="0.25" /><circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="72 24" className="motion-safe:animate-[spin_3s_linear_infinite] origin-center" /></svg>
+      <span className="text-[10px] font-bold tabular-nums">{latestCheck ? `${Math.min(999, Math.max(0, Math.floor(now - latestCheck)))}s` : "—"}</span>
     </button>
-    {open && <div className="max-h-52 max-w-80 overflow-auto border-t border-border pt-1 text-[11px]">
+    {open && <div className="fixed left-3 top-16 z-50 max-h-64 w-72 max-w-[calc(100vw-24px)] overflow-auto rounded-xl border border-border bg-card p-3 text-[11px] text-foreground shadow-box">
+      <p className={`mb-1 font-bold ${COLOR[read.tone]}`}>{read.label}</p>
       <p>Checks the price feeds loaded on this page every minute while prices trade.</p>
       <p className="mt-1 text-muted-foreground">Second check compares separate Yahoo replies, not an independent exchange feed. Scan results are snapshots, not streaming candles.</p>
       {!feeds.length && <p className="mt-1">No price feed received on this page yet.</p>}
       {feeds.map(f => <p key={f.key} className="mt-1 tabular-nums">{f.key} · {f.status === "matched" ? "two copies match" : f.status}{f.latest ? ` · ${new Date(f.latest * 1000).toLocaleString()}` : ""}</p>)}
     </div>}
   </aside>;
+  return slot ? createPortal(icon, slot) : icon;
 }
