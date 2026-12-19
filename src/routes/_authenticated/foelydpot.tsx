@@ -24,7 +24,7 @@ import { loadZoneHistory } from "@/lib/zones-data";
 import { COMBINED_ZONES_DEFAULT, combinedZonesOff, loadZonePrefs, saveZonePrefs } from "@/lib/zone-prefs";
 import type { ZBar } from "@/lib/zones";
 import { BreakBars } from "@/components/BreakBars";
-import { candleClosesIn, cleanSizes, dayRead, ellyView, focusedLean, focusedView, INITIAL_SIZES, potterView, SHARED_SIZES, sizeWord, type ChartLean, type Levels, type Panel, type Sizes } from "@/lib/trio";
+import { candleClosesIn, cleanSizes, dayRead, ellyView, focusedLean, focusedLevelLights, focusedView, INITIAL_SIZES, potterView, SHARED_SIZES, sizeWord, type ChartLean, type Levels, type Panel, type Sizes } from "@/lib/trio";
 
 const TITLE = "Combined — Focused, EllyD and Potter side by side";
 const DESCRIPTION = "One ticker on three charts at once: the Focused chart, the EllyD chart and the Potter box chart, each on the candle size you pick.";
@@ -414,7 +414,10 @@ function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, si
         <div key={under ? "mirror" : "top"} data-mirror={under || undefined} className={`grid gap-3 ${COLS[visible.length] ?? ""} ${under ? "[&>section]:border-mirror-edge" : ""}`}>
           {sees("focused") && <ChartCard name="Focused" panel="focused" favorites={timeFavorites.focused} onFavorite={onFavorite} favoritesReady={favoritesReady} size={sizes.focused} onSize={setSize} onClose={onClose}
             read={focused?.price != null ? [side(focused.price, focused.emas[0]?.at(-1) ?? null, "13 EMA"), side(focused.price, focused.levels.PDH, "PDH"), side(focused.price, focused.levels.PDL, "PDL")].filter(Boolean).join(" · ") : waiting}
-            legend={<><span><span className="text-ema-13">▬</span> 13</span><span><span className="text-ema-48">▬</span> 48</span><span><span className="text-ema-200">▬</span> 200</span><span><span className="text-short">━</span> PM</span><span><span className="text-ema-48">━</span> PD</span><span><span className="text-zone-edge">▁</span> zones</span></>}>
+            legend={<><span><span className="text-ema-13">▬</span> 13</span><span><span className="text-ema-48">▬</span> 48</span><span><span className="text-ema-200">▬</span> 200</span>{(["PMH", "PML", "PDH", "PDL"] as const).map(key => {
+              const on = focusedLevelLights(focused?.confirmedClose ?? null, focused?.levels ?? {})[key];
+              return <span key={key} data-level-light={key} data-lit={on} title={`${key}: ${on ? "15min close holding beyond" : "no confirmed 15min break"}`} className={`rounded px-1 ${on ? key.endsWith("H") ? "bg-long/15 text-long" : "bg-short/15 text-short" : ""}`}>{key}</span>;
+            })}</>}>
             <TrioChart priceNumbers room="full" height={height} name={`${symbol} Focused${tag}`} viewKey={symbol} timeframe={sizes.focused} title={`${symbol} Focused ${sizes.focused}-minute candles with the 13, 48 and 200 EMA and PDH, PDL, PMH, PML`} empty={waiting || "No session candles yet."}
               bars={focused?.bars ?? []} outline={outlinedCandles(dark, bg)} zonesOn={zonesOn} onZones={() => onZones(symbol)} bg={bg} onBg={onBg} cross={cross("focused")} invert={flipped} draw={draw}
               zones={focused?.zones.map((z) => ({ t: z.t, top: z.top, bottom: z.bottom, edge: z.kind === "R" ? "top" as const : "bottom" as const, tone: z.wasBroken ? "broken" as const : z.kind === "R" ? "res" as const : "sup" as const })) ?? []}

@@ -876,7 +876,12 @@
   .t2-comparison { min-width: 0; display: grid; gap: 12px; scroll-margin-top: 70px; }
   .t2-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .t2-heading h2 { font-size: 16px; margin: 0; }
-  .t2-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .t2-heading h2 { flex: 1; min-width: 0; }
+  .t2-grid[hidden] { display: none; }
+  .t2-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1.2fr) minmax(0, 1fr); gap: 12px; }
+  .charts-grid > .activity { grid-area: auto; grid-column: 1 / -1; order: -1; }
+  .charts-grid:has(> .activity) > .all-head { order: -2; }
+  #allTitle[hidden] { display: none; }
   .t2-card { min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: var(--shadow); }
   .t2-card h3 { font-size: 14px; margin: 0 0 8px; }
   .t2-card .chart-box { height: 520px !important; }
@@ -884,7 +889,10 @@
   .t2-controls { display: flex; align-items: center; gap: 5px; padding-top: 8px; flex-wrap: wrap; }
   .t2-controls .zoom-btn { font-size: 10px; padding: 4px 7px; }
   .t2-legend { font-size: 10px; color: var(--text-muted); margin-top: 7px; }
-  @media (max-width: 700px) { .t2-grid { grid-template-columns: minmax(0,1fr); } .t2-card .chart-box { height: 420px !important; } }
+  [data-level-light] { padding: 1px 3px; border-radius: 4px; }
+  [data-level-light][data-lit="true"] { font-weight: 800; color: var(--up-strong); background: var(--up-bg); }
+  [data-level-light$="L"][data-lit="true"] { color: var(--down-strong); background: var(--down-bg); }
+  @media (max-width: 700px) { .t2-grid { grid-template-columns: 420px 330px 280px; overflow-x: auto; padding-bottom: 8px; } .t2-card .chart-box { height: 420px !important; } }
 </style>
 </head>
 <body>
@@ -1656,12 +1664,12 @@
    * The zones to draw for the session `today`. `bars` are confirmed regular-session 15-minute candles,
    * oldest first, of every session in hand (today's included). Every finished session leaves two zones:
    * its highest-wick candle (wick down to that candle's body) and its lowest-wick candle (wick up to the
-   * body). Yesterday's two come first and are always drawn; an older one is drawn only while untouched,
-   * meaning no candle had closed over it before today's open (one that breaks today stays, role flipped).
+   * body). Yesterday's two come first during the session; an older one is drawn only while untouched,
+   * meaning no candle had closed over it before today's open. Today's crossed zones retire at the close.
    * `official` is the exchange's own high and low for yesterday: when given, they are yesterday's wick
    * edges (candle feeds can be a few cents off).
    */
-  function dailyZones(bars, today, official = {}) {
+  function dailyZones(bars, today, official = {}, sessionFinished = false) {
     const start = bars.findIndex((b) => b.day >= today), ti = start < 0 ? bars.length : start;
     if (ti === 0) return [];
     const yDay = bars[ti - 1].day, map = [], older = [];
@@ -1678,13 +1686,14 @@
         if (typeof official.low === "number" && Number.isFinite(official.low) && official.low < s.top) s.bottom = official.low;
       }
       for (const z of [r, s]) {
-        // Closes after the session that made the zone; today's count for its state but never remove it.
+        // Keep today's broken display until the close; then retire every crossed zone permanently.
         let untouched = true;
         for (let k = end; k < bars.length; k++) {
           if (k === ti && z.wasBroken) untouched = false;
           stepZone(z, bars[k].c);
         }
         if (ti === bars.length && z.wasBroken) untouched = false;
+        if (sessionFinished && z.wasBroken) continue;
         if (isMap) map.push(z);
         else if (untouched) older.push(z);
       }
@@ -2388,6 +2397,7 @@
       todayDate,
       priorDate,
       sessionClosed,
+      confirmedClose15: bars15m.filter(b => b.dateKey === todayDate && b.session === "regular" && b.closed).at(-1)?.close ?? null,
       lastPrice,
       lastLabel: latest1m.label,
       priorClose,
@@ -2410,7 +2420,10 @@
       dailyZones: (() => {
         const live = bars15m.filter((b) => b.session === "regular" && b.closed).map((b) => ({ t: b.ts, o: b.open, h: b.high, l: b.low, c: b.close, day: b.dateKey }));
         const first = live.length ? live[0].day : null;
-        return dailyZones(first && zoneHist ? zoneHist.filter((b) => b.day < first).concat(live) : live, todayDate, { high: pdh, low: pdl });
+        const meta = state.tickers[symbol]?.slim?.chart?.result?.[0]?.meta;
+        const period = regularPeriodsOf(meta).find(p => getEtParts(p.start).dateKey === todayDate);
+        const finished = nowEt.dateKey > todayDate || (period ? Date.now() / 1000 >= period.end : nowEt.dateKey === todayDate && nowEt.minOfDay >= 16 * 60);
+        return dailyZones(first && zoneHist ? zoneHist.filter((b) => b.day < first).concat(live) : live, todayDate, { high: pdh, low: pdl }, finished);
       })(),
       nextTargetAbove: getNextTargetAbove(lastPrice),
       nextTargetBelow: getNextTargetBelow(lastPrice),
@@ -2601,6 +2614,8 @@
     if (zonesOn && (tf !== "2m" || t2Style) && candles.length && analysis.dailyZones) {
       const zoneEnd = Math.min(plotRight, indexToX(candles.length - 1, vp, m) + slotWidth * 0.5);
       for (const z of analysis.dailyZones) {
+        const clock = nowEtInfo();
+        if (z.wasBroken && (clock.dateKey > analysis.todayDate || (clock.dateKey === analysis.todayDate && clock.minOfDay >= 16 * 60))) continue;
         const zA = priceToY(z.top, range, plotTop, plotHeight), zB = priceToY(z.bottom, range, plotTop, plotHeight);
         const zTop = Math.min(zA, zB), zBot = Math.max(zA, zB);
         if (zBot < plotTop || zTop > plotBottom) continue;
@@ -2682,7 +2697,6 @@
     // 1h. Thick TradingView-style candlesticks with full-length wicks
     // Candles never overlap: when they are packed tightly the body narrows and the wick fades.
     const tight = slotWidth < 5;
-    const bodyWidth = Math.max(quiet ? 2 : 1, Math.min(18, Math.floor(slotWidth * 0.56)));
     // Screen pixels per drawing unit, used to snap candles to the pixel grid.
     const snapPx = (ctx.getTransform && ctx.getTransform().a) || 1;
     const snapY = (ctx.getTransform && ctx.getTransform().d) || 1;
@@ -2718,13 +2732,9 @@
       // Inverted: the border and wick are a slightly deepened light shade of the candle's own red or green.
       const edge = CHART_INVERT ? (isUp ? "#f27a88" : "#4edda6") : CHART_COLORS.candleEdge;
       // Thin lines: the black border is one screen pixel (a hairline on sharp screens), the wick one CSS pixel.
-      const borderX = edge ? Math.max(1, Math.round(snapPx / 2)) : 0;
+      const geometry = candlePixels(slotWidth, snapPx, Boolean(edge));
+      const { borderX, wickPx, bodyPx } = geometry;
       const borderY = edge ? Math.max(1, Math.round(snapY / 2)) : 0;
-      const wickPx = Math.max(1, Math.round(snapPx));
-      let bodyPx = Math.max(wickPx, Math.round(bodyWidth * snapPx));
-      // Light backgrounds: every body, even a doji, is large enough for a one-screen-pixel black border.
-      if (edge) bodyPx = Math.max(bodyPx, borderX * 2 + 1);
-      if ((bodyPx - wickPx) % 2) bodyPx += 1; // keeps the wick exactly in the middle
       const bodyLeft = Math.round(indexToX(i, vp, m) * snapPx - bodyPx / 2);
       const wickTop = Math.round(Math.min(yH, yL) * snapY), wickBot = Math.max(wickTop + 1, Math.round(Math.max(yH, yL) * snapY));
       // Dark backgrounds retain the original green/red wicks and unoutlined bodies.
@@ -2737,7 +2747,10 @@
       const hPx = Math.max(edge ? borderY * 2 + 1 : Math.round(1.5 * snapY), Math.round(Math.abs(yCl - yO) * snapY));
       ctx.fillStyle = edge || col;
       ctx.fillRect(bodyLeft / snapPx, topPx / snapY, bodyPx / snapPx, hPx / snapY);
-      if (edge) { ctx.fillStyle = col; ctx.fillRect((bodyLeft + borderX) / snapPx, (topPx + borderY) / snapY, (bodyPx - borderX * 2) / snapPx, (hPx - borderY * 2) / snapY); }
+      if (edge) {
+        ctx.fillStyle = col;
+        ctx.fillRect((bodyLeft + borderX) / snapPx, (topPx + borderY) / snapY, (bodyPx - borderX * 2) / snapPx, (hPx - borderY * 2) / snapY);
+      }
     }
 
     // 1i. Entries are not drawn on the chart at all; the card and the alert banner spell them out.
@@ -2982,7 +2995,7 @@
     zonesVersion: 2,
     // The invert icon: charts upside down on black with the candle colours swapped.
     invert: false,
-    groupFolded: false,
+    groupFolded: true,
     mini: false,
     topFolded: false,
     toolsFolded: false,
@@ -3762,7 +3775,7 @@
     const watchList = document.getElementById("watchList");
     grid.innerHTML = `
       <div class="all-head">
-        <span class="all-title" id="allTitle" role="status"></span>
+        <span class="all-title" id="allTitle" hidden></span>
         <button type="button" class="tools-fold" id="toolsFoldBtn" aria-controls="allTools"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
         <div class="all-tools" id="allTools">
           <label class="sort-label" for="sortSelect">Sort by
@@ -3792,6 +3805,8 @@
       </nav>`;
     watchList.innerHTML = "";
     for (const sym of new Set([...PINNED_SYMBOLS, ...settings.watchlist])) buildPanel(sym);
+    grid.querySelector('.all-head').after(document.querySelector('.activity'));
+    settings.groupFolded = true; applyGroupFold();
     renderWatchlist();
 
     document.getElementById("allSearch").addEventListener("input", (e) => {
@@ -3865,7 +3880,7 @@
     const turnPage = (by) => {
       allPageIdx += by;
       layoutAll();
-      document.getElementById("allTitle").scrollIntoView({ block: "start" });
+      document.querySelector(".all-head").scrollIntoView({ block: "start" });
     };
     document.getElementById("pagePrev").addEventListener("click", () => turnPage(-1));
     document.getElementById("pageNext").addEventListener("click", () => turnPage(1));
@@ -3918,7 +3933,34 @@
   /*T2_SCOPE_START*/
   function t2Allowed(view) { return view === "focus" || view === "grid"; }
   function t2Timeframes() { return ["2m", "5m", "15m"]; }
+  function t2InverseDefault() { return false; }
+  function t2ResetVisible(zoomOn) { return Boolean(zoomOn); }
   /*T2_SCOPE_END*/
+  /*FOCUSED_LEVEL_LIGHTS_START*/
+  function focusedLevelLights(close, levels) {
+    return { PMH: close != null && levels.PMH != null && close > levels.PMH,
+      PML: close != null && levels.PML != null && close < levels.PML,
+      PDH: close != null && levels.PDH != null && close > levels.PDH,
+      PDL: close != null && levels.PDL != null && close < levels.PDL };
+  }
+  /*FOCUSED_LEVEL_LIGHTS_END*/
+  function updateLevelLights(root, analysis) {
+    const lights = focusedLevelLights(analysis?.confirmedClose15 ?? null, { PMH: analysis?.pmh, PML: analysis?.pml, PDH: analysis?.pdh, PDL: analysis?.pdl });
+    for (const el of root.querySelectorAll('[data-level-light]')) {
+      const on = lights[el.dataset.levelLight]; el.dataset.lit = String(on);
+      el.title = `${el.dataset.levelLight}: ${on ? '15min close holding beyond' : 'no confirmed 15min break'}`;
+    }
+  }
+  /*CANDLE_PIXELS_START*/
+  function candlePixels(slotWidth, dpr, outlined) {
+    const slotPx = Math.max(1, Math.floor(slotWidth * dpr)), dense = slotWidth < 5;
+    let bodyPx = Math.max(1, Math.min(slotPx - 1, Math.round(Math.min(18, slotWidth * (dense ? 0.76 : 0.56)) * dpr)));
+    const borderX = outlined && bodyPx >= 3 ? 1 : 0;
+    const wickPx = dense ? 1 : Math.max(1, Math.round(dpr));
+    if (bodyPx > wickPx && (bodyPx - wickPx) % 2) bodyPx--;
+    return { bodyPx, borderX: bodyPx >= 5 ? borderX : 0, wickPx: Math.min(bodyPx, wickPx) };
+  }
+  /*CANDLE_PIXELS_END*/
   const t2Rows = new Map();
   function syncT2() {
     const allowed = t2Allowed(settings.view), shown = new Set(viewSymbols());
@@ -3927,7 +3969,8 @@
       row.section.hidden = !allowed || !shown.has(sym) || (settings.view === "focus" && settings.focus !== sym);
       if (!row.section.hidden) redrawT2(sym);
     }
-    document.getElementById("t2Comparisons").hidden = !Array.from(t2Rows.values()).some(row => !row.section.hidden);
+    const active = Array.from(t2Rows.values()).some(row => !row.section.hidden);
+    document.getElementById("t2Comparisons").hidden = !active;
   }
   function toggleT2(sym) {
     if (!t2Allowed(settings.view)) return;
@@ -3942,21 +3985,32 @@
     const section = document.createElement("section");
     section.className = "t2-comparison";
     section.setAttribute("aria-label", `${sym} T2 comparison`);
-    section.innerHTML = `<div class="t2-heading"><h2>${sym} · T2</h2><button type="button" class="t2-btn" aria-label="Close ${sym} T2 comparison">×</button></div>`;
-    section.querySelector("button").addEventListener("click", () => toggleT2(sym));
+    section.innerHTML = `<div class="t2-heading"><h2>${sym} · T2</h2><button type="button" class="t2-btn" data-tool="inverse" aria-label="Show ${sym} T2 inverse charts" aria-pressed="false" title="Show inverse charts"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 3-5 5-5-5h10"/><path d="m17 21-5-5-5 5h10"/><path d="M4 12H2m8 0H8m8 0h-2m8 0h-2"/></svg></button><button type="button" class="t2-btn" data-tool="close" aria-label="Close ${sym} T2 comparison">×</button></div>`;
+    section.querySelector('[data-tool="close"]').addEventListener("click", () => toggleT2(sym));
+    const inverseButton = section.querySelector('[data-tool="inverse"]');
+    inverseButton.addEventListener("click", () => {
+      const row = t2Rows.get(sym); row.inverseOn = !row.inverseOn;
+      section.querySelector('[data-inverse-grid]').hidden = !row.inverseOn;
+      inverseButton.setAttribute("aria-pressed", String(row.inverseOn));
+      inverseButton.setAttribute("aria-label", `${row.inverseOn ? "Hide" : "Show"} ${sym} T2 inverse charts`);
+      inverseButton.title = row.inverseOn ? "Hide inverse charts" : "Show inverse charts";
+      redrawT2(sym);
+    });
     const slots = [];
     for (const inverse of [false, true]) {
       const grid = document.createElement("div"); grid.className = "t2-grid";
+      if (inverse) { grid.dataset.inverseGrid = "true"; grid.hidden = !t2InverseDefault(); }
       grid.setAttribute("aria-label", inverse ? `${sym} inverse timeframes` : `${sym} timeframes`);
       for (const tf of t2Timeframes()) {
         const card = document.createElement("article"); card.className = "t2-card";
         card.dataset.inverse = String(inverse);
-        card.innerHTML = `<h3>${tf.replace("m", " min")}${inverse ? " · Inverse" : ""}</h3><div class="chart-box"><canvas aria-label="${sym} T2 ${tf}${inverse ? ' inverse' : ''} chart"></canvas><div class="chart-empty"><strong>Loading ${sym}…</strong></div></div><div class="t2-controls"><button type="button" class="zoom-btn" data-tool="lock" aria-pressed="false">Zoom locked</button><button type="button" class="zoom-btn" data-tool="reset">Reset</button><button type="button" class="zoom-btn" data-tool="zones" aria-pressed="${zonesShown(sym)}">Zones</button></div><div class="t2-legend">13 · 48 · 200 EMA · PMH / PML · PDH / PDL</div>`;
+        card.dataset.timeframe = tf;
+        card.innerHTML = `<h3>${tf.replace("m", " min")}${inverse ? " · Inverse" : ""}</h3><div class="chart-box"><canvas aria-label="${sym} T2 ${tf}${inverse ? ' inverse' : ''} chart"></canvas><div class="chart-empty"><strong>Loading ${sym}…</strong></div></div><div class="t2-controls"><button type="button" class="zoom-btn" data-tool="lock" aria-pressed="false">Zoom locked</button><button type="button" class="zoom-btn" data-tool="reset" hidden>Reset</button><button type="button" class="zoom-btn card-light" data-tool="zones" aria-label="${zonesShown(sym) ? 'Hide' : 'Show'} ${sym} T2 ${tf}${inverse ? ' inverse' : ''} zones" title="Toggle zones" aria-pressed="${zonesShown(sym)}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/><rect x="3" y="14" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/></svg></button></div><div class="t2-legend">13 · 48 · 200 EMA · <span data-level-light="PMH">PMH</span> / <span data-level-light="PML">PML</span> · <span data-level-light="PDH">PDH</span> / <span data-level-light="PDL">PDL</span></div>`;
         grid.appendChild(card);
         const slot = { tf, inverse, card, dom: { canvas: card.querySelector("canvas"), chartBox: card.querySelector(".chart-box"), empty: card.querySelector(".chart-empty") }, viewport: null, viewDef: null, zoomOn: false, metrics: null, drag: null };
         slots.push(slot);
         const lock = card.querySelector('[data-tool="lock"]');
-        lock.addEventListener("click", () => { slot.zoomOn = !slot.zoomOn; lock.textContent = slot.zoomOn ? "Zoom on" : "Zoom locked"; lock.setAttribute("aria-pressed", String(slot.zoomOn)); slot.dom.canvas.style.touchAction = slot.zoomOn ? "none" : "pan-y"; });
+        lock.addEventListener("click", () => { slot.zoomOn = !slot.zoomOn; lock.textContent = slot.zoomOn ? "Zoom on" : "Zoom locked"; lock.setAttribute("aria-pressed", String(slot.zoomOn)); card.querySelector('[data-tool="reset"]').hidden = !t2ResetVisible(slot.zoomOn); slot.dom.canvas.style.touchAction = slot.zoomOn ? "none" : "pan-y"; });
         card.querySelector('[data-tool="reset"]').addEventListener("click", () => { slot.viewport = null; slot.viewDef = null; redrawT2(sym); });
         card.querySelector('[data-tool="zones"]').addEventListener("click", () => { settings.zonesOn[sym] = !zonesShown(sym); saveJsonStorage(STORAGE_KEYS.settings, settings); saveZoneChoice(); applyAppearance(); });
         slot.dom.canvas.addEventListener("wheel", e => {
@@ -3992,7 +4046,7 @@
       }
       section.appendChild(grid);
     }
-    t2Rows.set(sym, { section, slots });
+    t2Rows.set(sym, { section, slots, inverseOn: t2InverseDefault() });
     document.getElementById("t2Comparisons").appendChild(section);
     t.dom.t2Btn.setAttribute("aria-pressed", "true");
     t.dom.t2Btn.setAttribute("aria-label", `Hide ${sym} T2 comparison`);
@@ -4003,6 +4057,7 @@
     const row = t2Rows.get(sym), t = state.tickers[sym];
     if (!row || row.section.hidden || !t) return;
     for (const slot of row.slots) {
+      if (slot.inverse && !row.inverseOn) continue;
       const series = t.analysis && chartSeries(t.analysis, slot.tf);
       if (!series || !series.candles.length) { slot.dom.empty.innerHTML = `<strong>${sym}: no session candles yet</strong>`; slot.dom.empty.classList.remove("hidden"); continue; }
       slot.dom.empty.classList.add("hidden");
@@ -4022,6 +4077,8 @@
         slot.metrics = renderChart(ctx, t.analysis, slot.tf, slot.viewport, w, h, null, t.livePinPrice, zonesShown(sym), sym, true);
       } finally { CHART_INVERT = savedInvert; Object.assign(CHART_COLORS, savedColors); }
       slot.card.querySelector('[data-tool="zones"]').setAttribute("aria-pressed", String(zonesShown(sym)));
+      slot.card.querySelector('[data-tool="zones"]').setAttribute("aria-label", `${zonesShown(sym) ? 'Hide' : 'Show'} ${sym} T2 ${slot.tf}${slot.inverse ? ' inverse' : ''} zones`);
+      updateLevelLights(slot.card, t.analysis);
     }
   }
 
@@ -4096,6 +4153,7 @@
             <span><i style="background:var(--ema13)"></i>13</span>
             <span><i style="background:var(--ema48)"></i>48</span>
             <span><i style="background:var(--ema200)"></i>200 EMA</span>
+            <span data-level-light="PMH">PMH</span><span data-level-light="PML">PML</span><span data-level-light="PDH">PDH</span><span data-level-light="PDL">PDL</span>
           </div>
           </div>
           <div data-el="levelsGrid"></div>
@@ -4337,6 +4395,7 @@
     const t = state.tickers[sym];
     if (!t || !t.dom) return;
     redrawT2(sym);
+    updateLevelLights(t.dom.panel, t.analysis);
     if (!t.analysis) {
       t.dom.empty.classList.remove("hidden");
       return;
@@ -4939,7 +4998,7 @@
     allPageIdx = 0;
     allShown = ALL_PAGE;
     layoutAll();
-    document.getElementById("allTitle").scrollIntoView({ behavior: "smooth", block: "start" });
+    document.querySelector(".all-head").scrollIntoView({ behavior: "smooth", block: "start" });
     // The tracker lives on the page that holds this dashboard.
     const fl = settings.filters;
     try {

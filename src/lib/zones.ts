@@ -34,12 +34,12 @@ function stepZone(z: Zone, close: number) {
  * The zones to draw for the session `today`. `bars` are confirmed regular-session 15-minute candles,
  * oldest first, of every session in hand (today's included). Every finished session leaves two zones:
  * its highest-wick candle (wick down to that candle's body) and its lowest-wick candle (wick up to the
- * body). Yesterday's two come first and are always drawn; an older one is drawn only while untouched,
- * meaning no candle had closed over it before today's open (one that breaks today stays, role flipped).
+ * body). Yesterday's two come first during the session; an older one is drawn only while untouched,
+ * meaning no candle had closed over it before today's open. Today's crossed zones retire at the close.
  * `official` is the exchange's own high and low for yesterday: when given, they are yesterday's wick
  * edges (candle feeds can be a few cents off).
  */
-export function dailyZones(bars: readonly ZBar[], today: string, official: { high?: number | null; low?: number | null } = {}): Zone[] {
+export function dailyZones(bars: readonly ZBar[], today: string, official: { high?: number | null; low?: number | null } = {}, sessionFinished = false): Zone[] {
   const start = bars.findIndex((b) => b.day >= today), ti = start < 0 ? bars.length : start;
   if (ti === 0) return [];
   const yDay = bars[ti - 1]!.day, map: Zone[] = [], older: Zone[] = [];
@@ -56,13 +56,14 @@ export function dailyZones(bars: readonly ZBar[], today: string, official: { hig
       if (typeof official.low === "number" && Number.isFinite(official.low) && official.low < s.top) s.bottom = official.low;
     }
     for (const z of [r, s]) {
-      // Closes after the session that made the zone; today's count for its state but never remove it.
+      // Keep today's broken display until the close; then retire every crossed zone permanently.
       let untouched = true;
       for (let k = end; k < bars.length; k++) {
         if (k === ti && z.wasBroken) untouched = false;
         stepZone(z, bars[k]!.c);
       }
       if (ti === bars.length && z.wasBroken) untouched = false;
+      if (sessionFinished && z.wasBroken) continue;
       if (isMap) map.push(z);
       else if (untouched) older.push(z);
     }

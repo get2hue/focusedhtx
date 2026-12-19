@@ -76,6 +76,19 @@ describe.each([["Focused", inline.dailyZones], ["Combined", shared.dailyZones]])
   it("draws nothing without a finished session before today", () => {
     expect(dailyZones(session(TODAY, flat(100, 5)), TODAY)).toEqual([]);
   });
+  it("retires yesterday's crossed zone at the session close, even after a return inside", () => {
+    const bars = [...yesterday, ...session(TODAY, [[104, 106, 103.8, 105.4], [105.4, 105.6, 104, 104.2]])];
+    expect(dailyZones(bars, TODAY, {}, false).find(z => z.top === 105)).toMatchObject({ wasBroken: true });
+    expect(dailyZones(bars, TODAY, {}, true).some(z => z.top === 105)).toBe(false);
+    expect(dailyZones(bars, TODAY, {}, true).some(z => z.bottom === 98)).toBe(true);
+  });
+  it("retires older crossed zones and support breaks at the close, but never wick-only touches", () => {
+    const bars = [...older("2026-12-10"), ...yesterday, ...session(TODAY, [[105, 111, 104, 110.5], [110.5, 111, 94, 94.5]])];
+    const done = dailyZones(bars, TODAY, {}, true);
+    expect(done.some(z => z.top === 110 || z.bottom === 95 || z.bottom === 98)).toBe(false);
+    const wicked = [...yesterday, ...session(TODAY, [[104, 106, 97, 104.5]])];
+    expect(dailyZones(wicked, TODAY, {}, true)).toHaveLength(2);
+  });
 });
 
 it("both copies of the rules agree on a long random walk", () => {

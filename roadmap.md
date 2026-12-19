@@ -344,3 +344,14 @@
 ## Current request
 - [x] Combined: responsive, readable no-shift setup rings without overlapping nearby controls.
 - [x] Focused Focus/3: compact timeframe pill and T2 bottom 2/5/15-minute comparisons with inverse charts; verify scope and rendering.
+
+## Current chart refinements
+- [x] T2: heading invert icon, inverse charts hidden by default, crisp full-session 2/5-minute candles.
+- [x] Zones: retire crossed zones after the session on Focused/T2 and Combined.
+- [x] T2: replace Zones text with the existing zones icon; show Reset only while zoom is unlocked.
+- [x] All Focused charts: highlight legend level labels when confirmed 15-minute closes hold beyond PMH/PDH or PML/PDL.
+- [x] T2: retain the one-line comparison (the separate full-width row was rejected), preserving every session candle.
+- [x] T2: keep the group-read card above the ticker cards and folded by default, independent of T2; keep T2 charts below the tickers.
+- [x] T2 correction: retain all three charts on one line; use more width for dense 2-minute candles without cropping the session.
+- [x] Focused: remove the redundant ticker-count/sort caption beside the filters.
+- [x] Focused: keep the folded group summary above ticker cards by default, without opening T2.

@@ -76,7 +76,15 @@ export function sessionDay(five: readonly EBar[]): string | null {
   return null;
 }
 
-export type FocusedView = { day: string | null; bars: Candle[]; emas: number[][]; levels: Levels; price: number | null; /** The close of the session before, for the day's change. */ prevClose: number | null; zones: Zone[] };
+export type FocusedView = { day: string | null; bars: Candle[]; emas: number[][]; levels: Levels; price: number | null; confirmedClose: number | null; /** The close of the session before, for the day's change. */ prevClose: number | null; zones: Zone[] };
+/*FOCUSED_LEVEL_LIGHTS_START*/
+export function focusedLevelLights(close: number | null, levels: Partial<Levels>): Record<keyof Levels, boolean> {
+  return { PMH: close != null && levels.PMH != null && close > levels.PMH,
+    PML: close != null && levels.PML != null && close < levels.PML,
+    PDH: close != null && levels.PDH != null && close > levels.PDH,
+    PDL: close != null && levels.PDL != null && close < levels.PDL };
+}
+/*FOCUSED_LEVEL_LIGHTS_END*/
 /**
  * Focused's chart: the session's candles with the 13 / 48 / 200 EMA, the four levels and the daily
  * zones. The zones always read confirmed 15-minute candles (closed by `nowSec`), whatever size is
@@ -85,7 +93,7 @@ export type FocusedView = { day: string | null; bars: Candle[]; emas: number[][]
 export function focusedView(fiveMin: readonly EBar[], daily: readonly EBar[], minutes: number, history: readonly ZBar[] = [], nowSec = Infinity): FocusedView {
   const five = withoutAfterHours(fiveMin), day = sessionDay(five);
   const levels: Levels = { PDH: null, PDL: null, PMH: null, PML: null };
-  if (!day) return { day, bars: [], emas: [], levels, price: null, prevClose: null, zones: [] };
+  if (!day) return { day, bars: [], emas: [], levels, price: null, confirmedClose: null, prevClose: null, zones: [] };
   const upTo = five.filter((b) => et(b.t).day <= day);
   const all = candlesOf(upTo, minutes), closes = all.map((b) => b.c);
   const emaAll = TRIO.focusedEmas.map((p) => emaOf(closes, p));
@@ -104,8 +112,10 @@ export function focusedView(fiveMin: readonly EBar[], daily: readonly EBar[], mi
     levels.PMH = Math.max(levels.PMH ?? b.h, b.h); levels.PML = Math.min(levels.PML ?? b.l, b.l);
   }
   const quarters = candlesOf(upTo.filter((b) => inSession(et(b.t).min)), ZONE_RULES.candleSec / 60).filter((b) => b.t + ZONE_RULES.candleSec <= nowSec);
-  const zones = dailyZones(withZoneHistory(history, quarters), day, { high: levels.PDH, low: levels.PDL });
-  return { day, bars: keep.map((i) => all[i]!), emas: emaAll.map((e) => keep.map((i) => e[i]!)), levels, price: upTo.at(-1)?.c ?? null, prevClose: prev?.c ?? null, zones };
+  const clock = Number.isFinite(nowSec) ? et(nowSec) : null;
+  const sessionFinished = !clock || clock.day > day || (clock.day === day && clock.min >= C.close);
+  const zones = dailyZones(withZoneHistory(history, quarters), day, { high: levels.PDH, low: levels.PDL }, sessionFinished);
+  return { day, bars: keep.map((i) => all[i]!), emas: emaAll.map((e) => keep.map((i) => e[i]!)), levels, price: upTo.at(-1)?.c ?? null, confirmedClose: quarters.filter(b => b.day === day).at(-1)?.c ?? null, prevClose: prev?.c ?? null, zones };
 }
 
 export type LevelGap = { name: string; p: number; /** Distance from price, in percent of price (always positive). */ pct: number };
