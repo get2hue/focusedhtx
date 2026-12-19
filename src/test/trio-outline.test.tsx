@@ -51,17 +51,16 @@ describe("candle outline (the Focused chart)", () => {
       expect(Number(r.getAttribute("width")) - Number(body?.getAttribute("width"))).toBeLessThanOrEqual(2);
     });
   });
-  it("opens a dense 5-minute chart on its newest candles at the same body width as the 10 and 15 minute candles", () => {
-    const day = Array.from({ length: 144 }, (_, i) => ({ t: 1_800_000_000 + i * 300, o: 100, h: 102, l: 98, c: 101 }));
-    const c = render(<TrioChart title="five" name="five" viewKey="five" timeframe={5} bars={day} empty="none" outline room="full" />).container;
-    const edged = [...c.querySelectorAll("rect[data-edge]")];
-    // Fewer candles than the day holds, each with a 5px body, a 1px edge and a 3px coloured centre.
-    expect(edged.length).toBeGreaterThanOrEqual(12);
-    expect(edged.length).toBeLessThan(day.length);
-    edged.forEach(r => { expect(Number(r.getAttribute("width"))).toBe(5); expect(Number(r.nextElementSibling?.getAttribute("width"))).toBe(3); });
-    // The same day in 15-minute candles fits whole, at the same or a wider body.
-    const wide = render(<TrioChart title="q" name="q" viewKey="q" timeframe={15} bars={day.slice(0, 15)} empty="none" outline room="full" />).container.querySelectorAll("rect[data-edge]");
-    expect(wide.length).toBe(15);
-    wide.forEach(r => expect(Number(r.getAttribute("width"))).toBeGreaterThanOrEqual(5));
+  it("opens every timeframe on the whole session, including inverse charts", () => {
+    for (const timeframe of [5, 10, 15, 30]) {
+      for (const inverted of [false, true]) {
+        const day = Array.from({ length: 390 / timeframe }, (_, i) => ({ t: 1_800_000_000 + i * timeframe * 60, o: 100, h: 102, l: 98, c: 101 }));
+        const c = render(<TrioChart title="session" name="session" viewKey="session" timeframe={timeframe} bars={day} empty="none" outline room="full" invert={{ on: inverted, onToggle: () => {} }} />).container;
+        const edged = [...c.querySelectorAll("rect[data-edge]")];
+        expect(edged.length).toBe(day.length);
+        expect(Number(edged[0]?.getAttribute("x"))).toBeGreaterThanOrEqual(0);
+        expect(c.querySelector('button[aria-label="Reset chart"]')).toBeNull();
+      }
+    }
   });
 });

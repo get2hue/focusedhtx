@@ -23,8 +23,6 @@ export type ChartMark = { i: number; up: boolean; price: number; text: string };
 export type ChartBox = { /** Last candle of a box that has ended: it is drawn over its own candles only, its walls carried on as thin lines. */ toI?: number | undefined; fromI: number; top: number; floor: number; cb: number; contacts: { i: number; kind: "H" | "L"; price: number }[]; space?: { a: number; b: number } | undefined };
 
 const px = (n: number) => (n >= 1000 ? n.toFixed(1) : n.toFixed(2));
-/** The narrowest candle slot a chart opens with: at this width a body is 5px with a 1px edge, as the 10 min candles are at three charts a line. */
-export const MIN_SLOT_PX = 6;
 const TOOL = "h-7 min-w-7 rounded-full border border-border bg-muted px-2.5 text-[12.5px] font-semibold text-muted-foreground hover:text-foreground disabled:opacity-40";
 /** Icon tools are round and narrow, so the whole row fits one line under a chart. */
 const ICON = `${TOOL} w-7 px-0!`;
@@ -70,15 +68,12 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
   }
   // Zoomed out a little (`room`, the user's request for the Focused and EllyD charts): empty room right of the candles and above and below them.
   const def: ChartView = { startIndex: 0, endIndex: Math.max(room === true ? Math.ceil(bars.length * 1.30) + 1 : bars.length + 1, 12) - 1 };
-  // Every candle size opens with candles as wide as the 10, 15 and 30 min ones (the user's rule): a dense size
-  // (5 min) opens on its newest candles instead of squeezing the whole day into sticks; the earlier candles are
-  // a pan or zoom-out away once the chart is unlocked. `def` stays the whole range the view may move in.
-  const slots = Math.floor((W - padR - padL) / MIN_SLOT_PX), fullSpan = def.endIndex - def.startIndex;
-  const home: ChartView = room && slots >= 12 && fullSpan + 1 > slots ? { startIndex: def.endIndex - (slots - 1), endIndex: def.endIndex } : def;
+  // All timeframes start on the full available session, never cropped to widen candles.
+  const home = def;
   const view = zoom ? (zoom.timeframe === timeframe ? followView(zoom.vp, zoom.def, def) : remapView(zoom.vp, zoom.def, def)) : home;
   const zoomed = !isDefaultView(view, home), span = view.endIndex - view.startIndex;
   const first = Math.max(0, Math.floor(view.startIndex)), end = Math.min(bars.length - 1, Math.ceil(view.endIndex));
-  const seen = (zoomed || home !== def) && end >= first ? bars.slice(first, end + 1) : bars;
+  const seen = zoomed && end >= first ? bars.slice(first, end + 1) : bars;
   const hod = Math.max(...seen.map((b) => b.h)), lod = Math.min(...seen.map((b) => b.l));
   const reach = (hod - lod) * 0.2 || hod * 0.001 || 1;
   const boxPrices = box ? [box.top, box.floor].filter((p) => p <= hod + reach * 2 && p >= lod - reach * 2) : [];
