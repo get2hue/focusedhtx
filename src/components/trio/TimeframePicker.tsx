@@ -9,12 +9,12 @@ export function TimeframePicker({ name, panel, size, onSize, favorites, onFavori
   const [open, setOpen] = useState(false);
   return <div className="flex min-w-0 items-center gap-1">
     <div role="group" aria-label={`${name} timeframe shortcuts`} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-      {timeframeShortcuts(panel, favorites).map((m) => <button key={m} type="button" aria-label={`${name} ${sizeWord(m)}`} aria-pressed={size === m} onClick={() => onSize(panel, m)} className={`min-h-9 shrink-0 rounded-full px-3 text-[12.5px] font-bold ${size === m ? "bg-brand text-on-brand" : "bg-muted text-muted-foreground hover:text-foreground"}`}>{sizeWord(m)}</button>)}
+      {timeframeShortcuts(panel, favorites).map((m) => <button key={m} type="button" aria-label={`${name} ${sizeWord(m)}`} aria-pressed={size === m} onClick={() => onSize(panel, m)} className={`h-7 shrink-0 rounded-full px-2 text-[11px] font-bold ${size === m ? "bg-brand text-on-brand" : "bg-muted text-muted-foreground hover:text-foreground"}`}>{sizeWord(m)}</button>)}
     </div>
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" aria-label={`${name} candle size`} className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground hover:text-foreground">
-          <ChevronDown className="size-4" aria-hidden />
+        <button type="button" aria-label={`${name} candle size`} className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground hover:text-foreground">
+          <ChevronDown className="size-3.5" aria-hidden />
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-52 max-w-[calc(100vw-24px)] p-1.5">

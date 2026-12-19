@@ -90,7 +90,10 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
   const plotW = W - padR - padL, step = plotW / (span + 1);
   const x = (i: number) => padL + (i - view.startIndex + 0.5) * step;
   // Bodies are an odd number of pixels wide so the 1px wick sits dead centre.
-  const half = Math.max(outline ? 1 : 0, Math.round((Math.min(room === "full" ? 18 : 26, step * (room === "full" ? 0.56 : 0.72)) - 1) / 2));
+  // Full-session 10m candles need a visible coloured interior like 15m candles;
+  // keep the same 1px edge and only widen the minimum when their slots have room.
+  const minHalf = outline ? (room === "full" && step >= 6 ? 2 : 1) : 0;
+  const half = Math.max(minHalf, Math.round((Math.min(room === "full" ? 18 : 26, step * (room === "full" ? 0.56 : 0.72)) - 1) / 2));
   const path = (values: (number | null)[]) => {
     let d = "", pen = false;
     values.forEach((v, i) => { if (v == null || !Number.isFinite(v)) { pen = false; return; } d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)} `; pen = true; });
