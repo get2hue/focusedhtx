@@ -158,7 +158,8 @@ export function DataHeartbeat() {
     }, 15_000);
     return () => { off = true; if (window.fetch === wrapper) window.fetch = original; window.clearInterval(clock); window.clearInterval(check); window.clearInterval(repair); window.removeEventListener("message", message); window.removeEventListener("price-health-snapshot", snapshot); };
   }, [path]);
-  if (path === "/auth" || !now || (!slot && away)) return null;
+  // Focused's ring lives only in its framed navbar: it never floats while that page loads or after the navbar scrolls away.
+  if (path === "/auth" || !now || (!slot && (away || (path === "/" && !seat)))) return null;
   const read = heartbeatRead(feeds, now), latestCheck = Math.max(0, ...feeds.map(f => f.checkedAt));
   const icon = <aside aria-label="Data heartbeat" className={slot ? "relative inline-flex" : seat ? "fixed z-40" : "fixed right-14 top-2 z-40"} style={!slot && seat ? { left: seat.left, top: seat.top } : undefined}>
     <button type="button" aria-label="Data heartbeat details" title={`${read.label} · seconds since latest check`} aria-expanded={open} onClick={() => setOpen(v => !v)} style={!slot && seat ? { width: seat.size, height: seat.size } : undefined} className={`relative grid size-9 shrink-0 place-items-center rounded-full opacity-65 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand ${COLOR[read.tone]}`}>
