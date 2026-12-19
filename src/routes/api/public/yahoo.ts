@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { customMarketSymbol } from "@/lib/market-symbol";
+import { marketHistoryTtl } from "@/lib/market-data-check";
+import { verifiedYahooChart } from "@/lib/verified-yahoo.server";
 
 // Mirrors the symbol lists in dashboard/team2trading-dashboard.html.
 const ALLOWED_SYMBOLS = new Set([
@@ -81,7 +83,8 @@ function slimChart(body: string, withVolume = false): string {
     if (!Array.isArray(res?.timestamp) || !q) return body;
     const r = (a: unknown) => (Array.isArray(a) ? a.map((v) => (typeof v === "number" ? Math.round(v * 1e4) / 1e4 : null)) : []);
     const quote = { open: r(q.open), high: r(q.high), low: r(q.low), close: r(q.close), ...(withVolume ? { volume: q.volume } : {}) };
-    return JSON.stringify({ chart: { result: [{ timestamp: res.timestamp, indicators: { quote: [quote] } }] } });
+    const parsed = JSON.parse(body);
+    return JSON.stringify({ verification: parsed.verification, chart: { result: [{ meta: res.meta, timestamp: res.timestamp, indicators: { quote: [quote] } }] } });
   } catch {
     return body;
   }
@@ -96,7 +99,7 @@ const BATCH_SYMBOLS = 6, BATCH_RANGES = 2;
  *  repeat scan or a reload is answered at once and Yahoo is asked far less often. */
 async function cachedChart(symbol: string, range: string): Promise<Response> {
   const edge = SLOW_RANGES.has(range) ? (globalThis as { caches?: { default?: Cache } }).caches?.default : undefined;
-  const key = new Request(`https://edge-cache.local/yahoo/${encodeURIComponent(symbol)}/${range}`);
+  const key = new Request(`https://edge-cache.local/yahoo/v2/${encodeURIComponent(symbol)}/${range}`);
   if (edge) {
     try { const hit = await edge.match(key); if (hit) return hit; } catch { /* fall through to a fresh download */ }
   }
@@ -133,48 +136,38 @@ async function zoneChart(symbol: string): Promise<Response> {
       if (!r) return;
       for (const k of ["open", "high", "low", "close"] as const) { const v = q[k][i]; if (typeof v === "number") q[k][i] = Math.min(r[1], Math.max(r[0], v)); }
     });
-    return new Response(JSON.stringify({ chart: { result: [fine] } }), { status: 200, headers: bars.headers });
+    const report = (JSON.parse(await bars.clone().text()) as { verification?: unknown }).verification;
+    return new Response(JSON.stringify({ verification: report, chart: { result: [fine] } }), { status: 200, headers: bars.headers });
   } catch {
     return bars;
   }
 }
 
 async function fetchYahooChart(symbol: string, range: string): Promise<Response> {
-  const hosts = ["query1.finance.yahoo.com", "query2.finance.yahoo.com"];
-  let lastStatus = 502;
-  let lastError = "Yahoo Finance request failed";
-
-  for (const host of hosts) {
     const query = RANGE_QUERY[range] ?? `range=${range}&interval=1m&includePrePost=true`;
-    const url = `https://${host}/v8/finance/chart/${encodeURIComponent(symbol)}?${query}`;
     try {
-      const upstream = await fetch(url, { headers: YAHOO_HEADERS, signal: AbortSignal.timeout(UPSTREAM_MS) });
-      if (upstream.ok) {
+      const interval = new URLSearchParams(query).get("interval") ?? "1m";
+      const checked = await verifiedYahooChart(symbol, query, interval);
+      {
         const elly = range.startsWith("elly");
         const potter = range.startsWith("potter") || range.startsWith("matty") || range.startsWith("zones") || elly;
         // The EllyD feeds are live, so only its daily bars are kept for long.
         const keep = potter && (!elly || range === "elly-d" || range === "elly-h" || range === "elly-15");
-        const body = potter ? slimChart(await upstream.text(), elly) : await upstream.text();
+        const full = JSON.stringify({ ...(checked.json as object), verification: checked.verification });
+        const body = potter ? slimChart(full, elly) : full;
         return new Response(body, {
           status: 200,
           headers: {
             "Content-Type": "application/json; charset=utf-8",
-            "Cache-Control": keep ? "public, max-age=600" : "public, max-age=10",
+            "Cache-Control": checked.verification.status === "stale" ? "no-store" : keep ? `public, max-age=${Math.floor(marketHistoryTtl() / 1000)}` : "public, max-age=10",
+            "X-Candle-Verification": checked.verification.status,
             ...CORS_HEADERS,
           },
         });
       }
-      lastStatus = upstream.status;
-      lastError = `Yahoo Finance returned HTTP ${upstream.status}`;
     } catch (err) {
-      lastError = err instanceof Error ? err.message : "Network error reaching Yahoo Finance";
+      return Response.json({ error: err instanceof Error ? err.message : "Candle verification failed", symbol }, { status: 502, headers: CORS_HEADERS });
     }
-  }
-
-  return Response.json(
-    { error: lastError, symbol },
-    { status: lastStatus >= 400 ? lastStatus : 502, headers: CORS_HEADERS },
-  );
 }
 
 export const Route = createFileRoute("/api/public/yahoo")({

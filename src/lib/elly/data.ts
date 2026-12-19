@@ -1,6 +1,7 @@
 // Price feeds for the EllyD page. The 5-minute and 1-minute feeds are live (never kept); the daily
 // bars change once a day, so they are kept ten minutes.
 import { et, type EBar } from "./engine";
+import { marketHistoryTtl } from "../market-data-check";
 
 type Chart = { chart?: { result?: { timestamp?: number[]; indicators?: { quote?: { open?: (number | null)[]; high?: (number | null)[]; low?: (number | null)[]; close?: (number | null)[]; volume?: (number | null)[] }[] } }[] } };
 
@@ -28,7 +29,7 @@ const KEEP_MS = 10 * 60 * 1000;
 const dailyCache = new Map<string, { at: number; bars: EBar[] }>();
 export async function loadDaily(symbol: string): Promise<EBar[]> {
   const hit = dailyCache.get(symbol);
-  if (hit && Date.now() - hit.at < KEEP_MS) return hit.bars;
+  if (hit && Date.now() - hit.at < marketHistoryTtl()) return hit.bars;
   const bars = await load(symbol, "elly-d");
   dailyCache.set(symbol, { at: Date.now(), bars });
   return bars;

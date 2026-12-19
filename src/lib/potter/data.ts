@@ -2,6 +2,7 @@
 // on regular-hours-only data. Downloads are kept for ten minutes so repeat scans are fast and the
 // price source is not hammered.
 import { cleanBars, type Bar } from "./engine";
+import { marketHistoryTtl } from "../market-data-check";
 
 const KEEP_MS = 10 * 60 * 1000;
 const cache = new Map<string, { at: number; bars: Bar[] }>();
@@ -47,12 +48,12 @@ export async function preload(symbols: readonly string[], ranges: readonly Range
     for (const [sym, feeds] of Object.entries(json.feeds ?? {})) for (const [r, chart] of Object.entries(feeds)) if (chart) waiting.set(`${sym}:${r}`, chart);
   } catch { /* each stock is then downloaded by itself */ }
 }
-const isFresh = (key: string) => { const hit = cache.get(key); return Boolean(hit && Date.now() - hit.at < KEEP_MS); };
+const isFresh = (key: string) => { const hit = cache.get(key); return Boolean(hit && Date.now() - hit.at < marketHistoryTtl()); };
 
 async function load(symbol: string, range: "potter-h" | "potter-30" | "potter-m" | "potter-mo"): Promise<Bar[]> {
   const key = `${symbol}:${range}`;
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < KEEP_MS) return hit.bars;
+  if (hit && Date.now() - hit.at < marketHistoryTtl()) return hit.bars;
   let json = takePreloaded(symbol, range);
   if (json === undefined) {
     const resp = await fetch(`/api/public/yahoo?symbol=${encodeURIComponent(symbol)}&range=${range}&custom=1`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
