@@ -355,3 +355,7 @@
 - [x] T2 correction: retain all three charts on one line; use more width for dense 2-minute candles without cropping the session.
 - [x] Focused: remove the redundant ticker-count/sort caption beside the filters.
 - [x] Focused: keep the folded group summary above ticker cards by default, without opening T2.
+- [x] Focused T2: wide icon (big 2 / 3 min chart on top, 5 and 15 below, inverse too) and a 3-minute choice on the first chart; outside wide only the 2 / 3 and 5 minute charts show.
+- [x] Focused: move the heartbeat counter ring into the marked spot in the navbar.
+- [x] Focused navbar: remove the extra heartbeat animation and trim the status text; the ring must leave with the navbar on scroll.
+- [x] Focused T2: bigger, longer candles on the wide chart, like the 15 min chart.

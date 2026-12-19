@@ -16,6 +16,33 @@ export function DataHeartbeat() {
     find(); const observer = new MutationObserver(find); observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, [path]);
+  // Focused draws its own navbar inside a frame: the ring sits over the empty seat that navbar keeps for it.
+  const [seat, setSeat] = useState<{ left: number; top: number; size: number } | null>(null);
+  // The framed navbar has scrolled away (or is folded shut): the ring leaves with it instead of floating over the cards.
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    if (slot) { setSeat(null); setAway(false); return; }
+    let watched: Window | null = null;
+    const place = () => {
+      let next: { left: number; top: number; size: number } | null = null, seats = 0;
+      for (const frame of Array.from(document.querySelectorAll("iframe"))) {
+        try {
+          const win = frame.contentWindow, doc = frame.contentDocument;
+          if (!win || !doc) continue;
+          if (watched !== win) { watched?.removeEventListener("scroll", place); watched = win; win.addEventListener("scroll", place, { passive: true }); }
+          const box = frame.getBoundingClientRect();
+          for (const el of Array.from(doc.querySelectorAll("[data-heartbeat-slot]"))) {
+            const r = el.getBoundingClientRect(); seats++;
+            if (r.width > 0 && r.bottom > 0 && r.top < box.height) next = { left: Math.round(box.left + r.left), top: Math.round(box.top + r.top), size: Math.round(Math.min(r.width, r.height)) };
+          }
+        } catch { /* frame not readable */ }
+      }
+      setAway(seats > 0 && !next);
+      setSeat(old => old && next && old.left === next.left && old.top === next.top && old.size === next.size ? old : old === next ? old : next);
+    };
+    place(); const timer = window.setInterval(place, 400); window.addEventListener("resize", place);
+    return () => { window.clearInterval(timer); window.removeEventListener("resize", place); try { watched?.removeEventListener("scroll", place); } catch { /* frame gone */ } };
+  }, [slot, path]);
   useEffect(() => {
     setFeeds([]); probes.current.clear(); setOpen(false);
     let off = false;
@@ -131,12 +158,12 @@ export function DataHeartbeat() {
     }, 15_000);
     return () => { off = true; if (window.fetch === wrapper) window.fetch = original; window.clearInterval(clock); window.clearInterval(check); window.clearInterval(repair); window.removeEventListener("message", message); window.removeEventListener("price-health-snapshot", snapshot); };
   }, [path]);
-  if (path === "/auth" || !now) return null;
+  if (path === "/auth" || !now || (!slot && away)) return null;
   const read = heartbeatRead(feeds, now), latestCheck = Math.max(0, ...feeds.map(f => f.checkedAt));
-  const icon = <aside aria-label="Data heartbeat" className={slot ? "relative inline-flex" : "fixed right-14 top-2 z-40"}>
-    <button type="button" aria-label="Data heartbeat details" title={`${read.label} · seconds since latest check`} aria-expanded={open} onClick={() => setOpen(v => !v)} className={`relative grid size-9 shrink-0 place-items-center rounded-full opacity-65 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand ${COLOR[read.tone]}`}>
-      <svg viewBox="0 0 36 36" className="absolute inset-0 size-9" aria-hidden><circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" strokeWidth="1.5" opacity="0.18" /><circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="72 24" className="motion-safe:animate-[spin_6s_linear_infinite] origin-center" /></svg>
-      <span className="text-[10px] font-medium tabular-nums">{latestCheck ? `${Math.min(999, Math.max(0, Math.floor(now - latestCheck)))}s` : "—"}</span>
+  const icon = <aside aria-label="Data heartbeat" className={slot ? "relative inline-flex" : seat ? "fixed z-40" : "fixed right-14 top-2 z-40"} style={!slot && seat ? { left: seat.left, top: seat.top } : undefined}>
+    <button type="button" aria-label="Data heartbeat details" title={`${read.label} · seconds since latest check`} aria-expanded={open} onClick={() => setOpen(v => !v)} style={!slot && seat ? { width: seat.size, height: seat.size } : undefined} className={`relative grid size-9 shrink-0 place-items-center rounded-full opacity-65 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand ${COLOR[read.tone]}`}>
+      <svg viewBox="0 0 36 36" className="absolute inset-0 size-full" aria-hidden><circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" strokeWidth="1.5" opacity="0.18" /><circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="72 24" className="motion-safe:animate-[spin_6s_linear_infinite] origin-center" /></svg>
+      <span className={`${!slot && seat ? "text-[9px]" : "text-[10px]"} font-medium tabular-nums`}>{latestCheck ? `${Math.min(999, Math.max(0, Math.floor(now - latestCheck)))}s` : "—"}</span>
     </button>
     {open && <div className="fixed left-3 top-16 z-50 max-h-64 w-72 max-w-[calc(100vw-24px)] overflow-auto rounded-xl border border-border bg-card p-3 text-[11px] text-foreground shadow-box">
       <p className={`mb-1 font-bold ${COLOR[read.tone]}`}>{read.label}</p>
