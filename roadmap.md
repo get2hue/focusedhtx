@@ -331,3 +331,5 @@
 - [x] Combined: restore default timeframe pills (Focused/EllyD 5,10,15; Potter 15,30,2hr), match reference style, retain dropdown stars; verified desktop, mobile and inverse with a temporary account.
 - [x] Combined: remove the rejected level-distance strip, keeping the new market status labels.
 - [x] Combined: four compact PDH/PDL/PMH/PML price-progress rings; tests and desktop/phone checks passed.
+
+- [x] Combined: same-strategy Pullback, Room left and Reward/risk rings; calculation tests and empty/populated desktop/mobile details verified.

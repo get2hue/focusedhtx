@@ -1,16 +1,32 @@
-import { combinedLevelRings } from "@/lib/combined-level-rings";
-import type { Levels } from "@/lib/trio";
+import { useEffect, useState } from "react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { setupRingRead, type RingSetup } from "@/lib/combined-setup-rings";
+import { combinedMarketStatus } from "@/lib/combined-market-status";
+import { et } from "@/lib/elly/engine";
 
-/** Price progress, not entry signals or probabilities. */
-export function LevelRings({ price, levels }: { price: number; levels: Levels }) {
-  return <div role="group" aria-label="Price progress toward daily and premarket levels" className="grid min-w-0 grid-cols-4 gap-1.5">
-    {combinedLevelRings(price, levels).map((r) => <div key={r.name} title={r.level == null ? `${r.name}: no price available` : `${r.name} ${r.level.toFixed(2)} · ${r.past ? "Price past level" : "Distance to level"} · not an entry signal`} className="flex min-w-0 items-center gap-1.5 rounded-full bg-card px-1.5 py-1">
-      <svg role="progressbar" aria-label={`${r.name} price progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(r.fill * 100)} aria-valuetext={r.pct == null ? "Unavailable" : `${r.pct.toFixed(2)}% ${r.past ? "past" : "away"}`} viewBox="0 0 32 32" className={`size-7 shrink-0 ${r.high ? "text-long" : "text-short"}`}>
-        <circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" strokeWidth="3" opacity="0.15" />
-        <circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" strokeWidth="3" pathLength="100" strokeDasharray={`${r.fill * 100} 100`} strokeLinecap="round" transform="rotate(-90 16 16)" />
-        {r.past && <path d="m11 16 3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />}
-      </svg>
-      <span className="min-w-0 text-[10px] font-bold leading-tight tabular-nums"><span className="block">{r.name}</span><span className={`block whitespace-nowrap ${r.past ? r.high ? "text-long" : "text-short" : "text-muted-foreground"}`}>{r.pct == null ? "—" : `${r.pct.toFixed(2)}%`}</span><span className="block text-[9px] font-medium text-muted-foreground">{r.pct == null ? "No data" : r.past ? "past" : "away"}</span></span>
-    </div>)}
+const TONES = { neutral: "text-muted-foreground", ready: "text-ready", long: "text-long", short: "text-short" };
+/** Same-plan measurements, never level-status duplicates or entry signals. */
+export function LevelRings({ setup, session }: { setup: RingSetup | null; session: string | null }) {
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => { const tick = () => setNow(Date.now() / 1000); tick(); const timer = window.setInterval(tick, 15_000); return () => window.clearInterval(timer); }, []);
+  const status = now == null ? null : combinedMarketStatus(now);
+  const historical = now != null && (status?.label === "Market Closed" || status?.label === "Market opening" || session !== et(now).day);
+  const read = setupRingRead(setup);
+  return <div role="group" aria-label="Setup decision rings" className="min-w-0 rounded-xl border border-border bg-card px-2 py-1.5">
+    <div className="mb-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] leading-4">
+      <span className="font-bold text-muted-foreground">{historical ? `Last-session setup${session ? ` · ${session}` : ""}` : "Setup read"}{setup ? ` · ${setup.source} · ${setup.direction}` : ""}</span>
+      <span className="font-semibold">{read.instruction}</span>
+    </div>
+    <div className="grid min-w-0 grid-cols-3 gap-1">
+      {read.rings.map(r => <Popover key={r.name}><PopoverTrigger asChild>
+        <button type="button" aria-label={`${r.name} details`} className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-lg px-1 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand">
+          <svg role="meter" aria-label={r.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(r.fill * 100)} aria-valuetext={`${r.value} · ${r.note}`} viewBox="0 0 32 32" className={`size-8 shrink-0 ${TONES[r.tone]}`}>
+            <circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" strokeWidth="3" opacity="0.15" />
+            <circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" strokeWidth="3" pathLength="100" strokeDasharray={`${r.fill * 100} 100`} strokeLinecap="round" transform="rotate(-90 16 16)" />
+          </svg>
+          <span className="min-w-0 leading-tight"><span className="block whitespace-nowrap text-[9px] font-semibold text-muted-foreground">{r.name}</span><span className="block text-[11px] font-bold tabular-nums">{r.value}</span><span className="block text-[9px] text-muted-foreground">{r.note}</span></span>
+        </button>
+      </PopoverTrigger><PopoverContent className="w-72 max-w-[calc(100vw-24px)] text-xs leading-relaxed"><p className="mb-1 font-bold">{r.name}</p><p>{r.detail}</p></PopoverContent></Popover>)}
+    </div>
   </div>;
 }
