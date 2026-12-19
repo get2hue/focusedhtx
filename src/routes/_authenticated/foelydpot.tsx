@@ -4,7 +4,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { crossStore, DRAW_COLORS, isDrawing, MAX_DRAWINGS, type Drawing, type DrawTool } from "@/lib/chart-cross";
 import { DEFAULT_CHART_BG, isChartBg, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
 import { BackToTop, BriefNotice, PageMenu, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { TimeframePicker, type TimeframeFavoriteProps } from "@/components/trio/TimeframePicker";
+import { EMPTY_TIMEFRAME_FAVORITES, loadCombinedChartPrefs, saveCombinedChartPrefs, toggleTimeframeFavorite, type CombinedChartPrefs, type TimeframeFavorites } from "@/lib/combined-chart-prefs";
 import { TrioChart, type ChartLevel } from "@/components/trio/TrioChart";
 import { dataDate } from "@/lib/data-date";
 import { ELLY_CONFIG } from "@/lib/elly/config";
@@ -18,7 +20,7 @@ import { loadZoneHistory } from "@/lib/zones-data";
 import { COMBINED_ZONES_DEFAULT, combinedZonesOff, loadZonePrefs, saveZonePrefs } from "@/lib/zone-prefs";
 import type { ZBar } from "@/lib/zones";
 import { BreakBars } from "@/components/BreakBars";
-import { agreement, candleClosesIn, cleanSizes, dayRead, ellyView, focusedLean, focusedView, INITIAL_SIZES, potterView, SHARED_SIZES, sizeWord, TRIO, type ChartLean, type Levels, type Panel, type Sizes } from "@/lib/trio";
+import { agreement, candleClosesIn, cleanSizes, dayRead, ellyView, focusedLean, focusedView, INITIAL_SIZES, potterView, SHARED_SIZES, sizeWord, type ChartLean, type Levels, type Panel, type Sizes } from "@/lib/trio";
 
 const TITLE = "Combined — Focused, EllyD and Potter side by side";
 const DESCRIPTION = "One ticker on three charts at once: the Focused chart, the EllyD chart and the Potter box chart, each on the candle size you pick.";
@@ -70,10 +72,30 @@ function TrioPage() {
   // Every picked ticker gets a line of three charts of its own.
   const [picked, setPicked] = useState<string[]>(START_LIST);
   const [sizes, setSizes] = useState<Sizes>(INITIAL_SIZES);
+  const [timeFavorites, setTimeFavorites] = useState<TimeframeFavorites>(EMPTY_TIMEFRAME_FAVORITES);
+  const [favoritesReady, setFavoritesReady] = useState(false);
+  const prefsRef = useRef<CombinedChartPrefs>({ favorites: EMPTY_TIMEFRAME_FAVORITES, sizes: INITIAL_SIZES });
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState("");
   const [stamps, setStamps] = useState<Record<string, { t: number; at: number }>>({});
   const [ready, setReady] = useState(false);
+  const prefsCache = useQueryClient();
+  const prefsQuery = useQuery({ queryKey: ["combined-chart-prefs"], queryFn: loadCombinedChartPrefs, enabled: ready, retry: 1 });
+  const prefsMutation = useMutation({ mutationFn: (prefs: CombinedChartPrefs) => {
+    const next = saveQueue.current.catch(() => undefined).then(() => saveCombinedChartPrefs(prefs));
+    saveQueue.current = next;
+    return next;
+  }, onSuccess: (_data, prefs) => prefsCache.setQueryData(["combined-chart-prefs"], prefs), onError: () => setNotice("Timeframe favorites could not be saved. Try again.") });
+  useEffect(() => {
+    if (!prefsQuery.isSuccess || favoritesReady) return;
+    const prefs = prefsQuery.data ?? { favorites: EMPTY_TIMEFRAME_FAVORITES, sizes };
+    prefsRef.current = prefs;
+    setTimeFavorites(prefs.favorites);
+    setSizes(prefs.sizes);
+    setFavoritesReady(true);
+  }, [prefsQuery.isSuccess, prefsQuery.data, favoritesReady, sizes]);
+  useEffect(() => { if (prefsQuery.isError) setNotice("Your saved timeframes could not be loaded. Refresh to try again."); }, [prefsQuery.isError]);
   // Charts left open (all three to begin with); on a phone one chart shows at a time, picked by tab.
   const [open, setOpen] = useState<Panel[]>(ALL_OPEN);
   const [tab, setTab] = useState<Panel>("focused");
@@ -181,7 +203,18 @@ function TrioPage() {
   // The last open chart cannot be closed.
   const flip = useCallback((panel: Panel) => setOpen((now) => (now.includes(panel) ? (now.length > 1 ? now.filter((p) => p !== panel) : now) : ALL_OPEN.filter((p) => p === panel || now.includes(p)))), []);
   const visible = phone ? [tab] : open;
-  const setSize = useCallback((panel: Panel, m: number) => setSizes((s) => ({ ...s, [panel]: m })), []);
+  const changeSizes = (next: Sizes) => {
+    setSizes(next);
+    if (favoritesReady) { prefsRef.current = { ...prefsRef.current, sizes: next }; prefsMutation.mutate(prefsRef.current); }
+  };
+  const setSize = (panel: Panel, m: number) => changeSizes({ ...sizes, [panel]: m });
+  const onFavorite = (panel: Panel, minutes: number) => {
+    if (!favoritesReady) return;
+    const favorites = toggleTimeframeFavorite(prefsRef.current.favorites, panel, minutes);
+    prefsRef.current = { ...prefsRef.current, favorites };
+    setTimeFavorites(favorites);
+    prefsMutation.mutate(prefsRef.current);
+  };
   const shown = list.filter((s) => picked.includes(s)), have = shown.flatMap((s) => (stamps[s] ? [stamps[s]] : []));
   const chips = [...list.filter((s) => favs.includes(s)), ...list.filter((s) => !favs.includes(s))];
   const fitKey = `${chipsW}:${chips.join()}:${shown.map((s) => `${money(reads[s]?.price).length}${reads[s]?.leans.length ?? 0}`).join()}`;
@@ -235,7 +268,7 @@ function TrioPage() {
             </div>
             <div role="group" aria-label="All charts" className="flex items-center gap-1">
               <span className="mr-1 text-[12.5px] font-semibold text-muted-foreground">All charts</span>
-              {SHARED_SIZES.map((m) => <button key={m} type="button" aria-pressed={sizes.focused === m && sizes.elly === m && sizes.potter === m} onClick={() => setSizes({ focused: m, elly: m, potter: m })} className={chip(sizes.focused === m && sizes.elly === m && sizes.potter === m)}>{m} min</button>)}
+              {SHARED_SIZES.map((m) => <button key={m} type="button" aria-pressed={sizes.focused === m && sizes.elly === m && sizes.potter === m} onClick={() => changeSizes({ focused: m, elly: m, potter: m })} className={chip(sizes.focused === m && sizes.elly === m && sizes.potter === m)}>{m} min</button>)}
             </div>
           </div>
         </section>
@@ -245,7 +278,7 @@ function TrioPage() {
           {PANELS.map(({ panel, name }) => <button key={panel} type="button" role="tab" aria-selected={tab === panel} onClick={() => setTab(panel)} className={`rounded-full py-2 text-[14px] font-bold ${tab === panel ? "bg-brand text-on-brand" : "bg-muted text-muted-foreground"}`}>{name}</button>)}
         </div>
 
-        {shown.map((s) => <TickerRow key={s} symbol={s} dark={dark} sizes={sizes} visible={visible} height={phone ? PHONE_H : CHART_H[visible.length] ?? 520} onClose={phone || visible.length < 2 ? undefined : flip} zonesOn={!zonesOn.includes(s)} onZones={flipZones} mirror={mirror.includes(s)} onMirror={flipMirror} bg={invert ? INVERT_BG : chartBg} mirrorBg={invert ? chartBg : INVERT_BG} onBg={setChartBg} crossOn={crossOn} onCross={flipCross} invert={invert} onInvert={flipInvert} tool={tool} onTool={setTool} drawColor={drawColor} onDrawColor={setDrawColor} drawings={draws[s] ?? NO_DRAWINGS} onDraws={editDraws} pickedDraw={pickedDraw} onPickDraw={setPickedDraw} onRead={onRead} onSize={setSize} onNotice={setNotice} onFeed={onFeed} />)}
+        {shown.map((s) => <TickerRow timeFavorites={timeFavorites} onFavorite={onFavorite} favoritesReady={favoritesReady} key={s} symbol={s} dark={dark} sizes={sizes} visible={visible} height={phone ? PHONE_H : CHART_H[visible.length] ?? 520} onClose={phone || visible.length < 2 ? undefined : flip} zonesOn={!zonesOn.includes(s)} onZones={flipZones} mirror={mirror.includes(s)} onMirror={flipMirror} bg={invert ? INVERT_BG : chartBg} mirrorBg={invert ? chartBg : INVERT_BG} onBg={setChartBg} crossOn={crossOn} onCross={flipCross} invert={invert} onInvert={flipInvert} tool={tool} onTool={setTool} drawColor={drawColor} onDrawColor={setDrawColor} drawings={draws[s] ?? NO_DRAWINGS} onDraws={editDraws} pickedDraw={pickedDraw} onPickDraw={setPickedDraw} onRead={onRead} onSize={setSize} onNotice={setNotice} onFeed={onFeed} />)}
       </main>
       <BackToTop />
     </div>
@@ -253,7 +286,7 @@ function TrioPage() {
 }
 
 /** One ticker's line: its three charts, fed by its own prices. */
-function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZones, mirror, onMirror, bg: topBg, mirrorBg, onBg, crossOn, onCross, invert, onInvert, tool, onTool, drawColor, onDrawColor, drawings, onDraws, pickedDraw, onPickDraw, onRead, onSize: setSize, onNotice: setNotice, onFeed }: { symbol: string; dark: boolean; /** This line's own zones switch. */ zonesOn: boolean; onZones: (symbol: string) => void; /** The mirror switch: the same charts again underneath, the other way up, on `mirrorBg`. */ mirror: boolean; onMirror: (symbol: string) => void; mirrorBg: ChartBgId; /** The bulb's chart background, one for every chart. */ bg: ChartBgId; onBg: (id: ChartBgId) => void; /** The page's shared-pointer switch. */ crossOn: boolean; onCross: () => void; /** The page's invert switch. */ invert: boolean; onInvert: () => void; /** Drawing: the tool in hand, its colour and this ticker's drawings. */ tool: DrawTool | null; onTool: (tool: DrawTool | null) => void; drawColor: string; onDrawColor: (color: string) => void; drawings: Drawing[]; onDraws: (symbol: string, edit: (now: Drawing[]) => Drawing[]) => void; pickedDraw: string | null; onPickDraw: (id: string | null) => void; onRead: (symbol: string, read: RowRead | null) => void; sizes: Sizes; /** Charts drawn on this line, in page order. */ visible: Panel[]; height: number; onClose: ((panel: Panel) => void) | undefined; onSize: (panel: Panel, m: number) => void; onNotice: (text: string) => void; onFeed: (symbol: string, t: number, at: number) => void }) {
+function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, sizes, visible, height, onClose, zonesOn, onZones, mirror, onMirror, bg: topBg, mirrorBg, onBg, crossOn, onCross, invert, onInvert, tool, onTool, drawColor, onDrawColor, drawings, onDraws, pickedDraw, onPickDraw, onRead, onSize: setSize, onNotice: setNotice, onFeed }: { timeFavorites: TimeframeFavorites; onFavorite: TimeframeFavoriteProps["onFavorite"]; favoritesReady: boolean; symbol: string; dark: boolean; /** This line's own zones switch. */ zonesOn: boolean; onZones: (symbol: string) => void; /** The mirror switch: the same charts again underneath, the other way up, on `mirrorBg`. */ mirror: boolean; onMirror: (symbol: string) => void; mirrorBg: ChartBgId; /** The bulb's chart background, one for every chart. */ bg: ChartBgId; onBg: (id: ChartBgId) => void; /** The page's shared-pointer switch. */ crossOn: boolean; onCross: () => void; /** The page's invert switch. */ invert: boolean; onInvert: () => void; /** Drawing: the tool in hand, its colour and this ticker's drawings. */ tool: DrawTool | null; onTool: (tool: DrawTool | null) => void; drawColor: string; onDrawColor: (color: string) => void; drawings: Drawing[]; onDraws: (symbol: string, edit: (now: Drawing[]) => Drawing[]) => void; pickedDraw: string | null; onPickDraw: (id: string | null) => void; onRead: (symbol: string, read: RowRead | null) => void; sizes: Sizes; /** Charts drawn on this line, in page order. */ visible: Panel[]; height: number; onClose: ((panel: Panel) => void) | undefined; onSize: (panel: Panel, m: number) => void; onNotice: (text: string) => void; onFeed: (symbol: string, t: number, at: number) => void }) {
   const [mine, setFeed] = useState<Feed | null>(null);
   // This ticker's shared pointer: the mouse on one of its charts is marked on its others.
   const pointer = useMemo(crossStore, []);
@@ -359,7 +392,7 @@ function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZ
         const bg = under ? mirrorBg : topBg, flipped = under ? { on: !invert, onToggle: () => onMirror(symbol) } : { on: invert, onToggle: onInvert }, tag = under ? " mirror" : "";
         return (
         <div key={under ? "mirror" : "top"} data-mirror={under || undefined} className={`grid gap-3 ${COLS[visible.length] ?? ""} ${under ? "[&>section]:border-mirror-edge" : ""}`}>
-          {sees("focused") && <ChartCard name="Focused" panel="focused" size={sizes.focused} onSize={setSize} onClose={onClose}
+          {sees("focused") && <ChartCard name="Focused" panel="focused" favorites={timeFavorites.focused} onFavorite={onFavorite} favoritesReady={favoritesReady} size={sizes.focused} onSize={setSize} onClose={onClose}
             read={focused?.price != null ? [side(focused.price, focused.emas[0]?.at(-1) ?? null, "13 EMA"), side(focused.price, focused.levels.PDH, "PDH"), side(focused.price, focused.levels.PDL, "PDL")].filter(Boolean).join(" · ") : waiting}
             legend={<><span><span className="text-ema-13">▬</span> 13</span><span><span className="text-ema-48">▬</span> 48</span><span><span className="text-ema-200">▬</span> 200</span><span><span className="text-short">━</span> PM</span><span><span className="text-ema-48">━</span> PD</span><span><span className="text-zone-edge">▁</span> zones</span></>}>
             <TrioChart priceNumbers room="full" height={height} name={`${symbol} Focused${tag}`} viewKey={symbol} timeframe={sizes.focused} title={`${symbol} Focused ${sizes.focused}-minute candles with the 13, 48 and 200 EMA and PDH, PDL, PMH, PML`} empty={waiting || "No session candles yet."}
@@ -369,7 +402,7 @@ function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZ
               levels={focused ? levelLines(focused.levels, ["stroke-short fill-short", "stroke-short fill-short"], "stroke-ema-48 fill-ema-48") : []} />
           </ChartCard>}
 
-          {showElly && <ChartCard name="EllyD" panel="elly" size={sizes.elly} onSize={setSize} onClose={onClose}
+          {showElly && <ChartCard name="EllyD" panel="elly" favorites={timeFavorites.elly} onFavorite={onFavorite} favoritesReady={favoritesReady} size={sizes.elly} onSize={setSize} onClose={onClose}
             read={ellyRead}
             legend={<><span><span className="text-ema-8">▬</span> 8</span><span><span className="text-ema-21">▬</span> 21</span><span><span className="text-vwap">┅</span> VWAP</span><span><span className="text-short">━</span> PMH</span><span><span className="text-short">━</span> PML</span><span><span className="text-ema-21">━</span> PD</span></>}>
             <TrioChart priceNumbers room="full" height={height} name={`${symbol} EllyD${tag}`} viewKey={symbol} timeframe={sizes.elly} title={`${symbol} EllyD ${sizes.elly}-minute candles with the 8 EMA, the 21 EMA, VWAP, PDH, PDL, PMH, PML and the day's entries`} empty={waiting || "No session candles yet."}
@@ -379,7 +412,7 @@ function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZ
               marks={elly?.entries.map((e) => ({ i: e.i, up: e.up, price: e.price, text: `${e.up ? "Calls" : "Puts"} ${money(e.price)} · ${clock(e.at)}` })) ?? []} />
           </ChartCard>}
 
-          {showPotter && <ChartCard name="Potter" panel="potter" ext size={sizes.potter} onSize={setSize} onClose={onClose}
+          {showPotter && <ChartCard name="Potter" panel="potter" favorites={timeFavorites.potter} onFavorite={onFavorite} favoritesReady={favoritesReady} ext size={sizes.potter} onSize={setSize} onClose={onClose}
             read={potterRead}
             legend={<><span>▭ box</span><span>┅ CB</span><span><span className="text-brand">●</span> bounce</span><span><span className="text-brand">━</span> trigger</span><span><span className="text-short">━</span> stop</span><span><span className="text-long">━</span> target</span></>}>
             <TrioChart priceNumbers height={height} name={`${symbol} Potter${tag}`} viewKey={symbol} timeframe={sizes.potter} title={`${symbol} Potter ${sizeWord(sizes.potter)} candles with the box, cost basis, bounces, trigger, stop and targets`} empty={potterWait || "Not enough candles for a box yet."}
@@ -394,19 +427,14 @@ function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZ
   );
 }
 
-function ChartCard({ name, panel, size, onSize, onClose, read, legend, children, ext = false }: { name: string; panel: Panel; size: number; /** Closes this chart so the others grow; absent on a phone and on the last open chart. */ onClose: ((panel: Panel) => void) | undefined; /** Candles also trade before and after the session (Potter). */ ext?: boolean; onSize: (panel: Panel, m: number) => void; read: string; legend: ReactNode; children: ReactNode }) {
-  const timeframe = <Select value={String(size)} onValueChange={(value) => onSize(panel, Number(value))}>
-    <SelectTrigger aria-label={`${name} candle size`} className="h-8 w-[100px] shrink-0 rounded-full border-border bg-muted px-2.5 py-1 text-[12.5px] font-semibold text-foreground shadow-none">
-      <SelectValue />
-    </SelectTrigger>
-    <SelectContent>{TRIO[panel].choices.map((m) => <SelectItem key={m} value={String(m)}>{sizeWord(m)}</SelectItem>)}</SelectContent>
-  </Select>;
+function ChartCard({ favorites, onFavorite, favoritesReady, name, panel, size, onSize, onClose, read, legend, children, ext = false }: TimeframeFavoriteProps & { name: string; panel: Panel; size: number; /** Closes this chart so the others grow; absent on a phone and on the last open chart. */ onClose: ((panel: Panel) => void) | undefined; /** Candles also trade before and after the session (Potter). */ ext?: boolean; onSize: (panel: Panel, m: number) => void; read: string; legend: ReactNode; children: ReactNode }) {
+  const timeframe = <TimeframePicker name={name} panel={panel} size={size} onSize={onSize} favorites={favorites} onFavorite={onFavorite} favoritesReady={favoritesReady} />;
   return (
     <section aria-label={`${name} chart`} data-panel={panel} className="grid min-w-0 content-start gap-1.5 rounded-lg border border-edge bg-card p-2 shadow-box md:gap-2 md:p-2.5">
       {/* Phones: the tab bar already names the chart, so the candle sizes and the countdown share one line. */}
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:flex md:justify-between">
         <h3 className="hidden text-[16px] font-bold md:block">{name}</h3>
-        <div className="md:hidden">{timeframe}</div>
+        <div className="min-w-0 md:hidden">{timeframe}</div>
         <div className="flex shrink-0 items-center gap-1.5">
           <Countdown minutes={size} ext={ext} />
           {onClose && <button type="button" aria-label={`Close ${name} chart`} title={`Close ${name} · reopen it from Charts at the top`} onClick={() => onClose(panel)} className="grid size-7 place-items-center rounded-full bg-muted text-muted-foreground hover:text-foreground"><X className="size-4" aria-hidden /></button>}

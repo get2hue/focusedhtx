@@ -1,0 +1,7 @@
+CREATE TABLE public.combined_chart_prefs (user_id uuid PRIMARY KEY DEFAULT auth.uid(), favorites jsonb NOT NULL DEFAULT '{"focused":[],"elly":[],"potter":[]}'::jsonb CHECK (jsonb_typeof(favorites) = 'object'), sizes jsonb NOT NULL DEFAULT '{"focused":15,"elly":10,"potter":30}'::jsonb CHECK (jsonb_typeof(sizes) = 'object'), updated_at timestamptz NOT NULL DEFAULT now());
+GRANT SELECT, INSERT, UPDATE ON public.combined_chart_prefs TO authenticated;
+GRANT ALL ON public.combined_chart_prefs TO service_role;
+ALTER TABLE public.combined_chart_prefs ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Read own chart preferences" ON public.combined_chart_prefs FOR SELECT TO authenticated USING (user_id = (SELECT auth.uid()) AND ((SELECT public.has_role((SELECT auth.uid()), 'admin')) OR (SELECT public.has_role((SELECT auth.uid()), 'member'))));
+CREATE POLICY "Insert own chart preferences" ON public.combined_chart_prefs FOR INSERT TO authenticated WITH CHECK (user_id = (SELECT auth.uid()) AND ((SELECT public.has_role((SELECT auth.uid()), 'admin')) OR (SELECT public.has_role((SELECT auth.uid()), 'member'))));
+CREATE POLICY "Update own chart preferences" ON public.combined_chart_prefs FOR UPDATE TO authenticated USING (user_id = (SELECT auth.uid()) AND ((SELECT public.has_role((SELECT auth.uid()), 'admin')) OR (SELECT public.has_role((SELECT auth.uid()), 'member')))) WITH CHECK (user_id = (SELECT auth.uid()));

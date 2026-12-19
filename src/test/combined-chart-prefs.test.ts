@@ -1,0 +1,32 @@
+import { describe, expect, it, vi } from "vitest";
+const api = vi.hoisted(() => ({ maybeSingle: vi.fn(), upsert: vi.fn(), select: vi.fn(), from: vi.fn() }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: api.from } }));
+import { cleanTimeframeFavorites, toggleTimeframeFavorite, loadCombinedChartPrefs, saveCombinedChartPrefs } from "@/lib/combined-chart-prefs";
+
+describe("Combined timeframe favorites", () => {
+  it("keeps valid favorites in timeframe order without duplicates", () => {
+    expect(cleanTimeframeFavorites({ focused: [60, 30, 30, 45], elly: [5], potter: [45, 240, 999] })).toEqual({ focused: [30, 60], elly: [5], potter: [45, 240] });
+  });
+  it("stars and unstars one chart without changing the others", () => {
+    const initial = { focused: [15], elly: [10], potter: [30] };
+    const starred = toggleTimeframeFavorite(initial, "potter", 45);
+    expect(starred).toEqual({ ...initial, potter: [30, 45] });
+    expect(toggleTimeframeFavorite(starred, "potter", 45)).toEqual(initial);
+    expect(toggleTimeframeFavorite(initial, "focused", 45)).toEqual(initial);
+  });
+  it("loads the account favorites and selected sizes", async () => {
+    api.from.mockReturnValue(api); api.select.mockReturnValue(api);
+    api.maybeSingle.mockResolvedValue({ data: { favorites: { focused: [30], elly: [60], potter: [45] }, sizes: { focused: 30, elly: 60, potter: 45 } }, error: null });
+    expect(await loadCombinedChartPrefs()).toEqual({ favorites: { focused: [30], elly: [60], potter: [45] }, sizes: { focused: 30, elly: 60, potter: 45 } });
+  });
+  it("saves favorites and active sizes without trusting a supplied user identity", async () => {
+    api.from.mockReturnValue(api); api.upsert.mockResolvedValue({ error: null });
+    await saveCombinedChartPrefs({ favorites: { focused: [30], elly: [], potter: [45] }, sizes: { focused: 30, elly: 10, potter: 45 } });
+    expect(api.upsert).toHaveBeenCalledWith(expect.objectContaining({ favorites: { focused: [30], elly: [], potter: [45] }, sizes: { focused: 30, elly: 10, potter: 45 } }), { onConflict: "user_id" });
+    expect(api.upsert.mock.calls.at(-1)![0]).not.toHaveProperty("user_id");
+  });
+  it("reports profile-save failures rather than pretending they were saved", async () => {
+    api.upsert.mockResolvedValue({ error: new Error("save failed") });
+    await expect(saveCombinedChartPrefs({ favorites: { focused: [], elly: [], potter: [] }, sizes: { focused: 15, elly: 10, potter: 30 } })).rejects.toThrow("save failed");
+  });
+});

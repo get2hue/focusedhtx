@@ -325,3 +325,5 @@
 - [x] EllyD: 1px black outline around the outer boxes the user marked (screenshot 177)
 
 - [x] Combined: timeframe dropdowns, Focused/EllyD 30m and 1h, Potter 45m; verified regular and inverse charts on desktop and phone.
+
+- [x] Combined: starred timeframe shortcuts and profile persistence, shared on inverse charts; verified desktop, phone, reload and a fresh device with a temporary account.

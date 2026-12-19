@@ -1,0 +1,25 @@
+import { supabase } from "@/integrations/supabase/client";
+import { cleanSizes, TRIO, type Panel, type Sizes } from "./trio";
+
+export type TimeframeFavorites = Record<Panel, number[]>;
+export const EMPTY_TIMEFRAME_FAVORITES: TimeframeFavorites = { focused: [], elly: [], potter: [] };
+export function cleanTimeframeFavorites(value: unknown): TimeframeFavorites {
+  const raw = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const pick = (panel: Panel) => TRIO[panel].choices.filter((m) => Array.isArray(raw[panel]) && raw[panel].includes(m));
+  return { focused: pick("focused"), elly: pick("elly"), potter: pick("potter") };
+}
+export function toggleTimeframeFavorite(favorites: TimeframeFavorites, panel: Panel, minutes: number): TimeframeFavorites {
+  if (!(TRIO[panel].choices as readonly number[]).includes(minutes)) return favorites;
+  const list = favorites[panel];
+  return cleanTimeframeFavorites({ ...favorites, [panel]: list.includes(minutes) ? list.filter((m) => m !== minutes) : [...list, minutes] });
+}
+export type CombinedChartPrefs = { favorites: TimeframeFavorites; sizes: Sizes };
+export async function loadCombinedChartPrefs(): Promise<CombinedChartPrefs | null> {
+  const { data, error } = await supabase.from("combined_chart_prefs").select("favorites, sizes").maybeSingle();
+  if (error) throw error;
+  return data ? { favorites: cleanTimeframeFavorites(data.favorites), sizes: cleanSizes(data.sizes) } : null;
+}
+export async function saveCombinedChartPrefs(prefs: CombinedChartPrefs): Promise<void> {
+  const { error } = await supabase.from("combined_chart_prefs").upsert({ favorites: cleanTimeframeFavorites(prefs.favorites), sizes: cleanSizes(prefs.sizes), updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+  if (error) throw error;
+}

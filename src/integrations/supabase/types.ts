@@ -14,6 +14,28 @@ export type Database = {
   }
   public: {
     Tables: {
+      combined_chart_prefs: {
+        Row: {
+          favorites: NonNullable<Json>
+          sizes: NonNullable<Json>
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          favorites?: NonNullable<Json>
+          sizes?: NonNullable<Json>
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          favorites?: NonNullable<Json>
+          sizes?: NonNullable<Json>
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       elly_setup_tracks: {
         Row: {
           best_pct: number | null
