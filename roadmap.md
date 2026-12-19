@@ -327,3 +327,5 @@
 - [x] Combined: timeframe dropdowns, Focused/EllyD 30m and 1h, Potter 45m; verified regular and inverse charts on desktop and phone.
 
 - [x] Combined: starred timeframe shortcuts and profile persistence, shared on inverse charts; verified desktop, phone, reload and a fresh device with a temporary account.
+
+- [x] Combined: restore default timeframe pills (Focused/EllyD 5,10,15; Potter 15,30,2hr), match reference style, retain dropdown stars; verified desktop, mobile and inverse with a temporary account.

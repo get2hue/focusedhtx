@@ -3,6 +3,11 @@ import { cleanSizes, TRIO, type Panel, type Sizes } from "./trio";
 
 export type TimeframeFavorites = Record<Panel, number[]>;
 export const EMPTY_TIMEFRAME_FAVORITES: TimeframeFavorites = { focused: [], elly: [], potter: [] };
+/** Always-visible shortcuts; saved stars add sizes without replacing these defaults. */
+export const DEFAULT_TIMEFRAME_SHORTCUTS: TimeframeFavorites = { focused: [5, 10, 15], elly: [5, 10, 15], potter: [15, 30, 120] };
+export function timeframeShortcuts(panel: Panel, favorites: readonly number[]): number[] {
+  return [...DEFAULT_TIMEFRAME_SHORTCUTS[panel], ...TRIO[panel].choices.filter((m) => favorites.includes(m) && !DEFAULT_TIMEFRAME_SHORTCUTS[panel].includes(m))];
+}
 export function cleanTimeframeFavorites(value: unknown): TimeframeFavorites {
   const raw = value && typeof value === "object" ? value as Record<string, unknown> : {};
   const pick = (panel: Panel) => TRIO[panel].choices.filter((m) => Array.isArray(raw[panel]) && raw[panel].includes(m));

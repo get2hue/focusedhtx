@@ -2,6 +2,7 @@ import { ChevronDown, Star } from "lucide-react";
 import { useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { sizeWord, TRIO, type Panel } from "@/lib/trio";
+import { timeframeShortcuts } from "@/lib/combined-chart-prefs";
 
 export type TimeframeFavoriteProps = { favorites: number[]; onFavorite: (panel: Panel, minutes: number) => void; favoritesReady: boolean };
 export function TimeframePicker({ name, panel, size, onSize, favorites, onFavorite, favoritesReady }: TimeframeFavoriteProps & { name: string; panel: Panel; size: number; onSize: (panel: Panel, minutes: number) => void }) {
@@ -9,8 +10,8 @@ export function TimeframePicker({ name, panel, size, onSize, favorites, onFavori
   return <div className="flex min-w-0 items-center gap-1">
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" aria-label={`${name} candle size`} className="flex h-9 shrink-0 items-center gap-2 rounded-full border border-border bg-muted px-2.5 text-[12.5px] font-semibold text-foreground">
-          {sizeWord(size)}<ChevronDown className="size-3.5" aria-hidden />
+        <button type="button" aria-label={`${name} candle size`} className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground hover:text-foreground">
+          <ChevronDown className="size-4" aria-hidden />
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-52 max-w-[calc(100vw-24px)] p-1.5">
@@ -25,8 +26,8 @@ export function TimeframePicker({ name, panel, size, onSize, favorites, onFavori
         </div>
       </PopoverContent>
     </Popover>
-    <div role="group" aria-label={`${name} favorite timeframes`} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-      {favorites.map((m) => <button key={m} type="button" aria-label={`${name} favorite ${sizeWord(m)}`} aria-pressed={size === m} onClick={() => onSize(panel, m)} className={`min-h-9 shrink-0 rounded-full bg-brand px-2.5 text-xs font-bold text-on-brand ${size === m ? "ring-1 ring-foreground ring-offset-1 ring-offset-card" : ""}`}>{sizeWord(m).replace(" min", "m").replace(" hr", "h")}</button>)}
+    <div role="group" aria-label={`${name} timeframe shortcuts`} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+      {timeframeShortcuts(panel, favorites).map((m) => <button key={m} type="button" aria-label={`${name} ${sizeWord(m)}`} aria-pressed={size === m} onClick={() => onSize(panel, m)} className={`min-h-9 shrink-0 rounded-full px-2.5 text-[12.5px] font-bold ${size === m ? "bg-brand text-on-brand" : "bg-muted text-muted-foreground hover:text-foreground"}`}>{sizeWord(m)}</button>)}
     </div>
   </div>;
 }

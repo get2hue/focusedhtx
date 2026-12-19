@@ -1,9 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ maybeSingle: vi.fn(), upsert: vi.fn(), select: vi.fn(), from: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: api.from } }));
-import { cleanTimeframeFavorites, toggleTimeframeFavorite, loadCombinedChartPrefs, saveCombinedChartPrefs } from "@/lib/combined-chart-prefs";
+import { timeframeShortcuts, cleanTimeframeFavorites, toggleTimeframeFavorite, loadCombinedChartPrefs, saveCombinedChartPrefs } from "@/lib/combined-chart-prefs";
 
 describe("Combined timeframe favorites", () => {
+  it("always offers the requested chart shortcuts without any stars", () => {
+    expect(timeframeShortcuts("focused", [])).toEqual([5, 10, 15]);
+    expect(timeframeShortcuts("elly", [])).toEqual([5, 10, 15]);
+    expect(timeframeShortcuts("potter", [])).toEqual([15, 30, 120]);
+  });
+  it("adds saved extra stars without duplicating or removing defaults", () => {
+    expect(timeframeShortcuts("focused", [15, 60, 30])).toEqual([5, 10, 15, 30, 60]);
+    expect(timeframeShortcuts("potter", [120, 45])).toEqual([15, 30, 120, 45]);
+  });
   it("keeps valid favorites in timeframe order without duplicates", () => {
     expect(cleanTimeframeFavorites({ focused: [60, 30, 30, 45], elly: [5], potter: [45, 240, 999] })).toEqual({ focused: [30, 60], elly: [5], potter: [45, 240] });
   });
