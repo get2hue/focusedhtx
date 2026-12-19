@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TimeframePicker, type TimeframeFavoriteProps } from "@/components/trio/TimeframePicker";
 import { EMPTY_TIMEFRAME_FAVORITES, loadCombinedChartPrefs, saveCombinedChartPrefs, toggleTimeframeFavorite, type CombinedChartPrefs, type TimeframeFavorites } from "@/lib/combined-chart-prefs";
 import { TrioChart, type ChartLevel } from "@/components/trio/TrioChart";
+import { combinedMarketStatus } from "@/lib/combined-market-status";
 import { dataDate } from "@/lib/data-date";
 import { ELLY_CONFIG } from "@/lib/elly/config";
 import { loadDaily, loadFiveMinute } from "@/lib/elly/data";
@@ -56,6 +57,7 @@ const MAX_ROWS = 6;
 const pickMore = (now: string[], name: string) => [...now.filter((s) => s !== name), name].slice(-MAX_ROWS);
 /** What a ticker's chip at the top says: price, the day's change and which way each open chart leans. */
 type RowRead = { price: number; pct: number | null; levels: Levels; leans: (ChartLean & { note: string })[] };
+const MARKET_TONE = { long: "text-long", ready: "text-ready", short: "text-short" };
 const LEAN_DOT = { long: "bg-long text-background", short: "bg-short text-background", wait: "bg-muted-foreground/20 text-muted-foreground" };
 const AGREE_TONE = { long: "bg-long/15 text-long", short: "bg-short/15 text-short", split: "bg-ready/25 text-foreground", none: "bg-muted text-muted-foreground" };
 const change = (pct: number | null) => (pct == null ? null : <span className={pct >= 0 ? "text-long" : "text-short"}>{pct >= 0 ? "▲" : "▼"}{Math.abs(pct).toFixed(2)}%</span>);
@@ -389,11 +391,14 @@ function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, si
   useEffect(() => { onRead(symbol, day && focused ? { price: day.price, pct: day.pct, levels: focused.levels, leans: JSON.parse(leanKey) as RowRead["leans"] } : null); }, [symbol, day, focused, leanKey, onRead]);
   return (
     <section aria-label={`${symbol} charts`} data-ticker={symbol} className="grid gap-2">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-1">
-        <h2 className="text-xl font-bold tracking-tight">{symbol} <span className="tabular-nums text-muted-foreground">{money(focused?.price ?? potter?.price)}</span>{day?.pct != null && <span className="ml-2 text-[15px] tabular-nums">{change(day.pct)}</span>}</h2>
-        {agree.text && <p data-testid="agree" data-tone={agree.tone} title="Counts which way each open chart leans; it adds no signal of its own" className={`rounded-full px-2.5 py-0.5 text-[13px] font-bold ${AGREE_TONE[agree.tone]}`}>{agree.text}</p>}
-        {focused?.price != null && <BreakBars price={focused.price} levels={focused.levels} />}
-        <button type="button" role="switch" aria-checked={mirror} aria-label={`Mirror the ${symbol} charts`} title={mirror ? "Close the mirrored charts" : "Open the same charts underneath, the other way up"} onClick={() => onMirror(symbol)} className="-mr-1 ml-auto flex shrink-0 items-center gap-1.5 rounded-full py-1 pl-2 text-[13px] font-bold text-muted-foreground hover:text-foreground">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-1">
+        <h2 className="truncate text-[16px] font-bold leading-6 tracking-tight">{symbol} <span className="tabular-nums text-muted-foreground">{money(focused?.price ?? potter?.price)}</span>{day?.pct != null && <span className="ml-2 text-[15px] tabular-nums">{change(day.pct)}</span>}</h2>
+        {agree.text && <p data-testid="agree" data-tone={agree.tone} title="Counts which way each open chart leans; it adds no signal of its own" className={`col-span-2 row-start-2 truncate rounded-full px-2 py-0.5 text-[11px] font-bold ${AGREE_TONE[agree.tone]}`}>{agree.text}</p>}
+        {day && <p data-testid="next-levels" className="col-span-2 flex min-w-0 items-center gap-3 overflow-x-auto whitespace-nowrap text-[11px] font-semibold tabular-nums">
+          <span className="shrink-0 text-long">Above: {day.above ? `${day.above.name} ${money(day.above.p)} · ${day.above.pct.toFixed(2)}%` : "No mapped level"}</span>
+          <span className="shrink-0 text-short">Below: {day.below ? `${day.below.name} ${money(day.below.p)} · ${day.below.pct.toFixed(2)}%` : "No mapped level"}</span>
+        </p>}
+        <button type="button" role="switch" aria-checked={mirror} aria-label={`Mirror the ${symbol} charts`} title={mirror ? "Close the mirrored charts" : "Open the same charts underneath, the other way up"} onClick={() => onMirror(symbol)} className="col-start-2 row-start-1 -mr-1 ml-auto flex shrink-0 items-center gap-1.5 rounded-full py-1 pl-2 text-[13px] font-bold text-muted-foreground hover:text-foreground">
           <FlipVertical2 className="size-[15px]" aria-hidden />Mirror
           <span aria-hidden className={`relative block h-5 w-9 rounded-full border transition-colors ${mirror ? "border-brand bg-brand" : "border-border bg-muted"}`}><span className={`absolute top-1/2 block size-3.5 -translate-y-1/2 rounded-full transition-[left] ${mirror ? "left-[18px] bg-on-brand" : "left-0.5 bg-muted-foreground"}`} /></span>
         </button>
@@ -473,17 +478,17 @@ function useNow(): number {
 /** Time left until the chart's forming candle closes, ticking every second; hidden while its market is shut. */
 function Countdown({ minutes, ext }: { minutes: number; ext: boolean }) {
   const left = candleClosesIn(useNow() / 1000, minutes, ext);
-  if (left == null) return <span className="text-[12px] font-semibold text-muted-foreground">closed</span>;
+  const market = combinedMarketStatus(Date.now() / 1000);
+  if (left == null || market.label !== "Market Open") return <span className={`whitespace-nowrap text-[11px] font-bold leading-none ${MARKET_TONE[market.tone]}`}>{market.label}</span>;
   return <span role="timer" aria-label="Candle closes in" title="Time until this candle closes" className={`rounded-full px-2 py-0.5 text-[12.5px] font-bold tabular-nums ${left <= 30 ? "bg-ready/25 text-foreground" : "bg-muted text-foreground"}`}>⏱ {mmss(left)}</span>;
 }
 /** Whether prices are being pulled live, and how long ago the newest pull came back. */
 function LiveStatus({ at }: { at: number }) {
-  const now = useNow(), live = isMarketLive(), ago = Math.max(0, Math.round((now - at) / 1000));
+  const now = useNow(), market = combinedMarketStatus(now / 1000), ago = Math.max(0, Math.round((now - at) / 1000));
   return (
-    <span role="status" className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold tabular-nums text-muted-foreground">
-      <span aria-hidden className={`inline-block size-2 rounded-full ${live ? "animate-pulse bg-long" : "bg-muted-foreground"}`} />
-      <span className="font-bold text-foreground">{live ? "Live" : "Market closed"}</span>
-      {at > 0 && <span>· updated {ago < 60 ? `${ago}s` : mmss(ago)} ago</span>}
+    <span role="status" className="inline-flex max-w-full items-center gap-1.5 whitespace-nowrap text-[12px] font-semibold leading-none tabular-nums text-muted-foreground">
+      <span className={`shrink-0 font-bold ${MARKET_TONE[market.tone]}`}>{market.label}</span>
+      {at > 0 && <span>· Updated {ago < 60 ? `${ago}s` : mmss(ago)} ago</span>}
     </span>
   );
 }
