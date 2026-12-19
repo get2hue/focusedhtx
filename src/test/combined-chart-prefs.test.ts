@@ -25,17 +25,22 @@ describe("Combined timeframe favorites", () => {
   });
   it("loads the account favorites and selected sizes", async () => {
     api.from.mockReturnValue(api); api.select.mockReturnValue(api);
-    api.maybeSingle.mockResolvedValue({ data: { favorites: { focused: [30], elly: [60], potter: [45] }, sizes: { focused: 30, elly: 60, potter: 45 } }, error: null });
-    expect(await loadCombinedChartPrefs()).toEqual({ favorites: { focused: [30], elly: [60], potter: [45] }, sizes: { focused: 30, elly: 60, potter: 45 } });
+    api.maybeSingle.mockResolvedValue({ data: { favorites: { focused: [30], elly: [60], potter: [45] }, sizes: { focused: 30, elly: 60, potter: 45 }, background: "grey" }, error: null });
+    expect(await loadCombinedChartPrefs()).toEqual({ favorites: { focused: [30], elly: [60], potter: [45] }, sizes: { focused: 30, elly: 60, potter: 45 }, background: "grey" });
   });
   it("saves favorites and active sizes without trusting a supplied user identity", async () => {
     api.from.mockReturnValue(api); api.upsert.mockResolvedValue({ error: null });
-    await saveCombinedChartPrefs({ favorites: { focused: [30], elly: [], potter: [45] }, sizes: { focused: 30, elly: 10, potter: 45 } });
-    expect(api.upsert).toHaveBeenCalledWith(expect.objectContaining({ favorites: { focused: [30], elly: [], potter: [45] }, sizes: { focused: 30, elly: 10, potter: 45 } }), { onConflict: "user_id" });
+    await saveCombinedChartPrefs({ favorites: { focused: [30], elly: [], potter: [45] }, sizes: { focused: 30, elly: 10, potter: 45 }, background: "cream" });
+    expect(api.upsert).toHaveBeenCalledWith(expect.objectContaining({ favorites: { focused: [30], elly: [], potter: [45] }, sizes: { focused: 30, elly: 10, potter: 45 }, background: "cream" }), { onConflict: "user_id" });
     expect(api.upsert.mock.calls.at(-1)![0]).not.toHaveProperty("user_id");
+  });
+  it("uses Standard when an account has no background choice", async () => {
+    api.from.mockReturnValue(api); api.select.mockReturnValue(api);
+    api.maybeSingle.mockResolvedValue({ data: { favorites: {}, sizes: {} }, error: null });
+    expect((await loadCombinedChartPrefs())?.background).toBe("");
   });
   it("reports profile-save failures rather than pretending they were saved", async () => {
     api.upsert.mockResolvedValue({ error: new Error("save failed") });
-    await expect(saveCombinedChartPrefs({ favorites: { focused: [], elly: [], potter: [] }, sizes: { focused: 15, elly: 10, potter: 30 } })).rejects.toThrow("save failed");
+    await expect(saveCombinedChartPrefs({ favorites: { focused: [], elly: [], potter: [] }, sizes: { focused: 15, elly: 10, potter: 30 }, background: "" })).rejects.toThrow("save failed");
   });
 });

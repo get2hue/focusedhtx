@@ -61,3 +61,4 @@ use the editor.
 - Entry latency: Focused long lists also pull off-screen tickers with an armed 15m break (`isArmed`, `ARMED_LIVE_MAX` per pull); Focused and EllyD keep pulling in a background tab during market hours; Potter and Matty rescan every 10 min of the session. Why: entries showed up to 15 min late or not at all.
 - Every page states the date its prices carry, read from price timestamps and counted per ticker (`src/lib/data-date.ts`; Focused `updateHeartbeat`). Why: the user verifies the data's day, not the clock's.
 - Page styling and scanner-card direction rules: `src/routes/AGENTS.md`.
+- Combined backgrounds use `combined_chart_prefs.background` with the same serialized profile-save queue as sizes/favorites; Standard is the fallback, never the old device color. Why: account choices follow refreshes and devices.

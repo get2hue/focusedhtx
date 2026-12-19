@@ -1,0 +1,1 @@
+ALTER TABLE public.combined_chart_prefs ADD COLUMN background text NOT NULL DEFAULT '' CHECK (background IN ('', 'cream', 'slate', 'grey'));

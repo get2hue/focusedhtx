@@ -16,6 +16,7 @@ export type Database = {
     Tables: {
       combined_chart_prefs: {
         Row: {
+          background: string
           favorites: NonNullable<Json>
           sizes: NonNullable<Json>
           updated_at: string
@@ -23,12 +24,14 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          background?: string
           favorites?: NonNullable<Json>
           sizes?: NonNullable<Json>
           updated_at?: string
           user_id?: string
         }
         Update: {
+          background?: string
           favorites?: NonNullable<Json>
           sizes?: NonNullable<Json>
           updated_at?: string

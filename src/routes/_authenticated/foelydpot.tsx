@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { FlipVertical2, Star, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { crossStore, DRAW_COLORS, isDrawing, MAX_DRAWINGS, type Drawing, type DrawTool } from "@/lib/chart-cross";
-import { DEFAULT_CHART_BG, isChartBg, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
+import { DEFAULT_CHART_BG, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
 import { BackToTop, BriefNotice, PageMenu, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TimeframePicker, type TimeframeFavoriteProps } from "@/components/trio/TimeframePicker";
@@ -74,7 +74,8 @@ function TrioPage() {
   const [sizes, setSizes] = useState<Sizes>(INITIAL_SIZES);
   const [timeFavorites, setTimeFavorites] = useState<TimeframeFavorites>(EMPTY_TIMEFRAME_FAVORITES);
   const [favoritesReady, setFavoritesReady] = useState(false);
-  const prefsRef = useRef<CombinedChartPrefs>({ favorites: EMPTY_TIMEFRAME_FAVORITES, sizes: INITIAL_SIZES });
+  const prefsRef = useRef<CombinedChartPrefs>({ favorites: EMPTY_TIMEFRAME_FAVORITES, sizes: INITIAL_SIZES, background: DEFAULT_CHART_BG });
+  const pendingBackground = useRef<ChartBgId | null>(null);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState("");
@@ -86,16 +87,22 @@ function TrioPage() {
     const next = saveQueue.current.catch(() => undefined).then(() => saveCombinedChartPrefs(prefs));
     saveQueue.current = next;
     return next;
-  }, onSuccess: (_data, prefs) => prefsCache.setQueryData(["combined-chart-prefs"], prefs), onError: () => setNotice("Timeframe favorites could not be saved. Try again.") });
+  }, onSuccess: (_data, prefs) => prefsCache.setQueryData(["combined-chart-prefs"], prefs), onError: () => setNotice("Your chart preferences could not be saved. Try again.") });
   useEffect(() => {
     if (!prefsQuery.isSuccess || favoritesReady) return;
-    const prefs = prefsQuery.data ?? { favorites: EMPTY_TIMEFRAME_FAVORITES, sizes };
+    const saved = prefsQuery.data ?? { favorites: EMPTY_TIMEFRAME_FAVORITES, sizes, background: DEFAULT_CHART_BG };
+    const prefs = { ...saved, background: pendingBackground.current ?? saved.background };
     prefsRef.current = prefs;
     setTimeFavorites(prefs.favorites);
     setSizes(prefs.sizes);
+    setChartBg(prefs.background);
     setFavoritesReady(true);
+    if (pendingBackground.current !== null) {
+      pendingBackground.current = null;
+      prefsMutation.mutate(prefs);
+    }
   }, [prefsQuery.isSuccess, prefsQuery.data, favoritesReady, sizes]);
-  useEffect(() => { if (prefsQuery.isError) setNotice("Your saved timeframes could not be loaded. Refresh to try again."); }, [prefsQuery.isError]);
+  useEffect(() => { if (prefsQuery.isError) setNotice("Your saved chart preferences could not be loaded. Refresh to try again."); }, [prefsQuery.isError]);
   // Charts left open (all three to begin with); on a phone one chart shows at a time, picked by tab.
   const [open, setOpen] = useState<Panel[]>(ALL_OPEN);
   const [tab, setTab] = useState<Panel>("focused");
@@ -121,6 +128,12 @@ function TrioPage() {
   }, [ready, zonesOn]);
   const flipZones = useCallback((name: string) => setZonesOn((on) => (on.includes(name) ? on.filter((s) => s !== name) : [...on, name])), []);
   const [chartBg, setChartBg] = useState<ChartBgId>(DEFAULT_CHART_BG);
+  const changeBackground = (background: ChartBgId) => {
+    setChartBg(background);
+    if (!favoritesReady) { pendingBackground.current = background; return; }
+    prefsRef.current = { ...prefsRef.current, background };
+    prefsMutation.mutate(prefsRef.current);
+  };
   const [reads, setReads] = useState<Record<string, RowRead>>({});
   const onRead = useCallback((name: string, r: RowRead | null) => setReads((old) => { const was = old[name]; if (r ? !!was && JSON.stringify(was) === JSON.stringify(r) : !was) return old; const next = { ...old }; if (r) next[name] = r; else delete next[name]; return next; }), []);
   const phone = useIsMobile();
@@ -165,8 +178,6 @@ function TrioPage() {
     if (keep.length) setOpen(keep);
     // Kept whole, also for tickers off this device's list: the choice is shared with the account.
     setZonesOn(combinedZonesOff(read(ZONES_KEY)));
-    const wasBg = read(BG_KEY);
-    if (isChartBg(wasBg)) setChartBg(wasBg);
     const wasTab = read(TAB_KEY);
     if (isPanel(wasTab)) setTab(wasTab);
     setCrossOn(read(CROSS_KEY) === true);
@@ -278,7 +289,7 @@ function TrioPage() {
           {PANELS.map(({ panel, name }) => <button key={panel} type="button" role="tab" aria-selected={tab === panel} onClick={() => setTab(panel)} className={`rounded-full py-2 text-[14px] font-bold ${tab === panel ? "bg-brand text-on-brand" : "bg-muted text-muted-foreground"}`}>{name}</button>)}
         </div>
 
-        {shown.map((s) => <TickerRow timeFavorites={timeFavorites} onFavorite={onFavorite} favoritesReady={favoritesReady} key={s} symbol={s} dark={dark} sizes={sizes} visible={visible} height={phone ? PHONE_H : CHART_H[visible.length] ?? 520} onClose={phone || visible.length < 2 ? undefined : flip} zonesOn={!zonesOn.includes(s)} onZones={flipZones} mirror={mirror.includes(s)} onMirror={flipMirror} bg={invert ? INVERT_BG : chartBg} mirrorBg={invert ? chartBg : INVERT_BG} onBg={setChartBg} crossOn={crossOn} onCross={flipCross} invert={invert} onInvert={flipInvert} tool={tool} onTool={setTool} drawColor={drawColor} onDrawColor={setDrawColor} drawings={draws[s] ?? NO_DRAWINGS} onDraws={editDraws} pickedDraw={pickedDraw} onPickDraw={setPickedDraw} onRead={onRead} onSize={setSize} onNotice={setNotice} onFeed={onFeed} />)}
+        {shown.map((s) => <TickerRow timeFavorites={timeFavorites} onFavorite={onFavorite} favoritesReady={favoritesReady} key={s} symbol={s} dark={dark} sizes={sizes} visible={visible} height={phone ? PHONE_H : CHART_H[visible.length] ?? 520} onClose={phone || visible.length < 2 ? undefined : flip} zonesOn={!zonesOn.includes(s)} onZones={flipZones} mirror={mirror.includes(s)} onMirror={flipMirror} bg={invert ? INVERT_BG : chartBg} mirrorBg={invert ? chartBg : INVERT_BG} onBg={changeBackground} crossOn={crossOn} onCross={flipCross} invert={invert} onInvert={flipInvert} tool={tool} onTool={setTool} drawColor={drawColor} onDrawColor={setDrawColor} drawings={draws[s] ?? NO_DRAWINGS} onDraws={editDraws} pickedDraw={pickedDraw} onPickDraw={setPickedDraw} onRead={onRead} onSize={setSize} onNotice={setNotice} onFeed={onFeed} />)}
       </main>
       <BackToTop />
     </div>

@@ -64,6 +64,13 @@
       "when": 1797653588240,
       "tag": "0008_combined_timeframe_favorites",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797654661303,
+      "tag": "0009_combined_chart_background",
+      "breakpoints": true
     }
   ]
 }

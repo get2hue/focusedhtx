@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { cleanSizes, TRIO, type Panel, type Sizes } from "./trio";
+import { DEFAULT_CHART_BG, isChartBg, type ChartBgId } from "./chart-bg";
 
 export type TimeframeFavorites = Record<Panel, number[]>;
 export const EMPTY_TIMEFRAME_FAVORITES: TimeframeFavorites = { focused: [], elly: [], potter: [] };
@@ -18,13 +19,13 @@ export function toggleTimeframeFavorite(favorites: TimeframeFavorites, panel: Pa
   const list = favorites[panel];
   return cleanTimeframeFavorites({ ...favorites, [panel]: list.includes(minutes) ? list.filter((m) => m !== minutes) : [...list, minutes] });
 }
-export type CombinedChartPrefs = { favorites: TimeframeFavorites; sizes: Sizes };
+export type CombinedChartPrefs = { favorites: TimeframeFavorites; sizes: Sizes; background: ChartBgId };
 export async function loadCombinedChartPrefs(): Promise<CombinedChartPrefs | null> {
-  const { data, error } = await supabase.from("combined_chart_prefs").select("favorites, sizes").maybeSingle();
+  const { data, error } = await supabase.from("combined_chart_prefs").select("favorites, sizes, background").maybeSingle();
   if (error) throw error;
-  return data ? { favorites: cleanTimeframeFavorites(data.favorites), sizes: cleanSizes(data.sizes) } : null;
+  return data ? { favorites: cleanTimeframeFavorites(data.favorites), sizes: cleanSizes(data.sizes), background: isChartBg(data.background) ? data.background : DEFAULT_CHART_BG } : null;
 }
 export async function saveCombinedChartPrefs(prefs: CombinedChartPrefs): Promise<void> {
-  const { error } = await supabase.from("combined_chart_prefs").upsert({ favorites: cleanTimeframeFavorites(prefs.favorites), sizes: cleanSizes(prefs.sizes), updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+  const { error } = await supabase.from("combined_chart_prefs").upsert({ favorites: cleanTimeframeFavorites(prefs.favorites), sizes: cleanSizes(prefs.sizes), background: isChartBg(prefs.background) ? prefs.background : DEFAULT_CHART_BG, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
   if (error) throw error;
 }
