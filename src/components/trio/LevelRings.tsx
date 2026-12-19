@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { ChevronDown, CircleGauge } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { setupRingRead, type RingSetup } from "@/lib/combined-setup-rings";
 import { combinedMarketStatus } from "@/lib/combined-market-status";
@@ -15,25 +15,22 @@ export function LevelRings({ setup, session }: { setup: RingSetup | null; sessio
   const status = now == null ? null : combinedMarketStatus(now);
   const historical = now != null && (status?.label === "Market Closed" || status?.label === "Market opening" || session !== et(now).day);
   const read = setupRingRead(setup);
-  return <div role="group" aria-label="Setup decision rings" className="min-w-0 bg-transparent">
-    <button type="button" aria-label={open ? "Fold setup rings" : "Expand setup rings"} aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(v => !v)} className="grid min-h-8 w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5 rounded-lg px-1 text-left focus-visible:outline-2 focus-visible:outline-brand">
-      <CircleGauge className="size-4 text-brand" aria-hidden />
-      <span className="min-w-0 truncate text-[11px] font-semibold"><span className="font-bold">Setup rings</span><span className="ml-2 text-muted-foreground">{read.instruction}</span></span>
-      <ChevronDown className={`size-4 text-muted-foreground transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} aria-hidden />
+  const context = `${historical ? `Last-session setup${session ? ` · ${session}` : ""}` : "Setup read"}${setup ? ` · ${setup.source} · ${setup.direction}` : ""} · ${read.instruction}`;
+  return <div role="group" aria-label="Setup decision rings" className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 bg-transparent sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+    <span title={context} className="min-w-0 text-[11px] leading-tight"><span className="block font-bold">Setup rings</span><span className="block max-w-40 truncate text-[10px] text-muted-foreground">{open ? historical ? "Last session" : setup ? `${setup.source} · ${setup.direction}` : read.instruction : read.instruction}</span></span>
+    <button type="button" aria-label={open ? "Fold setup rings" : "Expand setup rings"} title={open ? "Hide setup rings" : "Reveal setup rings"} aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(v => !v)} className="col-start-2 row-start-1 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand sm:col-start-3">
+      {open ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
     </button>
-    {open && <div id={contentId} className="px-1 pb-2">
-    <div className="mb-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] leading-4">
-      <span className="font-bold text-muted-foreground">{historical ? `Last-session setup${session ? ` · ${session}` : ""}` : "Setup read"}{setup ? ` · ${setup.source} · ${setup.direction}` : ""}</span>
-      <span className="font-semibold">{read.instruction}</span>
-    </div>
+    {open && <div id={contentId} title={context} className="col-span-2 min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1">
+    <span className="sr-only">{context}</span>
     <div className="grid min-w-0 grid-cols-3 gap-1">
       {read.rings.map(r => <Popover key={r.name}><PopoverTrigger asChild>
-        <button type="button" aria-label={`${r.name} details`} className="flex min-h-14 min-w-0 items-center gap-1.5 rounded-lg px-0.5 text-left focus-visible:outline-2 focus-visible:outline-brand sm:gap-3">
-          <svg role="meter" aria-label={r.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(r.fill * 100)} aria-valuetext={`${r.value} · ${r.note}`} viewBox="0 0 32 32" className={`size-10 shrink-0 sm:size-12 ${TONES[r.tone]}`}>
+        <button type="button" aria-label={`${r.name} details`} className="flex min-h-14 min-w-0 items-center justify-center gap-1 rounded-lg px-0.5 text-left focus-visible:outline-2 focus-visible:outline-brand lg:gap-1.5">
+          <svg role="meter" aria-label={r.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(r.fill * 100)} aria-valuetext={`${r.value} · ${r.note}`} viewBox="0 0 32 32" className={`size-9 shrink-0 lg:size-11 ${TONES[r.tone]}`}>
             <circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" strokeWidth="3.5" opacity="0.25" />
             <circle key={r.fill} className="setup-ring-fill" style={{ "--ring-fill": r.fill * 100 } as import("react").CSSProperties} cx="16" cy="16" r="12" fill="none" stroke="currentColor" strokeWidth="3.5" pathLength="100" strokeDasharray={`${r.fill * 100} 100`} strokeLinecap="round" transform="rotate(-90 16 16)" />
           </svg>
-          <span className="min-w-0 leading-tight"><span className="block whitespace-nowrap text-[9px] font-semibold text-muted-foreground">{r.name}</span><span className="block text-[11px] font-bold tabular-nums">{r.value}</span><span className="block text-[9px] text-muted-foreground">{r.note}</span></span>
+          <span className="min-w-0 leading-tight"><span className="block whitespace-nowrap text-[9px] font-semibold text-muted-foreground">{r.name}</span><span className="block text-[11px] font-bold tabular-nums">{r.value}</span></span>
         </button>
       </PopoverTrigger><PopoverContent className="w-72 max-w-[calc(100vw-24px)] text-xs leading-relaxed"><p className="mb-1 font-bold">{r.name}</p><p>{r.detail}</p></PopoverContent></Popover>)}
     </div>
