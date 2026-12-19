@@ -24,17 +24,18 @@ it("returns every Focused card to the look's own finish once the bulb only colou
   expect(loadSettings({ warmCards: false, frostyCards: true, warmCardsVersion: 1 }).settings).toMatchObject({ warmCards: true, frostyCards: false });
 });
 
-it("starts with the zones off on every chart, whatever the old all-charts switch said", () => {
+it("starts with zones on, ignoring the obsolete all-charts switch", () => {
   const { settings, zonesShown } = loadSettings({ showZones: true });
   expect(settings.zonesOn).toEqual({});
   expect(settings.showZones).toBeUndefined();
-  expect(zonesShown("SPY")).toBe(false);
+  expect(zonesShown("SPY")).toBe(true);
 });
 
-it("shows zones only on the charts switched on", () => {
-  const { zonesShown } = loadSettings({ zonesOn: { QQQ: true } });
+it("keeps explicit chart exceptions while new charts default on", () => {
+  const { zonesShown } = loadSettings({ zonesVersion: 2, zonesDefault: true, zonesOn: { QQQ: true, IWM: false } });
   expect(zonesShown("QQQ")).toBe(true);
-  expect(zonesShown("SPY")).toBe(false);
+  expect(zonesShown("SPY")).toBe(true);
+  expect(zonesShown("IWM")).toBe(false);
 });
 
 it("uses the user's pale blue-grey as the chart's default colour in the light look", () => {

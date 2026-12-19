@@ -866,6 +866,25 @@
     .all-head.tools-folded { justify-content: flex-end; margin: -6px 0 -8px; }
     .all-head.tools-folded .tools-fold { width: 44px; height: 20px; }
   }
+  /* Compact reference pill; T2 is a separate display-only comparison below the cards. */
+  .chart-foot .tf-tabs { flex: 0 1 132px; height: 32px; padding: 3px; background: var(--surface-2); }
+  .chart-foot .tf-tab { flex: 1 1 0; padding: 3px 10px; font-size: 12px; }
+  .t2-btn { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border: 1px solid var(--pill-border); border-radius: 999px; font-size: 11px; font-weight: 800; color: var(--text-muted); }
+  .t2-btn[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+  .t2-btn[hidden], #t2Comparisons[hidden], .t2-comparison[hidden] { display: none; }
+  #t2Comparisons { grid-column: 1 / -1; min-width: 0; display: grid; gap: 20px; }
+  .t2-comparison { min-width: 0; display: grid; gap: 12px; scroll-margin-top: 70px; }
+  .t2-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .t2-heading h2 { font-size: 16px; margin: 0; }
+  .t2-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .t2-card { min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: var(--shadow); }
+  .t2-card h3 { font-size: 14px; margin: 0 0 8px; }
+  .t2-card .chart-box { height: 520px !important; }
+  .t2-card[data-inverse="true"] .chart-box { background: #000; }
+  .t2-controls { display: flex; align-items: center; gap: 5px; padding-top: 8px; flex-wrap: wrap; }
+  .t2-controls .zoom-btn { font-size: 10px; padding: 4px 7px; }
+  .t2-legend { font-size: 10px; color: var(--text-muted); margin-top: 7px; }
+  @media (max-width: 700px) { .t2-grid { grid-template-columns: minmax(0,1fr); } .t2-card .chart-box { height: 420px !important; } }
 </style>
 </head>
 <body>
@@ -1029,6 +1048,8 @@
       <p id="watchAddMessage" class="watch-message" role="status"></p>
       <div id="watchList"></div>
     </aside>
+
+    <section id="t2Comparisons" aria-label="T2 timeframe comparisons" hidden></section>
 
     <aside class="activity" aria-label="Group read">
       <button type="button" id="groupFoldBtn" class="gr-fold" aria-expanded="true" aria-label="Fold the group read" title="Fold or open this box"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
@@ -2507,7 +2528,7 @@
     ctx.restore();
   }
 
-  function renderChart(ctx, analysis, tf, vp, width, height, crosshair, livePinPrice, zonesOn, symbol) {
+  function renderChart(ctx, analysis, tf, vp, width, height, crosshair, livePinPrice, zonesOn, symbol, t2Style = false) {
     const series = chartSeries(analysis, tf);
     const candles = series.candles;
     const m = computeMetrics(candles, vp, width, height);
@@ -2577,7 +2598,7 @@
 
     // 1d. Daily zones, behind everything: grey box from the candle that made it to the current bar, clipped
     // at the chart edge (they never set the price scale), a thin blue line on the wick edge, no label.
-    if (zonesOn && tf !== "2m" && candles.length && analysis.dailyZones) {
+    if (zonesOn && (tf !== "2m" || t2Style) && candles.length && analysis.dailyZones) {
       const zoneEnd = Math.min(plotRight, indexToX(candles.length - 1, vp, m) + slotWidth * 0.5);
       for (const z of analysis.dailyZones) {
         const zA = priceToY(z.top, range, plotTop, plotHeight), zB = priceToY(z.bottom, range, plotTop, plotHeight);
@@ -2602,7 +2623,7 @@
 
     // 1e. Live Flag Channels
     // The 2-minute chart stays quiet: no flag channels, only the levels that broke, and the 13 EMA leading.
-    const quiet = tf === "2m";
+    const quiet = tf === "2m" && !t2Style;
     for (const fl of series.flags) {
       if (quiet) break;
       if (fl.endIdx < startIdx || fl.startIdx > endIdx) continue;
@@ -3894,6 +3915,116 @@
     redrawPanel(sym);
   }
 
+  /*T2_SCOPE_START*/
+  function t2Allowed(view) { return view === "focus" || view === "grid"; }
+  function t2Timeframes() { return ["2m", "5m", "15m"]; }
+  /*T2_SCOPE_END*/
+  const t2Rows = new Map();
+  function syncT2() {
+    const allowed = t2Allowed(settings.view), shown = new Set(viewSymbols());
+    for (const t of Object.values(state.tickers)) if (t.dom) t.dom.t2Btn.hidden = !allowed;
+    for (const [sym, row] of t2Rows) {
+      row.section.hidden = !allowed || !shown.has(sym) || (settings.view === "focus" && settings.focus !== sym);
+      if (!row.section.hidden) redrawT2(sym);
+    }
+    document.getElementById("t2Comparisons").hidden = !Array.from(t2Rows.values()).some(row => !row.section.hidden);
+  }
+  function toggleT2(sym) {
+    if (!t2Allowed(settings.view)) return;
+    const t = state.tickers[sym];
+    if (t2Rows.has(sym)) {
+      for (const slot of t2Rows.get(sym).slots) slot.observer.disconnect();
+      t2Rows.get(sym).section.remove(); t2Rows.delete(sym);
+      t.dom.t2Btn.setAttribute("aria-pressed", "false");
+      t.dom.t2Btn.setAttribute("aria-label", `Show ${sym} T2 comparison`);
+      syncT2(); return;
+    }
+    const section = document.createElement("section");
+    section.className = "t2-comparison";
+    section.setAttribute("aria-label", `${sym} T2 comparison`);
+    section.innerHTML = `<div class="t2-heading"><h2>${sym} · T2</h2><button type="button" class="t2-btn" aria-label="Close ${sym} T2 comparison">×</button></div>`;
+    section.querySelector("button").addEventListener("click", () => toggleT2(sym));
+    const slots = [];
+    for (const inverse of [false, true]) {
+      const grid = document.createElement("div"); grid.className = "t2-grid";
+      grid.setAttribute("aria-label", inverse ? `${sym} inverse timeframes` : `${sym} timeframes`);
+      for (const tf of t2Timeframes()) {
+        const card = document.createElement("article"); card.className = "t2-card";
+        card.dataset.inverse = String(inverse);
+        card.innerHTML = `<h3>${tf.replace("m", " min")}${inverse ? " · Inverse" : ""}</h3><div class="chart-box"><canvas aria-label="${sym} T2 ${tf}${inverse ? ' inverse' : ''} chart"></canvas><div class="chart-empty"><strong>Loading ${sym}…</strong></div></div><div class="t2-controls"><button type="button" class="zoom-btn" data-tool="lock" aria-pressed="false">Zoom locked</button><button type="button" class="zoom-btn" data-tool="reset">Reset</button><button type="button" class="zoom-btn" data-tool="zones" aria-pressed="${zonesShown(sym)}">Zones</button></div><div class="t2-legend">13 · 48 · 200 EMA · PMH / PML · PDH / PDL</div>`;
+        grid.appendChild(card);
+        const slot = { tf, inverse, card, dom: { canvas: card.querySelector("canvas"), chartBox: card.querySelector(".chart-box"), empty: card.querySelector(".chart-empty") }, viewport: null, viewDef: null, zoomOn: false, metrics: null, drag: null };
+        slots.push(slot);
+        const lock = card.querySelector('[data-tool="lock"]');
+        lock.addEventListener("click", () => { slot.zoomOn = !slot.zoomOn; lock.textContent = slot.zoomOn ? "Zoom on" : "Zoom locked"; lock.setAttribute("aria-pressed", String(slot.zoomOn)); slot.dom.canvas.style.touchAction = slot.zoomOn ? "none" : "pan-y"; });
+        card.querySelector('[data-tool="reset"]').addEventListener("click", () => { slot.viewport = null; slot.viewDef = null; redrawT2(sym); });
+        card.querySelector('[data-tool="zones"]').addEventListener("click", () => { settings.zonesOn[sym] = !zonesShown(sym); saveJsonStorage(STORAGE_KEYS.settings, settings); saveZoneChoice(); applyAppearance(); });
+        slot.dom.canvas.addEventListener("wheel", e => {
+          if (!slot.zoomOn || !slot.viewport || !slot.metrics) return;
+          e.preventDefault(); const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1;
+          const rect = slot.dom.canvas.getBoundingClientRect();
+          const anchor = slot.viewport.startIndex + (e.clientX - rect.left - slot.metrics.plotLeft) / slot.metrics.slotWidth - 0.5;
+          slot.viewport = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? panView(slot.viewport, slot.viewDef, e.deltaX * unit / slot.metrics.slotWidth) : zoomView(slot.viewport, slot.viewDef, Math.exp(-e.deltaY * unit * 0.0015), anchor);
+          redrawT2(sym);
+        }, { passive: false });
+        slot.dom.canvas.addEventListener("pointerdown", e => { if (!slot.zoomOn || !slot.viewport) return; slot.drag = { x: e.clientX, vp: { ...slot.viewport } }; slot.dom.canvas.setPointerCapture(e.pointerId); });
+        slot.dom.canvas.addEventListener("pointermove", e => { if (!slot.drag || !slot.metrics) return; slot.viewport = panView(slot.drag.vp, slot.viewDef, -(e.clientX - slot.drag.x) / slot.metrics.slotWidth); redrawT2(sym); });
+        const end = () => { slot.drag = null; };
+        slot.dom.canvas.addEventListener("pointerup", end); slot.dom.canvas.addEventListener("pointercancel", end);
+        let pinch = null;
+        slot.dom.canvas.addEventListener("touchstart", e => {
+          if (!slot.zoomOn || !slot.viewport || !slot.metrics || e.touches.length !== 2) return;
+          e.preventDefault(); slot.drag = null;
+          const [a, b] = e.touches, rect = slot.dom.canvas.getBoundingClientRect();
+          pinch = { distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), vp: { ...slot.viewport }, anchor: slot.viewport.startIndex + ((a.clientX + b.clientX) / 2 - rect.left - slot.metrics.plotLeft) / slot.metrics.slotWidth - 0.5 };
+        }, { passive: false });
+        slot.dom.canvas.addEventListener("touchmove", e => {
+          if (!pinch || !slot.zoomOn || e.touches.length !== 2) return;
+          e.preventDefault(); const [a, b] = e.touches;
+          const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+          if (pinch.distance > 0) slot.viewport = zoomView(pinch.vp, slot.viewDef, distance / pinch.distance, pinch.anchor);
+          redrawT2(sym);
+        }, { passive: false });
+        slot.dom.canvas.addEventListener("touchend", () => { pinch = null; });
+        slot.dom.canvas.addEventListener("touchcancel", () => { pinch = null; });
+        slot.observer = new ResizeObserver(() => redrawT2(sym));
+        slot.observer.observe(slot.dom.chartBox);
+      }
+      section.appendChild(grid);
+    }
+    t2Rows.set(sym, { section, slots });
+    document.getElementById("t2Comparisons").appendChild(section);
+    t.dom.t2Btn.setAttribute("aria-pressed", "true");
+    t.dom.t2Btn.setAttribute("aria-label", `Hide ${sym} T2 comparison`);
+    syncT2(); section.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+  // Reuse the live Focused renderer and series; scoped palette changes cannot affect the main cards.
+  function redrawT2(sym) {
+    const row = t2Rows.get(sym), t = state.tickers[sym];
+    if (!row || row.section.hidden || !t) return;
+    for (const slot of row.slots) {
+      const series = t.analysis && chartSeries(t.analysis, slot.tf);
+      if (!series || !series.candles.length) { slot.dom.empty.innerHTML = `<strong>${sym}: no session candles yet</strong>`; slot.dom.empty.classList.remove("hidden"); continue; }
+      slot.dom.empty.classList.add("hidden");
+      const fit = chartFit(slot); if (!fit) continue;
+      const { sx, sy, w, h } = fit, canvas = slot.dom.canvas, dpr = window.devicePixelRatio || 1;
+      Object.assign(canvas.style, { left: `${sx.shift}px`, top: `${sy.shift}px`, width: `${w}px`, height: `${h}px` });
+      if (canvas.width !== sx.px || canvas.height !== sy.px) { canvas.width = sx.px; canvas.height = sy.px; }
+      const ctx = canvas.getContext("2d"); if (!ctx) continue;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const def = { startIndex: series.defaultStart, endIndex: series.defaultEnd };
+      slot.viewport = followView(slot.viewport, slot.viewDef, def); slot.viewDef = def;
+      const savedColors = { ...CHART_COLORS }, savedInvert = CHART_INVERT;
+      try {
+        CHART_INVERT = slot.inverse;
+        const palette = chartPalette(settings.theme, slot.inverse ? INVERT_LOOK.bg : settings.chartBg, LIGHT_CHART_COLORS, DARK_CHART_COLORS);
+        Object.assign(CHART_COLORS, palette.colors, slot.inverse ? INVERT_LOOK.colors : {});
+        slot.metrics = renderChart(ctx, t.analysis, slot.tf, slot.viewport, w, h, null, t.livePinPrice, zonesShown(sym), sym, true);
+      } finally { CHART_INVERT = savedInvert; Object.assign(CHART_COLORS, savedColors); }
+      slot.card.querySelector('[data-tool="zones"]').setAttribute("aria-pressed", String(zonesShown(sym)));
+    }
+  }
+
   function buildPanel(sym) {
     const grid = document.getElementById("chartsGrid");
     const watchList = document.getElementById("watchList");
@@ -3941,6 +4072,7 @@
             <button type="button" class="tf-tab" data-tf="5m" role="tab" aria-selected="false" aria-label="5 minute chart: entries" title="5 minute chart: entries">5</button>
             <button type="button" class="tf-tab" data-tf="2m" role="tab" aria-selected="false" aria-label="2 minute chart: entries" title="2 minute chart: entries">2</button>
           </div>
+          <button type="button" class="t2-btn" data-el="t2Btn" aria-label="Show ${sym} T2 comparison" aria-pressed="false" title="T2: 2, 5 and 15 minute charts with inverse charts" hidden>T2</button>
           <button type="button" class="zoom-btn card-light" data-el="cardLight" aria-label="Chart background colour" aria-haspopup="true" aria-expanded="false" aria-pressed="${Boolean(settings.chartBg)}" title="Chart background colour"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 22h4M15 14c.2-1 .7-1.7 1.5-2.5a6 6 0 1 0-9 0c.8.8 1.3 1.5 1.5 2.5"/></svg></button>
           <button type="button" class="zoom-btn card-light" data-el="zonesBtn" aria-label="${zonesShown(sym) ? 'Hide' : 'Show'} the zones on the ${sym} chart" aria-pressed="${zonesShown(sym)}" title="${zonesShown(sym) ? 'Hide' : 'Show'} the zones on this chart"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/><rect x="3" y="14" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/></svg></button>
           <button type="button" class="zoom-btn card-light" data-el="invertBtn" aria-label="Invert the charts" aria-pressed="${Boolean(settings.invert)}" title="Invert the charts: upside down on black, candle colours swapped"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 3-5 5-5-5h10"/><path d="m17 21-5-5-5 5h10"/><path d="M4 12H2"/><path d="M10 12H8"/><path d="M16 12h-2"/><path d="M22 12h-2"/></svg></button>
@@ -3982,7 +4114,7 @@
         fresh: q("fresh"),
         freshText: q("freshText"),
         freshRetry: q("freshRetry"),
-        zoomLock: q("zoomLock"), cardLight: q("cardLight"), zonesBtn: q("zonesBtn"), invertBtn: q("invertBtn"), bgMenu: q("bgMenu"), zoomSet: q("zoomSet"), zoomLeft: q("zoomLeft"), zoomOut: q("zoomOut"), zoomIn: q("zoomIn"), zoomRight: q("zoomRight"), zoomReset: q("zoomReset"),
+        t2Btn: q("t2Btn"), zoomLock: q("zoomLock"), cardLight: q("cardLight"), zonesBtn: q("zonesBtn"), invertBtn: q("invertBtn"), bgMenu: q("bgMenu"), zoomSet: q("zoomSet"), zoomLeft: q("zoomLeft"), zoomOut: q("zoomOut"), zoomIn: q("zoomIn"), zoomRight: q("zoomRight"), zoomReset: q("zoomReset"),
         livePin: q("livePin"),
         sessionBadge: q("sessionBadge"),
         decision: q("decision"),
@@ -4004,6 +4136,8 @@
         entriesList: q("entriesList"),
       };
 
+      tState.dom.t2Btn.hidden = !t2Allowed(settings.view);
+      tState.dom.t2Btn.addEventListener("click", () => toggleT2(sym));
       tState.dom.freshRetry.addEventListener("click", () => refreshAll());
       wantZoneHistory(sym);
 
@@ -4192,7 +4326,7 @@
   function queueRefit() {
     if (refitQueued) return;
     refitQueued = true;
-    requestAnimationFrame(refitCharts);
+    requestAnimationFrame(() => { refitCharts(); for (const sym of t2Rows.keys()) redrawT2(sym); });
   }
   window.addEventListener("resize", queueRefit);
   // Cards loading, a scrollbar appearing or a box folding moves charts without any window resize.
@@ -4202,6 +4336,7 @@
   function redrawChartCanvas(sym) {
     const t = state.tickers[sym];
     if (!t || !t.dom) return;
+    redrawT2(sym);
     if (!t.analysis) {
       t.dom.empty.classList.remove("hidden");
       return;
@@ -4834,6 +4969,7 @@
     }
     allShown = ALL_PAGE; allPageIdx = 0;
     layoutAll();
+    syncT2();
     // An alert for a ticker outside the open tab does not stay on screen.
     const banner = document.getElementById("alertBanner");
     if (banner.dataset.ticker && !viewSymbols().includes(banner.dataset.ticker)) banner.classList.remove("visible", "flashing");

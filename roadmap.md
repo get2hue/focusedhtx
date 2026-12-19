@@ -340,3 +340,7 @@
 - [x] Combined: dense candles have visible colored bodies and thinner edges; shared normal/inverse renderer, 5m browser and outline/zoom regressions checked.
 - [x] All pages: navbar heartbeat icon with colored state and seconds inside; details on tap, desktop/mobile checked.
 - [x] Navbar heartbeat: seconds since latest check inside the color-state animated ring; details only on tap.
+
+## Current request
+- [x] Combined: responsive, readable no-shift setup rings without overlapping nearby controls.
+- [x] Focused Focus/3: compact timeframe pill and T2 bottom 2/5/15-minute comparisons with inverse charts; verify scope and rendering.

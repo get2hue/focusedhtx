@@ -16,21 +16,21 @@ export function LevelRings({ setup, session }: { setup: RingSetup | null; sessio
   const historical = now != null && (status?.label === "Market Closed" || status?.label === "Market opening" || session !== et(now).day);
   const read = setupRingRead(setup);
   const context = `${historical ? `Last-session setup${session ? ` · ${session}` : ""}` : "Setup read"}${setup ? ` · ${setup.source} · ${setup.direction}` : ""} · ${read.instruction}`;
-  return <div role="group" aria-label="Setup decision rings" className="grid h-8 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 bg-transparent sm:grid-cols-[auto_minmax(0,1fr)_auto]">
-    <span title={context} className={`col-start-1 row-start-1 min-w-0 truncate text-[11px] leading-6 ${open ? "hidden sm:block" : ""}`}><span className="font-bold">Rings</span><span className="ml-1.5 text-muted-foreground">· {setup ? `${setup.source}${historical ? " · Last session" : ""}` : "No setup"}</span></span>
-    <button type="button" aria-label={open ? "Fold setup rings" : "Expand setup rings"} title={open ? "Hide setup rings" : "Reveal setup rings"} aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(v => !v)} className="col-start-2 row-start-1 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand sm:col-start-3">
+  return <div role="group" aria-label="Setup decision rings" className="@container grid h-8 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 bg-transparent">
+    <span title={context} className={`col-start-1 row-start-1 min-w-0 truncate text-[11px] leading-6 ${open ? "hidden" : ""}`}><span className="font-bold">Rings</span><span className="ml-1.5 text-muted-foreground">· {setup ? `${setup.source}${historical ? " · Last session" : ""}` : "No setup"}</span></span>
+    <button type="button" aria-label={open ? "Fold setup rings" : "Expand setup rings"} title={open ? "Hide setup rings" : "Reveal setup rings"} aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(v => !v)} className="col-start-2 row-start-1 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand">
       {open ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
     </button>
-    {open && <div id={contentId} title={context} className="col-start-1 row-start-1 min-w-0 sm:col-start-2">
+    {open && <div id={contentId} title={context} className="col-start-1 row-start-1 min-w-0">
     <span className="sr-only">{context}</span>
     <div className="grid min-w-0 grid-cols-3 gap-1">
       {read.rings.map(r => <Popover key={r.name}><PopoverTrigger asChild>
-        <button type="button" aria-label={`${r.name} details`} className="flex h-8 min-w-0 items-center justify-center gap-1 rounded-lg px-0.5 text-left focus-visible:outline-2 focus-visible:outline-brand lg:gap-1.5">
-          <svg role="meter" aria-label={r.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(r.fill * 100)} aria-valuetext={`${r.value} · ${r.note}`} viewBox="0 0 32 32" className={`size-6 shrink-0 lg:size-7 ${TONES[r.tone]}`}>
+        <button type="button" aria-label={`${r.name} details`} className="flex h-8 min-w-0 items-center justify-center gap-0.5 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-brand @[300px]:gap-1.5">
+          <svg role="meter" aria-label={r.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(r.fill * 100)} aria-valuetext={`${r.value} · ${r.note}`} viewBox="0 0 32 32" className={`size-5 shrink-0 @[300px]:size-7 ${TONES[r.tone]}`}>
             <circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" strokeWidth="3.5" opacity="0.25" />
             <circle key={r.fill} className="setup-ring-fill" style={{ "--ring-fill": r.fill * 100 } as import("react").CSSProperties} cx="16" cy="16" r="12" fill="none" stroke="currentColor" strokeWidth="3.5" pathLength="100" strokeDasharray={`${r.fill * 100} 100`} strokeLinecap="round" transform="rotate(-90 16 16)" />
           </svg>
-          <span className="min-w-0 leading-tight"><span className="block whitespace-nowrap text-[9px] font-semibold text-muted-foreground">{r.name}</span><span className="block text-[11px] font-bold tabular-nums">{r.value}</span></span>
+          <span className="min-w-0 leading-tight"><span className="block text-[9px] font-semibold text-muted-foreground">{r.name}</span><span className="block text-[10px] font-bold tabular-nums @[300px]:text-[11px]">{r.value}</span></span>
         </button>
       </PopoverTrigger><PopoverContent className="w-72 max-w-[calc(100vw-24px)] text-xs leading-relaxed"><p className="mb-1 font-bold">{r.name}</p><p>{r.detail}</p></PopoverContent></Popover>)}
     </div>
