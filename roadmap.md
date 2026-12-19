@@ -333,3 +333,5 @@
 - [x] Combined: four compact PDH/PDL/PMH/PML price-progress rings; tests and desktop/phone checks passed.
 
 - [x] Combined: same-strategy Pullback, Room left and Reward/risk rings; calculation tests and empty/populated desktop/mobile details verified.
+
+- [ ] All chart pages: audit live candle correctness and add a second independent verification layer; test live/current-session and historical timeframe handling.

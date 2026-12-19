@@ -23,7 +23,7 @@ import { loadZoneHistory } from "@/lib/zones-data";
 import { COMBINED_ZONES_DEFAULT, combinedZonesOff, loadZonePrefs, saveZonePrefs } from "@/lib/zone-prefs";
 import type { ZBar } from "@/lib/zones";
 import { BreakBars } from "@/components/BreakBars";
-import { agreement, candleClosesIn, cleanSizes, dayRead, ellyView, focusedLean, focusedView, INITIAL_SIZES, potterView, SHARED_SIZES, sizeWord, type ChartLean, type Levels, type Panel, type Sizes } from "@/lib/trio";
+import { candleClosesIn, cleanSizes, dayRead, ellyView, focusedLean, focusedView, INITIAL_SIZES, potterView, SHARED_SIZES, sizeWord, type ChartLean, type Levels, type Panel, type Sizes } from "@/lib/trio";
 
 const TITLE = "Combined — Focused, EllyD and Potter side by side";
 const DESCRIPTION = "One ticker on three charts at once: the Focused chart, the EllyD chart and the Potter box chart, each on the candle size you pick.";
@@ -61,7 +61,6 @@ const pickMore = (now: string[], name: string) => [...now.filter((s) => s !== na
 type RowRead = { price: number; pct: number | null; levels: Levels; leans: (ChartLean & { note: string })[] };
 const MARKET_TONE = { long: "text-long", ready: "text-ready", short: "text-short" };
 const LEAN_DOT = { long: "bg-long text-background", short: "bg-short text-background", wait: "bg-muted-foreground/20 text-muted-foreground" };
-const AGREE_TONE = { long: "bg-long/15 text-long", short: "bg-short/15 text-short", split: "bg-ready/25 text-foreground", none: "bg-muted text-muted-foreground" };
 const change = (pct: number | null) => (pct == null ? null : <span className={pct >= 0 ? "text-long" : "text-short"}>{pct >= 0 ? "▲" : "▼"}{Math.abs(pct).toFixed(2)}%</span>);
 type Feed = { symbol: string; five: EBar[]; daily: EBar[]; month: Bar[]; at: number };
 const money = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? "—" : n.toFixed(2));
@@ -390,13 +389,12 @@ function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, si
     ...(showElly && elly ? [{ name: "EllyD", lean: elly.a.dir === "LONG" ? "long" as const : elly.a.dir === "SHORT" ? "short" as const : null, note: ellyRead }] : []),
     ...(showPotter && potter ? [{ name: "Potter", lean: sig ? (sig.dir === "Long" ? "long" as const : "short" as const) : null, note: potterRead }] : []),
   ];
-  const leanKey = JSON.stringify(leans), agree = agreement(leans);
+  const leanKey = JSON.stringify(leans);
   useEffect(() => { onRead(symbol, day && focused ? { price: day.price, pct: day.pct, levels: focused.levels, leans: JSON.parse(leanKey) as RowRead["leans"] } : null); }, [symbol, day, focused, leanKey, onRead]);
   return (
     <section aria-label={`${symbol} charts`} data-ticker={symbol} className="grid gap-2">
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-1">
         <h2 className="truncate text-[16px] font-bold leading-6 tracking-tight">{symbol} <span className="tabular-nums text-muted-foreground">{money(focused?.price ?? potter?.price)}</span>{day?.pct != null && <span className="ml-2 text-[15px] tabular-nums">{change(day.pct)}</span>}</h2>
-        {agree.text && <p data-testid="agree" data-tone={agree.tone} title="Counts which way each open chart leans; it adds no signal of its own" className={`col-span-2 row-start-2 truncate rounded-full px-2 py-0.5 text-[11px] font-bold ${AGREE_TONE[agree.tone]}`}>{agree.text}</p>}
         {focused?.price != null && <div className="col-span-2"><LevelRings setup={ringSetup(elly?.a ?? null, sig ?? null)} session={focused.day} /></div>}
         <button type="button" role="switch" aria-checked={mirror} aria-label={`Mirror the ${symbol} charts`} title={mirror ? "Close the mirrored charts" : "Open the same charts underneath, the other way up"} onClick={() => onMirror(symbol)} className="col-start-2 row-start-1 -mr-1 ml-auto flex shrink-0 items-center gap-1.5 rounded-full py-1 pl-2 text-[13px] font-bold text-muted-foreground hover:text-foreground">
           <FlipVertical2 className="size-[15px]" aria-hidden />Mirror
