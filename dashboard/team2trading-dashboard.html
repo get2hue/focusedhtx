@@ -3966,6 +3966,13 @@
   function t2WideDefault() { return false; }
   // The 15 minute chart is already on the card above, so it joins the comparison only in wide.
   function t2SlotShown(tf, wide) { return tf !== "15m" || Boolean(wide); }
+  // Binoculars: roughly the latest 150 minutes, reduced on narrow charts for readable candle spacing.
+  function t2FollowSpan(tf, width) {
+    return Math.max(7, Math.min(Math.floor(150 / parseInt(tf, 10)) - 1, Math.floor(Math.max(80, width - 48) / 7) - 1));
+  }
+  function t2FollowView(def, span) {
+    return { startIndex: Math.max(def.startIndex, def.endIndex - span), endIndex: def.endIndex };
+  }
   /*T2_SCOPE_END*/
   /*FOCUSED_LEVEL_LIGHTS_START*/
   function focusedLevelLights(close, levels) {
@@ -4041,31 +4048,41 @@
         const card = document.createElement("article"); card.className = "t2-card";
         card.dataset.inverse = String(inverse);
         card.dataset.timeframe = tf;
-        card.innerHTML = `<h3><span data-el="tfName">${tf.replace("m", " min")}${inverse ? " · Inverse" : ""}</span>${fast ? `<span class="tf-tabs t2-fast" role="tablist" aria-label="${sym}${inverse ? " inverse" : ""} fast chart candle size">${t2FastChoices().map(c => `<button type="button" class="tf-tab${c === tf ? " active" : ""}" role="tab" data-fast="${c}" aria-selected="${c === tf}" aria-label="${c.replace("m", " minute")} candles">${c.replace("m", "")}</button>`).join("")}</span>` : ""}</h3><div class="chart-box"><canvas aria-label="${sym} T2 ${tf}${inverse ? ' inverse' : ''} chart"></canvas><div class="chart-empty"><strong>Loading ${sym}…</strong></div></div><div class="t2-controls"><button type="button" class="zoom-btn" data-tool="lock" aria-pressed="false">Zoom locked</button><button type="button" class="zoom-btn" data-tool="reset" hidden>Reset</button><button type="button" class="zoom-btn card-light" data-tool="zones" aria-label="${zonesShown(sym) ? 'Hide' : 'Show'} ${sym} T2 ${tf}${inverse ? ' inverse' : ''} zones" title="Toggle zones" aria-pressed="${zonesShown(sym)}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/><rect x="3" y="14" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/></svg></button></div><div class="t2-legend">13 · 48 · 200 EMA · <span data-level-light="PMH">PMH</span> / <span data-level-light="PML">PML</span> · <span data-level-light="PDH">PDH</span> / <span data-level-light="PDL">PDL</span></div>`;
+        card.innerHTML = `<h3><span data-el="tfName">${tf.replace("m", " min")}${inverse ? " · Inverse" : ""}</span>${fast ? `<span class="tf-tabs t2-fast" role="tablist" aria-label="${sym}${inverse ? " inverse" : ""} fast chart candle size">${t2FastChoices().map(c => `<button type="button" class="tf-tab${c === tf ? " active" : ""}" role="tab" data-fast="${c}" aria-selected="${c === tf}" aria-label="${c.replace("m", " minute")} candles">${c.replace("m", "")}</button>`).join("")}</span>` : ""}</h3><div class="chart-box"><canvas aria-label="${sym} T2 ${tf}${inverse ? ' inverse' : ''} chart"></canvas><div class="chart-empty"><strong>Loading ${sym}…</strong></div></div><div class="t2-controls">${baseTf !== "15m" ? `<button type="button" class="zoom-btn card-light" data-tool="follow" aria-label="Follow latest ${sym} T2 ${tf}${inverse ? ' inverse' : ''} candles" title="Zoom in and follow latest candles" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h4l1 8M20 4h-4l-1 8M9 10h6M3 9l-1 8M21 9l1 8"/><circle cx="6" cy="17" r="4"/><circle cx="18" cy="17" r="4"/></svg></button>` : ""}<button type="button" class="zoom-btn" data-tool="lock" aria-pressed="false">Zoom locked</button><button type="button" class="zoom-btn" data-tool="reset" hidden>Reset</button><button type="button" class="zoom-btn card-light" data-tool="zones" aria-label="${zonesShown(sym) ? 'Hide' : 'Show'} ${sym} T2 ${tf}${inverse ? ' inverse' : ''} zones" title="Toggle zones" aria-pressed="${zonesShown(sym)}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/><rect x="3" y="14" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/></svg></button></div><div class="t2-legend">13 · 48 · 200 EMA · <span data-level-light="PMH">PMH</span> / <span data-level-light="PML">PML</span> · <span data-level-light="PDH">PDH</span> / <span data-level-light="PDL">PDL</span></div>`;
         grid.appendChild(card);
-        const slot = { tf, fast, inverse, card, dom: { canvas: card.querySelector("canvas"), chartBox: card.querySelector(".chart-box"), empty: card.querySelector(".chart-empty") }, viewport: null, viewDef: null, zoomOn: false, metrics: null, drag: null };
+        const slot = { tf, fast, inverse, card, dom: { canvas: card.querySelector("canvas"), chartBox: card.querySelector(".chart-box"), empty: card.querySelector(".chart-empty") }, viewport: null, viewDef: null, zoomOn: false, followOn: false, followSpan: null, metrics: null, drag: null };
         slots.push(slot);
         for (const b of card.querySelectorAll("[data-fast]")) b.addEventListener("click", () => { settings.t2Fast = b.dataset.fast; saveJsonStorage(STORAGE_KEYS.settings, settings); applyT2Layout(); });
+        const follow = card.querySelector('[data-tool="follow"]');
+        const stopFollow = () => { slot.followOn = false; if (follow) follow.setAttribute("aria-pressed", "false"); };
+        if (follow) follow.addEventListener("click", () => {
+          slot.followOn = !slot.followOn;
+          slot.followSpan = slot.followOn ? t2FollowSpan(slot.tf, slot.dom.chartBox.clientWidth) : null;
+          follow.setAttribute("aria-pressed", String(slot.followOn));
+          if (!slot.followOn) { slot.viewport = null; slot.viewDef = null; }
+          card.querySelector('[data-tool="reset"]').hidden = !(slot.zoomOn || slot.followOn);
+          redrawT2(sym);
+        });
         const lock = card.querySelector('[data-tool="lock"]');
-        lock.addEventListener("click", () => { slot.zoomOn = !slot.zoomOn; lock.textContent = slot.zoomOn ? "Zoom on" : "Zoom locked"; lock.setAttribute("aria-pressed", String(slot.zoomOn)); card.querySelector('[data-tool="reset"]').hidden = !t2ResetVisible(slot.zoomOn); slot.dom.canvas.style.touchAction = slot.zoomOn ? "none" : "pan-y"; });
-        card.querySelector('[data-tool="reset"]').addEventListener("click", () => { slot.viewport = null; slot.viewDef = null; redrawT2(sym); });
+        lock.addEventListener("click", () => { slot.zoomOn = !slot.zoomOn; lock.textContent = slot.zoomOn ? "Zoom on" : "Zoom locked"; lock.setAttribute("aria-pressed", String(slot.zoomOn)); card.querySelector('[data-tool="reset"]').hidden = !t2ResetVisible(slot.zoomOn || slot.followOn); slot.dom.canvas.style.touchAction = slot.zoomOn ? "none" : "pan-y"; });
+        card.querySelector('[data-tool="reset"]').addEventListener("click", () => { stopFollow(); slot.followSpan = null; slot.viewport = null; slot.viewDef = null; card.querySelector('[data-tool="reset"]').hidden = !slot.zoomOn; redrawT2(sym); });
         card.querySelector('[data-tool="zones"]').addEventListener("click", () => { settings.zonesOn[sym] = !zonesShown(sym); saveJsonStorage(STORAGE_KEYS.settings, settings); saveZoneChoice(); applyAppearance(); });
         slot.dom.canvas.addEventListener("wheel", e => {
           if (!slot.zoomOn || !slot.viewport || !slot.metrics) return;
-          e.preventDefault(); const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1;
+          e.preventDefault(); stopFollow(); const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1;
           const rect = slot.dom.canvas.getBoundingClientRect();
           const anchor = slot.viewport.startIndex + (e.clientX - rect.left - slot.metrics.plotLeft) / slot.metrics.slotWidth - 0.5;
           slot.viewport = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? panView(slot.viewport, slot.viewDef, e.deltaX * unit / slot.metrics.slotWidth) : zoomView(slot.viewport, slot.viewDef, Math.exp(-e.deltaY * unit * 0.0015), anchor);
           redrawT2(sym);
         }, { passive: false });
-        slot.dom.canvas.addEventListener("pointerdown", e => { if (!slot.zoomOn || !slot.viewport) return; slot.drag = { x: e.clientX, vp: { ...slot.viewport } }; slot.dom.canvas.setPointerCapture(e.pointerId); });
+        slot.dom.canvas.addEventListener("pointerdown", e => { if (!slot.zoomOn || !slot.viewport) return; stopFollow(); slot.drag = { x: e.clientX, vp: { ...slot.viewport } }; slot.dom.canvas.setPointerCapture(e.pointerId); });
         slot.dom.canvas.addEventListener("pointermove", e => { if (!slot.drag || !slot.metrics) return; slot.viewport = panView(slot.drag.vp, slot.viewDef, -(e.clientX - slot.drag.x) / slot.metrics.slotWidth); redrawT2(sym); });
         const end = () => { slot.drag = null; };
         slot.dom.canvas.addEventListener("pointerup", end); slot.dom.canvas.addEventListener("pointercancel", end);
         let pinch = null;
         slot.dom.canvas.addEventListener("touchstart", e => {
           if (!slot.zoomOn || !slot.viewport || !slot.metrics || e.touches.length !== 2) return;
-          e.preventDefault(); slot.drag = null;
+          e.preventDefault(); stopFollow(); slot.drag = null;
           const [a, b] = e.touches, rect = slot.dom.canvas.getBoundingClientRect();
           pinch = { distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), vp: { ...slot.viewport }, anchor: slot.viewport.startIndex + ((a.clientX + b.clientX) / 2 - rect.left - slot.metrics.plotLeft) / slot.metrics.slotWidth - 0.5 };
         }, { passive: false });
@@ -4099,7 +4116,9 @@
       btn.setAttribute("aria-label", wide ? `Show ${sym} T2 charts on one line` : `Widen ${sym} T2 first chart`);
       for (const slot of row.slots) {
         if (!slot.fast) continue;
-        if (slot.tf !== fastTf) { slot.tf = fastTf; slot.viewport = null; slot.viewDef = null; }
+        if (slot.tf !== fastTf) { slot.tf = fastTf; slot.viewport = null; slot.viewDef = null; slot.followSpan = slot.followOn ? t2FollowSpan(fastTf, slot.dom.chartBox.clientWidth) : null; }
+        const follow = slot.card.querySelector('[data-tool="follow"]');
+        if (follow) follow.setAttribute("aria-label", `Follow latest ${sym} T2 ${fastTf}${slot.inverse ? ' inverse' : ''} candles`);
         slot.card.querySelector('[data-el="tfName"]').textContent = `${fastTf.replace("m", " min")}${slot.inverse ? " · Inverse" : ""}`;
         slot.dom.canvas.setAttribute("aria-label", `${sym} T2 ${fastTf}${slot.inverse ? " inverse" : ""} chart`);
         for (const b of slot.card.querySelectorAll("[data-fast]")) { const on = b.dataset.fast === fastTf; b.classList.toggle("active", on); b.setAttribute("aria-selected", String(on)); }
@@ -4124,7 +4143,10 @@
       const ctx = canvas.getContext("2d"); if (!ctx) continue;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const def = { startIndex: series.defaultStart, endIndex: series.defaultEnd };
-      slot.viewport = followView(slot.viewport, slot.viewDef, def); slot.viewDef = def;
+      slot.viewport = slot.followOn ? t2FollowView(def, slot.followSpan ?? t2FollowSpan(slot.tf, w)) : followView(slot.viewport, slot.viewDef, def); slot.viewDef = def;
+      canvas.dataset.following = String(slot.followOn);
+      canvas.dataset.viewStart = String(slot.viewport.startIndex);
+      canvas.dataset.viewEnd = String(slot.viewport.endIndex);
       const savedColors = { ...CHART_COLORS }, savedInvert = CHART_INVERT;
       try {
         CHART_INVERT = slot.inverse;
