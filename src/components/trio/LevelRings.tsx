@@ -17,7 +17,7 @@ export function LevelRings({ setup, session }: { setup: RingSetup | null; sessio
   const read = setupRingRead(setup);
   const context = `${historical ? `Last-session setup${session ? ` · ${session}` : ""}` : "Setup read"}${setup ? ` · ${setup.source} · ${setup.direction}` : ""} · ${read.instruction}`;
   return <div role="group" aria-label="Setup decision rings" className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 bg-transparent sm:grid-cols-[auto_minmax(0,1fr)_auto]">
-    <span title={context} className="min-w-0 text-[11px] leading-tight"><span className="block font-bold">Setup rings</span><span className="block max-w-40 truncate text-[10px] text-muted-foreground">{open ? historical ? "Last session" : setup ? `${setup.source} · ${setup.direction}` : read.instruction : read.instruction}</span></span>
+    <span title={context} className="min-w-0 truncate text-[11px] leading-6"><span className="font-bold">Rings</span><span className="ml-1.5 text-muted-foreground">· {setup ? `${setup.source}${historical ? " · Last session" : ""}` : "No setup"}</span></span>
     <button type="button" aria-label={open ? "Fold setup rings" : "Expand setup rings"} title={open ? "Hide setup rings" : "Reveal setup rings"} aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(v => !v)} className="col-start-2 row-start-1 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand sm:col-start-3">
       {open ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
     </button>
