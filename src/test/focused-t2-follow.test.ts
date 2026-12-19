@@ -10,15 +10,21 @@ const { t2FollowSpan, t2FollowView } = new Function(`${source}; return { t2Follo
   t2FollowView: (def: View, span: number) => View;
 };
 describe("T2 binocular close-up", () => {
+  it("starts Focused on 30-second checks and bypasses cached price replies", () => {
+    expect(html).toContain("liveSec: 30,");
+    const restore = html.split("// Only whole multiples of a 15-minute candle")[1]?.split("/*CUSTOM_TICKER_START*/")[0];
+    new Function("settings", "MIN_REFRESH_SEC", `${restore}; if(settings.liveSec !== 30) throw Error('not live');`)({ liveSec: 60, refreshSec: 900 }, 900);
+    expect(html).toContain('r.url.includes("/api/public/yahoo?") ? { ...r, url: `${r.url}&fresh=1` } : r');
+  });
   it("zooms 2 and 5 minute charts into recent action with readable spacing", () => {
-    expect(t2FollowSpan("2m", 1044)).toBe(74);
-    expect(t2FollowSpan("5m", 1044)).toBe(29);
-    expect(t2FollowSpan("2m", 420)).toBe(52);
-    expect(t2FollowView({ startIndex: 0, endIndex: 194 }, 74)).toEqual({ startIndex: 120, endIndex: 194 });
+    expect(t2FollowSpan("2m", 1044)).toBe(119);
+    expect(t2FollowSpan("5m", 1044)).toBe(47);
+    expect(t2FollowSpan("2m", 420)).toBe(92);
+    expect(t2FollowView({ startIndex: 0, endIndex: 194 }, 119)).toEqual({ startIndex: 75, endIndex: 194 });
   });
   it("keeps zoom constant as new candles arrive, including throughout the session", () => {
     const span = t2FollowSpan("2m", 1044);
-    for (const endIndex of [100, 120, 150, 194]) {
+    for (const endIndex of [120, 150, 180, 194]) {
       const view = t2FollowView({ startIndex: 0, endIndex }, span);
       expect(view.endIndex).toBe(endIndex);
       expect(view.endIndex - view.startIndex).toBe(span);
@@ -29,6 +35,6 @@ describe("T2 binocular close-up", () => {
     expect(t2FollowView({ startIndex: 10, endIndex: 100 }, 74)).toEqual({ startIndex: 26, endIndex: 100 });
   });
   it("supports the 3 minute switch with the same recent time window", () => {
-    expect(t2FollowSpan("3m", 1044)).toBe(49);
+    expect(t2FollowSpan("3m", 1044)).toBe(79);
   });
 });

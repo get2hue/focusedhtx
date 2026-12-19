@@ -2996,7 +2996,7 @@
   }
   const DEFAULT_SETTINGS = {
     refreshSec: MIN_REFRESH_SEC,
-    liveSec: 60,
+    liveSec: 30,
     fanPct: 0.05,
     sound: false,
     notif: true,
@@ -3087,7 +3087,8 @@
   }
   // Only whole multiples of a 15-minute candle are allowed, so every pull lands on a candle close.
   if (![900, 1800, 3600].includes(settings.refreshSec)) settings.refreshSec = MIN_REFRESH_SEC;
-  if (!LIVE_CHOICES.includes(settings.liveSec)) settings.liveSec = 60;
+  // Start every visit with the requested 30-second live check, including older saved settings.
+  settings.liveSec = 30;
 
   /*CUSTOM_TICKER_START*/
   function normalizeTicker(raw) {
@@ -3699,7 +3700,8 @@
     wantZoneHistory(symbol);
     // After the first full load, an update only downloads today's bars.
     const incremental = Boolean(t && t.slim && t.slimAt && Date.now() - t.slimAt < INCREMENTAL_MAX_AGE_MS);
-    const routes = buildYahooRoutes(symbol, incremental ? "1d" : "5d");
+    const routes = buildYahooRoutes(symbol, incremental ? "1d" : "5d").map((r) =>
+      r.url.includes("/api/public/yahoo?") ? { ...r, url: `${r.url}&fresh=1` } : r);
     if (t && !(t.daily && Date.now() - t.dailyAt < DAILY_MAX_AGE_MS)) {
       t.dailyPending = fetchDaily(symbol).then((d) => { if (d) { t.daily = d; t.dailyAt = Date.now(); } });
     }
@@ -3966,9 +3968,9 @@
   function t2WideDefault() { return false; }
   // The 15 minute chart is already on the card above, so it joins the comparison only in wide.
   function t2SlotShown(tf, wide) { return tf !== "15m" || Boolean(wide); }
-  // Binoculars: roughly the latest 150 minutes, reduced on narrow charts for readable candle spacing.
+  // Moderate close-up: four hours of context, with at least 4 CSS pixels per candle on narrow charts.
   function t2FollowSpan(tf, width) {
-    return Math.max(7, Math.min(Math.floor(150 / parseInt(tf, 10)) - 1, Math.floor(Math.max(80, width - 48) / 7) - 1));
+    return Math.max(7, Math.min(Math.floor(240 / parseInt(tf, 10)) - 1, Math.floor(Math.max(80, width - 48) / 4) - 1));
   }
   function t2FollowView(def, span) {
     return { startIndex: Math.max(def.startIndex, def.endIndex - span), endIndex: def.endIndex };

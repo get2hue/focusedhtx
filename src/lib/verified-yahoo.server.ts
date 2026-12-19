@@ -27,7 +27,7 @@ export async function verifiedYahooChart(symbol: string, query: string, interval
     const b = secondary.status === "fulfilled" ? auditYahooCandles(secondary.value, symbol) : null;
     const cleanA = !!a && !a.issues.length, cleanB = !!b && !b.issues.length;
     if (!cleanA && !cleanB) return { ok: false as const, reason: "Both price copies failed candle validation" };
-    const comparison = cleanA && cleanB ? compareYahooCandles(a!.bars, b!.bars, interval) : { compared: 0, issues: [] };
+    const comparison = cleanA && cleanB ? compareYahooCandles(a!.bars, b!.bars, interval, Date.now() / 1000, fresh) : { compared: 0, issues: [] };
     if (comparison.issues.length) return { ok: false as const, reason: "Price copies disagree; refusing unconfirmed candles" };
     const json = cleanA && primary.status === "fulfilled" ? primary.value : secondary.status === "fulfilled" ? secondary.value : null;
     return { ok: true as const, json, bars: cleanA ? a!.bars : b!.bars, compared: comparison.compared, both: cleanA && cleanB };
@@ -41,5 +41,5 @@ export async function verifiedYahooChart(symbol: string, query: string, interval
   const last = result.bars.at(-1), now = Date.now() / 1000;
   const minutes = Number.parseInt(interval, 10) * (interval.endsWith("h") ? 60 : 1);
   const stale = !["1d", "1wk", "1mo"].includes(interval) && liveMarketNow(now) && last != null && now - last.t > minutes * 60 + 15 * 60;
-  return { json: result.json, verification: { status: stale ? "stale" : result.compared ? "matched" : "single-source", compared: result.compared, checkedAt: now, latest: last?.t ?? null, ...(healed ? { healed: true } : {}), provider: "Yahoo Finance", method: "Separate query1/query2 requests; last 12 closed candles; forming candle excluded" } };
+  return { json: result.json, verification: { status: stale ? "stale" : result.compared ? "matched" : "single-source", compared: result.compared, checkedAt: now, latest: last?.t ?? null, ...(healed ? { healed: true } : {}), provider: "Yahoo Finance", method: `Separate query1/query2 requests; ${fresh ? "all available" : "last 12"} closed candles; forming candle validated, not compared` } };
 }

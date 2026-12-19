@@ -37,12 +37,17 @@ function isClosed(t: number, interval: string, now: number) {
   return t + minutes * 60 + 30 <= now;
 }
 /** Compare actual OHLC for up to 12 closed bars. The forming candle is not frozen to an older copy. */
-export function compareYahooCandles(a: PriceBar[], b: PriceBar[], interval: string, now = Date.now() / 1000) {
+export function compareYahooCandles(a: PriceBar[], b: PriceBar[], interval: string, now = Date.now() / 1000, allClosed = false) {
   // A cached verifier may stop earlier than the newest response. Compare their shared closed window.
   const through = Math.min(a.at(-1)?.t ?? 0, b.at(-1)?.t ?? 0);
-  const closed = a.filter(v => v.t <= through && isClosed(v.t, interval, now)).slice(-12), other = new Map(b.map(v => [v.t, v]));
+  const eligible = a.filter(v => (allClosed || v.t <= through) && isClosed(v.t, interval, now));
+  const closed = allClosed ? eligible : eligible.slice(-12), other = new Map(b.map(v => [v.t, v]));
   let compared = 0;
   const issues: string[] = [];
+  if (allClosed) {
+    const primaryTimes = new Set(a.map(v => v.t));
+    if (b.some(v => isClosed(v.t, interval, now) && !primaryTimes.has(v.t))) issues.push("closed candle missing from first feed");
+  }
   for (const bar of closed) {
     const v = other.get(bar.t);
     if (!v) { issues.push("closed candle missing from second feed"); continue; }

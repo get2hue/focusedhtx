@@ -20,6 +20,27 @@ it("compares closed candles but never freezes the forming candle", () => {
 it("uses the common window when the second response is slightly older", () => {
   expect(compareYahooCandles(bars, [bars[0]!], "5m", time + 600)).toEqual({ compared: 1, issues: [] });
 });
+it("fresh Focused checks compare every closed candle, including older mismatches and missing newest bars", () => {
+  const session = Array.from({ length: 100 }, (_, i) => ({ ...bars[0]!, t: time - (101 - i) * 60 }));
+  const wrong = session.map((b, i) => i === 0 ? { ...b, h: 107 } : b);
+  expect(compareYahooCandles(session, session, "1m", time, true)).toEqual({ compared: 100, issues: [] });
+  expect(compareYahooCandles(session, wrong, "1m", time, true).issues).toContain("closed candle differs from second feed");
+  expect(compareYahooCandles(session, session.slice(0, -1), "1m", time, true).issues).toContain("closed candle missing from second feed");
+  expect(compareYahooCandles(session.slice(0, -1), session, "1m", time, true).issues).toContain("closed candle missing from first feed");
+});
+it("fresh pulls report full-history verification and reject an older mismatch", async () => {
+  const session = Array.from({ length: 100 }, (_, i) => ({ ...bars[0]!, t: time - (101 - i) * 60 }));
+  const f = vi.fn().mockImplementation(async () => Response.json(chart(session))); vi.stubGlobal("fetch", f);
+  try {
+    const r = await verifiedYahooChart("SPY", "range=1d&interval=1m", "1m", true);
+    expect(r.verification.compared).toBe(100);
+    expect(r.verification.method).toContain("all available");
+  } finally { vi.unstubAllGlobals(); }
+  const wrong = session.map((b, i) => i === 0 ? { ...b, h: 107 } : b);
+  vi.stubGlobal("fetch", vi.fn().mockImplementation(async (u: unknown) => Response.json(chart(String(u).includes("query1") ? session : wrong))));
+  try { await expect(verifiedYahooChart("SPY", "range=1d&interval=1m", "1m", true)).rejects.toThrow("disagree"); }
+  finally { vi.unstubAllGlobals(); }
+});
 it("keeps current daily, weekly and monthly candles out of closed comparison", () => {
   for (const interval of ["1d", "1wk", "1mo"]) expect(compareYahooCandles(bars, [{ ...bars[0]!, c: 100 }, bars[1]!], interval, time).compared).toBe(0);
 });

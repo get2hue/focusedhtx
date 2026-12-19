@@ -359,3 +359,7 @@
 - [x] Focused: move the heartbeat counter ring into the marked spot in the navbar.
 - [x] Focused navbar: remove the extra heartbeat animation and trim the status text; the ring must leave with the navbar on scroll.
 - [x] Focused T2: bigger, longer candles on the wide chart, like the 15 min chart.
+
+## Current Focused follow and data check
+- [x] Ease binocular zoom on 2/3 and 5-minute charts, including inverse; wider views, reset and phone controls browser-checked.
+- [x] Start Focused on 30-second fresh pulls; all available closed candles compared, older/missing-candle tests passed; scheduled browser pull matched 896 candles. Market-hours movement remains unobserved because the market is closed.
