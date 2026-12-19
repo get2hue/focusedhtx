@@ -186,11 +186,18 @@ export const Route = createFileRoute("/api/public/yahoo")({
             || !symbols.every((x) => ALLOWED_SYMBOLS.has(x) || customMarketSymbol.safeParse(x).success) || !ranges.every((r) => SLOW_RANGES.has(r))) {
             return Response.json({ error: "Invalid request." }, { status: 400, headers: CORS_HEADERS });
           }
-          const parts = await Promise.all(symbols.map(async (sym) => {
-            const charts = await Promise.all(ranges.map(async (r) => {
-              try { const resp = await cachedChart(sym, r); return `${JSON.stringify(r)}:${resp.ok ? await resp.text() : "null"}`; } catch { return `${JSON.stringify(r)}:null`; }
-            }));
-            return `${JSON.stringify(sym)}:{${charts.join(",")}}`;
+          const parts: string[] = [];
+          let cursor = 0;
+          // Each check fetches two hosts; three workers stay within six outbound connections.
+          await Promise.all(Array.from({ length: Math.min(ranges.includes("zones-15") ? 1 : 3, symbols.length) }, async () => {
+            while (cursor < symbols.length) {
+              const sym = symbols[cursor++]!;
+              const charts: string[] = [];
+              for (const r of ranges) {
+                try { const resp = await cachedChart(sym, r); charts.push(`${JSON.stringify(r)}:${resp.ok ? await resp.text() : "null"}`); } catch { charts.push(`${JSON.stringify(r)}:null`); }
+              }
+              parts.push(`${JSON.stringify(sym)}:{${charts.join(",")}}`);
+            }
           }));
           return new Response(`{"feeds":{${parts.join(",")}}}`, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=60", ...CORS_HEADERS } });
         }

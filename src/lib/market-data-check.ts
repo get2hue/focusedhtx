@@ -38,7 +38,9 @@ function isClosed(t: number, interval: string, now: number) {
 }
 /** Compare actual OHLC for up to 12 closed bars. The forming candle is not frozen to an older copy. */
 export function compareYahooCandles(a: PriceBar[], b: PriceBar[], interval: string, now = Date.now() / 1000) {
-  const closed = a.filter(v => isClosed(v.t, interval, now)).slice(-12), other = new Map(b.map(v => [v.t, v]));
+  // A cached verifier may stop earlier than the newest response. Compare their shared closed window.
+  const through = Math.min(a.at(-1)?.t ?? 0, b.at(-1)?.t ?? 0);
+  const closed = a.filter(v => v.t <= through && isClosed(v.t, interval, now)).slice(-12), other = new Map(b.map(v => [v.t, v]));
   let compared = 0;
   const issues: string[] = [];
   for (const bar of closed) {

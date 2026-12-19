@@ -335,3 +335,5 @@
 - [x] Combined: same-strategy Pullback, Room left and Reward/risk rings; calculation tests and empty/populated desktop/mobile details verified.
 
 - [ ] All chart pages: audit live candle correctness and add a second independent verification layer; test live/current-session and historical timeframe handling.
+- [ ] Combined: reduce the marked ticker-header and folded-ring spacing without shrinking charts.
+- [ ] All pages: shared live heartbeat showing freshness and verification of loaded price feeds; distinguish closed market and unverified sources.

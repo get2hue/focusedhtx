@@ -3502,7 +3502,9 @@
     try {
       const resp = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      return await resp.json();
+      const json = await resp.json();
+      try { window.parent.postMessage({ type: "focused:price-health", url, report: { verification: json.verification } }, window.location.origin); } catch { /* the standalone file has no host */ }
+      return json;
     } finally {
       clearTimeout(timer);
     }

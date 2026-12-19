@@ -16,7 +16,7 @@ export function LevelRings({ setup, session }: { setup: RingSetup | null; sessio
   const historical = now != null && (status?.label === "Market Closed" || status?.label === "Market opening" || session !== et(now).day);
   const read = setupRingRead(setup);
   return <div role="group" aria-label="Setup decision rings" className="min-w-0 bg-transparent">
-    <button type="button" aria-label={open ? "Fold setup rings" : "Expand setup rings"} aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(v => !v)} className="grid min-h-11 w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-1 text-left focus-visible:outline-2 focus-visible:outline-brand">
+    <button type="button" aria-label={open ? "Fold setup rings" : "Expand setup rings"} aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(v => !v)} className="grid min-h-8 w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5 rounded-lg px-1 text-left focus-visible:outline-2 focus-visible:outline-brand">
       <CircleGauge className="size-4 text-brand" aria-hidden />
       <span className="min-w-0 truncate text-[11px] font-semibold"><span className="font-bold">Setup rings</span><span className="ml-2 text-muted-foreground">{read.instruction}</span></span>
       <ChevronDown className={`size-4 text-muted-foreground transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} aria-hidden />
