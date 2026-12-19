@@ -12,7 +12,8 @@ const { t2FollowSpan, t2FollowView } = new Function(`${source}; return { t2Follo
 describe("T2 binocular close-up", () => {
   it("starts Focused on 30-second checks and bypasses cached price replies", () => {
     expect(html).toContain("liveSec: 30,");
-    const restore = html.split("// Only whole multiples of a 15-minute candle")[1]?.split("/*CUSTOM_TICKER_START*/")[0];
+    const restore = html.split("// Only whole multiples of a 15-minute candle are allowed, so every pull lands on a candle close.")[1]?.split("/*CUSTOM_TICKER_START*/")[0];
+    if (!restore) throw new Error("Focused refresh restore missing");
     new Function("settings", "MIN_REFRESH_SEC", `${restore}; if(settings.liveSec !== 30) throw Error('not live');`)({ liveSec: 60, refreshSec: 900 }, 900);
     expect(html).toContain('r.url.includes("/api/public/yahoo?") ? { ...r, url: `${r.url}&fresh=1` } : r');
   });
