@@ -9,10 +9,10 @@ import { aggregate, analyzeTf, applyHourlyEntries, latestConsolidation, type Bar
 
 export const TRIO = {
   /** Candle sizes (minutes) each chart offers, and the one it opens on. */
-  focused: { choices: [5, 10, 15], initial: 15 },
-  elly: { choices: [5, 10, 15], initial: 10 },
+  focused: { choices: [5, 10, 15, 30, 60], initial: 15 },
+  elly: { choices: [5, 10, 15, 30, 60], initial: 10 },
   /** 60, 120 and 240 = the 1, 2 and 4-hour candles of the Potter page, built from its hourly history. */
-  potter: { choices: [10, 15, 30, 60, 120, 240], initial: 30 },
+  potter: { choices: [10, 15, 30, 45, 60, 120, 240], initial: 30 },
   /** Focused's three moving averages. */
   focusedEmas: [13, 48, 200],
   /** The Potter chart shows at most this many candles, and this many before the box begins. */
@@ -39,7 +39,12 @@ const C = ELLY_CONFIG;
 export function candlesOf(bars: readonly EBar[], minutes: number): Candle[] {
   const out: Candle[] = [];
   for (const b of bars) {
-    const { day, min } = et(b.t), start = Math.floor(min / minutes) * minutes, last = out[out.length - 1];
+    const { day, min } = et(b.t);
+    // Larger regular-session candles start at the opening bell, never mixing premarket into 09:30.
+    const start = minutes >= 30 && min >= C.open && min < C.close
+      ? C.open + Math.floor((min - C.open) / minutes) * minutes
+      : Math.floor(min / minutes) * minutes;
+    const last = out[out.length - 1];
     if (last && last.day === day && last.min === start) {
       if (b.h > last.h) last.h = b.h;
       if (b.l < last.l) last.l = b.l;
@@ -211,9 +216,10 @@ const CHART_CFG: PotterConfig = POTTER_CONFIG;
 export function potterBars(bars: readonly Bar[], minutes: number): TfBar[] {
   const sec = minutes * 60, out: TfBar[] = [];
   for (const b of bars) {
-    const k = Math.floor(b.t / sec), last = out[out.length - 1];
-    if (last && last.end === (k + 1) * sec) { if (b.h > last.h) last.h = b.h; if (b.l < last.l) last.l = b.l; last.c = b.c; }
-    else out.push({ t: k * sec, o: b.o, h: b.h, l: b.l, c: b.c, end: (k + 1) * sec });
+    const { min } = et(b.t), start = Math.floor(min / minutes) * minutes;
+    const t = b.t - (b.t % 60) - (min - start) * 60, last = out[out.length - 1];
+    if (last && last.t === t) { if (b.h > last.h) last.h = b.h; if (b.l < last.l) last.l = b.l; last.c = b.c; }
+    else out.push({ t, o: b.o, h: b.h, l: b.l, c: b.c, end: t + sec });
   }
   return out;
 }
@@ -263,7 +269,8 @@ export function candleClosesIn(nowSec: number, minutes: number, ext = false): nu
   const e = et(nowSec), from = ext ? C.pmStart : C.open, to = ext ? 1200 : C.close;
   if (e.dow < 1 || e.dow > 5 || e.min < from || e.min >= to) return null;
   const sec = e.min * 60 + (Math.floor(nowSec) % 60), period = minutes * 60;
-  return period - (sec % period);
+  const offset = !ext && minutes >= 30 ? C.open * 60 : 0;
+  return Math.min(period - ((sec - offset) % period), (to - e.min) * 60 - (Math.floor(nowSec) % 60));
 }
 
 /** How far price has come toward breaking a range's high and its low, in bar segments; a broken side is full and marked. */

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { crossStore, DRAW_COLORS, isDrawing, MAX_DRAWINGS, type Drawing, type DrawTool } from "@/lib/chart-cross";
 import { DEFAULT_CHART_BG, isChartBg, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
 import { BackToTop, BriefNotice, PageMenu, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TrioChart, type ChartLevel } from "@/components/trio/TrioChart";
 import { dataDate } from "@/lib/data-date";
 import { ELLY_CONFIG } from "@/lib/elly/config";
@@ -394,23 +395,24 @@ function TickerRow({ symbol, dark, sizes, visible, height, onClose, zonesOn, onZ
 }
 
 function ChartCard({ name, panel, size, onSize, onClose, read, legend, children, ext = false }: { name: string; panel: Panel; size: number; /** Closes this chart so the others grow; absent on a phone and on the last open chart. */ onClose: ((panel: Panel) => void) | undefined; /** Candles also trade before and after the session (Potter). */ ext?: boolean; onSize: (panel: Panel, m: number) => void; read: string; legend: ReactNode; children: ReactNode }) {
-  const many = TRIO[panel].choices.length > 4;
+  const timeframe = <Select value={String(size)} onValueChange={(value) => onSize(panel, Number(value))}>
+    <SelectTrigger aria-label={`${name} candle size`} className="h-8 w-[100px] shrink-0 rounded-full border-border bg-muted px-2.5 py-1 text-[12.5px] font-semibold text-foreground shadow-none">
+      <SelectValue />
+    </SelectTrigger>
+    <SelectContent>{TRIO[panel].choices.map((m) => <SelectItem key={m} value={String(m)}>{sizeWord(m)}</SelectItem>)}</SelectContent>
+  </Select>;
   return (
     <section aria-label={`${name} chart`} data-panel={panel} className="grid min-w-0 content-start gap-1.5 rounded-lg border border-edge bg-card p-2 shadow-box md:gap-2 md:p-2.5">
       {/* Phones: the tab bar already names the chart, so the candle sizes and the countdown share one line. */}
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 md:flex md:justify-between">
         <h3 className="hidden text-[16px] font-bold md:block">{name}</h3>
-        <div role="group" aria-label={`${name} candle size`} className={many ? "grid min-w-0 grid-cols-6 gap-1 md:hidden" : "flex min-w-0 gap-1 overflow-x-auto md:hidden"}>
-          {TRIO[panel].choices.map((m) => <button key={m} type="button" aria-pressed={size === m} aria-label={sizeWord(m)} title={sizeWord(m)} onClick={() => onSize(panel, m)} className={`${many ? "" : "shrink-0"} ${chip(size === m, many)}`}>{many ? sizeWord(m).replace(" min", "m").replace(" hr", "h") : sizeWord(m)}</button>)}
-        </div>
+        <div className="md:hidden">{timeframe}</div>
         <div className="flex shrink-0 items-center gap-1.5">
           <Countdown minutes={size} ext={ext} />
           {onClose && <button type="button" aria-label={`Close ${name} chart`} title={`Close ${name} · reopen it from Charts at the top`} onClick={() => onClose(panel)} className="grid size-7 place-items-center rounded-full bg-muted text-muted-foreground hover:text-foreground"><X className="size-4" aria-hidden /></button>}
         </div>
       </div>
-      <div role="group" aria-label={`${name} candle size`} className={many ? "hidden min-w-0 grid-cols-6 gap-1 md:grid" : "hidden min-w-0 gap-1 overflow-x-auto md:flex"}>
-        {TRIO[panel].choices.map((m) => <button key={m} type="button" aria-pressed={size === m} aria-label={sizeWord(m)} title={sizeWord(m)} onClick={() => onSize(panel, m)} className={`${many ? "" : "shrink-0"} ${chip(size === m, many)}`}>{many ? sizeWord(m).replace(" min", "m").replace(" hr", "h") : sizeWord(m)}</button>)}
-      </div>
+      <div className="hidden md:block">{timeframe}</div>
       <p data-testid={`${panel}-read`} title={read} className="min-h-[1.3em] text-[13px] font-semibold leading-[1.3] md:h-[2.6em] md:overflow-hidden">{read}</p>
       {children}
       {/* One line, whatever the width: the names are short and a line that still cannot fit is cut, never wrapped. */}

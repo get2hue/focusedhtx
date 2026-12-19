@@ -23,14 +23,14 @@ describe("FoELYDPot defaults", () => {
   it("offers 5 and 10 on Focused, 5 and 15 on EllyD, 10 and 15 on Potter", () => {
     expect(cleanSizes({ focused: 5, elly: 15, potter: 10 })).toEqual({ focused: 5, elly: 15, potter: 10 });
     expect(cleanSizes({ focused: 10, elly: 5, potter: 15 })).toEqual({ focused: 10, elly: 5, potter: 15 });
-    expect(cleanSizes({ focused: 30, elly: 30, potter: 5 })).toEqual(INITIAL_SIZES);
+    expect(cleanSizes({ focused: 30, elly: 60, potter: 45 })).toEqual({ focused: 30, elly: 60, potter: 45 });
   });
   it("offers 2 hr on Potter only", () => {
     expect(cleanSizes({ focused: 120, elly: 120, potter: 120 })).toEqual({ focused: 15, elly: 10, potter: 120 });
     expect(sizeWord(120)).toBe("2 hr");
   });
   it("can put all three charts on 10 or 15 minutes", () => {
-    expect(SHARED_SIZES).toEqual([10, 15]);
+    expect(SHARED_SIZES).toEqual([10, 15, 30, 60]);
   });
 });
 
@@ -118,7 +118,7 @@ describe("FoELYDPot candle countdown", () => {
 
 describe("Combined Potter hours", () => {
   it("offers 1 hr, 2 hr and 4 hr on the Potter chart, after the minute sizes", () => {
-    expect([...TRIO.potter.choices]).toEqual([10, 15, 30, 60, 120, 240]);
+    expect([...TRIO.potter.choices]).toEqual([10, 15, 30, 45, 60, 120, 240]);
     expect(cleanSizes({ potter: 60 }).potter).toBe(60);
     expect(cleanSizes({ potter: 240 }).potter).toBe(240);
     expect(sizeWord(60)).toBe("1 hr");
@@ -144,7 +144,7 @@ describe("Combined Potter live candle", () => {
   // The user's rule: on every candle size the newest candle moves with the price, not at its close.
   const history = [...session(8, 94), ...session(9, 95), ...session(10, 96), ...session(11, 98), ...session(14, 100), ...session(15, 102, 660)];
   const newest = history.at(-1)!, now = newest.t + 60;
-  it.each([10, 15, 30, 60, 120, 240])("draws the open %i-minute candle at the newest price", (m) => {
+  it.each([10, 15, 30, 45, 60, 120, 240])("draws the open %i-minute candle at the newest price", (m) => {
     const v = potterView("X", history.slice(-200), m, now, history);
     expect(v.forming).not.toBeNull();
     expect(v.forming!.c).toBeCloseTo(newest.c);
@@ -308,5 +308,38 @@ describe("Combined break bars", () => {
     // Right under the high is not a break: the bar stops one short.
     expect(breakMeter(107.99, 108, 100)).toMatchObject({ up: 7, upBroken: false });
     expect(breakMeter(104, null, 100)).toBeNull();
+  });
+});
+
+
+describe("Combined added candle sizes", () => {
+  it.each([30, 60])("Focused and EllyD draw %i-minute candles from the opening bell without premarket", (minutes) => {
+    const regular = session(15, 102).filter((b) => et(b.t).min >= 570 && et(b.t).min < 960);
+    const f = focusedView([...session(14, 100), ...session(15, 102)], [], minutes);
+    const e = ellyView("X", [...session(14, 100), ...session(15, 102)], [], minutes);
+    expect(f.bars[0]!.t).toBe(regular[0]!.t);
+    expect(e.bars[0]!.t).toBe(regular[0]!.t);
+    expect(f.bars[0]!.o).toBe(regular[0]!.o);
+    expect(f.bars).toHaveLength(Math.ceil(390 / minutes));
+    expect(e.bars).toHaveLength(Math.ceil(390 / minutes));
+    expect(e.a.alerts).toEqual(ellyView("X", [...session(14, 100), ...session(15, 102)], [], 10).a.alerts);
+  });
+  it("keeps the new larger session candles live", () => {
+    for (const minutes of [30, 60]) {
+      expect(focusedView(feed, [], minutes).bars.at(-1)!.c).toBe(feed.at(-1)!.c);
+      expect(ellyView("X", feed, [], minutes).bars.at(-1)!.c).toBe(feed.at(-1)!.c);
+    }
+  });
+  it("cuts Potter 45-minute candles on the New York clock with the same countdown", () => {
+    const all = potterBars(session(15, 102), 45);
+    expect(all.every((b) => et(b.t).min % 45 === 0 && b.end - b.t === 2700)).toBe(true);
+    const now = Date.UTC(2026, 11, 15, 15, 7, 30) / 1000;
+    const forming = potterView("X", session(15, 102, 610), 45, now).forming!;
+    expect(forming.end - now).toBe(candleClosesIn(now, 45, true));
+  });
+  it("counts larger session candles from 09:30 and caps the last candle at the close", () => {
+    const at = (h: number, m: number) => Date.UTC(2026, 11, 15, h + 5, m) / 1000;
+    expect(candleClosesIn(at(10, 7), 60)).toBe(23 * 60);
+    expect(candleClosesIn(at(15, 45), 60)).toBe(15 * 60);
   });
 });

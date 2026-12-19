@@ -323,3 +323,5 @@
 - [x] Potter: logic is right but finds too few setups/tickers — find more
 - [x] EllyD: rewrite Enter now / Get ready / Trend starting so Enter now is not empty all afternoon (measure on real sessions first)
 - [x] EllyD: 1px black outline around the outer boxes the user marked (screenshot 177)
+
+- [x] Combined: timeframe dropdowns, Focused/EllyD 30m and 1h, Potter 45m; verified regular and inverse charts on desktop and phone.
