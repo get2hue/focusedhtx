@@ -341,6 +341,18 @@ section[data-lane] button[data-symbol][data-stage] {
   border-bottom: 1px solid var(--border);
 }
 
+/* A brief fill sweep on opening/update, not a perpetual loading indicator. */
+@keyframes setup-ring-fill {
+  from { stroke-dasharray: 0 100; }
+  to { stroke-dasharray: var(--ring-fill) 100; }
+}
+.setup-ring-fill {
+  animation: setup-ring-fill 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .setup-ring-fill { animation: none; }
+}
+
 .dark, .dark body {
   -webkit-font-smoothing: auto;
 }
