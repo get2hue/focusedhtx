@@ -134,9 +134,9 @@ export function DataHeartbeat() {
   if (path === "/auth" || !now) return null;
   const read = heartbeatRead(feeds, now), latestCheck = Math.max(0, ...feeds.map(f => f.checkedAt));
   const icon = <aside aria-label="Data heartbeat" className={slot ? "relative inline-flex" : "fixed right-14 top-2 z-40"}>
-    <button type="button" aria-label="Data heartbeat details" title={`${read.label} · seconds since latest check`} aria-expanded={open} onClick={() => setOpen(v => !v)} className={`relative grid size-9 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-brand ${COLOR[read.tone]}`}>
-      <svg viewBox="0 0 36 36" className="absolute inset-0 size-9" aria-hidden><circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" strokeWidth="2" opacity="0.25" /><circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="72 24" className="motion-safe:animate-[spin_3s_linear_infinite] origin-center" /></svg>
-      <span className="text-[10px] font-bold tabular-nums">{latestCheck ? `${Math.min(999, Math.max(0, Math.floor(now - latestCheck)))}s` : "—"}</span>
+    <button type="button" aria-label="Data heartbeat details" title={`${read.label} · seconds since latest check`} aria-expanded={open} onClick={() => setOpen(v => !v)} className={`relative grid size-9 shrink-0 place-items-center rounded-full opacity-65 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand ${COLOR[read.tone]}`}>
+      <svg viewBox="0 0 36 36" className="absolute inset-0 size-9" aria-hidden><circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" strokeWidth="1.5" opacity="0.18" /><circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="72 24" className="motion-safe:animate-[spin_6s_linear_infinite] origin-center" /></svg>
+      <span className="text-[10px] font-medium tabular-nums">{latestCheck ? `${Math.min(999, Math.max(0, Math.floor(now - latestCheck)))}s` : "—"}</span>
     </button>
     {open && <div className="fixed left-3 top-16 z-50 max-h-64 w-72 max-w-[calc(100vw-24px)] overflow-auto rounded-xl border border-border bg-card p-3 text-[11px] text-foreground shadow-box">
       <p className={`mb-1 font-bold ${COLOR[read.tone]}`}>{read.label}</p>
