@@ -7,6 +7,7 @@ import { BackToTop, BriefNotice, PageMenu, PageSelect, ThemeBulb, usePageTheme }
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TimeframePicker, type TimeframeFavoriteProps } from "@/components/trio/TimeframePicker";
 import { EMPTY_TIMEFRAME_FAVORITES, loadCombinedChartPrefs, saveCombinedChartPrefs, toggleTimeframeFavorite, type CombinedChartPrefs, type TimeframeFavorites } from "@/lib/combined-chart-prefs";
+import { LevelRings } from "@/components/trio/LevelRings";
 import { TrioChart, type ChartLevel } from "@/components/trio/TrioChart";
 import { combinedMarketStatus } from "@/lib/combined-market-status";
 import { dataDate } from "@/lib/data-date";
@@ -394,6 +395,7 @@ function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, si
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-1">
         <h2 className="truncate text-[16px] font-bold leading-6 tracking-tight">{symbol} <span className="tabular-nums text-muted-foreground">{money(focused?.price ?? potter?.price)}</span>{day?.pct != null && <span className="ml-2 text-[15px] tabular-nums">{change(day.pct)}</span>}</h2>
         {agree.text && <p data-testid="agree" data-tone={agree.tone} title="Counts which way each open chart leans; it adds no signal of its own" className={`col-span-2 row-start-2 truncate rounded-full px-2 py-0.5 text-[11px] font-bold ${AGREE_TONE[agree.tone]}`}>{agree.text}</p>}
+        {focused?.price != null && <div className="col-span-2"><LevelRings price={focused.price} levels={focused.levels} /></div>}
         <button type="button" role="switch" aria-checked={mirror} aria-label={`Mirror the ${symbol} charts`} title={mirror ? "Close the mirrored charts" : "Open the same charts underneath, the other way up"} onClick={() => onMirror(symbol)} className="col-start-2 row-start-1 -mr-1 ml-auto flex shrink-0 items-center gap-1.5 rounded-full py-1 pl-2 text-[13px] font-bold text-muted-foreground hover:text-foreground">
           <FlipVertical2 className="size-[15px]" aria-hidden />Mirror
           <span aria-hidden className={`relative block h-5 w-9 rounded-full border transition-colors ${mirror ? "border-brand bg-brand" : "border-border bg-muted"}`}><span className={`absolute top-1/2 block size-3.5 -translate-y-1/2 rounded-full transition-[left] ${mirror ? "left-[18px] bg-on-brand" : "left-0.5 bg-muted-foreground"}`} /></span>
