@@ -371,4 +371,5 @@
 
 ## Current watchlist styling
 - [x] Focused: Yahoo ticker logos and selected-row outline; real SPY/UNH/FSLY logos, desktop, 320/402px phones, selection changes, removal and missing-logo fallback verified.
-- [ ] Focused: free, no-key fallback logo source after Yahoo; ticker initials remain last.
+- [x] Focused: free, no-key backup logo sources after Yahoo; ticker initials remain last (browser-checked).
+- [ ] All pages: speed and mobile pass. Measure real visitor load times, fix the slowest pages, check every page at phone width.

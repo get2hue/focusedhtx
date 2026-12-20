@@ -4829,6 +4829,16 @@
   let allProgress = null;
 
   const watchLogoRequests = new Map();
+  /*WATCH_LOGO_START*/
+  // Free, no-key logo sources in order; ticker initials stay as the final fallback.
+  function watchLogoSources(sym, yahoo) {
+    const safe = /^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/.test(sym) ? encodeURIComponent(sym) : "";
+    const list = [];
+    try { const u = new URL(yahoo); if (u.protocol === "https:" && u.hostname === "s.yimg.com") list.push(u.href); } catch { /* no Yahoo logo */ }
+    if (safe) list.push(`https://financialmodelingprep.com/image-stock/${safe}.png`, `https://assets.parqet.com/logos/symbol/${safe}?format=png`);
+    return list;
+  }
+  /*WATCH_LOGO_END*/
   function loadWatchLogo(sym, holder) {
     if (!watchLogoRequests.has(sym)) {
       const origin = /^https?:$/.test(location.protocol) || location.protocol === "blob:" ? location.origin : APP_ORIGIN;
@@ -4836,12 +4846,16 @@
         .then((r) => r.ok ? r.json() : null).then((data) => data?.logo || null).catch(() => null));
     }
     watchLogoRequests.get(sym).then((url) => {
-      if (!url || !holder.isConnected) return;
-      try { const u = new URL(url); if (u.protocol !== "https:" || u.hostname !== "s.yimg.com") return; } catch { return; }
-      const img = document.createElement("img");
-      img.alt = ""; img.width = 24; img.height = 24; img.decoding = "async"; img.referrerPolicy = "no-referrer";
-      img.addEventListener("load", () => { if (holder.isConnected) holder.replaceChildren(img); });
-      img.src = url;
+      const sources = watchLogoSources(sym, url || "");
+      const tryNext = (i) => {
+        if (i >= sources.length || !holder.isConnected) return; // initials remain
+        const img = document.createElement("img");
+        img.alt = ""; img.width = 24; img.height = 24; img.decoding = "async"; img.referrerPolicy = "no-referrer";
+        img.addEventListener("load", () => { if (holder.isConnected && img.naturalWidth > 0) holder.replaceChildren(img); else tryNext(i + 1); });
+        img.addEventListener("error", () => tryNext(i + 1));
+        img.src = sources[i];
+      };
+      tryNext(0);
     });
   }
 
