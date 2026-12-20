@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { dashboardHtmlQuery } from "@/lib/dashboard.query";
+import { readCachedDashboard, writeCachedDashboard } from "@/lib/dashboard-cache";
 import { cleanFocusedZoneList, loadZonePrefs, saveZonePrefs } from "@/lib/zone-prefs";
 import { useSessionLog, type Observed } from "@/hooks/use-session-log";
 
@@ -44,12 +45,20 @@ export const Route = createFileRoute("/_authenticated/")({
 function Index() {
   const router = useRouter();
   const frame = useRef<HTMLIFrameElement>(null);
-  const { data, isError, refetch } = useQuery({
+  const { data, isError, isPlaceholderData, refetch } = useQuery({
     ...dashboardHtmlQuery,
+    // The last copy this browser saw paints at once; the fresh copy replaces it only if it changed.
+    placeholderData: () => {
+      const html = readCachedDashboard();
+      return html ? { html } : undefined;
+    },
     // Re-check for a newer copy of the page; an unchanged copy keeps the same data, so the open dashboard is not reloaded.
     refetchInterval: 120_000,
     refetchOnWindowFocus: true,
   });
+  useEffect(() => {
+    if (data && !isPlaceholderData) writeCachedDashboard(data.html);
+  }, [data, isPlaceholderData]);
   // The dashboard reports its entries here (it has no sign-in of its own); the session review keeps when each was first shown.
   const [entries, setEntries] = useState<Observed[]>([]);
   useEffect(() => {
