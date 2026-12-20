@@ -34,11 +34,6 @@ export const Route = createFileRoute("/_authenticated")({
     return { user: { id: user.id, email: user.email ?? "" }, ...access };
   },
   component: Gate,
-  // Paint at once while the saved session and access are checked, instead of a blank screen.
-  pendingMs: 0,
-  pendingComponent: () => (
-    <div role="status" className="grid min-h-dvh place-items-center bg-background px-4 text-[14px] text-muted-foreground">Loading…</div>
-  ),
 });
 
 function Gate() {

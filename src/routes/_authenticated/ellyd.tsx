@@ -1094,7 +1094,7 @@ function EllyPage() {
             <Button size="sm" variant="ghost" onClick={() => chooseMovers({ side: "LONG" })} aria-pressed={moversSide === "LONG"} className={moversSide === "LONG" ? "bg-long text-on-brand hover:bg-long/90 hover:text-on-brand" : "text-long"}>▲ Bullish</Button>
             <Button size="sm" variant="ghost" onClick={() => chooseMovers({ side: "SHORT" })} aria-pressed={moversSide === "SHORT"} className={moversSide === "SHORT" ? "bg-short text-on-brand hover:bg-short/90 hover:text-on-brand" : "text-short"}>▼ Bearish</Button>
           </div>
-          <div id="session-movers-body" hidden={moversFolded} className="px-4 pb-4 sm:px-5">
+          <div id="session-movers-body" hidden={moversFolded} className="min-w-0 px-4 pb-4 sm:px-5">
             <MoverList key={`${moversSide}:${moversStage}:${moversSort}:${moversCap}`} stage={moversStage} title={moversSide === "ALL" ? "Session" : moversSide === "LONG" ? "Bullish" : "Bearish"} list={moversRows} gaps={gaps} ranges={dayRanges} picked={selected?.symbol ?? ""} onOpen={openChart} saved={extras} onStar={toggleSaved} bg={chartBg} />
             <section aria-label="Starred watchlist" className="mt-4 border-t border-divider pt-3">
               <h3 className="flex items-center gap-2 text-sm font-bold"><Star aria-hidden className="size-4 text-brand" fill="currentColor" />Watchlist <span className="text-xs font-semibold tabular-nums text-muted-foreground">{extras.length}</span></h3>
@@ -1301,12 +1301,12 @@ function MoverList({ title, list: filtered, gaps, ranges, picked, onOpen, stage,
   }, [loadKey]);
   const COLS = "grid-cols-[1.25rem_repeat(3,minmax(0,1fr))] sm:grid-cols-[2rem_minmax(7.5rem,0.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(8rem,0.8fr)]";
   return (
-    <div className="grid content-start gap-1">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-1">
       <div className="flex items-center border-b border-divider text-xs font-semibold text-muted-foreground"><div className={`grid min-w-0 flex-1 items-center gap-3 px-1 py-2 ${COLS}`}><span>#</span><span className="max-sm:col-span-3">Ticker</span><span className="text-center max-sm:col-start-2">15min</span><span className="text-center">1hr</span><span className="text-center">4hr</span><span className="hidden text-right sm:block">Levels</span></div><span aria-hidden className="w-9 shrink-0" /></div>
       <div role="group" aria-label="Show line charts by colour" className="flex flex-wrap items-center gap-1.5 pt-1.5 text-xs text-muted-foreground">
         {([["UP", "Green", "bullish", "text-long", "bg-long"], ["DOWN", "Red", "bearish", "text-short", "bg-short"], ["FLAT", "Orange", "neither", "text-brand", "bg-brand"]] as const).map(([key, name, word, text, fill]) =>
           <button key={key} type="button" aria-pressed={hue === key} title={hue === key ? "Show every ticker again" : `Show only tickers with a ${name.toLowerCase()} (${word}) line chart`} onClick={() => { setHue(hue === key ? null : key); setPage(0); }} className={`rounded-full border px-2.5 py-1 font-semibold ${hue === key ? `border-transparent ${fill} text-on-brand` : "border-pill bg-card hover:bg-muted"}`}><span className={hue === key ? "" : text}>{name}</span> {word}</button>)}
-        <span data-testid="hue-note" className="min-w-0 truncate">{hue ? `${list.length} with ${hue === "UP" ? "a green" : hue === "DOWN" ? "a red" : "an orange"} line${waiting ? ` · checking ${waiting} more…` : ""}` : "Tap a colour to list its line charts. All three the same colour leads."}</span>
+        <span data-testid="hue-note" className="min-w-0 max-w-full truncate">{hue ? `${list.length} with ${hue === "UP" ? "a green" : hue === "DOWN" ? "a red" : "an orange"} line${waiting ? ` · checking ${waiting} more…` : ""}` : "Tap a colour to list its line charts. All three the same colour leads."}</span>
       </div>
       {list.length === 0 && <p className="py-2 text-[13.5px] text-muted-foreground">{hue && waiting ? "Checking the line charts…" : `No matching ${title.toLowerCase()} tickers.`}</p>}
       <ol className="divide-y divide-divider">
@@ -1637,7 +1637,7 @@ function LevelsChart({ a, extra, dark, bg: pickedBg, onBg }: { a: Analysis; extr
     const el = holder.current;
     if (!el) return;
     const fit = () => {
-      setW(Math.max(300, Math.round(el.clientWidth)));
+      setW(Math.max(1, Math.floor(el.clientWidth)));
       const r = el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
       const off = (v: number) => Math.round((Math.round(v * dpr) / dpr - v) * 1000) / 1000;
       const x = off(r.left + window.scrollX), y = off(r.top + window.scrollY);

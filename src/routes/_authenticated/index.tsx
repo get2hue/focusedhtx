@@ -45,13 +45,12 @@ export const Route = createFileRoute("/_authenticated/")({
 function Index() {
   const router = useRouter();
   const frame = useRef<HTMLIFrameElement>(null);
+  const [cachedHtml, setCachedHtml] = useState<string | null>(null);
+  useEffect(() => { setCachedHtml(readCachedDashboard()); }, []);
   const { data, isError, isPlaceholderData, refetch } = useQuery({
     ...dashboardHtmlQuery,
     // The last copy this browser saw paints at once; the fresh copy replaces it only if it changed.
-    placeholderData: () => {
-      const html = readCachedDashboard();
-      return html ? { html } : undefined;
-    },
+    placeholderData: () => cachedHtml ? { html: cachedHtml } : undefined,
     // Re-check for a newer copy of the page; an unchanged copy keeps the same data, so the open dashboard is not reloaded.
     refetchInterval: 120_000,
     refetchOnWindowFocus: true,
@@ -88,6 +87,8 @@ function Index() {
   // Once the dashboard is up, fetch the other pages' code quietly so the first switch is instant.
   useEffect(() => {
     if (!data) return;
+    // Keep phone bandwidth and CPU available for the current charts, not five unopened scanners.
+    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
     const timer = window.setTimeout(() => {
       for (const to of [PAGE_PATHS.calculator, PAGE_PATHS.ellyd, PAGE_PATHS.potter, PAGE_PATHS.matty, PAGE_PATHS.foelydpot]) void router.preloadRoute({ to }).catch(() => undefined);
     }, 3000);

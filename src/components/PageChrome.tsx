@@ -47,7 +47,11 @@ export function usePageTheme(): [boolean, () => void] {
 export function PageSelect({ page }: { page: PageName }) {
   const navigate = useNavigate();
   const router = useRouter();
-  const warmPages = () => { for (const next of PAGES) if (next.value !== page && next.value !== "account") void router.preloadRoute({ to: next.to }).catch(() => undefined); };
+  const warmPages = () => {
+    // A phone's page picker must not download every scanner before the person chooses a page.
+    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    for (const next of PAGES) if (next.value !== page && next.value !== "account") void router.preloadRoute({ to: next.to }).catch(() => undefined);
+  };
   return (
     <div className="flex items-center gap-2">
       <span className="grid size-[26px] place-items-center rounded-lg bg-foreground text-[11px] font-extrabold text-[var(--topbar)]">{PAGES.find((p) => p.value === page)?.label.charAt(0)}</span>
@@ -165,7 +169,7 @@ function onLayout(fn: () => void): () => void {
  * them), and text above a chart often leaves it a fraction of a pixel off the grid, which smears every edge.
  * Put the ref on the holder and the style on the drawing inside it.
  */
-export function useCrispBox<T extends HTMLElement>(fallback: number, min = 280): [RefObject<T | null>, number, CSSProperties, number] {
+export function useCrispBox<T extends HTMLElement>(fallback: number, min = 1): [RefObject<T | null>, number, CSSProperties, number] {
   const holder = useRef<T>(null);
   const [box, setBox] = useState({ w: fallback, h: 0, x: 0, y: 0 });
   useEffect(() => {
