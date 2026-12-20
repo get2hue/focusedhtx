@@ -318,6 +318,11 @@
   }
   .watch-row:hover { background: var(--surface-2); }
   .watch-row.active { background: var(--surface-2); }
+  .watch-item.active { border: 1px solid var(--box-border); border-radius: 8px; }
+  .w-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .w-logo { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; overflow: hidden; background: var(--surface-2); color: var(--text-muted); font-size: 10px; font-weight: 700; }
+  .w-logo img { width: 24px; height: 24px; object-fit: contain; }
+  .w-sym { overflow: hidden; text-overflow: ellipsis; }
   .w-sym { font-weight: 700; font-size: 15px; }
   .w-price { font-weight: 600; font-size: 15px; text-align: right; font-variant-numeric: tabular-nums; }
   .w-chg { font-size: 12.5px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -673,8 +678,8 @@
   @media (min-width: 900px) { .view-focus .watch { margin-top: var(--side-top, 0px); } }
   .watch-item { grid-template-columns: minmax(0, 1fr) 36px; }
   .watch-remove { justify-self: center; }
-  .watch-item { border-bottom: 1px solid var(--border); padding: 4px 0; }
-  .watch-row { margin: 0 0 0 -10px; width: calc(100% + 10px); padding: 9px 0 9px 10px; border-bottom: 0; }
+  .watch-item { border: 1px solid transparent; border-bottom-color: var(--border); padding: 4px 0; }
+  .watch-row { margin: 0; width: 100%; padding: 9px 4px 9px 8px; border-bottom: 0; }
   /* Loading steadiness: the decision box and the phone status keep their loaded height while prices arrive,
      so cards and buttons do not jump under a finger. */
   .decision[data-pending] { min-height: 90px; }
@@ -4823,6 +4828,23 @@
   let allFilter = "";
   let allProgress = null;
 
+  const watchLogoRequests = new Map();
+  function loadWatchLogo(sym, holder) {
+    if (!watchLogoRequests.has(sym)) {
+      const origin = /^https?:$/.test(location.protocol) || location.protocol === "blob:" ? location.origin : APP_ORIGIN;
+      watchLogoRequests.set(sym, fetch(`${origin}/api/public/ticker-logo?symbol=${encodeURIComponent(sym)}`)
+        .then((r) => r.ok ? r.json() : null).then((data) => data?.logo || null).catch(() => null));
+    }
+    watchLogoRequests.get(sym).then((url) => {
+      if (!url || !holder.isConnected) return;
+      try { const u = new URL(url); if (u.protocol !== "https:" || u.hostname !== "s.yimg.com") return; } catch { return; }
+      const img = document.createElement("img");
+      img.alt = ""; img.width = 24; img.height = 24; img.decoding = "async"; img.referrerPolicy = "no-referrer";
+      img.addEventListener("load", () => { if (holder.isConnected) holder.replaceChildren(img); });
+      img.src = url;
+    });
+  }
+
   function renderWatchlist() {
     const list = document.getElementById("watchList");
     list.replaceChildren();
@@ -4837,7 +4859,8 @@
       row.type = "button";
       row.className = "watch-row";
       row.setAttribute("aria-label", `Focus ${sym}`);
-      row.innerHTML = `<span class="w-sym">${sym}</span><span class="w-price" data-w="price">—</span>`;
+      row.innerHTML = `<span class="w-name"><span class="w-logo" aria-hidden="true">${sym.slice(0, 2)}</span><span class="w-sym">${sym}</span></span><span class="w-price" data-w="price">—</span>`;
+      loadWatchLogo(sym, row.querySelector(".w-logo"));
       row.addEventListener("click", () => setFocus(sym));
       const remove = document.createElement("button");
       remove.type = "button";
@@ -5114,7 +5137,12 @@
     for (const sym of SYMBOLS) {
       const t = state.tickers[sym];
       if (!t.dom) continue;
-      if (t.watch) t.watch.row.classList.toggle("active", sym === settings.focus);
+      if (t.watch) {
+        const selected = sym === settings.focus;
+        t.watch.row.classList.toggle("active", selected);
+        t.watch.row.parentElement.classList.toggle("active", selected);
+        t.watch.row.setAttribute("aria-pressed", String(selected));
+      }
     }
     allShown = ALL_PAGE; allPageIdx = 0;
     layoutAll();

@@ -62,3 +62,4 @@ use the editor.
 - Every page states the date its prices carry, read from price timestamps and counted per ticker (`src/lib/data-date.ts`; Focused `updateHeartbeat`). Why: the user verifies the data's day, not the clock's.
 - Page styling and scanner-card direction rules: `src/routes/AGENTS.md`.
 - Combined backgrounds use `combined_chart_prefs.background` with the same serialized profile-save queue as sizes/favorites; Standard is the fallback, never the old device color. Why: account choices follow refreshes and devices.
+

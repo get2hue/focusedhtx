@@ -22,6 +22,7 @@ import { Route as AuthenticatedReviewRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedSketchRouteImport } from './routes/_authenticated/sketch'
 import { Route as ApiPublicDayrangesRouteImport } from './routes/api/public/dayranges'
 import { Route as ApiPublicGappersRouteImport } from './routes/api/public/gappers'
+import { Route as ApiPublicTickerLogoRouteImport } from './routes/api/public/ticker-logo'
 import { Route as ApiPublicYahooRouteImport } from './routes/api/public/yahoo'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
@@ -88,6 +89,11 @@ const ApiPublicGappersRoute = ApiPublicGappersRouteImport.update({
   path: '/api/public/gappers',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicTickerLogoRoute = ApiPublicTickerLogoRouteImport.update({
+  id: '/api/public/ticker-logo',
+  path: '/api/public/ticker-logo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicYahooRoute = ApiPublicYahooRouteImport.update({
   id: '/api/public/yahoo',
   path: '/api/public/yahoo',
@@ -107,6 +113,7 @@ export interface FileRoutesByFullPath {
   '/sketch': typeof AuthenticatedSketchRoute
   '/api/public/dayranges': typeof ApiPublicDayrangesRoute
   '/api/public/gappers': typeof ApiPublicGappersRoute
+  '/api/public/ticker-logo': typeof ApiPublicTickerLogoRoute
   '/api/public/yahoo': typeof ApiPublicYahooRoute
 }
 export interface FileRoutesByTo {
@@ -122,6 +129,7 @@ export interface FileRoutesByTo {
   '/': typeof AuthenticatedIndexRoute
   '/api/public/dayranges': typeof ApiPublicDayrangesRoute
   '/api/public/gappers': typeof ApiPublicGappersRoute
+  '/api/public/ticker-logo': typeof ApiPublicTickerLogoRoute
   '/api/public/yahoo': typeof ApiPublicYahooRoute
 }
 export interface FileRoutesById {
@@ -139,6 +147,7 @@ export interface FileRoutesById {
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/api/public/dayranges': typeof ApiPublicDayrangesRoute
   '/api/public/gappers': typeof ApiPublicGappersRoute
+  '/api/public/ticker-logo': typeof ApiPublicTickerLogoRoute
   '/api/public/yahoo': typeof ApiPublicYahooRoute
 }
 export interface FileRouteTypes {
@@ -156,6 +165,7 @@ export interface FileRouteTypes {
     | '/sketch'
     | '/api/public/dayranges'
     | '/api/public/gappers'
+    | '/api/public/ticker-logo'
     | '/api/public/yahoo'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -171,6 +181,7 @@ export interface FileRouteTypes {
     | '/'
     | '/api/public/dayranges'
     | '/api/public/gappers'
+    | '/api/public/ticker-logo'
     | '/api/public/yahoo'
   id:
     | '__root__'
@@ -187,6 +198,7 @@ export interface FileRouteTypes {
     | '/_authenticated/'
     | '/api/public/dayranges'
     | '/api/public/gappers'
+    | '/api/public/ticker-logo'
     | '/api/public/yahoo'
   fileRoutesById: FileRoutesById
 }
@@ -195,6 +207,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   ApiPublicDayrangesRoute: typeof ApiPublicDayrangesRoute
   ApiPublicGappersRoute: typeof ApiPublicGappersRoute
+  ApiPublicTickerLogoRoute: typeof ApiPublicTickerLogoRoute
   ApiPublicYahooRoute: typeof ApiPublicYahooRoute
 }
 
@@ -291,6 +304,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicGappersRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/ticker-logo': {
+      id: '/api/public/ticker-logo'
+      path: '/api/public/ticker-logo'
+      fullPath: '/api/public/ticker-logo'
+      preLoaderRoute: typeof ApiPublicTickerLogoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/yahoo': {
       id: '/api/public/yahoo'
       path: '/api/public/yahoo'
@@ -333,6 +353,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   ApiPublicDayrangesRoute: ApiPublicDayrangesRoute,
   ApiPublicGappersRoute: ApiPublicGappersRoute,
+  ApiPublicTickerLogoRoute: ApiPublicTickerLogoRoute,
   ApiPublicYahooRoute: ApiPublicYahooRoute,
 }
 export const routeTree = rootRouteImport

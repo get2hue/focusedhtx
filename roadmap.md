@@ -368,3 +368,6 @@
 - [x] Focused T2: full-width phone charts; upright/inverse, wide and default verified at 320–700px and desktop at 1280px.
 - [x] Focus tab: ticker/price-only watchlist and Clear; empty persistence and add-again verified.
 - [x] Focus tab: multiple built-in/custom T2 comparisons remain visible after selection; removed tickers hide their comparisons; phone verified.
+
+## Current watchlist styling
+- [x] Focused: Yahoo ticker logos and selected-row outline; real SPY/UNH/FSLY logos, desktop, 320/402px phones, selection changes, removal and missing-logo fallback verified.
