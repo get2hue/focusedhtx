@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { FlipVertical2, Star, X } from "lucide-react";
+import { ChevronDown, ChevronUp, FlipVertical2, Star, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { crossStore, DRAW_COLORS, isDrawing, MAX_DRAWINGS, type Drawing, type DrawTool } from "@/lib/chart-cross";
 import { DEFAULT_CHART_BG, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TimeframePicker, type TimeframeFavoriteProps } from "@/components/trio/TimeframePicker";
 import { EMPTY_TIMEFRAME_FAVORITES, loadCombinedChartPrefs, saveCombinedChartPrefs, toggleTimeframeFavorite, type CombinedChartPrefs, type TimeframeFavorites } from "@/lib/combined-chart-prefs";
 import { LevelRings } from "@/components/trio/LevelRings";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ringSetup } from "@/lib/combined-setup-rings";
 import { TrioChart, type ChartLevel } from "@/components/trio/TrioChart";
 import { combinedMarketStatus } from "@/lib/combined-market-status";
@@ -82,6 +83,7 @@ function TrioPage() {
   const pendingBackground = useRef<ChartBgId | null>(null);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const [draft, setDraft] = useState("");
+  const [controlsOpen, setControlsOpen] = useState(true);
   const [notice, setNotice] = useState("");
   const [stamps, setStamps] = useState<Record<string, { t: number; at: number }>>({});
   const [ready, setReady] = useState(false);
@@ -253,8 +255,14 @@ function TrioPage() {
       <BriefNotice text={notice} />
 
       <main className="mx-auto grid max-w-[1900px] gap-3 px-2 py-2.5 sm:px-5 sm:py-4">
-        <section aria-label="Tickers" className="grid min-w-0 gap-2 rounded-lg border border-edge bg-card p-2.5 shadow-box sm:gap-2.5 sm:p-3">
+        <Collapsible asChild open={controlsOpen} onOpenChange={setControlsOpen}>
+        <section aria-label="Tickers" className="relative grid min-w-0 gap-2 rounded-lg border border-edge bg-card p-2.5 pr-12 shadow-box sm:gap-2.5 sm:p-3 sm:pr-12">
           <h1 className="sr-only">Combined: Focused, EllyD and Potter charts side by side</h1>
+          <CollapsibleTrigger aria-label={controlsOpen ? "Collapse ticker controls" : "Expand ticker controls"} title={controlsOpen ? "Collapse ticker controls" : "Expand ticker controls"} className="absolute right-1.5 top-1.5 grid size-9 place-items-center rounded-full bg-muted text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand sm:right-2 sm:top-2">
+            {controlsOpen ? <ChevronUp className="size-4" aria-hidden /> : <ChevronDown className="size-4" aria-hidden />}
+          </CollapsibleTrigger>
+          {!controlsOpen && <span className="py-1 text-[13px] font-semibold text-muted-foreground">Tickers &amp; charts</span>}
+          <CollapsibleContent forceMount className={controlsOpen ? "min-w-0" : "hidden"}>
           {/* The whole bar is one line: add, the watchlist (each shown ticker with its price and the three charts' leans), which charts, candle size. */}
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
             <form onSubmit={(e) => { e.preventDefault(); add(); }} role="search" className="flex min-w-0 flex-1 basis-full gap-1.5 sm:w-56 sm:flex-none">
@@ -286,7 +294,9 @@ function TrioPage() {
               {SHARED_SIZES.map((m) => <button key={m} type="button" aria-pressed={sizes.focused === m && sizes.elly === m && sizes.potter === m} onClick={() => changeSizes({ focused: m, elly: m, potter: m })} className={chip(sizes.focused === m && sizes.elly === m && sizes.potter === m)}>{m} min</button>)}
             </div>
           </div>
+          </CollapsibleContent>
         </section>
+        </Collapsible>
 
         {/* Phones: one chart at a time, switched here; the bar stays in reach while scrolling. */}
         <div role="tablist" aria-label="Chart" className="sticky top-0 z-10 -mx-2 grid grid-cols-3 gap-1 border-b border-edge bg-background px-2 py-1.5 md:hidden">
