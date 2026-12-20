@@ -371,3 +371,4 @@
 
 ## Current watchlist styling
 - [x] Focused: Yahoo ticker logos and selected-row outline; real SPY/UNH/FSLY logos, desktop, 320/402px phones, selection changes, removal and missing-logo fallback verified.
+- [ ] Focused: free, no-key fallback logo source after Yahoo; ticker initials remain last.
