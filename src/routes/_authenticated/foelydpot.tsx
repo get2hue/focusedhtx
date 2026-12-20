@@ -261,7 +261,15 @@ function TrioPage() {
           <CollapsibleTrigger aria-label={controlsOpen ? "Collapse ticker controls" : "Expand ticker controls"} title={controlsOpen ? "Collapse ticker controls" : "Expand ticker controls"} className="absolute right-1.5 top-1.5 grid size-9 place-items-center rounded-full bg-muted text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand sm:right-2 sm:top-2">
             {controlsOpen ? <ChevronUp className="size-4" aria-hidden /> : <ChevronDown className="size-4" aria-hidden />}
           </CollapsibleTrigger>
-          {!controlsOpen && <span className="py-1 text-[13px] font-semibold text-muted-foreground">Tickers &amp; charts</span>}
+          {!controlsOpen && <ul aria-label="Selected tickers" className="flex min-w-0 max-w-full items-center gap-1.5 overflow-x-auto py-0.5">
+            {chips.filter((s) => picked.includes(s)).slice(0, 3).map((s) => {
+              const r = reads[s];
+              return <li key={s} className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] border-brand bg-background px-2 py-[3px] text-[13.5px] font-bold tabular-nums">
+                <span>{s}</span>
+                {r && <><span>{money(r.price)}</span>{change(r.pct)}<span className="hidden sm:inline-flex"><BreakBars price={r.price} levels={r.levels} small /></span></>}
+              </li>;
+            })}
+          </ul>}
           <CollapsibleContent forceMount className={controlsOpen ? "min-w-0" : "hidden"}>
           {/* The whole bar is one line: add, the watchlist (each shown ticker with its price and the three charts' leans), which charts, candle size. */}
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
