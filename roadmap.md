@@ -1,5 +1,9 @@
 # Roadmap
 
+- [x] Potter: put ticker, status, direction, setup and timeframe on one line; equal-size aligned header pills on every setup card, checked on phones and desktop.
+- [x] Potter: replace lengthy setup prose with a quick action and essential entry, exit and target prices; keep explanations and alternate plan folded.
+- [x] Potter: shorten the lower active/flip instructions and expanded rules into compact price rows.
+
 - [x] Matty: add all available timeframe choices before All setups, All by default; selecting one deselects the other; verify counts and combined filters.
 
 - [x] Matty: consolidate card copy into trade essentials, fold explanations and enlarge charts; verify both themes and phone.

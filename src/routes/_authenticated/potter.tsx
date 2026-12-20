@@ -474,33 +474,29 @@ function SignalCard({ s, dark, bg, onBg, colour = false }: { s: Signal; dark: bo
   const tone = long ? "text-long" : "text-short";
   const statusClass = s.status === "TRIGGERED" ? (long ? "bg-long text-background" : "bg-short text-background") : s.status === "READY" ? "bg-ready text-background" : "bg-muted text-muted-foreground";
   const stats: [string, string][] = [
-    [s.status === "TRIGGERED" ? "Entry (1H close)" : "Trigger", price(s.trigger)],
-    ["Stop (close back)", price(s.stop)],
-    ["TP1 · imbalance", s.targets[0] ? price(s.targets[0].price) : "—"],
-    ["Final TP", s.targets[1] ? price(s.targets[1].price) : "—"],
-    ["Runner", s.targets[2] ? price(s.targets[2].price) : "—"],
-    ["% to trigger", s.status === "TRIGGERED" ? "in" : `${(Math.abs(s.live - s.trigger) / s.trigger * 100).toFixed(1)}%`],
+    [s.status === "TRIGGERED" ? "Entry" : "Trigger", price(s.trigger)],
+    ["Exit level", price(s.stop)],
+    ["Target 1", s.targets[0] ? price(s.targets[0].price) : "—"],
+    ["Final", s.targets[1] ? price(s.targets[1].price) : "—"],
   ];
   const calls = (isLong: boolean) => (isLong ? "Calls" : "Puts");
   const flipLong = s.flip.dir === "Long";
-  // Both plans as steps: trigger, entry on the confirming close, part off at the midpoint, the rest to the end, out on a close back.
-  const plans = [
-    { active: true, isLong: long, text: `${s.status === "TRIGGERED" ? "In on the" : "Enter on a"} 1H close ${long ? "above" : "below"} ${price(s.status === "TRIGGERED" ? s.stop : s.trigger)} → trim at ${s.targets[0] ? price(s.targets[0].price) : "—"} → rest to ${s.targets[1] ? price(s.targets[1].price) : "—"} → out on a 1H close back ${long ? "under" : "over"} ${price(s.stop)}` },
-    { active: false, isLong: flipLong, text: `1H close ${flipLong ? "above" : "below"} ${price(s.flip.trigger)} → trim at ${s.flip.t1 == null ? "—" : price(s.flip.t1)} → rest to ${s.flip.final == null ? "—" : price(s.flip.final)} → out on a 1H close back ${flipLong ? "under" : "over"} ${price(s.flip.trigger)}` },
-  ];
+  const lastSession = s.bars.at(-1)?.t;
+  const historical = lastSession != null && etDayOf(lastSession) !== etDayOf(Date.now() / 1000);
   return (
     <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className={`flex min-w-0 flex-col gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4 border-l-[5px] ${long ? "border-l-long" : "border-l-short"} ${colour ? `border-t-[5px] ${TF_EDGE[s.tf] ?? ""}` : ""}`}>
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5">
-        <h3 className="truncate text-xl font-bold">{s.ticker}</h3>
-        <span data-testid="setup-timeframe" title={`${TF_NAME[s.tf]}${s.triggerTf !== s.tf ? ` (${s.status === "TRIGGERED" ? `fired on ${TF_NAME[s.triggerTf]}` : `${TF_NAME[s.triggerTf]} close needed`})` : ""}`} className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[15px] font-extrabold leading-tight ${colour ? `text-white ${TF_TONE[s.tf] ?? "bg-foreground"}` : "bg-foreground text-background"}`}>{TF_NAME[s.tf]}</span>
-        <div className="col-span-2 flex min-w-0 flex-wrap items-center gap-2">
-        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${statusClass}`}>{STATUS_WORD[s.status]}</span>
-        <SideTag long={long} word={calls(long)} />
-        <span className={`text-[15px] font-bold ${tone}`}>{s.setup}</span>
-        </div>
+      <div data-testid="setup-heading" className="grid min-w-0 grid-cols-[auto_auto_auto_minmax(0,1fr)_auto] items-center gap-1 sm:gap-2">
+        <h3 title={s.ticker} className="max-w-16 truncate text-[17px] font-bold sm:max-w-24 sm:text-xl">{s.ticker}</h3>
+        <span data-testid="setup-status" className={`inline-flex h-7 w-14 items-center justify-center rounded-full text-[11px] font-extrabold uppercase leading-none sm:w-16 sm:text-[12px] ${statusClass}`}>{STATUS_WORD[s.status]}</span>
+        <span data-testid="setup-side" data-side={long ? "long" : "short"} className={`inline-flex h-7 w-14 items-center justify-center gap-1 rounded-full text-[11px] font-extrabold uppercase leading-none text-background sm:w-16 sm:text-[12px] ${long ? "bg-long" : "bg-short"}`}><span aria-hidden>{long ? "▲" : "▼"}</span>{calls(long)}</span>
+        <span title={s.setup} className={`min-w-0 truncate text-[12px] font-bold sm:text-[15px] ${tone}`}>{s.setup}</span>
+        <span data-testid="setup-timeframe" title={`${TF_NAME[s.tf]}${s.triggerTf !== s.tf ? ` (${s.status === "TRIGGERED" ? `fired on ${TF_NAME[s.triggerTf]}` : `${TF_NAME[s.triggerTf]} close needed`})` : ""}`} className={`inline-flex h-7 w-14 items-center justify-center whitespace-nowrap rounded-full text-[11px] font-extrabold leading-none sm:w-16 sm:text-[12px] ${colour ? `text-white ${TF_TONE[s.tf] ?? "bg-foreground"}` : "bg-foreground text-background"}`}>{TF_NAME[s.tf]}</span>
       </div>
-      <p className="text-[14.5px]">{s.reason}</p>
-      <dl className="grid grid-cols-3 gap-x-3 gap-y-2 sm:grid-cols-6">
+      <div data-testid="setup-action" className="rounded-md bg-muted px-2.5 py-2">
+        <p className={`text-[15px] font-extrabold ${tone}`}>{historical ? "Last session · " : ""}{s.status === "TRIGGERED" ? `${calls(long)} confirmed` : s.status === "READY" ? "Wait for the 1H close" : `Watch ${price(s.trigger)}`}</p>
+        <p className="text-[12.5px] font-semibold text-muted-foreground">{s.status === "TRIGGERED" ? `Exit on a 1H close ${long ? "below" : "above"} ${price(s.stop)}` : `${calls(long)} only after a 1H close ${long ? "above" : "below"} ${price(s.trigger)}`}</p>
+      </div>
+      <dl className="grid grid-cols-4 gap-x-2 gap-y-2">
         {stats.map(([label, value]) => (
           <div key={label}>
             <dt className="text-[11.5px] font-semibold text-muted-foreground">{label}</dt>
@@ -508,36 +504,29 @@ function SignalCard({ s, dark, bg, onBg, colour = false }: { s: Signal; dark: bo
           </div>
         ))}
       </dl>
-      {s.flags.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {s.flags.map((f) => <span key={f} className="rounded-full bg-muted px-2 py-0.5 text-[12px] font-semibold">{f}</span>)}
-        </div>
-      )}
       {s.bars.length > 1 && <div className="mt-auto min-w-0"><BoxChart s={s} dark={dark} bg={bg} onBg={onBg} /></div>}
-      <ul className="grid gap-1 text-[13px]" aria-label="Plans of action">
-        {plans.map((pl) => (
-          <li key={pl.active ? "active" : "flip"} className={`grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-2 rounded-md px-2 py-1 ${pl.active ? "bg-muted font-semibold" : "text-muted-foreground"}`}>
-            <span className={`text-[11px] font-extrabold uppercase tracking-wide ${pl.isLong ? "text-long" : "text-short"}`}>{pl.active ? "Active" : "Flip"} · {pl.isLong ? "▲" : "▼"} {calls(pl.isLong)}</span>
-            <span className="tabular-nums">{pl.text}</span>
-          </li>
-        ))}
-      </ul>
       <details className="text-[13.5px]">
-        <summary className="cursor-pointer font-semibold text-muted-foreground">Box, stop, targets and contracts</summary>
-        <p className="mt-2 text-[13px] text-muted-foreground">
-        Box: call level (top) <strong className="text-foreground">{price(s.top)}</strong> · cost basis <strong className="text-foreground">{price(s.cb)}</strong> · put level (floor) <strong className="text-foreground">{price(s.floor)}</strong> · bounces {s.topTouches} top / {s.floorTouches} floor · {s.quality === "CLEAN" ? "clean" : "dirty"}
-        {s.box.impulse && <> · impulse into it <strong className="text-foreground">{price(s.box.impulse.from)} → {price(s.box.impulse.to)}</strong> in {s.box.impulse.toI - s.box.impulse.fromI + 1} candle{s.box.impulse.toI === s.box.impulse.fromI ? "" : "s"}</>}
-      </p>
-        <ul className="mt-2 grid gap-1.5">
-          <li>{s.stopText}</li>
-          {s.targets.map((t, i) => <li key={i}>Target {i + 1}: <strong>{price(t.price)}</strong> — {t.label}</li>)}
-          <li>Empty space above: {s.spaceAbove}</li>
-          <li>Empty space below: {s.spaceBelow}</li>
-          {s.strike && <li>Strike: <strong>{s.strike}</strong></li>}
-          {s.expiry && <li>Expiry (not specified in the playbook; this page's estimate): <strong>{s.expiry}</strong></li>}
-          {s.hedge && <li>{s.hedge}</li>}
-          {!s.strike && <li>Options plan appears once the signal triggers.</li>}
-        </ul>
+        <summary className="cursor-pointer font-semibold text-muted-foreground">Why this setup · rules &amp; flip plan</summary>
+        <p className="my-2 text-[13px]">{s.reason}</p>
+        {s.flags.length > 0 && <div className="mb-2 flex flex-wrap gap-1.5">{s.flags.map((f) => <span key={f} className="rounded-full bg-muted px-2 py-0.5 text-[12px] font-semibold">{f}</span>)}</div>}
+        <div className="grid gap-2 text-[13px]">
+          <p className="font-semibold">After Target 1: trim 60% · runner stop to entry.</p>
+          <div className="rounded-md bg-muted p-2">
+            <strong className={flipLong ? "text-long" : "text-short"}>Flip · {calls(flipLong)}</strong>
+            <p>Only on a 1H close {flipLong ? "above" : "below"} <strong>{price(s.flip.trigger)}</strong></p>
+            <p className="tabular-nums">T1 {s.flip.t1 == null ? "—" : price(s.flip.t1)} · Final {s.flip.final == null ? "—" : price(s.flip.final)} · Exit {price(s.flip.trigger)}</p>
+          </div>
+          <details>
+            <summary className="cursor-pointer font-semibold text-muted-foreground">Box &amp; contract details</summary>
+            <p className="mt-2">Top {price(s.top)} · Middle {price(s.cb)} · Floor {price(s.floor)} · {s.topTouches}/{s.floorTouches} bounces</p>
+            <p className="mt-1">{s.stopText}</p>
+            {s.targets.map((t, i) => <p key={i}>Target {i + 1}: {price(t.price)} · {t.label}</p>)}
+            <p>Space above: {s.spaceAbove} · Below: {s.spaceBelow}</p>
+            {s.strike && <p>Strike: {s.strike}</p>}
+            {s.expiry && <p>Expiry (page estimate, not a strategy rule): {s.expiry}</p>}
+            {s.hedge && <p>{s.hedge}</p>}
+          </details>
+        </div>
       </details>
     </article>
   );
