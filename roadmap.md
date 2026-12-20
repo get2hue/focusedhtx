@@ -363,3 +363,8 @@
 ## Current Focused follow and data check
 - [x] Ease binocular zoom on 2/3 and 5-minute charts, including inverse; wider views, reset and phone controls browser-checked.
 - [x] Start Focused on 30-second fresh pulls; all available closed candles compared, older/missing-candle tests passed; scheduled browser pull matched 896 candles. Market-hours movement remains unobserved because the market is closed.
+
+## Current phone and watchlist cleanup
+- [x] Focused T2: full-width phone charts; upright/inverse, wide and default verified at 320–700px and desktop at 1280px.
+- [x] Focus tab: ticker/price-only watchlist and Clear; empty persistence and add-again verified.
+- [x] Focus tab: multiple built-in/custom T2 comparisons remain visible after selection; removed tickers hide their comparisons; phone verified.

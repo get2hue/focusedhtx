@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 const html = readFileSync("dashboard/team2trading-dashboard.html", "utf8");
 const source = html.split("/*T2_SCOPE_START*/")[1]?.split("/*T2_SCOPE_END*/")[0];
 if (!source) throw new Error("Focused T2 scope missing");
-const { t2Allowed, t2Timeframes, t2InverseDefault, t2ResetVisible, t2FastChoices, t2FastOf, t2WideDefault, t2SlotShown } = new Function(`${source}; return { t2Allowed, t2Timeframes, t2InverseDefault, t2ResetVisible, t2FastChoices, t2FastOf, t2WideDefault, t2SlotShown };`)() as {
+const { t2Allowed, t2ComparisonVisible, t2Timeframes, t2InverseDefault, t2ResetVisible, t2FastChoices, t2FastOf, t2WideDefault, t2SlotShown } = new Function(`${source}; return { t2Allowed, t2ComparisonVisible, t2Timeframes, t2InverseDefault, t2ResetVisible, t2FastChoices, t2FastOf, t2WideDefault, t2SlotShown };`)() as {
+  t2ComparisonVisible: (view: string, symbols: string[], sym: string) => boolean;
   t2FastChoices: () => string[];
   t2FastOf: (saved: unknown) => string;
   t2WideDefault: () => boolean;
@@ -15,6 +16,12 @@ const { t2Allowed, t2Timeframes, t2InverseDefault, t2ResetVisible, t2FastChoices
   t2ResetVisible: (zoomOn: boolean) => boolean;
 };
 describe("Focused T2 comparison", () => {
+  it("keeps every added Focus ticker's comparison visible, not just the selected ticker", () => {
+    for (const sym of ["SPY", "QQQ", "AMD"]) expect(t2ComparisonVisible("focus", ["SPY", "QQQ", "AMD"], sym)).toBe(true);
+    expect(t2ComparisonVisible("focus", ["SPY"], "AMD")).toBe(false);
+    expect(t2ComparisonVisible("focus", [], "SPY")).toBe(false);
+    expect(t2ComparisonVisible("all", ["AMD"], "AMD")).toBe(false);
+  });
   it("is available only in Focus and 3", () => {
     expect(t2Allowed("focus")).toBe(true);
     expect(t2Allowed("grid")).toBe(true);

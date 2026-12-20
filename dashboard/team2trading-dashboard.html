@@ -907,7 +907,16 @@
   [data-level-light] { padding: 1px 3px; border-radius: 4px; }
   [data-level-light][data-lit="true"] { font-weight: 800; color: var(--up-strong); background: var(--up-bg); }
   [data-level-light$="L"][data-lit="true"] { color: var(--down-strong); background: var(--down-bg); }
-  @media (max-width: 700px) { .t2-grid { grid-template-columns: 460px 330px; overflow-x: auto; padding-bottom: 8px; } .t2-card .chart-box { height: 420px !important; } .t2-comparison[data-wide="true"] .t2-grid { grid-template-columns: repeat(2, 330px); } .t2-comparison[data-wide="true"] .t2-card:first-child .chart-box { height: 460px !important; } }
+  @media (max-width: 700px) {
+    /* Fit every upright/inverse chart to the phone; never crop the scale in a sideways grid. */
+    .t2-grid, .t2-comparison[data-wide="true"] .t2-grid { grid-template-columns: minmax(0, 1fr); }
+    .t2-card { padding: 8px; }
+    .t2-card .chart-box { width: 100%; min-width: 0; height: 420px !important; }
+    .t2-comparison[data-wide="true"] .t2-card:first-child .chart-box { height: 460px !important; }
+    .t2-heading h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .t2-legend { line-height: 1.6; overflow-wrap: anywhere; }
+    .t2-controls .zoom-btn { min-height: 32px; }
+  }
 </style>
 </head>
 <body>
@@ -1065,7 +1074,7 @@
     <section class="charts-grid" id="chartsGrid" aria-label="Tickers"></section>
 
     <aside class="watch" aria-label="Watchlist">
-      <div class="side-title"><span>Watchlist</span></div>
+      <div class="side-title"><span>Watchlist</span><button type="button" id="clearWatchlistBtn" class="chip-btn" aria-label="Clear watchlist">Clear</button></div>
       <form id="watchAddForm" class="watch-add">
         <input id="watchTickerInput" aria-label="Ticker to add to watchlist" placeholder="Add ticker" autocomplete="off" maxlength="15" required />
         <button type="submit" class="chip-btn" aria-label="Add ticker to watchlist" title="Add ticker">+</button>
@@ -3958,6 +3967,7 @@
 
   /*T2_SCOPE_START*/
   function t2Allowed(view) { return view === "focus" || view === "grid"; }
+  function t2ComparisonVisible(view, symbols, sym) { return t2Allowed(view) && symbols.includes(sym); }
   function t2Timeframes() { return ["2m", "5m", "15m"]; }
   function t2InverseDefault() { return false; }
   function t2ResetVisible(zoomOn) { return Boolean(zoomOn); }
@@ -4008,7 +4018,7 @@
     const allowed = t2Allowed(settings.view), shown = new Set(viewSymbols());
     for (const t of Object.values(state.tickers)) if (t.dom) t.dom.t2Btn.hidden = !allowed;
     for (const [sym, row] of t2Rows) {
-      row.section.hidden = !allowed || !shown.has(sym) || (settings.view === "focus" && settings.focus !== sym);
+      row.section.hidden = !t2ComparisonVisible(settings.view, [...shown], sym);
       if (!row.section.hidden) redrawT2(sym);
     }
     const active = Array.from(t2Rows.values()).some(row => !row.section.hidden);
@@ -4664,10 +4674,6 @@
     t.decision = dec;
     if (t.watch) {
       t.watch.price.textContent = `$${fmtPrice(dispPrice)}`;
-      t.watch.chg.textContent = chgText;
-      t.watch.chg.className = `w-chg ${isUp ? "up" : "down"}`;
-      t.watch.chip.textContent = dec.chip;
-      t.watch.chip.className = `chip ${dec.chipTone}`;
     }
     // Cards that are not on screen are filled in when they are shown.
     if (!d || d.panel.classList.contains("off") || (isBigView() && !t.visible)) {
@@ -4817,6 +4823,7 @@
   function renderWatchlist() {
     const list = document.getElementById("watchList");
     list.replaceChildren();
+    document.getElementById("clearWatchlistBtn").disabled = settings.watchlist.length === 0;
     for (const t of Object.values(state.tickers)) t.watch = null;
     for (const sym of settings.watchlist) {
       ensureTicker(sym);
@@ -4827,7 +4834,7 @@
       row.type = "button";
       row.className = "watch-row";
       row.setAttribute("aria-label", `Focus ${sym}`);
-      row.innerHTML = `<span class="w-sym">${sym}</span><span class="w-price" data-w="price">—</span><span class="chip" data-w="chip">Loading</span><span class="w-chg" data-w="chg"></span>`;
+      row.innerHTML = `<span class="w-sym">${sym}</span><span class="w-price" data-w="price">—</span>`;
       row.addEventListener("click", () => setFocus(sym));
       const remove = document.createElement("button");
       remove.type = "button";
@@ -4842,7 +4849,7 @@
         renderWatchlist(); applyView();
       });
       item.append(row, remove); list.append(item);
-      state.tickers[sym].watch = { row, price: row.querySelector('[data-w="price"]'), chip: row.querySelector('[data-w="chip"]'), chg: row.querySelector('[data-w="chg"]') };
+      state.tickers[sym].watch = { row, price: row.querySelector('[data-w="price"]') };
       if (state.tickers[sym].analysis) redrawPanel(sym);
     }
   }
@@ -5812,6 +5819,13 @@
       go();
     });
     window.addEventListener("pageshow", () => { pageSelect.value = "focused"; });
+    document.getElementById("clearWatchlistBtn").addEventListener("click", () => {
+      settings.watchlist = [];
+      settings.focus = "";
+      saveJsonStorage(STORAGE_KEYS.settings, settings);
+      document.getElementById("watchAddMessage").textContent = "Watchlist cleared.";
+      renderWatchlist(); applyView();
+    });
     document.getElementById("watchAddForm").addEventListener("submit", (event) => {
       event.preventDefault();
       const input = document.getElementById("watchTickerInput");
