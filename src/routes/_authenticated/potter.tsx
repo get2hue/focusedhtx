@@ -334,7 +334,7 @@ function PotterPage() {
             <div key={name} role="region" aria-label={`${name} setups`} className="grid gap-3">
               <h3 className={`flex items-baseline gap-2 text-[15px] font-bold ${name === "Long" ? "text-long" : "text-short"}`}>{name === "Long" ? "▲ Long" : "▼ Short"} <span className="text-[13px] font-semibold text-muted-foreground">{list.length} {stateWord.toLowerCase()}, {status !== "TRIGGERED" ? "closest to the line first" : "best first"}</span></h3>
               {list.length === 0 && !progress && <p className="rounded-lg border border-edge bg-card p-4 text-[14px] text-muted-foreground shadow-box">No {name.toLowerCase()} setups {stateWord.toLowerCase()} on {scopeWord} right now.</p>}
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid items-start gap-4 md:grid-cols-2">
                 {list.slice(0, cardLimit).map((x) => <MemoSignalCard key={`${x.ticker}-${x.tf}`} s={x} dark={dark} bg={chartBg} onBg={changeChartBg} colour={tfsOn.length !== 1} />)}
               </div>
             </div>

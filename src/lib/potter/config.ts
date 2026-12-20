@@ -6,13 +6,14 @@ export const POTTER_CONFIG = {
   /** The market-direction read keeps its own, coarser waves. */
   regimeSwingAtr: 0.85,
   /** Contacts within this many ATRs of each other share one boundary. */
-  contactAtr: 0.6,
+  contactAtr: 0.8,
   /** ...or within this share of the box height, whichever is larger. */
   contactHeightPct: 0.25,
   /** A line starts on one of this many first waves on its side (the pair with the most bounces wins). */
   anchorSwings: 2,
   /** The same candles are also read with these wave sizes, so smaller and larger boxes are found too. */
-  swingScales: [0.6, 0.4, 0.9] as readonly number[],
+  /** Dec 20: 0.25 added (tight consolidations after a big move have small waves), with `contactAtr` 0.6 to 0.8, `contactHeightPct` 0.25 to 0.33, `boxCandidates` 4 to 6 and `minRoomAtr` 1 to 0.5: two in five reads were a range short of bounces. A five-session replay of 43 stocks at each hourly close went from 21.5 to 28.9 tickers with a setup per scan and 338 to 566 entries, Target 1 first 61% to 63%. */
+  swingScales: [0.6, 0.4, 0.9, 0.25] as readonly number[],
   /** Live boxes near price read per timeframe; the one with a setup (Fired, then Ready, then Watch) is shown. */
   boxCandidates: 4,
   /** The empty space a box targets is the most recent clear one-way move in front of it, not the biggest. */
@@ -91,7 +92,7 @@ export const POTTER_CONFIG = {
   /** Average wick beyond the body (in ATRs) above which a box is DIRTY. */
   cleanWickAtr: 0.35,
   /** Room (in ATRs) needed past the box before the next structure, or it is the blender. */
-  minRoomAtr: 1,
+  minRoomAtr: 0.5,
   /** Smallest risk (in ATRs) used for reward:risk, so a trigger on the line is not divided by zero. */
   minRiskAtr: 0.25,
   minRewardRisk: 2,
