@@ -1,7 +1,7 @@
 // Header pieces shared by the app's own pages (Calculator, Potter): the page dropdown, the
 // light/dark bulb and the back-to-top arrow.
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowUp, ChevronDown, Lightbulb, LightbulbOff, Menu, X } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronUp, Lightbulb, LightbulbOff, Menu } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 
 /** The Focused dashboard's saved settings; its `theme` is shared so every page switches together. */
@@ -75,7 +75,7 @@ export function PageMenu({ children }: { children: ReactNode }) {
   return (
     <>
       <button type="button" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="page-menu" onClick={() => setOpen(!open)} className="ml-auto grid size-9 place-items-center rounded-full border border-pill bg-card shadow-box sm:hidden">
-        {open ? <X className="size-4" aria-hidden /> : <Menu className="size-4" aria-hidden />}
+        {open ? <ChevronUp className="size-4" aria-hidden /> : <Menu className="size-4" aria-hidden />}
       </button>
       <div id="page-menu" className={`${open ? "flex" : "hidden"} basis-full flex-wrap items-center gap-2 sm:ml-auto sm:flex sm:basis-auto sm:justify-end`}>{children}</div>
     </>

@@ -761,6 +761,9 @@
   .topbar-btns .btn { border: 1px solid var(--pill-border); }
   #allZonesBtn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
   .menu-btn { display: none; }
+  .menu-btn .menu-up { display: none; }
+  .menu-btn[aria-expanded="true"] .menu-bars { display: none; }
+  .menu-btn[aria-expanded="true"] .menu-up { display: inline; }
   /* Empty seats for the page's counter ring: beside the status on desktop, in the button row on phones and tablets. */
   .hb-slot { flex: none; width: 30px; height: 30px; }
   /* The counter ring is the only moving mark; the slim desktop bar keeps the day and the refresh time, more only while something is being fixed. */
@@ -972,7 +975,7 @@
     <div class="topbar-btns">
       <span class="hb-slot hb-slot-small" data-heartbeat-slot aria-hidden="true"></span>
       <button type="button" id="allZonesBtn" class="btn icon-btn" aria-label="Zones on all Focused charts" aria-pressed="true" title="Hide zones on all Focused charts"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/><rect x="3" y="14" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/></svg></button>
-      <button type="button" id="menuBtn" class="btn icon-btn menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="topTools connStatus topActions"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <button type="button" id="menuBtn" class="btn icon-btn menu-btn" aria-label="Menu" aria-expanded="false" aria-controls="topTools connStatus topActions"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="menu-bars" d="M4 7h16M4 12h16M4 17h16"/><path class="menu-up" d="m6 14 6-6 6 6"/></svg></button>
       <button type="button" id="topFoldBtn" class="btn icon-btn fold-btn" aria-label="Fold the top bar" aria-expanded="true" title="Fold the top bar"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
     </div>
     <span class="hb-slot hb-slot-wide" data-heartbeat-slot aria-hidden="true"></span>
