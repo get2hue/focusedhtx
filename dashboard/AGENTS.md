@@ -40,4 +40,4 @@
 - Candle bodies take 0.56 of their slot, at most 18px (`bodyWidth`); folded-card chart height is 320px, open 294px. Why: the user found the candles fat and the chart short.
 - Timeframe tabs read `15` / `5` / `2` (full name in `aria-label`); the sort row's count line is short (`SORT_TEXT`), one line, with `#toolsFoldBtn` at the far right and the tools on the line below at ≤899px. Why: the user's wording and layout fix.
 
-- Focus watchlist logos use `/api/public/ticker-logo`, extracting only the requested symbol from bounded Yahoo quote pages and accepting HTTPS `s.yimg.com` images; the dashboard deduplicates requests separately from prices. Why: real Yahoo logos without arbitrary-host fetching or slower price refreshes.
+- Focus watchlist logos use `/api/public/ticker-logo`, extracting only the requested symbol from bounded Yahoo quote pages and accepting HTTPS `s.yimg.com` images; the dashboard deduplicates requests separately from prices, then tries free Financial Modeling Prep and Parqet images before keeping initials. Why: real logos without arbitrary-host server fetching, a paid connection or slower price refreshes.

@@ -372,4 +372,4 @@
 ## Current watchlist styling
 - [x] Focused: Yahoo ticker logos and selected-row outline; real SPY/UNH/FSLY logos, desktop, 320/402px phones, selection changes, removal and missing-logo fallback verified.
 - [x] Focused: free, no-key backup logo sources after Yahoo; ticker initials remain last (browser-checked).
-- [ ] All pages: speed and mobile pass. Measure real visitor load times, fix the slowest pages, check every page at phone width.
+- [x] All pages: measured visitor speed; cache Focused repeat-visit HTML behind the unchanged access gate; stop unopened-scanner preloads on touch devices; fix EllyD chart/mover overflow and shared chart minimum width; all nine pages and expanded menus checked at 320/402px as a test account, 617 tests passed. Visitor speed after publishing and market-hours scanning were not observed.
