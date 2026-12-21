@@ -54,6 +54,8 @@ export const POTTER_CONFIG = {
   spanFromImpulse: true as boolean,
   /** ...and ending within this many candles before the first bounce. */
   impulseLookback: 20,
+  /** Dec 21 (the user's SPY 30m box): each timeframe's box is the whole consolidation after the clear move (`latestConsolidation`), wall on the edge of the untouched space, far wall on the outermost body since; boxes found inside it are dropped. Off: only the bounce walk picks the box. */
+  wholeConsolidation: true as boolean,
   /** `latestConsolidation`: the newest clear move is looked for within this many candles of the newest one... */
   latestLookback: 60,
   /** ...and at most this many moves back when the newest has no consolidation after it yet. */
