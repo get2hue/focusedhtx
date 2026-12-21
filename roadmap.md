@@ -383,5 +383,7 @@
 - [x] Widen tight-consolidation search without dropping impulse, two bounces, untouched space or 1H confirmation; 95 tests passed, five-session/43-stock replay. Live market-hours outcome not observed.
 
 ## ETF Potter section
-- [ ] Scan SPY/QQQ/IWM on the nine requested timeframes separately from stocks.
-- [ ] Show leading setups and a compact timeframe grid; verify engine and phone/desktop views.
+- [x] Scan SPY/QQQ/IWM on the nine requested timeframes separately from stocks.
+- [x] Show leading setups and a compact timeframe grid; verify engine and phone/desktop views.
+- [x] Combine setup readiness with strongest movement in the setup direction for ETF leaders.
+- [x] Name the control ETF and show every qualifying ETF setup below when clicked.

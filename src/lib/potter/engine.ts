@@ -53,7 +53,7 @@ function bucket(t: number, tf: Tf): { key: number; end: number } {
     return { key: day, end: day * 86400 + 20 * 3600 - off }; // after-hours ends 20:00 ET
   }
   const sec = TF_SEC[tf];
-  if (sec >= 3600) {
+  if (sec >= 3600 || tf === "45m") {
     const k = Math.floor(local / sec);
     return { key: k, end: (k + 1) * sec - off };
   }
