@@ -12,7 +12,7 @@ export const POTTER_CONFIG = {
   /** A line starts on one of this many first waves on its side (the pair with the most bounces wins). */
   anchorSwings: 2,
   /** The same candles are also read with these wave sizes, so smaller and larger boxes are found too. */
-  /** Dec 20: 0.25 added (tight consolidations after a big move have small waves), with `contactAtr` 0.6 to 0.8, `contactHeightPct` 0.25 to 0.33, `boxCandidates` 4 to 6 and `minRoomAtr` 1 to 0.5: two in five reads were a range short of bounces. A five-session replay of 43 stocks at each hourly close went from 21.5 to 28.9 tickers with a setup per scan and 338 to 566 entries, Target 1 first 61% to 63%. */
+  /** Dec 20: catch tighter post-impulse consolidations with an extra 0.25 wave scale and `contactAtr` 0.8; `minRoomAtr` 0.5 allows nearer real targets. Five-session replay, 43 stocks: 21.5 to 28.5 tickers with setups per scan; 338 to 550 entries. Replay outcomes are not a win-rate claim. */
   swingScales: [0.6, 0.4, 0.9, 0.25] as readonly number[],
   /** Live boxes near price read per timeframe; the one with a setup (Fired, then Ready, then Watch) is shown. */
   boxCandidates: 4,

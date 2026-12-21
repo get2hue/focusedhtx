@@ -20,10 +20,27 @@ function walk(points: number[]): TfBar[] {
 const BOX = [80, 110, 100, 110, 100, 110, 100];
 const read = (points: number[]) => { const bars = walk(points); return analyzeTf("TEST", "1H", bars, bars[bars.length - 1]!.c); };
 // The entries the Dec 16 playbook switched off (cost basis crosses, wick entries, breaks away from the empty space) stay in the engine behind these switches.
-const LEGACY = { ...POTTER_CONFIG, wallEntriesOnly: false, intoSpaceOnly: false, earlyEntries: true };
+// Freeze the pre-Dec-20 search settings for fixtures testing the older entry and option rules.
+const LEGACY = { ...POTTER_CONFIG, swingScales: [0.6, 0.4, 0.9], contactAtr: 0.6, minRoomAtr: 1, wallEntriesOnly: false, intoSpaceOnly: false, earlyEntries: true };
 const readOld = (points: number[]) => { const bars = walk(points); return analyzeTf("TEST", "1H", bars, bars[bars.length - 1]!.c, LEGACY); };
 
 describe("PotterBox scanner", () => {
+  it("finds a tight consolidation after a big impulse without dropping the bounce or space rules", () => {
+    const closes = [150, 140, 130, 120, 110, 100, 102, 100, 102, 100, 102, 100];
+    const bars: TfBar[] = closes.map((c, i) => {
+      const o = closes[i - 1] ?? 160;
+      return { t: i * 3600, end: (i + 1) * 3600, o, c, h: Math.max(o, c) + 0.05, l: Math.min(o, c) - 0.05 };
+    });
+    expect(findStructures(bars, LEGACY).some((x) => x.kind === "BOX")).toBe(false);
+    const box = findStructures(bars).find((x) => x.kind === "BOX");
+    expect(box).toBeDefined();
+    expect(box!.topTouches).toBeGreaterThanOrEqual(2);
+    expect(box!.floorTouches).toBeGreaterThanOrEqual(2);
+    expect(box!.impulse?.dir).toBe(-1);
+    expect(box!.impulse!.atrs).toBeGreaterThanOrEqual(POTTER_CONFIG.setupImpulseAtr);
+    expect(box!.impulse!.filled).toBeLessThanOrEqual(POTTER_CONFIG.spaceFilledPct);
+  });
+
   it("detects a valid box with cost basis at the exact midpoint", () => {
     const box = findStructures(walk(BOX)).find((s) => s.kind === "BOX");
     expect(box).toBeDefined();

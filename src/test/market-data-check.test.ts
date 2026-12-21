@@ -1,9 +1,12 @@
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { auditYahooCandles, compareYahooCandles, marketHistoryTtl } from "@/lib/market-data-check";
 import { verifiedYahooChart } from "@/lib/verified-yahoo.server";
 import { vi } from "vitest";
 
 const time = Date.UTC(2026, 11, 18, 16, 0) / 1000;
+// Verification freshness reads the clock: keep these historical candle fixtures at their own time.
+beforeEach(() => { vi.spyOn(Date, "now").mockReturnValue(time * 1000); });
+afterEach(() => { vi.restoreAllMocks(); });
 const bars = [{ t: time - 1200, o: 100, h: 102, l: 99, c: 101 }, { t: time - 300, o: 101, h: 103, l: 100, c: 102 }];
 function chart(input = bars) { return { chart: { result: [{ meta: { symbol: "SPY" }, timestamp: input.map(b => b.t), indicators: { quote: [{ open: input.map(b => b.o), high: input.map(b => b.h), low: input.map(b => b.l), close: input.map(b => b.c) }] } }] } }; }
 it("validates symbol, positive OHLC, bounds and increasing timestamps without altering prices", () => {
