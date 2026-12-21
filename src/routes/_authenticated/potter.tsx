@@ -505,29 +505,16 @@ function SignalCard({ s, dark, bg, onBg, colour = false }: { s: Signal; dark: bo
         ))}
       </dl>
       {s.bars.length > 1 && <div className="mt-auto min-w-0"><BoxChart s={s} dark={dark} bg={bg} onBg={onBg} /></div>}
-      <details className="text-[13.5px]">
-        <summary className="cursor-pointer font-semibold text-muted-foreground">Why this setup · rules &amp; flip plan</summary>
-        <p className="my-2 text-[13px]">{s.reason}</p>
-        {s.flags.length > 0 && <div className="mb-2 flex flex-wrap gap-1.5">{s.flags.map((f) => <span key={f} className="rounded-full bg-muted px-2 py-0.5 text-[12px] font-semibold">{f}</span>)}</div>}
-        <div className="grid gap-2 text-[13px]">
-          <p className="font-semibold">After Target 1: trim 60% · runner stop to entry.</p>
-          <div className="rounded-md bg-muted p-2">
-            <strong className={flipLong ? "text-long" : "text-short"}>Flip · {calls(flipLong)}</strong>
-            <p>Only on a 1H close {flipLong ? "above" : "below"} <strong>{price(s.flip.trigger)}</strong></p>
-            <p className="tabular-nums">T1 {s.flip.t1 == null ? "—" : price(s.flip.t1)} · Final {s.flip.final == null ? "—" : price(s.flip.final)} · Exit {price(s.flip.trigger)}</p>
-          </div>
-          <details>
-            <summary className="cursor-pointer font-semibold text-muted-foreground">Box &amp; contract details</summary>
-            <p className="mt-2">Top {price(s.top)} · Middle {price(s.cb)} · Floor {price(s.floor)} · {s.topTouches}/{s.floorTouches} bounces</p>
-            <p className="mt-1">{s.stopText}</p>
-            {s.targets.map((t, i) => <p key={i}>Target {i + 1}: {price(t.price)} · {t.label}</p>)}
-            <p>Space above: {s.spaceAbove} · Below: {s.spaceBelow}</p>
-            {s.strike && <p>Strike: {s.strike}</p>}
-            {s.expiry && <p>Expiry (page estimate, not a strategy rule): {s.expiry}</p>}
-            {s.hedge && <p>{s.hedge}</p>}
-          </details>
+      <dl data-testid="setup-glance" aria-label="Trade plan at a glance" className="grid gap-2 border-t border-divider pt-2 text-[12px] sm:text-[13px]">
+        <div className="grid grid-cols-[5rem_minmax(0,1fr)] items-baseline gap-2">
+          <dt className="font-semibold text-muted-foreground">At Target 1</dt>
+          <dd className="font-semibold">Trim 60% · stop to entry</dd>
         </div>
-      </details>
+        <div className="grid grid-cols-[5rem_minmax(0,1fr)] items-baseline gap-2">
+          <dt className={`font-bold ${flipLong ? "text-long" : "text-short"}`}>Flip · {calls(flipLong)}</dt>
+          <dd className="font-semibold tabular-nums">1H close {flipLong ? "above" : "below"} {price(s.flip.trigger)}</dd>
+        </div>
+      </dl>
     </article>
   );
 }
