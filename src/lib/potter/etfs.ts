@@ -35,3 +35,9 @@ export function leadingEtfs(results: EtfResult[], tfs: readonly Tf[] = ETF_TFS) 
       return rankSignals([a.lead, b.lead])[0] === a.lead ? -1 : 1;
     });
 }
+
+/** Only actual signals populate the ETF timeframe strip; empty boxes are not active setups. */
+export function activeEtfSignals(result?: ScanResult) {
+  return ETF_TFS.flatMap((tf) => result?.signals.filter((s) => s.tf === tf) ?? []);
+}
+export const etfAboutToActivate = (signal: { status: string }) => signal.status === "READY";

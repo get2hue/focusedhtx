@@ -13,7 +13,7 @@ import { potterFired } from "@/lib/session/replay";
 import { BATCH, loadFiveMinute, loadHalfHour, loadHourly, loadMonthly, preload } from "@/lib/potter/data";
 import { aggregate, entryDistancePct, HOURLY_TFS, rankSignals, regimeOf, scanTicker, signalsToCsv, withHalfHours, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
 import { boxMap, MAP_GROUPS, type BoxRead, type Lean, type MapGroup } from "@/lib/potter/box-map";
-import { ETF_TFS, POTTER_ETFS, leadingEtfs, scanEtf, type EtfResult } from "@/lib/potter/etfs";
+import { ETF_TFS, POTTER_ETFS, leadingEtfs, scanEtf, activeEtfSignals, etfAboutToActivate, type EtfResult } from "@/lib/potter/etfs";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
 const TITLE = "Potter — PotterBox scanner";
@@ -249,14 +249,14 @@ function PotterPage() {
               <div>
                 <h2 className="text-lg font-bold">What to act on</h2>
                 <p className="text-[13.5px] text-muted-foreground" data-testid="board-summary">
-                  {progress && !pool.length ? "Scanning…" : boardOpen
+                  {etfOpen ? "SPY · QQQ · IWM — ETF setups only" : progress && !pool.length ? "Scanning…" : boardOpen
                     ? <>{scoped.length} setups on {scopeWord} · choose a state below</>
                     : <>{scoped.length} setups on {scopeWord} · <span className="text-long">{scoped.filter((x) => x.dir === "Long").length} long</span> · <span className="text-short">{scoped.filter((x) => x.dir === "Short").length} short</span></>}
                 </p>
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-2">
               <button type="button" aria-pressed={etfOpen} aria-expanded={etfOpen} aria-controls="etf-results" onClick={() => setEtfOpen(!etfOpen)} className={`inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-pill px-4 text-[13px] font-bold ${etfOpen ? "bg-brand text-on-brand" : "bg-background text-foreground"}`}>ETF</button>
-              <div role="group" aria-label="Direction" hidden={!boardOpen} className="flex rounded-full border border-pill p-0.5">
+              <div role="group" aria-label="Direction" hidden={!boardOpen || etfOpen} className="flex rounded-full border border-pill p-0.5">
                 {(["Long", "Short", "ALL"] as const).map((v) => (
                   <button key={v} type="button" aria-pressed={side === v} onClick={() => { setSide(v); setCardLimit(CARDS_STEP); }}
                     className={`rounded-full px-4 py-1.5 text-[14px] font-bold ${side === v ? (v === "Long" ? "bg-long text-background" : v === "Short" ? "bg-short text-background" : "bg-brand text-on-brand") : v === "Long" ? "text-long" : v === "Short" ? "text-short" : "text-muted-foreground"}`}>
@@ -264,12 +264,12 @@ function PotterPage() {
                   </button>
                 ))}
               </div>
-              <button type="button" className="grid size-9 shrink-0 place-items-center rounded-full border border-pill text-foreground" aria-label={boardOpen ? "Fold What to act on" : "Expand What to act on"} title={boardOpen ? "Fold What to act on" : "Expand What to act on"} aria-expanded={boardOpen} aria-controls="potter-board-controls" onClick={() => setBoardOpen((open) => !open)}>
+              <button type="button" hidden={etfOpen} className="grid size-9 shrink-0 place-items-center rounded-full border border-pill text-foreground" aria-label={boardOpen ? "Fold What to act on" : "Expand What to act on"} title={boardOpen ? "Fold What to act on" : "Expand What to act on"} aria-expanded={boardOpen} aria-controls="potter-board-controls" onClick={() => setBoardOpen((open) => !open)}>
                 {boardOpen ? <ChevronUp className="size-5" /> : <ChevronDown className="size-5" />}
               </button>
               </div>
             </div>
-            {!boardOpen && (
+            {!boardOpen && !etfOpen && (
               <div role="group" aria-label="Decision snapshot" className="-mt-1 grid gap-2 md:grid-cols-3" data-testid="folded-decision-snapshot">
                 {STATES.map(([value, label, hint]) => {
                   const list = scoped.filter((x) => x.status === value);
@@ -277,7 +277,7 @@ function PotterPage() {
                 })}
               </div>
             )}
-            <div id="potter-board-controls" hidden={!boardOpen}>
+            <div id="potter-board-controls" hidden={!boardOpen || etfOpen}>
             <div className="grid gap-4">
             <div role="group" aria-label="Setup state" className="grid gap-2 sm:grid-cols-3">
               {STATES.map(([v, label, hint]) => (
@@ -296,7 +296,7 @@ function PotterPage() {
                   className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${!tfsOn.length ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>
                   All <span className="tabular-nums opacity-80">{inState.length}</span>
                 </button>
-                {TF_CHOICES.map((t) => {
+                {TF_CHOICES.filter((t) => inState.some((x) => x.tf === t)).map((t) => {
                   const n = inState.filter((x) => x.tf === t).length, on = tfsOn.includes(t);
                   return (
                     <button key={t} type="button" aria-pressed={on} onClick={() => toggleTf(t)}
@@ -334,7 +334,7 @@ function PotterPage() {
             </div>
           </div>
           <EtfSetups open={etfOpen} refreshed={scannedAt} regime={regime ?? "Range"} dark={dark} bg={chartBg} onBg={changeChartBg} />
-          {sections.map(([name, list]) => (
+          {!etfOpen && sections.map(([name, list]) => (
             <div key={name} role="region" aria-label={`${name} setups`} className="grid gap-3">
               <h3 className={`flex items-baseline gap-2 text-[15px] font-bold ${name === "Long" ? "text-long" : "text-short"}`}>{name === "Long" ? "▲ Long" : "▼ Short"} <span className="text-[13px] font-semibold text-muted-foreground">{list.length} {stateWord.toLowerCase()}, {status !== "TRIGGERED" ? "closest to the line first" : "best first"}</span></h3>
               {list.length === 0 && !progress && <p className="rounded-lg border border-edge bg-card p-4 text-[14px] text-muted-foreground shadow-box">No {name.toLowerCase()} setups {stateWord.toLowerCase()} on {scopeWord} right now.</p>}
@@ -343,14 +343,14 @@ function PotterPage() {
               </div>
             </div>
           ))}
-          {sections.some(([, list]) => list.length > cardLimit) && (
+          {!etfOpen && sections.some(([, list]) => list.length > cardLimit) && (
             <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-pill bg-card shadow-box px-5 py-2 text-[13px] font-semibold">
               Show more
             </button>
           )}
         </section>
 
-        {(() => {
+        {!etfOpen && (() => {
           // The first group with tickers leads until the user picks one.
           const on = mapPick ?? MAP_GROUPS.find(([g]) => map[g].length)?.[0] ?? "LINE";
           const rows = map[on];
@@ -477,7 +477,7 @@ function EtfSetups({ open, refreshed, regime, dark, bg, onBg }: { open: boolean;
   const [rows, setRows] = useState<EtfResult[]>([]);
   const [busy, setBusy] = useState(true);
   const [failed, setFailed] = useState<string[]>([]);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [lightsPaused, setLightsPaused] = useState(false);
   useEffect(() => {
     let active = true;
     setBusy(true);
@@ -500,32 +500,27 @@ function EtfSetups({ open, refreshed, regime, dark, bg, onBg }: { open: boolean;
   const leaders = leadingEtfs(rows);
   const summaries = [...leaders, ...POTTER_ETFS.filter((ticker) => !rows.some((r) => r.summary.ticker === ticker)).map((ticker) => ({ ticker, lead: null, result: null }))];
   const signals = rows.flatMap((r) => r.signals);
-  return <section id="etf-results" hidden={!open} aria-label="ETF Potter setups" className="grid min-w-0 gap-2 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box">
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 lg:grid-cols-[auto_minmax(0,1fr)]">
-      <h2 className="text-[14px] font-bold">ETF setups</h2>
-      <div className="order-last col-span-2 grid min-w-0 grid-cols-3 gap-1.5 lg:order-none lg:col-span-1" aria-label="Leading ETF setups">
-        {summaries.map(({ ticker, lead, result }) => <button key={ticker} type="button" title={lead ? `${ticker} · ${STATUS_WORD[lead.status]} ${lead.dir === "Long" ? "Calls" : "Puts"} · ${TF_NAME[lead.tf]}` : `${ticker}: ${busy ? "Scanning" : "No setup"}`} disabled={!lead} aria-pressed={Boolean(lead && picked === `${ticker}-${lead.tf}`)} onClick={() => { if (lead) setPicked(`${ticker}-${lead.tf}`); }} className="flex min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 rounded-full border border-pill px-2 py-1.5 text-[11px] disabled:opacity-70">
-          <strong>{ticker}</strong><span className={`font-bold ${lead?.dir === "Long" ? "text-long" : lead ? "text-short" : "text-muted-foreground"}`}>{lead ? `${STATUS_WORD[lead.status]} ${lead.dir === "Long" ? "▲" : "▼"} ${TF_NAME[lead.tf]}` : busy ? "…" : "—"}</span>
-          {result?.dayMove != null && <span className={`hidden tabular-nums sm:inline ${result.dayMove >= 0 ? "text-long" : "text-short"}`}>{result.dayMove >= 0 ? "+" : ""}{result.dayMove.toFixed(2)}%</span>}
-        </button>)}
-      </div>
-
-    </div>
+  return <section data-lights-paused={lightsPaused} id="etf-results" hidden={!open} aria-label="ETF Potter setups" className="grid min-w-0 gap-2 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box">
+    <div className="flex items-center justify-between gap-2"><h2 className="text-[14px] font-bold">ETF setups</h2><button type="button" onClick={() => setLightsPaused(!lightsPaused)} className="text-[11px] text-muted-foreground">{lightsPaused ? "Resume lights" : "Pause lights"}</button></div>
     {failed.length > 0 && <p className="text-[12px] text-muted-foreground">Prices unavailable: {failed.join(", ")}</p>}
-    {open && <div aria-label="ETF timeframe grid" className="grid gap-3">
-      <p className="text-[12px] text-muted-foreground">All qualifying setups below · readiness + day strength · 1H close confirms. — no setup; N/A candles unavailable.</p>
-      {POTTER_ETFS.map((sym) => { const r = rows.find((r) => r.summary.ticker === sym); return <div key={sym} className="grid gap-1.5"><h3 className="text-[13px] font-bold">{sym}</h3><div className="grid grid-cols-3 gap-1.5 lg:grid-cols-9">
-        {ETF_TFS.map((tf) => { const s = r?.signals.find((s) => s.tf === tf); const available = r?.byTf.some((a) => a.tf === tf && a.bars.length > 0); return <button key={tf} type="button" disabled={!s} aria-label={`${sym} ${TF_NAME[tf]} ${s ? STATUS_WORD[s.status] : available ? "No setup" : "Unavailable"}`} aria-pressed={picked === `${sym}-${tf}`} onClick={() => setPicked(picked === `${sym}-${tf}` ? null : `${sym}-${tf}`)} className="grid min-w-0 gap-0.5 rounded-md border border-pill px-1 py-1.5 text-center text-[11px] disabled:opacity-60"><strong>{TF_NAME[tf]}</strong><span className={s?.dir === "Long" ? "text-long" : s ? "text-short" : "text-muted-foreground"}>{s ? `${STATUS_WORD[s.status]} ${s.dir === "Long" ? "▲" : "▼"}` : available ? "—" : busy ? "…" : "N/A"}</span></button>; })}
-      </div></div>; })}
-    </div>}
+    <div aria-label="ETF timeframe grid" className="grid gap-2 border-b border-divider pb-3">
+      {summaries.map(({ticker, result}) => { const active = activeEtfSignals(result ?? undefined); return <div key={ticker} className="grid min-w-0 grid-cols-[5rem_minmax(0,1fr)] items-center gap-2">
+        <div><h3 className="text-[13px] font-bold">{ticker}</h3>{result?.dayMove != null && <span className={`text-[11px] tabular-nums ${result.dayMove >= 0 ? "text-long" : "text-short"}`}>{result.dayMove >= 0 ? "+" : ""}{result.dayMove.toFixed(2)}%</span>}</div>
+        <div className="flex min-w-0 flex-wrap gap-1.5">{active.map((signal) => <span key={signal.tf} className={`inline-flex items-center gap-1 rounded-full border border-pill px-2 py-1 text-[11px] font-semibold ${signal.dir === "Long" ? "text-long" : "text-short"}`}>{TF_NAME[signal.tf]} · {STATUS_WORD[signal.status]} {signal.dir === "Long" ? "▲" : "▼"}{etfAboutToActivate(signal) && <ReadyLight />}</span>)}{!active.length && <span className="text-[12px] text-muted-foreground">{busy ? "Scanning…" : "No setup"}</span>}</div>
+      </div>; })}
+    </div>
     {open && <div role="region" aria-label="All ETF setup cards" className="grid items-start gap-4 md:grid-cols-2">
-      {leaders.flatMap(({ result }) => rankSignals(result.signals)).map((signal) => <div key={`${signal.ticker}-${signal.tf}`} className="min-w-0" data-selected={picked === `${signal.ticker}-${signal.tf}`}><SignalCard s={signal} dark={dark} bg={bg} onBg={onBg} colour /></div>)}
+      {leaders.flatMap(({ result }) => rankSignals(result.signals)).map((signal) => <div key={`${signal.ticker}-${signal.tf}`} className="min-w-0"><SignalCard s={signal} dark={dark} bg={bg} onBg={onBg} colour readinessLight /></div>)}
       {!busy && !signals.length && <p className="text-[13px] text-muted-foreground">No qualifying ETF setups right now.</p>}
     </div>}
   </section>;
 }
 
-function SignalCard({ s, dark, bg, onBg, colour = false }: { s: Signal; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void; colour?: boolean }) {
+function ReadyLight() {
+  return <span role="img" aria-label="Ready: waiting for the 1H close" className="etf-ready-light inline-block size-2 shrink-0 rounded-full bg-long" />;
+}
+
+function SignalCard({ s, dark, bg, onBg, colour = false, readinessLight = false }: { s: Signal; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void; colour?: boolean; readinessLight?: boolean }) {
   const long = s.dir === "Long";
   const tone = long ? "text-long" : "text-short";
   const statusClass = s.status === "TRIGGERED" ? (long ? "bg-long text-background" : "bg-short text-background") : s.status === "READY" ? "bg-ready text-background" : "bg-muted text-muted-foreground";
@@ -546,7 +541,7 @@ function SignalCard({ s, dark, bg, onBg, colour = false }: { s: Signal; dark: bo
         <span data-testid="setup-status" className={`inline-flex h-7 w-14 items-center justify-center rounded-full text-[11px] font-extrabold uppercase leading-none sm:w-16 sm:text-[12px] ${statusClass}`}>{STATUS_WORD[s.status]}</span>
         <span data-testid="setup-side" data-side={long ? "long" : "short"} className={`inline-flex h-7 w-14 items-center justify-center gap-1 rounded-full text-[11px] font-extrabold uppercase leading-none text-background sm:w-16 sm:text-[12px] ${long ? "bg-long" : "bg-short"}`}><span aria-hidden>{long ? "▲" : "▼"}</span>{calls(long)}</span>
         <span title={s.setup} className={`min-w-0 truncate text-[12px] font-bold sm:text-[15px] ${tone}`}>{s.setup}</span>
-        <span data-testid="setup-timeframe" title={`${TF_NAME[s.tf]}${s.triggerTf !== s.tf ? ` (${s.status === "TRIGGERED" ? `fired on ${TF_NAME[s.triggerTf]}` : `${TF_NAME[s.triggerTf]} close needed`})` : ""}`} className={`inline-flex h-7 w-14 items-center justify-center whitespace-nowrap rounded-full text-[11px] font-extrabold leading-none sm:w-16 sm:text-[12px] ${colour ? `text-white ${TF_TONE[s.tf] ?? "bg-foreground"}` : "bg-foreground text-background"}`}>{TF_NAME[s.tf]}</span>
+        <span data-testid="setup-timeframe" title={`${TF_NAME[s.tf]}${s.triggerTf !== s.tf ? ` (${s.status === "TRIGGERED" ? `fired on ${TF_NAME[s.triggerTf]}` : `${TF_NAME[s.triggerTf]} close needed`})` : ""}`} className={`inline-flex h-7 w-14 items-center justify-center whitespace-nowrap rounded-full text-[11px] font-extrabold leading-none sm:w-16 sm:text-[12px] ${colour ? `text-white ${TF_TONE[s.tf] ?? "bg-foreground"}` : "bg-foreground text-background"}`}>{TF_NAME[s.tf]}{readinessLight && etfAboutToActivate(s) && <span className="ml-1"><ReadyLight /></span>}</span>
       </div>
       <div data-testid="setup-action" className="rounded-md bg-muted px-2.5 py-2">
         <p className={`text-[15px] font-extrabold ${tone}`}>{historical ? "Last session · " : ""}{s.status === "TRIGGERED" ? `${calls(long)} confirmed` : s.status === "READY" ? "Wait for the 1H close" : `Watch ${price(s.trigger)}`}</p>

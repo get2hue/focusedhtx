@@ -356,3 +356,13 @@ section[data-lane] button[data-symbol][data-stage] {
 .dark, .dark body {
   -webkit-font-smoothing: auto;
 }
+
+@keyframes etf-ready-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+.etf-ready-light { animation: etf-ready-pulse 1.6s ease-in-out infinite; }
+[data-lights-paused="true"] .etf-ready-light { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .etf-ready-light { animation: none; }
+}
