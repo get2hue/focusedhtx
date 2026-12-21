@@ -387,8 +387,8 @@
 - [x] Show leading setups and a compact timeframe grid; verify engine and phone/desktop views.
 - [x] Combine setup readiness with strongest movement in the setup direction for ETF leaders.
 - [x] Name the control ETF and show every qualifying ETF setup below when clicked.
-- [ ] Put ETF button inside What to act on; align and resize controls for desktop and phones.
-- [ ] Hide empty ETF timeframes; green readiness lights on Ready setups with pause and reduced-motion support.
-- [ ] ETF selection shows only ETF setups; stock cards, counts and Box map return on deselection.
-- [ ] Main setup timeframe controls also hide choices without active setups.
-- [ ] Simplify ETF summary to one compact row per ETF, without duplicate pills or empty timeframe boxes.
+- [x] Put ETF button inside What to act on; align and resize controls for desktop and phones.
+- [x] Hide empty ETF timeframes; green readiness lights on Ready setups with pause and reduced-motion support.
+- [x] ETF selection shows only ETF setups; stock cards, counts and Box map return on deselection.
+- [x] Main setup timeframe controls also hide choices without active setups.
+- [x] Simplify ETF summary to one compact row per ETF, without duplicate pills or empty timeframe boxes.
