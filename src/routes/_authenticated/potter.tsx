@@ -500,15 +500,34 @@ function EtfSetups({ open, refreshed, regime, dark, bg, onBg }: { open: boolean;
   const leaders = leadingEtfs(rows);
   const summaries = [...leaders, ...POTTER_ETFS.filter((ticker) => !rows.some((r) => r.summary.ticker === ticker)).map((ticker) => ({ ticker, lead: null, result: null }))];
   const signals = rows.flatMap((r) => r.signals);
-  return <section data-lights-paused={lightsPaused} id="etf-results" hidden={!open} aria-label="ETF Potter setups" className="grid min-w-0 gap-2 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box">
-    <div className="flex items-center justify-between gap-2"><h2 className="text-[14px] font-bold">ETF setups</h2><button type="button" onClick={() => setLightsPaused(!lightsPaused)} className="text-[11px] text-muted-foreground">{lightsPaused ? "Resume lights" : "Pause lights"}</button></div>
+  const anyReady = signals.some(etfAboutToActivate);
+  return <section data-lights-paused={lightsPaused} id="etf-results" hidden={!open} aria-label="ETF Potter setups" className="grid min-w-0 gap-4">
     {failed.length > 0 && <p className="text-[12px] text-muted-foreground">Prices unavailable: {failed.join(", ")}</p>}
-    <div aria-label="ETF timeframe grid" className="grid gap-2 border-b border-divider pb-3">
-      {summaries.map(({ticker, result}) => { const active = activeEtfSignals(result ?? undefined); return <div key={ticker} className="grid min-w-0 grid-cols-[5rem_minmax(0,1fr)] items-center gap-2">
-        <div><h3 className="text-[13px] font-bold">{ticker}</h3>{result?.dayMove != null && <span className={`text-[11px] tabular-nums ${result.dayMove >= 0 ? "text-long" : "text-short"}`}>{result.dayMove >= 0 ? "+" : ""}{result.dayMove.toFixed(2)}%</span>}</div>
-        <div className="flex min-w-0 flex-wrap gap-1.5">{active.map((signal) => <span key={signal.tf} className={`inline-flex items-center gap-1 rounded-full border border-pill px-2 py-1 text-[11px] font-semibold ${signal.dir === "Long" ? "text-long" : "text-short"}`}>{TF_NAME[signal.tf]} · {STATUS_WORD[signal.status]} {signal.dir === "Long" ? "▲" : "▼"}{etfAboutToActivate(signal) && <ReadyLight />}</span>)}{!active.length && <span className="text-[12px] text-muted-foreground">{busy ? "Scanning…" : "No setup"}</span>}</div>
-      </div>; })}
+    <div aria-label="ETF timeframe grid" className="grid gap-3 sm:grid-cols-3">
+      {summaries.map(({ticker, result}) => {
+        const active = activeEtfSignals(result ?? undefined);
+        // The box price is working in, from the shortest of these timeframes that has one (display only).
+        const read = (["30m", "1H", "15m"] as const).map((tf) => result?.byTf.find((x) => x.tf === tf)).find((x) => x?.box && x.state === "BOX" && x.box.phase === "in");
+        const box = read?.box ?? null, live = read?.live ?? NaN;
+        const at = box ? Math.min(100, Math.max(0, ((live - box.floor) / box.height) * 100)) : 0;
+        const move = result?.dayMove ?? null;
+        return <article key={ticker} className="grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-edge bg-card p-4 shadow-box">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-[18px] font-bold leading-none tracking-tight">{ticker}</h3>
+            {move != null && <span className={`text-[13px] font-semibold tabular-nums ${move >= 0 ? "text-long" : "text-short"}`}>{move >= 0 ? "+" : ""}{move.toFixed(2)}%</span>}
+          </div>
+          <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-1.5">
+            {active.map((signal) => <span key={signal.tf} className={`inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold ${signal.dir === "Long" ? "bg-long/10 text-long" : "bg-short/10 text-short"}`}>{signal.dir === "Long" ? "▲" : "▼"} {TF_NAME[signal.tf]} · {STATUS_WORD[signal.status]}{etfAboutToActivate(signal) && <ReadyLight />}</span>)}
+            {!active.length && <span className="text-[12px] text-muted-foreground">{busy ? "Scanning…" : box ? "Inside its box · nothing to act on" : "No setup"}</span>}
+          </div>
+          {box && read && <div data-testid="etf-box" className="grid gap-1.5">
+            <div className="relative h-1.5 rounded-full bg-foreground/10"><span className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-foreground" style={{ left: `${at}%` }} /></div>
+            <div className="flex justify-between gap-2 text-[11px] tabular-nums text-muted-foreground"><span>Puts {box.floor.toFixed(2)}</span><span>{TF_NAME[read.tf]} box</span><span>Calls {box.top.toFixed(2)}</span></div>
+          </div>}
+        </article>;
+      })}
     </div>
+    {anyReady && <button type="button" onClick={() => setLightsPaused(!lightsPaused)} className="justify-self-end text-[11px] text-muted-foreground underline-offset-2 hover:underline">{lightsPaused ? "Resume lights" : "Pause lights"}</button>}
     {open && <div role="region" aria-label="All ETF setup cards" className="grid items-start gap-4 md:grid-cols-2">
       {leaders.flatMap(({ result }) => rankSignals(result.signals)).map((signal) => <div key={`${signal.ticker}-${signal.tf}`} className="min-w-0"><SignalCard s={signal} dark={dark} bg={bg} onBg={onBg} colour readinessLight /></div>)}
       {!busy && !signals.length && <p className="text-[13px] text-muted-foreground">No qualifying ETF setups right now.</p>}

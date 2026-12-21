@@ -335,13 +335,17 @@ export function latestConsolidation(bars: Bar[], cfg: PotterConfig = POTTER_CONF
     let far = -Infinity;
     for (let i = from; i <= end; i++) far = Math.max(far, dir * (dir > 0 ? hi(i) : lo(i)));
     const top = dir > 0 ? dir * far : wall, floor = dir > 0 ? wall : dir * far, height = top - floor;
-    // A move that opened on a gap began at the base it left: the gap is empty space too.
+    // The space starts where the move left the candles before it (the outermost body of that base): the
+    // first small candles of the run that closed inside the base belong to it, and a gap off it is empty space too.
     let start = found.from;
     const f = found.fromI;
-    if (!gap && f >= 1 && dir * (bars[f]!.o - bars[f - 1]!.c) > 0) {
-      let base = dir * bars[f - 1]!.c;
+    if (!gap && f >= 1) {
+      let base = -Infinity;
       for (let i = Math.max(0, f - cfg.minBoxBars); i < f; i++) base = Math.max(base, dir * (dir > 0 ? hi(i) : lo(i)));
-      start = dir * Math.min(dir * bars[f]!.o, base);
+      let leave = f;
+      for (; leave < k && dir * bars[leave]!.c <= base; leave++) base = Math.max(base, dir * (dir > 0 ? hi(leave) : lo(leave)));
+      // ...from that base's edge when the leaving candle gapped off it, else from that candle's open.
+      start = dir * Math.min(dir * bars[leave]!.o, base);
     }
     const space = dir * (wall - start);
     if (!(height > 0) || space < cfg.minSpaceHeights * height) return null;
@@ -369,6 +373,7 @@ export function latestConsolidation(bars: Bar[], cfg: PotterConfig = POTTER_CONF
     return st;
   };
   let end = last, pick: Structure | null = null;
+  const moves: { size: number; toI: number }[] = [];
   for (let tries = 0; tries < cfg.latestTries && end >= cfg.minBoxBars; tries++) {
     let impulse = findImpulse(bars, atr, end, look), gap = false;
     // A gap between two candles is empty space too: the newest of the two kinds of move is the one read.
@@ -377,9 +382,24 @@ export function latestConsolidation(bars: Bar[], cfg: PotterConfig = POTTER_CONF
       if (base > 0 && Math.abs(jump) >= cfg.impulseAtr * base) { impulse = { fromI: g - 1, toI: g - 1, dir: jump > 0 ? 1 : -1, from: bars[g - 1]!.c, to: bars[g]!.o, atrs: Math.abs(jump) / base, filled: 0 }; gap = true; break; }
     }
     if (!impulse) break;
+    const size = Math.abs(impulse.to - impulse.from);
+    // The move is over at the first candle that closed about where it ended; the candles after it are the consolidation.
+    if (!gap) {
+      const { dir, to, fromI, toI } = impulse;
+      for (let k = fromI; k < toI; k++) if (dir * (bars[k]!.c - to) >= -0.25 * atr[k]!) { impulse = { ...impulse, toI: k, to: bars[k]!.c }; break; }
+    }
     const st = read(impulse, gap);
-    // The newest consolidation is the read, unless an older one still holding contains it.
-    if (st && (!pick || st.phase === "in")) pick = st;
+    // The newest consolidation is the read, unless an older one still holding contains it: the moves
+    // since were small beside the empty space behind it (`subMovePct`), so they are part of its box.
+    if (st) {
+      const space = Math.abs((st.impulse!.dir > 0 ? st.floor : st.top) - st.impulse!.from);
+      // Still holding, or broken toward its space after the newer one had formed inside it (that break is the trade).
+      const holds = st.phase === "in" || (!st.isVoid && st.brokeDir === -st.impulse!.dir && pick != null && pick.startI + cfg.minBoxBars <= st.breakI);
+      // The move that broke it is the break, not a move inside it.
+      const inside = Math.max(0, ...moves.filter((m) => st.phase === "in" || m.toI < st.breakI).map((m) => m.size));
+      if (!pick || (holds && inside < cfg.subMovePct * space)) pick = st;
+    }
+    moves.push({ size, toI: impulse.toI });
     end = impulse.fromI - 1;
   }
   return pick;

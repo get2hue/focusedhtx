@@ -392,3 +392,7 @@
 - [x] ETF selection shows only ETF setups; stock cards, counts and Box map return on deselection.
 - [x] Main setup timeframe controls also hide choices without active setups.
 - [x] Simplify ETF summary to one compact row per ETF, without duplicate pills or empty timeframe boxes.
+
+## Potter box logic and look (Dec 21)
+- [ ] Box = whole consolidation after the big move (user's SPY 30m: 732.2 / 724.52, space to 715.94), on every ticker.
+- [ ] Redesign the marked Potter dashboard area (annotation 230) to be cleaner and better looking.

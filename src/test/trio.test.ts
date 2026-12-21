@@ -274,11 +274,35 @@ describe("Potter most recent consolidation", () => {
     expect(box).not.toBeNull();
     expect(box!.impulse?.dir).toBe(-1);
     expect(box!.impulse?.from).toBeCloseTo(647.0);
-    expect(box!.startI).toBe(32);
-    expect(box!.top).toBeCloseTo(638.46);
+    // The move's last candle was traded back over by the candles after it, so it belongs to the box.
+    expect(box!.startI).toBe(31);
+    expect(box!.top).toBeCloseTo(638.57);
     expect(box!.floor).toBeCloseTo(625.17);
     expect(box!.phase).toBe("in");
     expect(box!.endI).toBe(bars.length - 1);
+  });
+  // SPY 30-minute candles, Dec 18 06:30 to Dec 21 12:30 ET (open, high, low, close), with the user's own box
+  // on the same chart: top 732.2, floor 724.52, empty space down to 715.94 with 720.27 half way.
+  const spy = ([[714.84,715.76,714.84,715.76],[715.66,716.04,715.25,715.93],[716.00,716.00,714.75,714.81],[714.86,714.98,714.28,714.50],[714.52,715.39,714.02,715.36],[715.36,715.45,714.80,715.14],[716.97,719.65,714.69,718.10],[718.09,721.65,717.18,721.60],[721.65,724.74,720.29,724.60],[724.60,726.28,724.45,726.12],[726.12,728.03,725.96,727.34],[727.34,728.45,726.96,727.98],[727.97,728.10,725.01,725.70],[725.69,726.47,725.43,726.24],[726.23,726.87,725.63,726.80],[726.81,726.93,725.60,726.14],[726.16,727.37,725.80,727.37],[727.36,727.49,726.00,726.56],[726.59,727.45,725.70,727.31],[727.31,727.76,726.83,727.15],[727.14,727.32,727.04,727.30],[727.21,727.69,727.00,727.04],[727.03,727.39,726.80,727.35],[727.39,727.60,727.15,727.50],[727.50,728.54,727.50,728.20],[729.75,730.33,729.75,729.94],[729.83,730.57,729.79,730.29],[730.22,730.75,729.95,730.74],[730.67,730.85,730.20,730.26],[730.31,730.56,730.08,730.45],[730.52,731.55,730.46,731.52],[731.42,731.52,730.39,730.99],[730.93,731.08,730.62,730.87],[730.95,731.75,730.82,730.82],[730.88,731.40,730.55,730.81],[730.93,731.23,730.73,731.05],[731.34,733.45,729.24,729.59],[729.58,731.10,728.71,730.60],[730.64,733.10,730.16,732.24],[732.27,732.81,730.26,730.73],[730.75,730.85,728.92,729.26],[729.25,729.72,728.35,729.29],[729.27,731.20,729.27,731.11]] as const).map(([o, h, l, c], i) => ({ t: i * 1800, o, h, l, c }));
+  it("boxes the whole consolidation after the big move, not the small drift inside it (the user's SPY 30m box)", () => {
+    const lead = Array.from({ length: 30 }, (_, i) => ({ t: (i - 30) * 1800, o: 715 + (i % 2 ? 0.4 : -0.4), h: 715.8, l: 714.2, c: 715 + (i % 2 ? -0.4 : 0.4) }));
+    const box = latestConsolidation([...lead, ...spy]);
+    expect(box?.kind).toBe("BOX");
+    expect(Math.abs(box!.top - 732.2)).toBeLessThan(0.15);
+    expect(Math.abs(box!.floor - 724.52)).toBeLessThan(0.15);
+    expect(box!.impulse?.dir).toBe(1);
+    expect(Math.abs(box!.impulse!.from - 715.94)).toBeLessThan(0.15);
+    expect(Math.abs((box!.floor + box!.impulse!.from) / 2 - 720.27)).toBeLessThan(0.15);
+    expect(box!.phase).toBe("in");
+    expect(box!.topTouches).toBeGreaterThanOrEqual(2);
+    expect(box!.floorTouches).toBeGreaterThanOrEqual(2);
+  });
+  it("ends that box on a close out through the wall facing the empty space", () => {
+    const lead = Array.from({ length: 30 }, (_, i) => ({ t: (i - 30) * 1800, o: 715 + (i % 2 ? 0.4 : -0.4), h: 715.8, l: 714.2, c: 715 + (i % 2 ? -0.4 : 0.4) }));
+    const box = latestConsolidation([...lead, ...spy, { t: spy.length * 1800, o: 731.1, h: 731.2, l: 723.2, c: 723.4 }]);
+    expect(box!.floor).toBeCloseTo(724.6);
+    expect(box!.phase).toBe("out");
+    expect(box!.brokeDir).toBe(-1);
   });
   it("reads a gap between two candles as a clean move", () => {
     const flat = (p: number, i: number) => ({ t: i * 600, o: p + (i % 2 ? 0.2 : -0.2), h: p + 0.4, l: p - 0.4, c: p + (i % 2 ? -0.2 : 0.2) });
