@@ -94,6 +94,7 @@ function PotterPage() {
   const [tfsOn, setTfsOn] = useState<Tf[]>([]);
   const [side, setSide] = useState<Side>("ALL");
   const [boardOpen, setBoardOpen] = useState(false);
+  const [etfOpen, setEtfOpen] = useState(false);
   /** Touches each wall needs before a box is listed. The playbook states no minimum, so it is the user's setting. */
   const [minTouches, setMinTouches] = useState(2);
   const runId = useRef(0);
@@ -243,7 +244,6 @@ function PotterPage() {
 
       <main className="mx-auto grid max-w-[1200px] gap-5 px-3 py-4 sm:gap-7 sm:px-6 sm:py-6">
         <section aria-label="Signals" className="grid gap-4">
-          <EtfSetups refreshed={scannedAt} regime={regime ?? "Range"} dark={dark} bg={chartBg} onBg={changeChartBg} />
           <div className="grid gap-4 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box sm:p-4">
             <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
               <div>
@@ -254,7 +254,8 @@ function PotterPage() {
                     : <>{scoped.length} setups on {scopeWord} · <span className="text-long">{scoped.filter((x) => x.dir === "Long").length} long</span> · <span className="text-short">{scoped.filter((x) => x.dir === "Short").length} short</span></>}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <button type="button" aria-pressed={etfOpen} aria-expanded={etfOpen} aria-controls="etf-results" onClick={() => setEtfOpen(!etfOpen)} className={`inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-pill px-4 text-[13px] font-bold ${etfOpen ? "bg-brand text-on-brand" : "bg-background text-foreground"}`}>ETF</button>
               <div role="group" aria-label="Direction" hidden={!boardOpen} className="flex rounded-full border border-pill p-0.5">
                 {(["Long", "Short", "ALL"] as const).map((v) => (
                   <button key={v} type="button" aria-pressed={side === v} onClick={() => { setSide(v); setCardLimit(CARDS_STEP); }}
@@ -332,6 +333,7 @@ function PotterPage() {
             </div>
             </div>
           </div>
+          <EtfSetups open={etfOpen} refreshed={scannedAt} regime={regime ?? "Range"} dark={dark} bg={chartBg} onBg={changeChartBg} />
           {sections.map(([name, list]) => (
             <div key={name} role="region" aria-label={`${name} setups`} className="grid gap-3">
               <h3 className={`flex items-baseline gap-2 text-[15px] font-bold ${name === "Long" ? "text-long" : "text-short"}`}>{name === "Long" ? "▲ Long" : "▼ Short"} <span className="text-[13px] font-semibold text-muted-foreground">{list.length} {stateWord.toLowerCase()}, {status !== "TRIGGERED" ? "closest to the line first" : "best first"}</span></h3>
@@ -471,11 +473,10 @@ function BoardBrief({ status, label, hint, list, selected, onPick }: { status: S
   );
 }
 
-function EtfSetups({ refreshed, regime, dark, bg, onBg }: { refreshed: string; regime: Regime; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void }) {
+function EtfSetups({ open, refreshed, regime, dark, bg, onBg }: { open: boolean; refreshed: string; regime: Regime; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void }) {
   const [rows, setRows] = useState<EtfResult[]>([]);
   const [busy, setBusy] = useState(true);
   const [failed, setFailed] = useState<string[]>([]);
-  const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
@@ -499,16 +500,16 @@ function EtfSetups({ refreshed, regime, dark, bg, onBg }: { refreshed: string; r
   const leaders = leadingEtfs(rows);
   const summaries = [...leaders, ...POTTER_ETFS.filter((ticker) => !rows.some((r) => r.summary.ticker === ticker)).map((ticker) => ({ ticker, lead: null, result: null }))];
   const signals = rows.flatMap((r) => r.signals);
-  return <section aria-label="ETF Potter setups" className="grid min-w-0 gap-2 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box">
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
-      <h2><button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="text-[14px] font-bold">ETF</button></h2>
+  return <section id="etf-results" hidden={!open} aria-label="ETF Potter setups" className="grid min-w-0 gap-2 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 lg:grid-cols-[auto_minmax(0,1fr)]">
+      <h2 className="text-[14px] font-bold">ETF setups</h2>
       <div className="order-last col-span-2 grid min-w-0 grid-cols-3 gap-1.5 lg:order-none lg:col-span-1" aria-label="Leading ETF setups">
-        {summaries.map(({ ticker, lead, result }) => <button key={ticker} type="button" title={lead ? `${ticker} · ${STATUS_WORD[lead.status]} ${lead.dir === "Long" ? "Calls" : "Puts"} · ${TF_NAME[lead.tf]}` : `${ticker}: ${busy ? "Scanning" : "No setup"}`} disabled={!lead} aria-pressed={Boolean(lead && picked === `${ticker}-${lead.tf}`)} onClick={() => { setOpen(true); if (lead) setPicked(`${ticker}-${lead.tf}`); }} className="flex min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 rounded-full border border-pill px-2 py-1.5 text-[11px] disabled:opacity-70">
+        {summaries.map(({ ticker, lead, result }) => <button key={ticker} type="button" title={lead ? `${ticker} · ${STATUS_WORD[lead.status]} ${lead.dir === "Long" ? "Calls" : "Puts"} · ${TF_NAME[lead.tf]}` : `${ticker}: ${busy ? "Scanning" : "No setup"}`} disabled={!lead} aria-pressed={Boolean(lead && picked === `${ticker}-${lead.tf}`)} onClick={() => { if (lead) setPicked(`${ticker}-${lead.tf}`); }} className="flex min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 rounded-full border border-pill px-2 py-1.5 text-[11px] disabled:opacity-70">
           <strong>{ticker}</strong><span className={`font-bold ${lead?.dir === "Long" ? "text-long" : lead ? "text-short" : "text-muted-foreground"}`}>{lead ? `${STATUS_WORD[lead.status]} ${lead.dir === "Long" ? "▲" : "▼"} ${TF_NAME[lead.tf]}` : busy ? "…" : "—"}</span>
           {result?.dayMove != null && <span className={`hidden tabular-nums sm:inline ${result.dayMove >= 0 ? "text-long" : "text-short"}`}>{result.dayMove >= 0 ? "+" : ""}{result.dayMove.toFixed(2)}%</span>}
         </button>)}
       </div>
-      <button type="button" aria-expanded={open} aria-label={open ? "Hide ETF setups" : "Show ETF setups"} onClick={() => setOpen(!open)} className="grid size-8 shrink-0 place-items-center rounded-full border border-pill">{open ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}</button>
+
     </div>
     {failed.length > 0 && <p className="text-[12px] text-muted-foreground">Prices unavailable: {failed.join(", ")}</p>}
     {open && <div aria-label="ETF timeframe grid" className="grid gap-3">

@@ -387,3 +387,4 @@
 - [x] Show leading setups and a compact timeframe grid; verify engine and phone/desktop views.
 - [x] Combine setup readiness with strongest movement in the setup direction for ETF leaders.
 - [x] Name the control ETF and show every qualifying ETF setup below when clicked.
+- [ ] Put ETF button inside What to act on; align and resize controls for desktop and phones.
