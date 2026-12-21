@@ -4,10 +4,10 @@ import { POTTER_CONFIG, type PotterConfig } from "./config";
 
 export type Bar = { t: number; o: number; h: number; l: number; c: number };
 export type TfBar = Bar & { end: number };
-export const TFS = ["M", "W", "3D", "24H", "12H", "8H", "4H", "2H", "1H", "30m", "15m", "5m"] as const;
+export const TFS = ["M", "W", "3D", "24H", "12H", "8H", "4H", "2H", "1H", "45m", "30m", "15m", "5m"] as const;
 export type Tf = (typeof TFS)[number];
-export const TF_NAME: Record<Tf, string> = { M: "Monthly", W: "Weekly", "3D": "3 Day", "24H": "24H", "12H": "12H", "8H": "8H", "4H": "4H", "2H": "2H", "1H": "1H", "30m": "30m", "15m": "15m", "5m": "5m" };
-const TF_SEC: Record<Tf, number> = { M: 2678400, W: 604800, "3D": 259200, "24H": 86400, "12H": 43200, "8H": 28800, "4H": 14400, "2H": 7200, "1H": 3600, "30m": 1800, "15m": 900, "5m": 300 };
+export const TF_NAME: Record<Tf, string> = { M: "Monthly", W: "Weekly", "3D": "3 Day", "24H": "24H", "12H": "12H", "8H": "8H", "4H": "4H", "2H": "2H", "1H": "1H", "45m": "45m", "30m": "30m", "15m": "15m", "5m": "5m" };
+const TF_SEC: Record<Tf, number> = { M: 2678400, W: 604800, "3D": 259200, "24H": 86400, "12H": 43200, "8H": 28800, "4H": 14400, "2H": 7200, "1H": 3600, "45m": 2700, "30m": 1800, "15m": 900, "5m": 300 };
 /** Timeframes built from the hourly feed; the rest come from the 5-minute feed. */
 export const HOURLY_TFS: Tf[] = ["W", "3D", "24H", "12H", "8H", "4H", "2H", "1H"];
 

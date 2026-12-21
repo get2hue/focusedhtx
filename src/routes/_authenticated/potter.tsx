@@ -10,9 +10,10 @@ import { chartBackground, DEFAULT_CHART_BG, isChartBg, outlinedCandles, type Cha
 import { useSessionLog, type Observed } from "@/hooks/use-session-log";
 import { etDayOf } from "@/lib/session/log";
 import { potterFired } from "@/lib/session/replay";
-import { BATCH, loadHalfHour, loadHourly, loadMonthly, preload } from "@/lib/potter/data";
+import { BATCH, loadFiveMinute, loadHalfHour, loadHourly, loadMonthly, preload } from "@/lib/potter/data";
 import { aggregate, entryDistancePct, HOURLY_TFS, rankSignals, regimeOf, scanTicker, signalsToCsv, withHalfHours, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
 import { boxMap, MAP_GROUPS, type BoxRead, type Lean, type MapGroup } from "@/lib/potter/box-map";
+import { ETF_TFS, POTTER_ETFS, leadingEtfs, scanEtf } from "@/lib/potter/etfs";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
 const TITLE = "Potter — PotterBox scanner";
@@ -242,6 +243,7 @@ function PotterPage() {
 
       <main className="mx-auto grid max-w-[1200px] gap-5 px-3 py-4 sm:gap-7 sm:px-6 sm:py-6">
         <section aria-label="Signals" className="grid gap-4">
+          <EtfSetups refreshed={scannedAt} regime={regime ?? "Range"} dark={dark} bg={chartBg} onBg={changeChartBg} />
           <div className="grid gap-4 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box sm:p-4">
             <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
               <div>
@@ -467,6 +469,56 @@ function BoardBrief({ status, label, hint, list, selected, onPick }: { status: S
       <span className="sr-only">{next}</span>
     </button>
   );
+}
+
+function EtfSetups({ refreshed, regime, dark, bg, onBg }: { refreshed: string; regime: Regime; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void }) {
+  const [rows, setRows] = useState<ScanResult[]>([]);
+  const [busy, setBusy] = useState(true);
+  const [failed, setFailed] = useState<string[]>([]);
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    setBusy(true);
+    const run = async () => {
+      const now = Date.now() / 1000;
+      const next = await Promise.all(POTTER_ETFS.map(async (sym) => {
+        try {
+          const [h, half, five] = await Promise.all([loadHourly(sym), loadHalfHour(sym).catch(() => []), loadFiveMinute(sym).catch(() => [])]);
+          return scanEtf(sym, withHalfHours(h, half), five, now, regime);
+        } catch { return null; }
+      }));
+      if (!active) return;
+      setRows(next.filter((r): r is ScanResult => r !== null));
+      setFailed(POTTER_ETFS.filter((_, i) => !next[i]));
+      setBusy(false);
+    };
+    void run();
+    return () => { active = false; };
+  }, [refreshed, regime]);
+  const leaders = leadingEtfs(rows);
+  const signals = rows.flatMap((r) => r.signals);
+  const selected = signals.find((s) => `${s.ticker}-${s.tf}` === picked);
+  return <section aria-label="ETF Potter setups" className="grid min-w-0 gap-3 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box sm:p-4">
+    <div className="flex items-center justify-between gap-2">
+      <div className="min-w-0"><h2 className="text-lg font-bold">ETF setups</h2><p className="text-[12px] text-muted-foreground">SPY · QQQ · IWM · best setup first · 1H close confirms</p></div>
+      <button type="button" aria-expanded={open} aria-label={open ? "Hide ETF timeframes" : "Show ETF timeframes"} onClick={() => setOpen(!open)} className="grid size-9 shrink-0 place-items-center rounded-full border border-pill">{open ? <ChevronUp className="size-5" /> : <ChevronDown className="size-5" />}</button>
+    </div>
+    <div className="grid gap-2 sm:grid-cols-3" aria-label="Leading ETF setups">
+      {(busy && !rows.length ? POTTER_ETFS.map((ticker) => ({ ticker, lead: null })) : leaders).map(({ ticker, lead }) => <button key={ticker} type="button" disabled={!lead} aria-pressed={Boolean(lead && picked === `${ticker}-${lead.tf}`)} onClick={() => lead && setPicked(picked === `${ticker}-${lead.tf}` ? null : `${ticker}-${lead.tf}`)} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 rounded-lg border border-pill px-3 py-2 text-left disabled:opacity-70">
+      <strong>{ticker}</strong><span className={`text-right text-[12px] font-bold ${lead?.dir === "Long" ? "text-long" : lead ? "text-short" : "text-muted-foreground"}`}>{lead ? `${STATUS_WORD[lead.status]} · ${lead.dir === "Long" ? "Calls" : "Puts"} · ${TF_NAME[lead.tf]}` : busy ? "Scanning…" : "No setup"}</span>
+      <span className="col-span-2 text-[12px] text-muted-foreground">{lead ? `${lead.status === "TRIGGERED" ? "Entry" : "Trigger"} ${price(lead.trigger)} · T1 ${lead.targets[0] ? price(lead.targets[0].price) : "—"}` : "Impulse → box → untouched space"}</span>
+      </button>)}
+    </div>
+    {failed.length > 0 && <p className="text-[12px] text-muted-foreground">Prices unavailable: {failed.join(", ")}</p>}
+    {open && <div aria-label="ETF timeframe grid" className="grid gap-3">
+      <p className="text-[12px] text-muted-foreground">Tap a setup for its chart. — means no qualifying setup; N/A means candles unavailable.</p>
+      {POTTER_ETFS.map((sym) => { const r = rows.find((r) => r.summary.ticker === sym); return <div key={sym} className="grid gap-1.5"><h3 className="text-[13px] font-bold">{sym}</h3><div className="grid grid-cols-3 gap-1.5 lg:grid-cols-9">
+        {ETF_TFS.map((tf) => { const s = r?.signals.find((s) => s.tf === tf); const available = r?.byTf.some((a) => a.tf === tf && a.bars.length > 0); return <button key={tf} type="button" disabled={!s} aria-label={`${sym} ${TF_NAME[tf]} ${s ? STATUS_WORD[s.status] : available ? "No setup" : "Unavailable"}`} aria-pressed={picked === `${sym}-${tf}`} onClick={() => setPicked(picked === `${sym}-${tf}` ? null : `${sym}-${tf}`)} className="grid min-w-0 gap-0.5 rounded-md border border-pill px-1 py-1.5 text-center text-[11px] disabled:opacity-60"><strong>{TF_NAME[tf]}</strong><span className={s?.dir === "Long" ? "text-long" : s ? "text-short" : "text-muted-foreground"}>{s ? `${STATUS_WORD[s.status]} ${s.dir === "Long" ? "▲" : "▼"}` : available ? "—" : busy ? "…" : "N/A"}</span></button>; })}
+      </div></div>; })}
+    </div>}
+    {selected && <div className="grid min-w-0 gap-2"><button type="button" onClick={() => setPicked(null)} className="justify-self-end text-[12px] font-semibold text-muted-foreground">Close ETF chart</button><SignalCard s={selected} dark={dark} bg={bg} onBg={onBg} colour /></div>}
+  </section>;
 }
 
 function SignalCard({ s, dark, bg, onBg, colour = false }: { s: Signal; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void; colour?: boolean }) {

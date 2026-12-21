@@ -381,3 +381,7 @@
 ## Current Potter repair
 - [x] Verify independent card expansion on desktop and phones (1280/1044/402/320px, temporary test user and price fixtures).
 - [x] Widen tight-consolidation search without dropping impulse, two bounces, untouched space or 1H confirmation; 95 tests passed, five-session/43-stock replay. Live market-hours outcome not observed.
+
+## ETF Potter section
+- [ ] Scan SPY/QQQ/IWM on the nine requested timeframes separately from stocks.
+- [ ] Show leading setups and a compact timeframe grid; verify engine and phone/desktop views.
