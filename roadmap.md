@@ -396,3 +396,7 @@
 ## Potter box logic and look (Dec 21)
 - [ ] Box = whole consolidation after the big move (user's SPY 30m: 732.2 / 724.52, space to 715.94), on every ticker.
 - [ ] Redesign the marked Potter dashboard area (annotation 230) to be cleaner and better looking.
+
+## Live candles (Dec 22)
+- [x] Focused cards and T2: forming candle moves about every 5 seconds (watched live on QQQ in market hours as a test user).
+- [ ] Same live movement on Combined, EllyD and the other chart pages.

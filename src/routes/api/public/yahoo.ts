@@ -179,7 +179,7 @@ async function latestTicks(symbols: string[]): Promise<Response> {
   const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...CORS_HEADERS };
   for (const host of ["query1", "query2"]) {
     try {
-      const resp = await fetch(`https://${host}.finance.yahoo.com/v8/finance/spark?symbols=${symbols.map(encodeURIComponent).join(",")}&range=1d&interval=1d`, { headers: YAHOO_HEADERS, signal: AbortSignal.timeout(4000) });
+      const resp = await fetch(`https://${host}.finance.yahoo.com/v8/finance/spark?symbols=${symbols.map(encodeURIComponent).join(",")}&range=1d&interval=1d&_=${Date.now()}`, { headers: YAHOO_HEADERS, cache: "no-store", signal: AbortSignal.timeout(4000) });
       if (!resp.ok) continue;
       const json = (await resp.json()) as Record<string, { timestamp?: unknown[]; close?: unknown[] } | undefined>;
       const ticks: Record<string, { p: number; t: number }> = {};
