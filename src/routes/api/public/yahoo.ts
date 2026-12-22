@@ -172,6 +172,27 @@ async function fetchYahooChart(symbol: string, range: string, fresh = false): Pr
     }
 }
 
+/** The newest traded price of up to TICK_SYMBOLS tickers in one small Yahoo reply ({ ticks: { SPY: { p, t } } }).
+ *  Charts fold it into the candle that is still forming between their full pulls; it is never kept. */
+const TICK_SYMBOLS = 20;
+async function latestTicks(symbols: string[]): Promise<Response> {
+  const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...CORS_HEADERS };
+  for (const host of ["query1", "query2"]) {
+    try {
+      const resp = await fetch(`https://${host}.finance.yahoo.com/v8/finance/spark?symbols=${symbols.map(encodeURIComponent).join(",")}&range=1d&interval=1d`, { headers: YAHOO_HEADERS, signal: AbortSignal.timeout(4000) });
+      if (!resp.ok) continue;
+      const json = (await resp.json()) as Record<string, { timestamp?: unknown[]; close?: unknown[] } | undefined>;
+      const ticks: Record<string, { p: number; t: number }> = {};
+      for (const sym of symbols) {
+        const row = json[sym], p = row?.close?.at(-1), t = row?.timestamp?.at(-1);
+        if (typeof p === "number" && typeof t === "number" && Number.isFinite(p) && p > 0 && Number.isFinite(t)) ticks[sym] = { p, t };
+      }
+      return new Response(JSON.stringify({ ticks }), { headers });
+    } catch { /* try the other host */ }
+  }
+  return Response.json({ error: "Prices unavailable." }, { status: 502, headers: CORS_HEADERS });
+}
+
 export const Route = createFileRoute("/api/public/yahoo")({
   server: {
     handlers: {
@@ -181,6 +202,14 @@ export const Route = createFileRoute("/api/public/yahoo")({
         // Batch form for the scanners: ?symbols=A,B&ranges=potter-h,potter-mo answers every feed in one
         // response ({ feeds: { A: { "potter-h": chart | null } } }). History feeds only.
         const fresh = url.searchParams.get("fresh") === "1";
+        const tickList = url.searchParams.get("ticks");
+        if (tickList != null) {
+          const symbols = [...new Set(tickList.toUpperCase().split(",").map((x) => x.trim()).filter(Boolean))];
+          if (!symbols.length || symbols.length > TICK_SYMBOLS || !symbols.every((x) => ALLOWED_SYMBOLS.has(x) || customMarketSymbol.safeParse(x).success)) {
+            return Response.json({ error: "Invalid request." }, { status: 400, headers: CORS_HEADERS });
+          }
+          return latestTicks(symbols);
+        }
         const many = url.searchParams.get("symbols");
         if (many != null) {
           const symbols = [...new Set(many.toUpperCase().split(",").map((x) => x.trim()).filter(Boolean))];

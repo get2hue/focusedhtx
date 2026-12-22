@@ -1574,6 +1574,35 @@
   }
   /*DESPIKE_END*/
 
+  /*LIVE_TICK_START*/
+  // Between two full pulls the newest traded price (one small download for every chart on screen) is
+  // folded into the minute that is still forming, so candles move every few seconds. Real prices only:
+  // the next full pull replaces the minute with the feed's own bar.
+  const TICK_MS = 5000, TICK_MAX = 20, TICK_JUMP = 0.02;
+  // The running tick for a ticker: the minute's first, highest and lowest tick so far and the newest.
+  function noteTick(prev, p, ts) {
+    if (!Number.isFinite(p) || p <= 0 || !Number.isFinite(ts)) return prev || null;
+    if (prev && ts <= prev.ts) return prev;
+    if (prev && Math.floor(prev.ts / 60) === Math.floor(ts / 60)) return { ts, p, open: prev.open, hi: Math.max(prev.hi, p), lo: Math.min(prev.lo, p) };
+    return { ts, p, open: p, hi: p, lo: p };
+  }
+  // The minute bars with the tick folded in (the given list and its bars are left as they are).
+  // Ignored: a tick no newer than the last bar, from another day, outside 09:30-16:00 ET, after an
+  // early close, or more than TICK_JUMP away from the last close (a stray print).
+  function withTick(bars, tick, etOf) {
+    const last = bars && bars[bars.length - 1];
+    if (!tick || !last || tick.ts <= last.ts || last.session === "afterhours") return bars;
+    if (!(last.close > 0) || Math.abs(tick.p - last.close) / last.close > TICK_JUMP) return bars;
+    const et = etOf(tick.ts);
+    if (et.dateKey !== last.dateKey || et.minOfDay < 570 || et.minOfDay >= 960) return bars;
+    const r = (v) => Number(v.toFixed(4));
+    if (et.minOfDay === last.minOfDay) {
+      return bars.slice(0, -1).concat({ ...last, high: r(Math.max(last.high, tick.hi)), low: r(Math.min(last.low, tick.lo)), close: r(tick.p) });
+    }
+    return bars.concat({ ts: tick.ts, dateKey: et.dateKey, minOfDay: et.minOfDay, label: et.label, session: "regular", open: r(tick.open), high: r(tick.hi), low: r(tick.lo), close: r(tick.p), volume: 0 });
+  }
+  /*LIVE_TICK_END*/
+
   // ---------- Yahoo Finance v8 Parser & Resampler ----------
   function parseYahooChartJson(json, fallbackSymbol) {
     const res = json && json.chart && json.chart.result && json.chart.result[0];
@@ -5273,7 +5302,7 @@
     const t = state.tickers[symbol];
     if (!t) return;
     const figures = exchangeFigures(t);
-    const clean = despikeBars(bars1m);
+    const clean = despikeBars(withTick(bars1m, t.tick, getEtParts));
     clampToExchange(clean, figures);
     extendToExchange(clean, figures);
     const analysis = analyzeTicker(symbol, clean, settings.fanPct, t.daily, sessionDateOf(t), t.zoneHist);
@@ -5305,7 +5334,7 @@
     let bars = t.rawBars1m;
     if (!bars && t.slim) { try { bars = parseYahooChartJson(t.slim, sym).bars1m; } catch { bars = null; } }
     if (!bars) return;
-    const clean = despikeBars(bars);
+    const clean = despikeBars(withTick(bars, t.tick, getEtParts));
     clampToExchange(clean, exchangeFigures(t));
     extendToExchange(clean, exchangeFigures(t));
     t.analysis = analyzeTicker(sym, clean, settings.fanPct, t.daily, sessionDateOf(t), t.zoneHist);
@@ -5388,6 +5417,61 @@
     const from = armedTurn % armed.length;
     armedTurn = from + ARMED_LIVE_MAX;
     return shown.concat(armed.concat(armed).slice(from, from + ARMED_LIVE_MAX));
+  }
+
+  // ---------- Live ticks: the forming candle moves between pulls ----------
+  // The charts on screen (cards and T2 comparisons), at most TICK_MAX per download.
+  function tickSymbols() {
+    const out = [];
+    for (const sym of activeSymbols()) {
+      const t = state.tickers[sym];
+      if (!t || !t.analysis || t.analysis.sessionClosed) continue;
+      const card = t.dom && !t.dom.panel.classList.contains("off") && (!isBigView() || t.visible);
+      const row = t2Rows.get(sym);
+      if (card || (row && !row.section.hidden)) out.push(sym);
+      if (out.length >= TICK_MAX) break;
+    }
+    return out;
+  }
+  function applyTick(sym, p, ts) {
+    const t = state.tickers[sym];
+    if (!t || !t.analysis) return false;
+    const next = noteTick(t.tick, p, ts);
+    if (next === t.tick) return false;
+    t.tick = next;
+    // The exchange's day range that came with the last pull grows with a tick beyond it.
+    const meta = t.slim && t.slim.chart.result[0].meta;
+    const was = t.analysis.lastPrice;
+    if (meta && Number.isFinite(meta.regularMarketTime) && ts > meta.regularMarketTime && was > 0 && Math.abs(p - was) / was <= TICK_JUMP && getEtParts(ts).dateKey === getEtParts(meta.regularMarketTime).dateKey) {
+      meta.regularMarketTime = ts; meta.regularMarketPrice = p;
+      if (Number.isFinite(meta.regularMarketDayHigh)) meta.regularMarketDayHigh = Math.max(meta.regularMarketDayHigh, p);
+      if (Number.isFinite(meta.regularMarketDayLow)) meta.regularMarketDayLow = Math.min(meta.regularMarketDayLow, p);
+    }
+    recomputeSymbol(sym);
+    return true;
+  }
+  let tickInFlight = false, tickAt = 0, tickFails = 0;
+  async function pullTicks() {
+    const n = getEtParts(Math.floor(Date.now() / 1000));
+    if (tickInFlight || document.hidden || state.paused || state.backoffSec > 0 || n.weekday === "Sat" || n.weekday === "Sun" || n.minOfDay < 570 || n.minOfDay >= 960) return;
+    const syms = tickSymbols();
+    if (!syms.length) return;
+    tickInFlight = true;
+    const isWeb = Boolean(window.location) && /^https?:/.test(window.location.origin);
+    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 4500);
+    try {
+      const resp = await fetch(`${isWeb ? window.location.origin : APP_ORIGIN}/api/public/yahoo?ticks=${syms.map(encodeURIComponent).join(",")}`, { signal: ctrl.signal, cache: "no-store" });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const ticks = (await resp.json()).ticks || {};
+      let moved = false;
+      for (const sym of syms) { const k = ticks[sym]; if (k && applyTick(sym, k.p, k.t)) moved = true; }
+      if (moved) queueLayout();
+      tickFails = 0;
+    } catch {
+      // The full pulls carry on; after repeated failures the ticks are tried once a minute.
+      tickFails += 1;
+      if (tickFails >= 3) tickAt = Date.now() + 60000;
+    } finally { clearTimeout(timer); tickInFlight = false; }
   }
 
   // onlyDue === "live" is the every-minute pull of the charts on screen.
@@ -5769,6 +5853,7 @@
       if (state.paused) return;
       state.countdown = Math.max(0, Math.ceil((state.nextAt - Date.now()) / 1000));
       document.getElementById("countdownText").textContent = fmtCountdown(Math.max(0, Math.ceil((nextPullAt() - Date.now()) / 1000)));
+      if (Date.now() >= tickAt) { tickAt = Date.now() + TICK_MS - 500; pullTicks(); }
       if (Date.now() >= state.liveAt && !refreshInFlight && state.backoffSec === 0) {
         state.liveAt = Date.now() + secondsToNextRefresh(Date.now(), settings.liveSec) * 1000;
         refreshAll("live");
@@ -6155,6 +6240,8 @@
     freshnessOf,
     updateFreshness,
     applyBarsToSymbol,
+    applyTick,
+    pullTicks,
     refreshAll,
     state,
     settings,
