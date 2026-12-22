@@ -248,7 +248,9 @@ export function potterView(symbol: string, bars: readonly Bar[], minutes: number
   // Under an hour the engine only names the candle size in its wording, which this page never shows.
   const label: Tf = tf ?? (minutes >= 30 ? "30m" : "15m");
   const an = analyzeTf(symbol, label, closed, price, CHART_CFG);
-  applyHourlyEntries(symbol, [an], aggregate([...src], "1H").filter((b) => b.end <= nowSec), price, CHART_CFG);
+  // Boxes up to an hour are confirmed by the 15-minute close, read from the same 5-minute bars.
+  const fine = { tf: CHART_CFG.fineConfirmTf, bars: aggregate([...bars], CHART_CFG.fineConfirmTf).filter((b) => b.end <= nowSec) };
+  applyHourlyEntries(symbol, [an], aggregate([...src], "1H").filter((b) => b.end <= nowSec), price, CHART_CFG, fine);
   const h1 = aggregate([...src], "1H").filter((b) => b.end <= nowSec);
   // With no setup, the newest box after a clear move is the one to look at (while it is still on the chart), not an old range still in reach.
   const n = an.bars.length, found = an.signal ? null : newestStructure(an.structures, an.box);
@@ -261,7 +263,7 @@ export function potterView(symbol: string, bars: readonly Bar[], minutes: number
     box = latest; signal = null; state = latest.kind; past = latest.phase !== "in";
     if (latest.kind === "BOX" && !latest.isVoid) {
       const re = analyzeTf(symbol, label, closed, price, CHART_CFG, { box: latest, structures: [...an.structures, latest].sort((x, y) => x.lastContactI - y.lastContactI || x.startI - y.startI) });
-      applyHourlyEntries(symbol, [re], h1, price, CHART_CFG);
+      applyHourlyEntries(symbol, [re], h1, price, CHART_CFG, fine);
       signal = re.signal; if (signal) past = false;
     }
   }

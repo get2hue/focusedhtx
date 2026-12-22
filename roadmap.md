@@ -400,10 +400,12 @@
 ## Live candles (Dec 22)
 - [x] Focused cards and T2: forming candle moves about every 5 seconds (watched live on QQQ in market hours as a test user).
 - [x] Combined (all three charts) and EllyD's open chart: forming candle moves about every 5 seconds (watched live as a test user).
-- [ ] Potter and Matty setup-card charts and Sketch still redraw only on their scans (10 min / 1 min); waiting on the user's go-ahead.
+- [ ] Matty setup-card charts and Sketch still redraw only on their scans; not asked for yet.
 
 ## Dec 22 follow-ups
-- [ ] Potter and ETF cards: forming candle moves with the newest price.
-- [ ] Combined Potter chart: remove the overnight gap the user marked (QQQ 45 min, Dec 21 to 22); first check for missing evening candles.
-- [ ] Combined: candle-size choices in order everywhere (45 min after 30 min, before 2 hr).
-- [ ] Potter: review playbook vs the user's IWM 30 / 45 min screenshots; better entries and dashboard.
+- [x] Potter and ETF cards: forming candle moves with the newest price (watched live as a test user).
+- [x] Combined Potter chart gap (QQQ 45 min, Dec 21 to 22): checked at the source, no trades 18:55 to 04:00 ET; real gap, nothing to draw.
+- [x] Combined: candle-size shortcuts smallest to largest (45 min after 30 min, before 2 hr).
+- [ ] Potter: 15 min, 30 min, 45 min and 1 hr boxes fire on the 15 min candle close; 2 hr and up keep the 1 hr close (user, Dec 22). Dashboard ideas from the IWM review not built.
+- [ ] Combined: check the Potter chart's candle paints live at every candle size (user, Dec 22).
+- [ ] Combined: Focused and EllyD candles must paint live too (user says they do not, Dec 22).

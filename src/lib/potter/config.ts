@@ -89,6 +89,9 @@ export const POTTER_CONFIG = {
   setupImpulseAtr: 2,
   /** A 1H candle closing out of a box or through its cost basis is the only entry, on every timeframe's box. */
   hourlyConfirm: true,
+  /** Dec 22 (the user): boxes on these short timeframes are confirmed by the `fineConfirmTf` candle close instead; 2H and up keep the 1H close. A fired entry still stays listed for the same hour. */
+  fineConfirmTfs: ["15m", "30m", "45m", "1H"] as readonly string[],
+  fineConfirmTf: "15m" as const,
   /** ...and it stays Fired while that close is one of this many newest closed 1H candles (the user chose 1: gone at the next hourly close). */
   hourlyFreshBars: 1,
   /** A trigger stays actionable for this many closed candles. */

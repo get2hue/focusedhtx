@@ -760,11 +760,16 @@ const ET_CLOSE = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York"
  * close still on that side. A higher-timeframe close never fires on its own; once the window has
  * passed the setup is no longer Fired, and a box price already closed out of has no entry left.
  */
-export function applyHourlyEntries(ticker: string, byTf: TfAnalysis[], h1: TfBar[], live: number, cfg: PotterConfig = POTTER_CONFIG): void {
+export function applyHourlyEntries(ticker: string, byTf: TfAnalysis[], hourly: TfBar[], live: number, cfg: PotterConfig = POTTER_CONFIG, fine?: { tf: Tf; bars: TfBar[] }): void {
   if (!cfg.hourlyConfirm) return;
-  const n = h1.length, lc = h1[n - 1];
-  if (!lc) return;
   for (const an of byTf) {
+    // Short boxes (`fineConfirmTfs`) are confirmed by the smaller candle when the caller has it; every other box by the hourly close.
+    const useFine = !!fine && fine.bars.length > 0 && (cfg.fineConfirmTfs as readonly string[]).includes(an.tf);
+    const h1 = useFine ? fine.bars : hourly, ctf: Tf = useFine ? fine.tf : "1H", cn = TF_NAME[ctf];
+    // A fired entry stays listed for the same stretch of time whichever candle confirmed it.
+    const freshBars = Math.max(1, Math.round((cfg.hourlyFreshBars * 3600) / TF_SEC[ctf]));
+    const n = h1.length, lc = h1[n - 1];
+    if (!lc) continue;
     const box = an.box;
     if (!box || box.kind !== "BOX" || box.isVoid) continue;
     const nativeFired = an.signal?.status === "TRIGGERED";
@@ -780,21 +785,21 @@ export function applyHourlyEntries(ticker: string, byTf: TfAnalysis[], h1: TfBar
       if (cfg.earlyEntries && pv && side(pv) === bd && side(lc) === 0 && bd * (lc.c - cb) > 0) {
         fired = true;
         r = { setup: up ? "Top Rejection" : "Floor Punchback", status: "TRIGGERED", dir: up ? -1 : 1, trigger: lc.c, stop: wall,
-          reason: `After the ${up ? "breakout" : "breakdown"}, the 1H candle that closed ${whenLc} ET closed back inside the ${name} box ${up ? "top" : "floor"} at ${fmt(wall)}: the ${up ? "call" : "put"} idea is dead, bias flips ${up ? "short" : "long"}. First target is cost basis ${fmt(cb)}.` };
+          reason: `After the ${up ? "breakout" : "breakdown"}, the ${cn} candle that closed ${whenLc} ET closed back inside the ${name} box ${up ? "top" : "floor"} at ${fmt(wall)}: the ${up ? "call" : "put"} idea is dead, bias flips ${up ? "short" : "long"}. First target is cost basis ${fmt(cb)}.` };
       } else if (cfg.retestEntries && pv && side(pv) === bd && side(lc) === bd && (up ? lc.l <= top + near : lc.h >= floor - near)) {
         fired = true;
         r = { setup: "Retest", status: "TRIGGERED", dir: bd, trigger: lc.c, stop: wall,
-          reason: `Price broke ${up ? "above" : "below"} the ${name} box, came back to the ${up ? "top" : "floor"} at ${fmt(wall)}, and the 1H candle that closed ${whenLc} ET tagged it and closed back ${up ? "above" : "below"}: the retest entry.` };
+          reason: `Price broke ${up ? "above" : "below"} the ${name} box, came back to the ${up ? "top" : "floor"} at ${fmt(wall)}, and the ${cn} candle that closed ${whenLc} ET tagged it and closed back ${up ? "above" : "below"}: the retest entry.` };
       } else if (cfg.retestEntries && side(lc) === bd && past <= near && past >= -buf) {
         r = { setup: "Retest", status: "WATCH", dir: bd, trigger: wall, stop: wall,
-          reason: `Price broke ${up ? "above" : "below"} the ${name} box and is back at the ${up ? "top" : "floor"} ${fmt(wall)}. Arm it: the retest entry is a 1H candle that tags the wall and closes back ${up ? "above" : "below"} it.` };
+          reason: `Price broke ${up ? "above" : "below"} the ${name} box and is back at the ${up ? "top" : "floor"} ${fmt(wall)}. Arm it: the retest entry is a ${cn} candle that tags the wall and closes back ${up ? "above" : "below"} it.` };
       }
-      an.signal = r ? draftSignal(ticker, an.tf, box, an.structures, an.bars, r, "1H", live, cfg) : null;
+      an.signal = r ? draftSignal(ticker, an.tf, box, an.structures, an.bars, r, ctf, live, cfg) : null;
       if (an.signal && fired) an.signal.firedAt = lc.end;
       continue;
     }
     let d: Draft | null = null, firedAt = 0;
-    for (let i = n - 1; i >= Math.max(0, n - cfg.hourlyFreshBars) && !d; i--) {
+    for (let i = n - 1; i >= Math.max(0, n - freshBars) && !d; i--) {
       const b = h1[i]!, p = h1[i - 1], s = side(b), when = ET_CLOSE.format(new Date(b.end * 1000));
       if (s !== 0) {
         // Crossed out on this candle (the one before was not already out there) and still holding.
@@ -802,14 +807,14 @@ export function applyHourlyEntries(ticker: string, byTf: TfAnalysis[], h1: TfBar
         if ((box.phase === "back" && !cfg.wallEntriesOnly) || (p && side(p) === s) || side(lc) !== s) continue;
         const up = s > 0, line = up ? top : floor;
         d = { setup: up ? "Breakout" : "Breakdown", status: "TRIGGERED", dir: s, trigger: b.c, stop: line,
-          reason: `The 1H candle that closed ${when} ET closed ${up ? "above" : "below"} the ${name} box ${up ? "top" : "floor"} at ${fmt(line)}, and the latest 1H close is still ${up ? "above" : "below"} it — the entry confirmation.` };
+          reason: `The ${cn} candle that closed ${when} ET closed ${up ? "above" : "below"} the ${name} box ${up ? "top" : "floor"} at ${fmt(line)}, and the latest ${cn} close is still ${up ? "above" : "below"} it — the entry confirmation.` };
       } else if (cfg.earlyEntries && p && box.phase !== "out" && (b.l < floor - buf || side(p) === -1) && b.c > floor && b.c < cb && lc.c > floor && lc.c < cb) {
         // Early floor entry: wicked (or closed) under the floor, body closed back inside. Buyers hold the wall.
         d = { setup: "Floor Punchback", status: "TRIGGERED", dir: 1, trigger: b.c, stop: floor,
-          reason: `The 1H candle that closed ${when} ET went under the ${name} box floor at ${fmt(floor)} and its body closed back inside: the early floor entry. First target is cost basis ${fmt(cb)}, then the top ${fmt(top)}.` };
+          reason: `The ${cn} candle that closed ${when} ET went under the ${name} box floor at ${fmt(floor)} and its body closed back inside: the early floor entry. First target is cost basis ${fmt(cb)}, then the top ${fmt(top)}.` };
       } else if (cfg.earlyEntries && p && box.phase !== "out" && (b.h > top + buf || side(p) === 1) && b.c < top && b.c > cb && lc.c < top && lc.c > cb) {
         d = { setup: "Top Rejection", status: "TRIGGERED", dir: -1, trigger: b.c, stop: top,
-          reason: `The 1H candle that closed ${when} ET went over the ${name} box top at ${fmt(top)} and its body closed back inside: sellers hold the wall. First target is cost basis ${fmt(cb)}, then the floor ${fmt(floor)}.` };
+          reason: `The ${cn} candle that closed ${when} ET went over the ${name} box top at ${fmt(top)} and its body closed back inside: sellers hold the wall. First target is cost basis ${fmt(cb)}, then the floor ${fmt(floor)}.` };
       } else if (!cfg.wallEntriesOnly && p && box.phase !== "out") {
         const dir = p.c <= cb && b.c > cb ? 1 : p.c >= cb && b.c < cb ? -1 : 0;
         if (!dir || dir * (lc.c - cb) <= 0) continue;
@@ -818,29 +823,29 @@ export function applyHourlyEntries(ticker: string, byTf: TfAnalysis[], h1: TfBar
           // Punchback: only back through cost basis the way it first broke, after a retest.
           if (!box.retested || dir !== box.brokeDir) continue;
           d = { setup: up ? "Punchback" : "Punchdown", status: "TRIGGERED", dir, trigger: b.c, stop: cb,
-            reason: `Price broke ${up ? "out" : "down"}, came back into the ${name} box, retested, and the 1H candle that closed ${when} ET closed back ${word} cost basis at ${fmt(cb)}.` };
+            reason: `Price broke ${up ? "out" : "down"}, came back into the ${name} box, retested, and the ${cn} candle that closed ${when} ET closed back ${word} cost basis at ${fmt(cb)}.` };
         } else {
           d = { setup: "Cost Basis Break", status: "TRIGGERED", dir, trigger: b.c, stop: cb,
-            reason: `The 1H candle that closed ${when} ET closed ${up ? "up" : "down"} through the ${name} box's cost basis at ${fmt(cb)}; next stop is the box ${up ? `top ${fmt(top)}` : `floor ${fmt(floor)}`}.` };
+            reason: `The ${cn} candle that closed ${when} ET closed ${up ? "up" : "down"} through the ${name} box's cost basis at ${fmt(cb)}; next stop is the box ${up ? `top ${fmt(top)}` : `floor ${fmt(floor)}`}.` };
         }
       }
       if (d) firedAt = b.end;
     }
     if (d) {
-      an.signal = draftSignal(ticker, an.tf, box, an.structures, an.bars, d, "1H", live, cfg);
+      an.signal = draftSignal(ticker, an.tf, box, an.structures, an.bars, d, ctf, live, cfg);
       if (an.signal) an.signal.firedAt = firedAt;
     } else if (box.phase === "out" || (box.phase === "in" && side(lc) !== 0)) {
       // Closed out of the box earlier, or closed out and came back: the entry has passed.
       an.signal = null;
     } else if (box.phase === "in" || nativeFired) {
       // Still inside with no fresh hourly cross: only the waiting read, never Fired.
-      const w = insideDraft(box, lc, live, cfg, "1H");
-      an.signal = w ? draftSignal(ticker, an.tf, box, an.structures, an.bars, w, "1H", live, cfg) : null;
+      const w = insideDraft(box, lc, live, cfg, cn);
+      an.signal = w ? draftSignal(ticker, an.tf, box, an.structures, an.bars, w, ctf, live, cfg) : null;
     } else {
       // Back inside after a break: it is a box again, so the walls can be armed like any other
       // (the count does not restart). Away from every line there is nothing to arm.
-      const w = side(lc) === 0 ? insideDraft(box, lc, live, cfg, "1H") : null;
-      if (w && w.setup !== "Cost Basis Break") an.signal = draftSignal(ticker, an.tf, box, an.structures, an.bars, w, "1H", live, cfg);
+      const w = side(lc) === 0 ? insideDraft(box, lc, live, cfg, cn) : null;
+      if (w && w.setup !== "Cost Basis Break") an.signal = draftSignal(ticker, an.tf, box, an.structures, an.bars, w, ctf, live, cfg);
       else if (an.signal?.status === "WATCH") an.signal = null;
     }
   }
@@ -934,13 +939,17 @@ export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: num
   const signals: Signal[] = [];
   // One entry rule for every box, Monthly through 1H: the fresh 1H close.
   const h1 = closedOf["1H"] ?? aggregate(hourly, "1H").filter((b) => b.end <= nowSec);
-  applyHourlyEntries(ticker, byTf, h1, live, cfg);
+  // Short boxes confirm on the 15-minute close; a scan that only has half-hour bars uses those, the smallest it has.
+  const gaps = m5.slice(-6).map((b, i, a) => (i ? b.t - a[i - 1]!.t : Infinity)), step = Math.min(...gaps, Infinity);
+  const fineTf: Tf | null = step <= 900 ? cfg.fineConfirmTf : step <= 1800 ? "30m" : null;
+  const fine = fineTf ? { tf: fineTf, bars: closedOf[fineTf] ?? aggregate(m5, fineTf).filter((b) => b.end <= nowSec) } : undefined;
+  applyHourlyEntries(ticker, byTf, h1, live, cfg, fine);
   // Fired first, then Ready, then Watch; among equals a setup into untouched empty space, then the newest box.
   const worth = (an: TfAnalysis) => (an.signal ? STATUS_RANK[an.signal.status] * 2 + (an.signal.flags.some((f) => f.startsWith("Empty space")) ? 0 : 1) : 9);
   byTf.forEach((an, i) => {
     const others = alts.get(an.tf);
     if (!others?.length) return;
-    applyHourlyEntries(ticker, others, h1, live, cfg);
+    applyHourlyEntries(ticker, others, h1, live, cfg, fine);
     let best = an;
     for (const o of others) if (worth(o) < worth(best)) best = o;
     byTf[i] = best;

@@ -274,6 +274,28 @@ describe("PotterBox scanner", () => {
       expect(a.signal?.live).toBe(112);
     }
   });
+  it("fires 15m, 30m, 45m and 1H boxes on the 15-minute close; 2H and longer keep the 1H close", () => {
+    // The hourly candle is still inside the box; the newest 15-minute candle closed above the top.
+    const fine = { tf: "15m" as const, bars: [hourlyClose(106, 100), hourlyClose(112, 200)] };
+    for (const tf of ["15m", "30m", "45m", "1H"] as Tf[]) {
+      const a = fakeAnalysis(tf);
+      applyHourlyEntries("TEST", [a], [hourlyClose(106)], 112, POTTER_CONFIG, fine);
+      expect(a.signal?.status, tf).toBe("TRIGGERED");
+      expect(a.signal?.triggerTf, tf).toBe("15m");
+      expect(a.signal?.trigger, tf).toBe(112);
+      expect(a.signal?.firedAt, tf).toBe(300);
+    }
+    for (const tf of ["2H", "4H", "24H", "W"] as Tf[]) {
+      const a = fakeAnalysis(tf);
+      applyHourlyEntries("TEST", [a], [hourlyClose(106)], 112, POTTER_CONFIG, fine);
+      expect(a.signal?.status, tf).not.toBe("TRIGGERED");
+      expect(a.signal?.triggerTf ?? "1H", tf).toBe("1H");
+    }
+    // Without smaller candles a short box still waits for the 1H close.
+    const none = fakeAnalysis("30m");
+    applyHourlyEntries("TEST", [none], [hourlyClose(112)], 112);
+    expect(none.signal?.triggerTf).toBe("1H");
+  });
   it("removes a higher-timeframe break when the newest 1H close is back inside", () => {
     const a = fakeAnalysis("24H");
     a.box!.phase = "out"; a.box!.breakI = 0; a.box!.brokeDir = 1;

@@ -57,7 +57,7 @@ export function boxRead(r: ScanResult, tf: Tf, stackTfs: readonly Tf[], cfg: Pot
     const t = d.signal.targets[0];
     plan = `${d.signal.reason}${t ? ` Target 1: ${fmt(t.price)} (${t.label})${d.signal.rr1 == null ? "" : `, ${d.signal.rr1} to 1`}.` : ""}`;
   } else if (zone === "OUT_UP" || zone === "OUT_DOWN") plan = `Already closed ${zone === "OUT_UP" ? `above the top ${fmt(b.top)}` : `below the floor ${fmt(b.floor)}`} and travelling; the entry has passed or the next box is too close. Wait for a pullback into the box or a new box.`;
-  else plan = `Inside the box with nothing to arm yet. Calls above ${fmt(b.top)}, puts below ${fmt(b.floor)}: the entry is a 1H close out through the level that faces untouched empty space.`;
+  else plan = `Inside the box with nothing to arm yet. Calls above ${fmt(b.top)}, puts below ${fmt(b.floor)}: the entry is a confirming close out through the level that faces untouched empty space.`;
   return {
     ...base, zone, group: tradable ? groupOf(zone, live >= b.cb) : "NONE", top: b.top, cb: b.cb, floor: b.floor,
     at: b.top > b.floor ? (live - b.floor) / (b.top - b.floor) : null, line: lines[0] ?? null,

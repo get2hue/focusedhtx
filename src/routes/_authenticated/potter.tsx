@@ -56,8 +56,8 @@ const TICKER = /^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/;
 const price = (n: number) => n.toFixed(2);
 /** The three states a setup can be in, in the order a decision reads them. */
 const STATES: [Status, string, string][] = [
-  ["TRIGGERED", "Fired", "The latest 1H candle closed through the call or put level"],
-  ["READY", "Ready", "Through the level now: needs the 1H close"],
+  ["TRIGGERED", "Fired", "A confirming candle closed through the call or put level"],
+  ["READY", "Ready", "Through the level now: needs the confirming close"],
   ["WATCH", "Watch", "At the call or put level, facing empty space: arm it"],
 ];
 type Side = "ALL" | "Long" | "Short";
@@ -372,7 +372,7 @@ function PotterPage() {
             <section aria-label="Box map" className="grid gap-3">
               <div>
                 <h2 className="text-lg font-bold">Box map <span className="text-[13px] font-medium text-muted-foreground">· where every ticker sits in its {TF_NAME[tf]} box</span></h2>
-                <p className="max-w-[80ch] text-[13px] text-muted-foreground">Cost basis is the middle of the box: above it the top is the next stop, below it the floor. The only entry is a fresh 1H close out through the top (calls) or the floor (puts), toward untouched empty space. Tap a ticker for its chart.</p>
+                <p className="max-w-[80ch] text-[13px] text-muted-foreground">Cost basis is the middle of the box: above it the top is the next stop, below it the floor. The only entry is a fresh confirming close (15m or 30m on boxes up to 1H, 1H on 2H and longer) out through the top (calls) or the floor (puts), toward untouched empty space. Tap a ticker for its chart.</p>
               </div>
               <div role="group" aria-label="Box map timeframe" className="flex flex-wrap items-center gap-1.5">
                 {TF_CHOICES.map((t) => (
@@ -468,7 +468,7 @@ function BoardBrief({ status, label, hint, list, selected, onPick }: { status: S
   const lead = list[0];
   const long = list.filter((x) => x.dir === "Long").length;
   const distance = lead && status !== "TRIGGERED" ? entryDistancePct(lead) : null;
-  const next = !lead ? hint : status === "TRIGGERED" ? `${lead.ticker} ${lead.setup}: confirmed on the latest 1H close` : status === "READY" ? `${lead.ticker} ${lead.setup}: ${distance != null && distance < 0.05 ? "at trigger" : `${distance?.toFixed(1)}% from trigger`}, needs the 1H close` : `${lead.ticker} ${lead.setup}: arm at ${price(lead.trigger)}, wait for the 1H close`;
+  const next = !lead ? hint : status === "TRIGGERED" ? `${lead.ticker} ${lead.setup}: confirmed on the latest ${TF_NAME[lead.triggerTf]} close` : status === "READY" ? `${lead.ticker} ${lead.setup}: ${distance != null && distance < 0.05 ? "at trigger" : `${distance?.toFixed(1)}% from trigger`}, needs the ${TF_NAME[lead.triggerTf]} close` : `${lead.ticker} ${lead.setup}: arm at ${price(lead.trigger)}, wait for the ${TF_NAME[lead.triggerTf]} close`;
   return (
     <button type="button" aria-pressed={selected} onClick={onPick} title={next}
       className={`flex min-w-0 items-center gap-2 rounded-full border-[1.5px] px-3 py-1.5 text-left text-[13px] transition-colors ${selected ? "border-brand bg-brand text-on-brand" : "border-pill bg-background hover:border-brand"}`}>
@@ -552,7 +552,7 @@ function EtfSetups({ open, refreshed, regime, dark, bg, onBg }: { open: boolean;
 }
 
 function ReadyLight() {
-  return <span role="img" aria-label="Ready: waiting for the 1H close" className="etf-ready-light inline-block size-2 shrink-0 rounded-full bg-long" />;
+  return <span role="img" aria-label="Ready: waiting for the confirming close" className="etf-ready-light inline-block size-2 shrink-0 rounded-full bg-long" />;
 }
 
 function SignalCard({ s, dark, bg, onBg, colour = false, readinessLight = false }: { s: Signal; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void; colour?: boolean; readinessLight?: boolean }) {
@@ -579,8 +579,8 @@ function SignalCard({ s, dark, bg, onBg, colour = false, readinessLight = false 
         <span data-testid="setup-timeframe" title={`${TF_NAME[s.tf]}${s.triggerTf !== s.tf ? ` (${s.status === "TRIGGERED" ? `fired on ${TF_NAME[s.triggerTf]}` : `${TF_NAME[s.triggerTf]} close needed`})` : ""}`} className={`inline-flex h-7 w-14 items-center justify-center whitespace-nowrap rounded-full text-[11px] font-extrabold leading-none sm:w-16 sm:text-[12px] ${colour ? `text-white ${TF_TONE[s.tf] ?? "bg-foreground"}` : "bg-foreground text-background"}`}>{TF_NAME[s.tf]}{readinessLight && etfAboutToActivate(s) && <span className="ml-1"><ReadyLight /></span>}</span>
       </div>
       <div data-testid="setup-action" className="rounded-md bg-muted px-2.5 py-2">
-        <p className={`text-[15px] font-extrabold ${tone}`}>{historical ? "Last session · " : ""}{s.status === "TRIGGERED" ? `${calls(long)} confirmed` : s.status === "READY" ? "Wait for the 1H close" : `Watch ${price(s.trigger)}`}</p>
-        <p className="text-[12.5px] font-semibold text-muted-foreground">{s.status === "TRIGGERED" ? `Exit on a 1H close ${long ? "below" : "above"} ${price(s.stop)}` : `${calls(long)} only after a 1H close ${long ? "above" : "below"} ${price(s.trigger)}`}</p>
+        <p className={`text-[15px] font-extrabold ${tone}`}>{historical ? "Last session · " : ""}{s.status === "TRIGGERED" ? `${calls(long)} confirmed` : s.status === "READY" ? `Wait for the ${TF_NAME[s.triggerTf]} close` : `Watch ${price(s.trigger)}`}</p>
+        <p className="text-[12.5px] font-semibold text-muted-foreground">{s.status === "TRIGGERED" ? `Exit on a ${TF_NAME[s.triggerTf]} close ${long ? "below" : "above"} ${price(s.stop)}` : `${calls(long)} only after a ${TF_NAME[s.triggerTf]} close ${long ? "above" : "below"} ${price(s.trigger)}`}</p>
       </div>
       <dl className="grid grid-cols-4 gap-x-2 gap-y-2">
         {stats.map(([label, value]) => (
@@ -598,7 +598,7 @@ function SignalCard({ s, dark, bg, onBg, colour = false, readinessLight = false 
         </div>
         <div className="grid grid-cols-[5rem_minmax(0,1fr)] items-baseline gap-2">
           <dt className={`font-bold ${flipLong ? "text-long" : "text-short"}`}>Flip · {calls(flipLong)}</dt>
-          <dd className="font-semibold tabular-nums">1H close {flipLong ? "above" : "below"} {price(s.flip.trigger)}</dd>
+          <dd className="font-semibold tabular-nums">{TF_NAME[s.triggerTf]} close {flipLong ? "above" : "below"} {price(s.flip.trigger)}</dd>
         </div>
       </dl>
     </article>
