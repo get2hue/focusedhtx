@@ -7,7 +7,8 @@ export const EMPTY_TIMEFRAME_FAVORITES: TimeframeFavorites = { focused: [], elly
 /** Always-visible shortcuts; saved stars add sizes without replacing these defaults. */
 export const DEFAULT_TIMEFRAME_SHORTCUTS: TimeframeFavorites = { focused: [5, 10, 15], elly: [5, 10, 15], potter: [15, 30, 120] };
 export function timeframeShortcuts(panel: Panel, favorites: readonly number[]): number[] {
-  return [...DEFAULT_TIMEFRAME_SHORTCUTS[panel], ...TRIO[panel].choices.filter((m) => favorites.includes(m) && !DEFAULT_TIMEFRAME_SHORTCUTS[panel].includes(m))];
+  // Always smallest to largest, so a starred size sits between its neighbours (45 min after 30 min, before 2 hr).
+  return TRIO[panel].choices.filter((m) => DEFAULT_TIMEFRAME_SHORTCUTS[panel].includes(m) || favorites.includes(m)).sort((a, b) => a - b);
 }
 export function cleanTimeframeFavorites(value: unknown): TimeframeFavorites {
   const raw = value && typeof value === "object" ? value as Record<string, unknown> : {};

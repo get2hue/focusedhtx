@@ -553,6 +553,8 @@ export type Signal = {
   /** When the 1H candle that confirmed this entry closed (epoch seconds); null while nothing has fired. */
   firedAt: number | null;
   structuresInPath: number; bars: TfBar[]; box: Structure;
+  /** The candle still open at the scan (display only: nothing is read from it). */
+  forming?: TfBar;
 };
 export type TfState = "BOX" | "RANGE" | "VOID" | "UNBOXABLE";
 export type TfAnalysis = { tf: Tf; state: TfState; box: Structure | null; structures: Structure[]; signal: Signal | null; bars: TfBar[]; live: number };
@@ -912,13 +914,15 @@ export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: num
   const nowMin = etMinuteOfDay(nowSec);
   const byTf: TfAnalysis[] = [];
   const alts = new Map<Tf, TfAnalysis[]>();
-  const closedOf: Partial<Record<Tf, TfBar[]>> = {};
+  const closedOf: Partial<Record<Tf, TfBar[]>> = {}, formingOf: Partial<Record<Tf, TfBar>> = {};
   for (const tf of tfs) {
     const all = aggregate(tf === "M" ? monthly : HOURLY_TFS.includes(tf) ? hourly : m5, tf);
     // No lookahead: only candles that have fully closed. The one exception the strategy names is the
     // 24H candle read near the close (15:30 ET onwards), its default end-of-day entry.
     const closed = all.filter((b) => b.end <= nowSec || (tf === "24H" && b === all[all.length - 1] && nowMin >= cfg.eodStartMin && b.end > nowSec && b.end - nowSec < 5 * 3600));
     closedOf[tf] = closed;
+    const open = all.find((b) => b.end > nowSec && !closed.includes(b));
+    if (open) formingOf[tf] = open;
     if (closed.length < 20) { byTf.push({ tf, state: "UNBOXABLE", box: null, structures: [], signal: null, bars: closed, live }); continue; }
     const first = analyzeTf(ticker, tf, closed, live, cfg);
     byTf.push(first);
@@ -981,6 +985,8 @@ export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: num
       s.strike = plan.strike; s.expiry = plan.expiry; s.hedge = plan.hedge;
       if (plan.speculative) s.flags.push("SPECULATIVE");
     }
+    const open = formingOf[s.tf];
+    if (open) s.forming = open;
     signals.push(s);
   });
   return { signals, byTf, summary: summarize(ticker, byTf.find((x) => x.tf === "24H"), live) };

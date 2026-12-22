@@ -401,3 +401,9 @@
 - [x] Focused cards and T2: forming candle moves about every 5 seconds (watched live on QQQ in market hours as a test user).
 - [x] Combined (all three charts) and EllyD's open chart: forming candle moves about every 5 seconds (watched live as a test user).
 - [ ] Potter and Matty setup-card charts and Sketch still redraw only on their scans (10 min / 1 min); waiting on the user's go-ahead.
+
+## Dec 22 follow-ups
+- [ ] Potter and ETF cards: forming candle moves with the newest price.
+- [ ] Combined Potter chart: remove the overnight gap the user marked (QQQ 45 min, Dec 21 to 22); first check for missing evening candles.
+- [ ] Combined: candle-size choices in order everywhere (45 min after 30 min, before 2 hr).
+- [ ] Potter: review playbook vs the user's IWM 30 / 45 min screenshots; better entries and dashboard.

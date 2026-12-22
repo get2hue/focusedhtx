@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { dataDate, type DataDate } from "@/lib/data-date";
 import { BackToTop, BriefNotice, PageSelect, SideTag, ThemeBulb, usePageTheme, useCrispBox, PageMenu } from "@/components/PageChrome";
@@ -15,6 +15,8 @@ import { aggregate, entryDistancePct, HOURLY_TFS, rankSignals, regimeOf, scanTic
 import { boxMap, MAP_GROUPS, type BoxRead, type Lean, type MapGroup } from "@/lib/potter/box-map";
 import { ETF_TFS, POTTER_ETFS, leadingEtfs, scanEtf, activeEtfSignals, etfAboutToActivate, type EtfResult } from "@/lib/potter/etfs";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
+import { liveBars } from "@/lib/potter/live";
+import { useLiveTicks, type Tick } from "@/lib/live-ticks";
 
 const TITLE = "Potter — PotterBox scanner";
 const DESCRIPTION = "Scans your watchlist for PotterBox setups: boxes, cost basis, empty space, entry triggers, stops, targets and an options plan. Scanner only — it never places trades.";
@@ -59,6 +61,11 @@ const STATES: [Status, string, string][] = [
   ["WATCH", "Watch", "At the call or put level, facing empty space: arm it"],
 ];
 type Side = "ALL" | "Long" | "Short";
+/** The newest price of each ticker with a chart on screen; charts fold it into their forming candle. */
+const NO_TICKS: Map<string, Tick> = new Map();
+const TickContext = createContext(NO_TICKS);
+/** Tickers asked for a newest price at once (the charts on screen). */
+const LIVE_MAX = 40;
 /** The last finished scan, kept while the tab is open so coming back to this page shows it at once. */
 let lastScan: { results: ScanResult[]; failed: string[]; regime: Regime; scannedAt: string; dated: DataDate | null } | null = null;
 /** A short pause that lets the page stay responsive while a long list is worked through. */
@@ -224,6 +231,12 @@ function PotterPage() {
   const toggleTf = (t: Tf) => { setTfsOn(tfsOn.includes(t) ? tfsOn.filter((x) => x !== t) : [...tfsOn, t]); setCardLimit(CARDS_STEP); };
   // "All" lists the long setups first and the short ones under them, each best first.
   const sections: [string, Signal[]][] = side === "ALL" ? [["Long", shown.filter((x) => x.dir === "Long")], ["Short", shown.filter((x) => x.dir === "Short")]] : [[side, shown]];
+  // Live candles: only tickers whose chart is on screen are asked for their newest price.
+  const liveSyms = useMemo(() => etfOpen ? [...POTTER_ETFS] : [...new Set([...sections.flatMap(([, list]) => list.slice(0, cardLimit).map((x) => x.ticker)), ...(mapOpen ? [mapOpen] : [])])].slice(0, LIVE_MAX),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [etfOpen, shown, side, cardLimit, mapOpen]);
+  const [ticks, setTicks] = useState(NO_TICKS);
+  useLiveTicks(liveSyms, (got) => setTicks((prev) => new Map([...prev, ...got])));
   const regimeTone = regime === "Uptrend" ? "text-long" : regime === "Downtrend" ? "text-short" : "text-muted-foreground";
 
   return (
@@ -242,6 +255,7 @@ function PotterPage() {
         </PageMenu>
       </header>
 
+      <TickContext.Provider value={ticks}>
       <main className="mx-auto grid max-w-[1200px] gap-5 px-3 py-4 sm:gap-7 sm:px-6 sm:py-6">
         <section aria-label="Signals" className="grid gap-4">
           <div className="grid gap-4 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box sm:p-4">
@@ -396,6 +410,7 @@ function PotterPage() {
           Scanner only: it finds and ranks setups and never places a trade. Position size is your decision. Not checked here: earnings dates, FOMC/CPI dates, live option prices (so no "cheap contract" flag) and timeframes under 1H.
         </p>
       </main>
+      </TickContext.Provider>
       <BriefNotice text={note || (failed.length ? `No prices for ${failed.slice(0, 3).join(", ")}${failed.length > 3 ? ` +${failed.length - 3}` : ""} — skipped` : "")} />
       <BackToTop />
     </div>
@@ -478,6 +493,7 @@ function EtfSetups({ open, refreshed, regime, dark, bg, onBg }: { open: boolean;
   const [busy, setBusy] = useState(true);
   const [failed, setFailed] = useState<string[]>([]);
   const [lightsPaused, setLightsPaused] = useState(false);
+  const ticks = useContext(TickContext);
   useEffect(() => {
     let active = true;
     setBusy(true);
@@ -508,7 +524,7 @@ function EtfSetups({ open, refreshed, regime, dark, bg, onBg }: { open: boolean;
         const active = activeEtfSignals(result ?? undefined);
         // The box price is working in, from the shortest of these timeframes that has one (display only).
         const read = (["30m", "1H", "15m"] as const).map((tf) => result?.byTf.find((x) => x.tf === tf)).find((x) => x?.box && x.state === "BOX" && x.box.phase === "in");
-        const box = read?.box ?? null, live = read?.live ?? NaN;
+        const box = read?.box ?? null, live = ticks.get(ticker)?.p ?? read?.live ?? NaN;
         const at = box ? Math.min(100, Math.max(0, ((live - box.floor) / box.height) * 100)) : 0;
         const move = result?.dayMove ?? null;
         return <article key={ticker} className="grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-edge bg-card p-4 shadow-box">
@@ -602,7 +618,9 @@ function BoxChart({ s, dark, bg: pickedBg, onBg }: { s: Signal; dark: boolean; b
   const H = 340, padR = 80, padY = 24;
   const imp = s.box.impulse;
   const start = Math.max(0, Math.min((imp ? Math.min(imp.fromI, s.box.startI) : s.box.startI) - 4, s.bars.length - 40));
-  const bars = s.bars.slice(start);
+  // The forming candle and the newest price are drawn after the closed candles the setup was read from.
+  const tick = useContext(TickContext).get(s.ticker);
+  const bars = liveBars(s.bars, s.forming, tick).slice(start);
   const stopIsCb = Math.abs(s.stop - s.cb) <= 0.15 * s.box.atr;
   const lines = [
     { p: s.trigger, label: "Trigger", cls: "stroke-brand fill-brand" },
@@ -632,7 +650,7 @@ function BoxChart({ s, dark, bg: pickedBg, onBg }: { s: Signal; dark: boolean; b
   return (
     <div className="grid min-w-0 gap-1.5">
     <div ref={holder} className="min-w-0">
-      <svg data-inverted={invert || undefined} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface, ...(invert ? INVERT_LINES : null) }} className={`block rounded-md bg-chart-surface ${toneCls}`} role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with ${s.topTouches} bounces on the top and ${s.floorTouches} on the floor, cost basis, trigger, stop and targets${s.spaceEnd != null ? `; untouched empty space ${s.spaceSide} the box to ${price(s.spaceEnd)}` : ""}`}>
+      <svg data-live-close={bars.at(-1)?.c} data-inverted={invert || undefined} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface, ...(invert ? INVERT_LINES : null) }} className={`block rounded-md bg-chart-surface ${toneCls}`} role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with ${s.topTouches} bounces on the top and ${s.floorTouches} on the floor, cost basis, trigger, stop and targets${s.spaceEnd != null ? `; untouched empty space ${s.spaceSide} the box to ${price(s.spaceEnd)}` : ""}`}>
       {/* The untouched empty space beyond the wall: the destination, shaded from the wall to where the move began. */}
       {s.spaceEnd != null && (
         <rect x={0} width={W - padR} y={Math.round(Math.min(y(s.spaceEnd), y(s.spaceSide === "above" ? s.top : s.floor)))} height={Math.max(1, Math.round(Math.abs(y(s.spaceEnd) - y(s.spaceSide === "above" ? s.top : s.floor))))} className="fill-brand/10" />

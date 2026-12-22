@@ -11,7 +11,8 @@ describe("Combined timeframe favorites", () => {
   });
   it("adds saved extra stars without duplicating or removing defaults", () => {
     expect(timeframeShortcuts("focused", [15, 60, 30])).toEqual([5, 10, 15, 30, 60]);
-    expect(timeframeShortcuts("potter", [120, 45])).toEqual([15, 30, 120, 45]);
+    expect(timeframeShortcuts("potter", [120, 45])).toEqual([15, 30, 45, 120]);
+    expect(timeframeShortcuts("potter", [240, 10, 60])).toEqual([10, 15, 30, 60, 120, 240]);
   });
   it("keeps valid favorites in timeframe order without duplicates", () => {
     expect(cleanTimeframeFavorites({ focused: [60, 30, 30, 45], elly: [5], potter: [45, 240, 999] })).toEqual({ focused: [30, 60], elly: [5], potter: [45, 240] });
