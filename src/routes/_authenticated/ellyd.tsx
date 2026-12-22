@@ -21,6 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { BEST_SORTS, intradayMomentum, sortBest, type BestSort } from "@/lib/elly/best-sort";
 import { DEFAULT_SETTINGS, EARLY_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/lib/elly/config";
 import { knownDayRanges, loadDaily, loadDayRanges, loadFiveMinute, loadGapFeeds } from "@/lib/elly/data";
+import { foldTick, useLiveTicks } from "@/lib/live-ticks";
 import { gapOf, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type Pick } from "@/lib/elly/gaps";
 import { earlyRead, earlyScan, type EarlyRead } from "@/lib/elly/early";
 import { boardPlan, screenRanks } from "@/lib/elly/board";
@@ -486,6 +487,19 @@ function EllyPage() {
     const timer = window.setInterval(() => { if (isMarketLive() && pickedRef.current && !mag7Ref.current) void refresh([pickedRef.current], false); }, CHART_MS);
     return () => window.clearInterval(timer);
   }, [ready, refresh]);
+  // Between pulls the open chart's forming candle follows the newest price every few seconds.
+  useLiveTicks(bestView === "MAG7" ? MAG7_BOARD : picked ? [picked] : [], (ticks) => {
+    const add: Record<string, Feed> = {};
+    for (const [sym, tick] of ticks) {
+      const f = lastFeeds[sym];
+      if (!f) continue;
+      const five = foldTick(f.five, tick, 300, f.at);
+      if (five !== f.five) add[sym] = { ...f, five: five as EBar[] };
+    }
+    if (!Object.keys(add).length) return;
+    lastFeeds = { ...lastFeeds, ...add };
+    setFeeds(lastFeeds);
+  });
   /** Opens a ticker's chart; one that is not on the board joins it for this visit only. */
   const openChart = (sym: string) => {
     if (!watchlist.includes(sym)) setPeek((list) => [...list.filter((x) => x !== sym), sym].slice(-MAX_PEEK));

@@ -16,6 +16,7 @@ import { dataDate } from "@/lib/data-date";
 import { onPriceHeal } from "@/lib/data-heartbeat";
 import { ELLY_CONFIG } from "@/lib/elly/config";
 import { loadDaily, loadFiveMinute } from "@/lib/elly/data";
+import { foldTick, useLiveTicks, type Tick } from "@/lib/live-ticks";
 import { clock, et, type EBar } from "@/lib/elly/engine";
 import { customMarketSymbol } from "@/lib/market-symbol";
 import { loadFiveMinute as loadMonth, loadHalfHour, loadHourly } from "@/lib/potter/data";
@@ -66,6 +67,14 @@ const LEAN_DOT = { long: "bg-long text-background", short: "bg-short text-backgr
 const change = (pct: number | null) => (pct == null ? null : <span className={pct >= 0 ? "text-long" : "text-short"}>{pct >= 0 ? "▲" : "▼"}{Math.abs(pct).toFixed(2)}%</span>);
 type Feed = { symbol: string; five: EBar[]; daily: EBar[]; month: Bar[]; at: number };
 const money = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? "—" : n.toFixed(2));
+/** Each open line of charts listens for its ticker's newest price (one shared download for the page). */
+const tickListeners = new Map<string, Set<(tick: Tick) => void>>();
+function onTick(symbol: string, fn: (tick: Tick) => void): () => void {
+  const set = tickListeners.get(symbol) ?? new Set();
+  tickListeners.set(symbol, set.add(fn));
+  return () => { set.delete(fn); };
+}
+const sendTicks = (ticks: Map<string, Tick>) => { for (const [sym, tick] of ticks) for (const fn of tickListeners.get(sym) ?? []) fn(tick); };
 const isMarketLive = () => { const n = et(Date.now() / 1000); return n.dow >= 1 && n.dow <= 5 && n.min >= ELLY_CONFIG.pmStart && n.min < ELLY_CONFIG.close; };
 const read = (key: string): unknown => { try { return JSON.parse(window.localStorage.getItem(key) ?? "null"); } catch { return null; } };
 const save = (key: string, value: unknown) => { try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage is optional */ } };
@@ -233,6 +242,7 @@ function TrioPage() {
     prefsMutation.mutate(prefsRef.current);
   };
   const shown = list.filter((s) => picked.includes(s)), have = shown.flatMap((s) => (stamps[s] ? [stamps[s]] : []));
+  useLiveTicks(shown, sendTicks);
   const chips = [...list.filter((s) => favs.includes(s)), ...list.filter((s) => !favs.includes(s))];
   const fitKey = `${chipsW}:${chips.join()}:${shown.map((s) => `${money(reads[s]?.price).length}${reads[s]?.leans.length ?? 0}`).join()}`;
   const tight = fit.key === fitKey ? fit.level : 0;
@@ -351,9 +361,11 @@ function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, si
     };
     void pull();
     const timer = window.setInterval(() => { if (isMarketLive()) void pull(); }, LIVE_MS);
+    // Between pulls the newest price moves the forming candle every few seconds (all three charts read these bars).
+    const untick = onTick(symbol, (tick) => setFeed((f) => { if (!f || f.symbol !== symbol) return f; const five = foldTick(f.five, tick, 300, f.at); return five === f.five ? f : { ...f, five: five as EBar[] }; }));
     // Self-heal: a feed the heartbeat repaired is read again at once.
     const unheal = onPriceHeal((d) => { if (d.symbol === symbol) void pull(); });
-    return () => { off = true; window.clearInterval(timer); unheal(); };
+    return () => { off = true; window.clearInterval(timer); unheal(); untick(); };
   }, [symbol, onFeed, setNotice]);
 
   // The 1, 2 and 4-hour charts read the Potter page's own history (a year of hourly bars), asked for only while it is picked.

@@ -399,4 +399,5 @@
 
 ## Live candles (Dec 22)
 - [x] Focused cards and T2: forming candle moves about every 5 seconds (watched live on QQQ in market hours as a test user).
-- [ ] Same live movement on Combined, EllyD and the other chart pages.
+- [x] Combined (all three charts) and EllyD's open chart: forming candle moves about every 5 seconds (watched live as a test user).
+- [ ] Potter and Matty setup-card charts and Sketch still redraw only on their scans (10 min / 1 min); waiting on the user's go-ahead.
