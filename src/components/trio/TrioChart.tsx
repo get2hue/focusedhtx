@@ -149,7 +149,7 @@ export function TrioChart({ title, name, viewKey, timeframe, bars, lines = [], l
   const newId = () => `${Date.now().toString(36)}${Math.round(Math.random() * 1e6).toString(36)}`;
   return (
     <div ref={holder} className="grid min-w-0 gap-1.5">
-      <svg ref={svgRef} data-inverted={flip || undefined} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface, ...(flip ? INVERT_LINES : null), touchAction: zoomOn ? "pan-y" : undefined }} role="img" aria-label={title}
+      <svg ref={svgRef} data-last={`${last.t}:${last.o}:${last.h}:${last.l}:${last.c}`} data-inverted={flip || undefined} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface, ...(flip ? INVERT_LINES : null), touchAction: zoomOn ? "pan-y" : undefined }} role="img" aria-label={title}
         onPointerDown={(e) => {
           if (drawing && tooling && e.button <= 0) {
             const at = spot(e);

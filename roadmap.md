@@ -406,6 +406,9 @@
 - [x] Potter and ETF cards: forming candle moves with the newest price (watched live as a test user).
 - [x] Combined Potter chart gap (QQQ 45 min, Dec 21 to 22): checked at the source, no trades 18:55 to 04:00 ET; real gap, nothing to draw.
 - [x] Combined: candle-size shortcuts smallest to largest (45 min after 30 min, before 2 hr).
-- [ ] Potter: 15 min, 30 min, 45 min and 1 hr boxes fire on the 15 min candle close; 2 hr and up keep the 1 hr close (user, Dec 22). Dashboard ideas from the IWM review not built.
-- [ ] Combined: check the Potter chart's candle paints live at every candle size (user, Dec 22).
-- [ ] Combined: Focused and EllyD candles must paint live too (user says they do not, Dec 22).
+- [x] Potter: 15 min, 30 min, 45 min and 1 hr boxes fire on the 15 min close (30 min on the stock list, which only loads half-hour prices); 2 hr and up keep the 1 hr close. Tested; IWM replay unchanged by it.
+- [x] Combined: Focused, EllyD and Potter (30 min, 15 min, 2 hr) candles watched moving every 5 s on SPY as a test user; no fault found.
+- [x] Potter page charts: numbered price scale, price pill and coloured Trig / Stop / TP1 / Final tags (annotation 234), desktop and phone.
+- [ ] Potter vs the user's IWM 30 / 45 min screenshots: on Dec 17 the fresh premarket consolidation (259.78-260.74) was read only on 15 min and as a range (under 2 bounces a wall), so an older broken box was shown and the entry came at 262.58. Needs the user's decision on listing such fresh consolidations; the up-break there is also away from the newest gap, toward older space above.
+- [ ] Potter stock list: 15 min closes need 5-minute prices for all 301 stocks (not loaded today).
+- [ ] Potter dashboard improvements from the review: not built.

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { dataDate, type DataDate } from "@/lib/data-date";
+import { computePriceTicks } from "@/lib/chart-math";
 import { BackToTop, BriefNotice, PageSelect, SideTag, ThemeBulb, usePageTheme, useCrispBox, PageMenu } from "@/components/PageChrome";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
 import { ChartInvertButton } from "@/components/ChartInvertButton";
@@ -615,7 +616,7 @@ function BoxChart({ s, dark, bg: pickedBg, onBg }: { s: Signal; dark: boolean; b
   const bg = invert ? INVERT_BG : pickedBg;
   const { toneCls, surface } = chartBackground(bg);
   const outlined = invert || outlinedCandles(dark, bg);
-  const H = 340, padR = 80, padY = 24;
+  const H = 340, padR = 48, padY = 24;
   const imp = s.box.impulse;
   const start = Math.max(0, Math.min((imp ? Math.min(imp.fromI, s.box.startI) : s.box.startI) - 4, s.bars.length - 40));
   // The forming candle and the newest price are drawn after the closed candles the setup was read from.
@@ -637,16 +638,17 @@ function BoxChart({ s, dark, bg: pickedBg, onBg }: { s: Signal; dark: boolean; b
   const step = (W - padR) / bars.length;
   const x = (i: number) => (i + 0.5) * step;
   const boxX = Math.max(0, s.box.startI - start) * step;
-  // Price labels on the right never sit on top of each other.
-  const shortLabel = (label: string) => label === "Trigger" ? "Entry" : label === "Stop = CB" ? "Out/CB" : label === "Stop" ? "Out" : label === "Final" ? "T2" : label;
-  // The box walls are the levels to act on: calls above the top, puts below the floor. A stop or waiting entry that is the wall itself is not named twice.
-  const onWall = (p: number) => Math.abs(p - s.top) <= 0.05 * s.box.atr || Math.abs(p - s.floor) <= 0.05 * s.box.atr;
-  const labels = [
-    ...visibleLines.filter((l) => !((l.label === "Stop" || (l.label === "Trigger" && s.status !== "TRIGGERED")) && onWall(l.p))).map((l) => ({ text: `${shortLabel(l.label)} ${price(l.p)}`, at: y(l.p), cls: l.cls })),
-    { text: `Calls ${price(s.top)}`, at: y(s.top), cls: "fill-long" }, { text: `Puts ${price(s.floor)}`, at: y(s.floor), cls: "fill-short" },
-    ...(stopIsCb ? [] : [{ text: `CB ${price(s.cb)}`, at: y(s.cb), cls: "fill-foreground" }]),
-  ].sort((a, b) => a.at - b.at);
-  for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 12) labels[i]!.at = labels[i - 1]!.at + 12;
+  // The price scale, as on Combined's Potter chart: numbers, the newest price in a pill, and a coloured tag on each plan level.
+  const tagName = (label: string) => (label === "Trigger" ? "Trig" : label === "Stop = CB" ? "Stop" : label === "Final" ? "Final" : label);
+  const labels = visibleLines.map((l) => ({ label: tagName(l.label), at: y(l.p), cls: l.cls.replace(/stroke-\S+\s*/g, "") })).sort((a, b) => a.at - b.at);
+  for (let i = 1; i < labels.length; i++) if (labels[i]!.at - labels[i - 1]!.at < 16) labels[i]!.at = labels[i - 1]!.at + 16;
+  const lastBar = bars.at(-1);
+  const tagY = lastBar ? Math.max(10, Math.min(H - 10, y(lastBar.c))) : -99;
+  // Tags make room for the price pill: those above it move up, those below it move down.
+  for (let i = labels.length - 1; i >= 0; i--) { const l = labels[i]!, next = labels[i + 1]; if (l.at <= tagY) l.at = Math.min(l.at, (next && next.at <= tagY ? next.at - 16 : tagY - 17)); }
+  for (let i = 0; i < labels.length; i++) { const l = labels[i]!, prev = labels[i - 1]; if (l.at > tagY) l.at = Math.max(l.at, (prev && prev.at > tagY ? prev.at + 16 : tagY + 17)); }
+  const priceTicks = computePriceTicks({ min: lo, max: hi, span: hi - lo }, Math.floor((H - 2 * padY) / 32))
+    .filter((v) => y(v) > 8 && y(v) < H - 6 && Math.abs(y(v) - tagY) > 16 && labels.every((l) => Math.abs(y(v) - l.at) > 14));
   return (
     <div className="grid min-w-0 gap-1.5">
     <div ref={holder} className="min-w-0">
@@ -687,7 +689,9 @@ function BoxChart({ s, dark, bg: pickedBg, onBg }: { s: Signal; dark: boolean; b
           <line x1={0} x2={W - padR} y1={Math.round(y(l.p)) + 0.5} y2={Math.round(y(l.p)) + 0.5} strokeWidth={1} strokeDasharray="2 3" shapeRendering="crispEdges" />
         </g>
       ))}
-      {labels.map((l) => <text key={l.text} x={W - padR + 4} y={l.at + 3} stroke="none" className={`text-[9.5px] font-semibold ${l.cls.replace(/stroke-\S+\s*/, "")}`}>{l.text}</text>)}
+      {priceTicks.map((v) => <text key={v} data-price-tick x={W - 4} y={y(v) + 3} textAnchor="end" stroke="none" className="fill-muted-foreground text-[9px] font-medium tabular-nums">{price(v)}</text>)}
+      {labels.map((l) => <g key={l.label} data-level-tag={l.label}><rect x={W - padR + 1} y={l.at - 8} width={padR - 2} height={16} rx={2} stroke="none" className={l.cls} /><text x={W - padR / 2} y={l.at + 3} textAnchor="middle" stroke="none" className="fill-white text-[9.5px] font-bold tabular-nums">{l.label}</text></g>)}
+      {lastBar && <g data-price-pill><rect x={W - padR - 5} y={tagY - 9} width={padR + 3} height={18} rx={9} stroke="none" className="fill-foreground" /><text x={W - padR / 2 - 3.5} y={tagY + 4} textAnchor="middle" stroke="none" className="fill-background text-[10px] font-bold tabular-nums">{price(lastBar.c)}</text></g>}
       <rect data-frame x={0.5} y={0.5} width={W - 1} height={H - 1} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />
     </svg>
     </div>
