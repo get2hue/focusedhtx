@@ -426,3 +426,6 @@
 ## Combined icon clarity
 - [x] One-word tooltips on ticker/chart icons; hover and keyboard focus verified.
 - [x] Replace individual-timeframe sliders with a clock; visible icon and tooltip verified.
+
+- [ ] Focused: alerts set in Settings do not reach the user (sound off, notification permission never granted from the embedded page); make permission work and say plainly when no alert can reach them.
+- [ ] Write the complete rebuild prompt (no design cues, no login/account) to Files.
