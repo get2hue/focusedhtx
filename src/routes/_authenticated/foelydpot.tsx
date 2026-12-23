@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ChevronDown, ChevronUp, FlipVertical2, Star, X } from "lucide-react";
+import { ChevronDown, ChevronUp, FlipVertical2, SlidersHorizontal, Layers, Star, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { crossStore, DRAW_COLORS, isDrawing, MAX_DRAWINGS, type Drawing, type DrawTool } from "@/lib/chart-cross";
 import { DEFAULT_CHART_BG, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
@@ -27,7 +27,7 @@ import { loadZoneHistory } from "@/lib/zones-data";
 import { COMBINED_ZONES_DEFAULT, combinedZonesOff, loadZonePrefs, saveZonePrefs } from "@/lib/zone-prefs";
 import type { ZBar } from "@/lib/zones";
 import { BreakBars } from "@/components/BreakBars";
-import { candleClosesIn, cleanSizes, dayRead, ellyView, focusedLean, focusedLevelLights, focusedView, INITIAL_SIZES, potterView, SHARED_SIZES, sizeWord, type ChartLean, type Levels, type Panel, type Sizes } from "@/lib/trio";
+import { addCombinedTicker, combinedCardSizes, candleClosesIn, cleanSizes, dayRead, ellyView, focusedLean, focusedLevelLights, focusedView, INITIAL_SIZES, potterView, SHARED_SIZES, sizeWord, type ChartLean, type Levels, type Panel, type Sizes } from "@/lib/trio";
 
 const TITLE = "Combined — Focused, EllyD and Potter side by side";
 const DESCRIPTION = "One ticker on three charts at once: the Focused chart, the EllyD chart and the Potter box chart, each on the candle size you pick.";
@@ -58,9 +58,9 @@ const isPanel = (v: unknown): v is Panel => ALL_OPEN.includes(v as Panel);
 const NO_DRAWINGS: Drawing[] = [];
 const START_LIST = ["SPY"], MAX_LIST = 30, LIVE_MS = 10_000;
 /** Lines of charts open at once: each one pulls live prices. */
-const MAX_ROWS = 6;
+const MAX_ROWS = MAX_LIST;
 /** Shows one more ticker; past the limit the one picked longest ago makes room. */
-const pickMore = (now: string[], name: string) => [...now.filter((s) => s !== name), name].slice(-MAX_ROWS);
+const pickMore = (now: string[], name: string, limit: number) => [...now.filter((s) => s !== name), name].slice(-limit);
 /** What a ticker's chip at the top says: price, the day's change and which way each open chart leans. */
 type RowRead = { price: number; pct: number | null; levels: Levels; leans: (ChartLean & { note: string })[] };
 const MARKET_TONE = { long: "text-long", ready: "text-ready", short: "text-short" };
@@ -87,6 +87,23 @@ function TrioPage() {
   // Every picked ticker gets a line of three charts of its own.
   const [picked, setPicked] = useState<string[]>(START_LIST);
   const [sizes, setSizes] = useState<Sizes>(INITIAL_SIZES);
+  const [individual, setIndividual] = useState(false);
+  const [cardSizes, setCardSizes] = useState<Record<string, Sizes>>({});
+  const [capped, setCapped] = useState(true);
+  const rowLimit = capped ? 5 : MAX_ROWS;
+  const flipIndividual = () => {
+    if (!individual) setCardSizes(Object.fromEntries(list.map((s) => [s, { ...sizes }])));
+    setIndividual(!individual);
+  };
+  const flipCap = () => {
+    if (!capped) {
+      const keep = list.slice(0, 5);
+      setList(keep);
+      setPicked((now) => now.filter((s) => keep.includes(s)));
+      setFavs((now) => now.filter((s) => keep.includes(s)));
+    }
+    setCapped(!capped);
+  };
   const [timeFavorites, setTimeFavorites] = useState<TimeframeFavorites>(EMPTY_TIMEFRAME_FAVORITES);
   const [favoritesReady, setFavoritesReady] = useState(false);
   const prefsRef = useRef<CombinedChartPrefs>({ favorites: EMPTY_TIMEFRAME_FAVORITES, sizes: INITIAL_SIZES, background: DEFAULT_CHART_BG });
@@ -185,8 +202,8 @@ function TrioPage() {
 
   useEffect(() => {
     const names = (v: unknown) => (Array.isArray(v) ? v : typeof v === "string" ? [v] : []).filter((s): s is string => typeof s === "string" && customMarketSymbol.safeParse(s).success);
-    const saved = names(read(WATCH_KEY)).slice(0, MAX_LIST), use = saved.length ? saved : START_LIST;
-    const was = names(read(PICK_KEY)).filter((s) => use.includes(s)).slice(0, MAX_ROWS);
+    const saved = names(read(WATCH_KEY)).slice(0, 5), use = saved.length ? saved : START_LIST;
+    const was = names(read(PICK_KEY)).filter((s) => use.includes(s)).slice(0, 5);
     setList(use);
     setPicked(was.length ? was : [use[0]!]);
     setSizes(cleanSizes(read(SIZE_KEY)));
@@ -211,11 +228,13 @@ function TrioPage() {
     const name = draft.trim().toUpperCase();
     if (!name) return;
     if (!customMarketSymbol.safeParse(name).success) { setNotice(`"${name}" is not a ticker.`); return; }
-    if (!list.includes(name) && list.length >= MAX_LIST) { setNotice(`The watchlist holds ${MAX_LIST} tickers.`); return; }
+    if (!capped && !list.includes(name) && list.length >= MAX_LIST) { setNotice(`The watchlist holds ${MAX_LIST} tickers.`); return; }
     setNotice("");
     // The newest ticker leads: its charts open at the top of the page.
-    setList([name, ...list.filter((s) => s !== name)]);
-    setPicked((now) => pickMore(now, name));
+    const next = addCombinedTicker(list, name, capped);
+    setList(next);
+    setFavs((now) => now.filter((s) => next.includes(s)));
+    setPicked((now) => pickMore(now.filter((s) => next.includes(s)), name, rowLimit));
     setDraft("");
   };
   const remove = (name: string) => {
@@ -225,13 +244,14 @@ function TrioPage() {
     setDraws((all) => { const { [name]: _gone, ...rest } = all; return rest; });
     setPicked(left.length ? left : next.slice(0, 1));
   };
-  const toggle = (name: string) => setPicked((now) => (now.includes(name) ? (now.length > 1 ? now.filter((s) => s !== name) : now) : pickMore(now, name)));
+  const toggle = (name: string) => setPicked((now) => (now.includes(name) ? (now.length > 1 ? now.filter((s) => s !== name) : now) : pickMore(now, name, rowLimit)));
   const onFeed = useCallback((symbol: string, t: number, at: number) => setStamps((old) => (old[symbol]?.t === t && old[symbol]?.at === at ? old : { ...old, [symbol]: { t, at } })), []);
   // The last open chart cannot be closed.
   const flip = useCallback((panel: Panel) => setOpen((now) => (now.includes(panel) ? (now.length > 1 ? now.filter((p) => p !== panel) : now) : ALL_OPEN.filter((p) => p === panel || now.includes(p)))), []);
   const visible = phone ? [tab] : open;
   const changeSizes = (next: Sizes) => {
     setSizes(next);
+    setCardSizes({});
     if (favoritesReady) { prefsRef.current = { ...prefsRef.current, sizes: next }; prefsMutation.mutate(prefsRef.current); }
   };
   const setSize = (panel: Panel, m: number) => changeSizes({ ...sizes, [panel]: m });
@@ -288,7 +308,7 @@ function TrioPage() {
               <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add a ticker" aria-label="Add a ticker" autoCapitalize="characters" className="min-w-0 flex-1 rounded-full border border-pill bg-background px-3.5 py-1.5 text-[14px] text-foreground" />
               <button type="submit" className="rounded-full bg-foreground px-4 py-1.5 text-[13.5px] font-semibold text-background">Add</button>
             </form>
-            <ul aria-label="Watchlist" title={`Tap a ticker to show or hide its charts · ${shown.length} of up to ${MAX_ROWS} shown · bars: green fills toward a break of yesterday's high, red toward a break of yesterday's low; a dot = broken`} ref={chipsRef} data-tight={tight} className="flex min-w-0 max-w-full flex-1 basis-full gap-1.5 overflow-x-auto pb-0.5 md:order-last md:flex-none">
+            <ul aria-label="Watchlist" title={`Tap a ticker to show or hide its charts · ${shown.length} of up to ${rowLimit} shown · bars: green fills toward a break of yesterday's high, red toward a break of yesterday's low; a dot = broken`} ref={chipsRef} data-tight={tight} className="flex min-w-0 max-w-full flex-1 basis-full gap-1.5 overflow-x-auto pb-0.5 md:order-last md:flex-none">
               {chips.map((s) => {
                 const on = picked.includes(s), r = on ? reads[s] : undefined, fav = favs.includes(s);
                 return (
@@ -322,7 +342,7 @@ function TrioPage() {
           {PANELS.map(({ panel, name }) => <button key={panel} type="button" role="tab" aria-selected={tab === panel} onClick={() => setTab(panel)} className={`rounded-full py-2 text-[14px] font-bold ${tab === panel ? "bg-brand text-on-brand" : "bg-muted text-muted-foreground"}`}>{name}</button>)}
         </div>
 
-        {shown.map((s) => <TickerRow timeFavorites={timeFavorites} onFavorite={onFavorite} favoritesReady={favoritesReady} key={s} symbol={s} dark={dark} sizes={sizes} visible={visible} height={phone ? PHONE_H : CHART_H[visible.length] ?? 520} onClose={phone || visible.length < 2 ? undefined : flip} zonesOn={!zonesOn.includes(s)} onZones={flipZones} mirror={mirror.includes(s)} onMirror={flipMirror} bg={invert ? INVERT_BG : chartBg} mirrorBg={invert ? chartBg : INVERT_BG} onBg={changeBackground} crossOn={crossOn} onCross={flipCross} invert={invert} onInvert={flipInvert} tool={tool} onTool={setTool} drawColor={drawColor} onDrawColor={setDrawColor} drawings={draws[s] ?? NO_DRAWINGS} onDraws={editDraws} pickedDraw={pickedDraw} onPickDraw={setPickedDraw} onRead={onRead} onSize={setSize} onNotice={setNotice} onFeed={onFeed} />)}
+        {shown.map((s) => <TickerRow timeFavorites={timeFavorites} onFavorite={onFavorite} favoritesReady={favoritesReady} key={s} symbol={s} dark={dark} sizes={combinedCardSizes(sizes, individual, cardSizes[s])} individual={individual} onIndividual={flipIndividual} capped={capped} onCap={flipCap} visible={visible} height={phone ? PHONE_H : CHART_H[visible.length] ?? 520} onClose={phone || visible.length < 2 ? undefined : flip} zonesOn={!zonesOn.includes(s)} onZones={flipZones} mirror={mirror.includes(s)} onMirror={flipMirror} bg={invert ? INVERT_BG : chartBg} mirrorBg={invert ? chartBg : INVERT_BG} onBg={changeBackground} crossOn={crossOn} onCross={flipCross} invert={invert} onInvert={flipInvert} tool={tool} onTool={setTool} drawColor={drawColor} onDrawColor={setDrawColor} drawings={draws[s] ?? NO_DRAWINGS} onDraws={editDraws} pickedDraw={pickedDraw} onPickDraw={setPickedDraw} onRead={onRead} onSize={(panel, m) => { if (individual) setCardSizes((now) => ({ ...now, [s]: { ...(now[s] ?? sizes), [panel]: m } })); else setSize(panel, m); }} onNotice={setNotice} onFeed={onFeed} />)}
       </main>
       <BackToTop />
     </div>
@@ -330,7 +350,7 @@ function TrioPage() {
 }
 
 /** One ticker's line: its three charts, fed by its own prices. */
-function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, sizes, visible, height, onClose, zonesOn, onZones, mirror, onMirror, bg: topBg, mirrorBg, onBg, crossOn, onCross, invert, onInvert, tool, onTool, drawColor, onDrawColor, drawings, onDraws, pickedDraw, onPickDraw, onRead, onSize: setSize, onNotice: setNotice, onFeed }: { timeFavorites: TimeframeFavorites; onFavorite: TimeframeFavoriteProps["onFavorite"]; favoritesReady: boolean; symbol: string; dark: boolean; /** This line's own zones switch. */ zonesOn: boolean; onZones: (symbol: string) => void; /** The mirror switch: the same charts again underneath, the other way up, on `mirrorBg`. */ mirror: boolean; onMirror: (symbol: string) => void; mirrorBg: ChartBgId; /** The bulb's chart background, one for every chart. */ bg: ChartBgId; onBg: (id: ChartBgId) => void; /** The page's shared-pointer switch. */ crossOn: boolean; onCross: () => void; /** The page's invert switch. */ invert: boolean; onInvert: () => void; /** Drawing: the tool in hand, its colour and this ticker's drawings. */ tool: DrawTool | null; onTool: (tool: DrawTool | null) => void; drawColor: string; onDrawColor: (color: string) => void; drawings: Drawing[]; onDraws: (symbol: string, edit: (now: Drawing[]) => Drawing[]) => void; pickedDraw: string | null; onPickDraw: (id: string | null) => void; onRead: (symbol: string, read: RowRead | null) => void; sizes: Sizes; /** Charts drawn on this line, in page order. */ visible: Panel[]; height: number; onClose: ((panel: Panel) => void) | undefined; onSize: (panel: Panel, m: number) => void; onNotice: (text: string) => void; onFeed: (symbol: string, t: number, at: number) => void }) {
+function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, sizes, individual, onIndividual, capped, onCap, visible, height, onClose, zonesOn, onZones, mirror, onMirror, bg: topBg, mirrorBg, onBg, crossOn, onCross, invert, onInvert, tool, onTool, drawColor, onDrawColor, drawings, onDraws, pickedDraw, onPickDraw, onRead, onSize: setSize, onNotice: setNotice, onFeed }: { individual: boolean; onIndividual: () => void; capped: boolean; onCap: () => void; timeFavorites: TimeframeFavorites; onFavorite: TimeframeFavoriteProps["onFavorite"]; favoritesReady: boolean; symbol: string; dark: boolean; /** This line's own zones switch. */ zonesOn: boolean; onZones: (symbol: string) => void; /** The mirror switch: the same charts again underneath, the other way up, on `mirrorBg`. */ mirror: boolean; onMirror: (symbol: string) => void; mirrorBg: ChartBgId; /** The bulb's chart background, one for every chart. */ bg: ChartBgId; onBg: (id: ChartBgId) => void; /** The page's shared-pointer switch. */ crossOn: boolean; onCross: () => void; /** The page's invert switch. */ invert: boolean; onInvert: () => void; /** Drawing: the tool in hand, its colour and this ticker's drawings. */ tool: DrawTool | null; onTool: (tool: DrawTool | null) => void; drawColor: string; onDrawColor: (color: string) => void; drawings: Drawing[]; onDraws: (symbol: string, edit: (now: Drawing[]) => Drawing[]) => void; pickedDraw: string | null; onPickDraw: (id: string | null) => void; onRead: (symbol: string, read: RowRead | null) => void; sizes: Sizes; /** Charts drawn on this line, in page order. */ visible: Panel[]; height: number; onClose: ((panel: Panel) => void) | undefined; onSize: (panel: Panel, m: number) => void; onNotice: (text: string) => void; onFeed: (symbol: string, t: number, at: number) => void }) {
   const [mine, setFeed] = useState<Feed | null>(null);
   // This ticker's shared pointer: the mouse on one of its charts is marked on its others.
   const pointer = useMemo(crossStore, []);
@@ -434,10 +454,14 @@ function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, si
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0 px-1 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
         <h2 className="truncate text-[16px] font-bold leading-6 tracking-tight">{symbol} <span className="tabular-nums text-muted-foreground">{money(focused?.price ?? potter?.price)}</span>{day?.pct != null && <span className="ml-2 text-[15px] tabular-nums">{change(day.pct)}</span>}</h2>
         {focused?.price != null && <div className="col-span-2 min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1"><LevelRings setup={ringSetup(elly?.a ?? null, sig ?? null)} session={focused.day} /></div>}
+        <div className="col-start-2 row-start-1 ml-auto flex shrink-0 items-center gap-1 sm:col-start-3">
+          <button type="button" aria-label="Individual card timeframes" aria-pressed={individual} title={individual ? "Individual card timeframes on" : "Change timeframes per card individually"} onClick={onIndividual} className={`grid size-7 shrink-0 place-items-center rounded-full ${individual ? "bg-brand text-on-brand" : "text-muted-foreground hover:bg-muted"}`}><SlidersHorizontal className="size-4" aria-hidden /></button>
+          <button type="button" aria-label="Limit to five tickers" aria-pressed={capped} title={capped ? "Five-ticker limit on · new tickers replace the oldest added" : "Turn on the five-ticker limit"} onClick={onCap} className={`relative grid size-7 shrink-0 place-items-center rounded-full ${capped ? "bg-brand text-on-brand" : "text-muted-foreground hover:bg-muted"}`}><Layers className="size-4" aria-hidden /><span aria-hidden className="absolute bottom-0 right-0 text-[9px] font-bold leading-none">5</span></button>
         <button type="button" role="switch" aria-checked={mirror} aria-label={`Mirror the ${symbol} charts`} title={mirror ? "Close the mirrored charts" : "Open the same charts underneath, the other way up"} onClick={() => onMirror(symbol)} className="col-start-2 row-start-1 -mr-1 ml-auto flex shrink-0 items-center gap-1.5 rounded-full py-1 pl-2 text-[13px] font-bold text-muted-foreground hover:text-foreground sm:col-start-3">
           <FlipVertical2 className="size-[15px]" aria-hidden />Mirror
           <span aria-hidden className={`relative block h-5 w-9 rounded-full border transition-colors ${mirror ? "border-brand bg-brand" : "border-border bg-muted"}`}><span className={`absolute top-1/2 block size-3.5 -translate-y-1/2 rounded-full transition-[left] ${mirror ? "left-[18px] bg-on-brand" : "left-0.5 bg-muted-foreground"}`} /></span>
         </button>
+        </div>
       </div>
       {(mirror ? [false, true] : [false]).map((under) => {
         // The mirrored set is the top set the other way up: inverted when the page is upright, upright when it is inverted.

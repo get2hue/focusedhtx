@@ -419,3 +419,6 @@
 ## Early-box visual checks (Dec 23)
 - [x] Check Potter early-box labels at 1280/402/320px in light and dark with simulated prices as a temporary test account; label fits, fixed dark-mode timeframe readability.
 - [x] Combined Potter early boxes: 15/30/45-min tests passed; 15-min box and visible unproven-wall caption browser-checked at 1280/402/320px.
+
+## Combined card controls
+- [x] Individual card timeframes and default-on five-ticker oldest-added cap; all three independent/linked sizes, sixth-ticker replacement, cap off/on and desktop/phone icons browser-checked as a temporary test account.

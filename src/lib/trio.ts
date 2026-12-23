@@ -22,6 +22,16 @@ export const TRIO = {
 export const sizeWord = (m: number) => (m >= 60 ? `${m / 60} hr` : `${m} min`);
 export type Panel = "focused" | "elly" | "potter";
 export type Sizes = Record<Panel, number>;
+/** Watchlist is newest-added first; re-adding an existing symbol never changes its age. */
+export function addCombinedTicker(list: string[], symbol: string, capped: boolean): string[] {
+  const next = list.includes(symbol) ? list : [symbol, ...list];
+  return capped ? next.slice(0, 5) : next;
+}
+/** Individual mode edits only this ticker; linked mode edits the shared chart size. */
+export function combinedCardSizes(shared: Sizes, individual: boolean, own?: Sizes): Sizes {
+  return individual && own ? own : shared;
+}
+
 export const INITIAL_SIZES: Sizes = { focused: TRIO.focused.initial, elly: TRIO.elly.initial, potter: TRIO.potter.initial };
 /** Candle sizes every chart offers, for the "all charts" shortcut. */
 export const SHARED_SIZES: number[] = TRIO.focused.choices.filter((m) => (TRIO.elly.choices as readonly number[]).includes(m) && (TRIO.potter.choices as readonly number[]).includes(m));
