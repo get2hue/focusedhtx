@@ -422,3 +422,7 @@
 
 ## Combined card controls
 - [x] Individual card timeframes and default-on five-ticker oldest-added cap; all three independent/linked sizes, sixth-ticker replacement, cap off/on and desktop/phone icons browser-checked as a temporary test account.
+
+## Combined icon clarity
+- [x] One-word tooltips on ticker/chart icons; hover and keyboard focus verified.
+- [x] Replace individual-timeframe sliders with a clock; visible icon and tooltip verified.

@@ -1,5 +1,6 @@
+import { IconHint } from "@/components/trio/IconHint";
 import { createFileRoute } from "@tanstack/react-router";
-import { ChevronDown, ChevronUp, FlipVertical2, SlidersHorizontal, Layers, Star, X } from "lucide-react";
+import { ChevronDown, ChevronUp, FlipVertical2, Clock3, Layers, Star, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { crossStore, DRAW_COLORS, isDrawing, MAX_DRAWINGS, type Drawing, type DrawTool } from "@/lib/chart-cross";
 import { DEFAULT_CHART_BG, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
@@ -289,9 +290,9 @@ function TrioPage() {
         <Collapsible asChild open={controlsOpen} onOpenChange={setControlsOpen}>
         <section aria-label="Tickers" className="relative grid min-w-0 gap-2 rounded-lg border border-edge bg-card p-2.5 pr-12 shadow-box sm:gap-2.5 sm:p-3 sm:pr-12">
           <h1 className="sr-only">Combined: Focused, EllyD and Potter charts side by side</h1>
-          <CollapsibleTrigger aria-label={controlsOpen ? "Collapse ticker controls" : "Expand ticker controls"} title={controlsOpen ? "Collapse ticker controls" : "Expand ticker controls"} className="absolute right-1.5 top-1.5 grid size-9 place-items-center rounded-full bg-muted text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand sm:right-2 sm:top-2">
+          <IconHint word="Fold"><CollapsibleTrigger aria-label={controlsOpen ? "Collapse ticker controls" : "Expand ticker controls"} className="absolute right-1.5 top-1.5 grid size-9 place-items-center rounded-full bg-muted text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand sm:right-2 sm:top-2">
             {controlsOpen ? <ChevronUp className="size-4" aria-hidden /> : <ChevronDown className="size-4" aria-hidden />}
-          </CollapsibleTrigger>
+          </CollapsibleTrigger></IconHint>
           {!controlsOpen && <ul aria-label="Selected tickers" className="flex min-w-0 max-w-full items-center gap-1.5 overflow-x-auto py-0.5">
             {chips.filter((s) => picked.includes(s)).slice(0, 3).map((s) => {
               const r = reads[s];
@@ -313,13 +314,13 @@ function TrioPage() {
                 const on = picked.includes(s), r = on ? reads[s] : undefined, fav = favs.includes(s);
                 return (
                   <li key={s} data-read={on ? s : undefined} className={`flex shrink-0 items-center rounded-full border-[1.5px] ${on ? "border-brand bg-background text-foreground" : "border-transparent bg-muted text-muted-foreground"}`}>
-                    <button type="button" aria-pressed={fav} aria-label={fav ? `Remove ${s} from favourites` : `Save ${s} as a favourite`} title={fav ? "Favourite · tap to remove" : "Save as a favourite: it stays first in this list"} onClick={() => setFavs((f) => (f.includes(s) ? f.filter((x) => x !== s) : [...f, s]))} className={`grid size-6 place-items-center rounded-full ${fav ? "text-brand" : "opacity-50 hover:opacity-100"}`}><Star className="size-3.5" aria-hidden {...(fav ? { fill: "currentColor" } : {})} /></button>
+                    <IconHint word="Favourite"><button type="button" aria-pressed={fav} aria-label={fav ? `Remove ${s} from favourites` : `Save ${s} as a favourite`} onClick={() => setFavs((f) => (f.includes(s) ? f.filter((x) => x !== s) : [...f, s]))} className={`grid size-6 place-items-center rounded-full ${fav ? "text-brand" : "opacity-50 hover:opacity-100"}`}><Star className="size-3.5" aria-hidden {...(fav ? { fill: "currentColor" } : {})} /></button></IconHint>
                     <button type="button" aria-pressed={on} onClick={() => toggle(s)} className="flex items-center gap-1.5 whitespace-nowrap py-[3px] pr-1 text-[13.5px] font-bold tabular-nums">
                       <span>{s}</span>
                       {r && <>{tight < 1 && <span>{money(r.price)}</span>}{change(r.pct)}</>}
                       {r && tight < 2 && <BreakBars price={r.price} levels={r.levels} small />}
                     </button>
-                    <button type="button" aria-label={`Remove ${s}`} disabled={list.length < 2} onClick={() => remove(s)} className="grid size-6 place-items-center rounded-full opacity-70 hover:opacity-100 disabled:opacity-25"><X className="size-3.5" aria-hidden /></button>
+                    <IconHint word="Remove"><button type="button" aria-label={`Remove ${s}`} disabled={list.length < 2} onClick={() => remove(s)} className="grid size-6 place-items-center rounded-full opacity-70 hover:opacity-100 disabled:opacity-25"><X className="size-3.5" aria-hidden /></button></IconHint>
                   </li>
                 );
               })}
@@ -455,12 +456,12 @@ function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, si
         <h2 className="truncate text-[16px] font-bold leading-6 tracking-tight">{symbol} <span className="tabular-nums text-muted-foreground">{money(focused?.price ?? potter?.price)}</span>{day?.pct != null && <span className="ml-2 text-[15px] tabular-nums">{change(day.pct)}</span>}</h2>
         {focused?.price != null && <div className="col-span-2 min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1"><LevelRings setup={ringSetup(elly?.a ?? null, sig ?? null)} session={focused.day} /></div>}
         <div className="col-start-2 row-start-1 ml-auto flex shrink-0 items-center gap-1 sm:col-start-3">
-          <button type="button" aria-label="Individual card timeframes" aria-pressed={individual} title={individual ? "Individual card timeframes on" : "Change timeframes per card individually"} onClick={onIndividual} className={`grid size-7 shrink-0 place-items-center rounded-full ${individual ? "bg-brand text-on-brand" : "text-muted-foreground hover:bg-muted"}`}><SlidersHorizontal className="size-4" aria-hidden /></button>
-          <button type="button" aria-label="Limit to five tickers" aria-pressed={capped} title={capped ? "Five-ticker limit on · new tickers replace the oldest added" : "Turn on the five-ticker limit"} onClick={onCap} className={`relative grid size-7 shrink-0 place-items-center rounded-full ${capped ? "bg-brand text-on-brand" : "text-muted-foreground hover:bg-muted"}`}><Layers className="size-4" aria-hidden /><span aria-hidden className="absolute bottom-0 right-0 text-[9px] font-bold leading-none">5</span></button>
-        <button type="button" role="switch" aria-checked={mirror} aria-label={`Mirror the ${symbol} charts`} title={mirror ? "Close the mirrored charts" : "Open the same charts underneath, the other way up"} onClick={() => onMirror(symbol)} className="col-start-2 row-start-1 -mr-1 ml-auto flex shrink-0 items-center gap-1.5 rounded-full py-1 pl-2 text-[13px] font-bold text-muted-foreground hover:text-foreground sm:col-start-3">
+          <IconHint word="Individual"><button type="button" aria-label="Individual card timeframes" aria-pressed={individual} onClick={onIndividual} className={`grid size-7 shrink-0 place-items-center rounded-full ${individual ? "bg-brand text-on-brand" : "text-muted-foreground hover:bg-muted"}`}><Clock3 className="size-4" aria-hidden /></button></IconHint>
+          <IconHint word="Limit"><button type="button" aria-label="Limit to five tickers" aria-pressed={capped} onClick={onCap} className={`relative grid size-7 shrink-0 place-items-center rounded-full ${capped ? "bg-brand text-on-brand" : "text-muted-foreground hover:bg-muted"}`}><Layers className="size-4" aria-hidden /><span aria-hidden className="absolute bottom-0 right-0 text-[9px] font-bold leading-none">5</span></button></IconHint>
+        <IconHint word="Mirror"><button type="button" role="switch" aria-checked={mirror} aria-label={`Mirror the ${symbol} charts`} onClick={() => onMirror(symbol)} className="col-start-2 row-start-1 -mr-1 ml-auto flex shrink-0 items-center gap-1.5 rounded-full py-1 pl-2 text-[13px] font-bold text-muted-foreground hover:text-foreground sm:col-start-3">
           <FlipVertical2 className="size-[15px]" aria-hidden />Mirror
           <span aria-hidden className={`relative block h-5 w-9 rounded-full border transition-colors ${mirror ? "border-brand bg-brand" : "border-border bg-muted"}`}><span className={`absolute top-1/2 block size-3.5 -translate-y-1/2 rounded-full transition-[left] ${mirror ? "left-[18px] bg-on-brand" : "left-0.5 bg-muted-foreground"}`} /></span>
-        </button>
+        </button></IconHint>
         </div>
       </div>
       {(mirror ? [false, true] : [false]).map((under) => {
@@ -516,7 +517,7 @@ function ChartCard({ favorites, onFavorite, favoritesReady, name, panel, size, o
         <div className="min-w-0 md:hidden">{timeframe}</div>
         <div className="flex shrink-0 items-center gap-1.5">
           <Countdown minutes={size} ext={ext} />
-          {onClose && <button type="button" aria-label={`Close ${name} chart`} title={`Close ${name} · reopen it from Charts at the top`} onClick={() => onClose(panel)} className="grid size-7 place-items-center rounded-full bg-muted text-muted-foreground hover:text-foreground"><X className="size-4" aria-hidden /></button>}
+          {onClose && <IconHint word="Close"><button type="button" aria-label={`Close ${name} chart`} onClick={() => onClose(panel)} className="grid size-7 place-items-center rounded-full bg-muted text-muted-foreground hover:text-foreground"><X className="size-4" aria-hidden /></button></IconHint>}
         </div>
       </div>
       <div className="hidden md:block">{timeframe}</div>
