@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { customMarketSymbol } from "@/lib/market-symbol";
 import { onPriceHeal } from "@/lib/data-heartbeat";
 import { readinessOf, steadyOrder, WATCH_PAGE_SIZE, watchPage, type Readiness, type Slot } from "@/lib/elly/watch-page";
-import { alignedDir, knownMoverHistory, liftAligned, loadMoverHistory, MOVER_HISTORY, moverLineScale, moverLineValues, trendsOf, withLive, type MoverLineScale, type Trend, type Trends } from "@/lib/elly/mover-timeframes";
+import { alignedDir, knownMoverHistory, liftAligned, loadMoverHistory, MOVER_HISTORY, lineRange, moverLineScale, moverLineValues, trendsOf, withLive, type Trend, type Trends } from "@/lib/elly/mover-timeframes";
 import { filterMovers, type MoverStage, type MoverSort } from "@/lib/elly/mover-filters";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BEST_SORTS, intradayMomentum, sortBest, type BestSort } from "@/lib/elly/best-sort";
@@ -1299,12 +1299,6 @@ function MoverList({ title, list: filtered, gaps, ranges, picked, onOpen, stage,
     const h = knownMoverHistory(m.symbol);
     return h ? withLive(h[frame === "m15" ? "today" : frame], m.price) : [];
   };
-  // All visible rows of one timeframe share a percentage axis: different moves must not all be stretched alike.
-  const scales: Record<keyof Trends, MoverLineScale> = {
-    m15: moverLineScale(shown.map((m) => lineFor(m, "m15"))),
-    h1: moverLineScale(shown.map((m) => lineFor(m, "h1"))),
-    h4: moverLineScale(shown.map((m) => lineFor(m, "h4"))),
-  };
   // A colour filter has to read every row's three lines, so it loads them all; otherwise only the ranked and shown rows.
   const loadKey = [...new Set([...(hue ? filtered : filtered.slice(0, MOVER_HISTORY.rankCount)), ...shown].map((m) => m.symbol))].join(",");
   useEffect(() => {
@@ -1336,7 +1330,7 @@ function MoverList({ title, list: filtered, gaps, ranges, picked, onOpen, stage,
                 {top && <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold text-on-brand ${agreed === "LONG" ? "bg-long" : "bg-short"}`}>Top setup · all {agreed === "LONG" ? "bullish" : "bearish"}</span>}
               </span>
               {(["m15", "h1", "h4"] as const).map((frame) => (
-                <span key={frame} className={`block w-full min-w-0 py-1 [&_svg]:!size-auto ${frame === "m15" ? "max-sm:col-start-2" : ""}`}><MoverLine symbol={m.symbol} points={lineFor(m, frame)} frame={frame} trend={t?.[frame] ?? "FLAT"} bg={bg} scale={scales[frame]} /></span>
+                <span key={frame} className={`block w-full min-w-0 py-1 [&_svg]:!size-auto ${frame === "m15" ? "max-sm:col-start-2" : ""}`}><MoverLine symbol={m.symbol} points={lineFor(m, frame)} frame={frame} trend={t?.[frame] ?? "FLAT"} bg={bg} /></span>
               ))}
               <span className="col-start-2 -col-end-1 mt-1 min-w-0 sm:col-auto sm:mt-0 sm:text-right">{stage === "GAPS" && <span className={`mb-1 block text-xs font-bold ${tone}`}>Gap {pct(gaps.find((g) => g.symbol === m.symbol)?.gapPct ?? 0)}</span>}{(() => { const lv = barLevels(undefined, gaps.find((g) => g.symbol === m.symbol), ranges[m.symbol]); return lv ? <span data-testid="mover-bars" className="block sm:ml-auto sm:max-w-[13rem]"><BreakBars price={m.price} levels={lv} fit pairs /></span> : <span className={`block text-xs font-bold ${tone}`}>{stage === "LEVELS" ? up ? "Above PDH" : "Below PDL" : up ? "Above PDH + PMH" : "Below PDL + PML"}</span>; })()}<span className="mt-1 block text-xs tabular-nums text-muted-foreground">{stage === "BREAKS" ? "Since" : "Updated"} {clock(m.since)} ET</span></span>
             </Button>
@@ -1395,24 +1389,31 @@ function FrameCharts({ symbol, price, bg, onBg }: { symbol: string; price: numbe
   );
 }
 
-function MoverLine({ symbol, points: pts, frame, trend, bg, scale: givenScale, tall = false }: { symbol: string; points: number[]; frame: keyof Trends; trend: Trend; bg: ChartBgId; scale?: MoverLineScale; tall?: boolean }) {
+function MoverLine({ symbol, points: pts, frame, trend, bg, tall = false }: { symbol: string; points: number[]; frame: keyof Trends; trend: Trend; bg: ChartBgId; tall?: boolean }) {
   // Drawn at the box's own size on the screen's pixel grid: a stretched drawing smeared the line.
   const [holder, W, snap, boxH] = useCrispBox<HTMLSpanElement>(240, 40);
   // Every line chart uses the page's background choice and carries the chart frame.
   const { toneCls, surface } = chartBackground(bg);
   const H = boxH || 112, name = frame === "m15" ? "15min" : frame === "h1" ? "1hr" : "4hr";
-  const values = moverLineValues(pts), scale = givenScale ?? moverLineScale([pts]);
+  // Each chart is fitted to its own line, and prints the highest and lowest price it reached (wide charts only).
+  const values = moverLineValues(pts), scale = moverLineScale(pts), range = W >= 140 ? lineRange(pts) : null, first = pts[0] ?? 0;
+  const priceText = (p: number) => p >= 1000 ? p.toFixed(0) : p >= 100 ? p.toFixed(1) : p.toFixed(2);
   const x = (i: number) => 4 + (i / Math.max(1, (values.length - 1) * 1.30)) * (W - 8);
   const y = (p: number) => 10 + ((scale.hi - p) / (scale.hi - scale.lo)) * (H - 20);
   const word = trend === "UP" ? "bullish" : trend === "DOWN" ? "bearish" : "neither bullish nor bearish";
   const startY = Math.round(y(0)) + 0.5;
+  const hiY = range && first > 0 ? y((range.hi / first - 1) * 100) : 0, loY = range && first > 0 ? y((range.lo / first - 1) * 100) : 0, midY = (hiY + loY) / 2;
   return (
     <span ref={holder} className={`relative block w-full min-w-0 ${tall ? "h-40 sm:h-60" : "h-24 sm:h-28"}`}>
       {pts.length < 2 ? <span style={surface} className={`absolute inset-0 block animate-pulse rounded-md bg-chart-surface ${toneCls} border border-chart-frame`} role="img" aria-label={`Loading ${symbol} ${name} chart`} /> : (
         <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface, position: "absolute" }} className={`block rounded-md bg-chart-surface ${toneCls}`} role="img" data-frame={frame} data-trend={trend} data-points={pts.length} data-scale={`${scale.lo.toFixed(2)}:${scale.hi.toFixed(2)}`} aria-label={`${symbol} ${name} line chart, ${word}`}>
-          <title>{symbol} {frame === "m15" ? "15-minute closes from the latest session's opening price" : frame === "h1" ? "hourly closes over about the last two weeks" : "4-hour closes over the last month"}, regular sessions only, ending at the newest price — {word}; percentage move from the first displayed price, whose dashed line is zero.</title>
+          <title>{symbol} {frame === "m15" ? "15-minute closes from the latest session's opening price" : frame === "h1" ? "hourly closes over about the last two weeks" : "4-hour closes over the last month"}, regular sessions only, ending at the newest price — {word}; fitted to this chart's own highest and lowest price; the dashed line is its first price.</title>
           <line x1={4} x2={W - 4} y1={startY} y2={startY} strokeDasharray="5 5" strokeWidth={1} shapeRendering="crispEdges" className="stroke-muted-foreground/50" />
           <path d={values.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(" ")} fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" shapeRendering="geometricPrecision" className={trend === "UP" ? "stroke-long" : trend === "DOWN" ? "stroke-short" : "stroke-brand"} />
+          {range && <g data-testid="line-range" fontSize={10} textAnchor="end" className="fill-muted-foreground tabular-nums">
+            <text data-hi={range.hi} x={W - 6} y={Math.min(hiY, midY - 7) + 3.5}>{priceText(range.hi)}</text>
+            <text data-lo={range.lo} x={W - 6} y={Math.max(loY, midY + 7) + 3.5}>{priceText(range.lo)}</text>
+          </g>}
           {<rect data-frame-outline x={1} y={1} width={W - 2} height={H - 2} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />}
         </svg>
       )}

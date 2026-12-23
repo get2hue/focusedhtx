@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { alignedDir, liftAligned, MOVER_HISTORY, moverHistory, moverLineScale, moverLineValues, trendOf, withLive } from "@/lib/elly/mover-timeframes";
+import { alignedDir, copiedHistories, feedSymbol, lineRange, liftAligned, MOVER_HISTORY, moverHistory, moverLineScale, moverLineValues, trendOf, withLive } from "@/lib/elly/mover-timeframes";
 
 // 15 regular sessions of hourly bars (09:30 … 15:30 ET, December = UTC-5), closes counting up from 1.
 const DAY0 = Date.UTC(2026, 10, 16, 14, 30) / 1000;
@@ -35,13 +35,35 @@ it("mini lines use percentage moves from their own starting price", () => {
   expect(moverLineValues([])).toEqual([]);
 });
 
-it("visible lines share one percentage scale instead of each filling the whole box", () => {
-  const scale = moverLineScale([[100, 101], [100, 110]]);
-  expect(scale.lo).toBeCloseTo(-1.2);
-  expect(scale.hi).toBeCloseTo(11.2);
-  // The 1% move uses about one tenth of the positive axis; the 10% move reaches its top.
-  expect((1 - scale.lo) / (scale.hi - scale.lo)).toBeLessThan(0.2);
-  expect((10 - scale.lo) / (scale.hi - scale.lo)).toBeGreaterThan(0.85);
+it("each chart is fitted to its own line, so one ticker's big move never flattens another's", () => {
+  const small = moverLineScale([100, 101]), big = moverLineScale([100, 110]);
+  expect(small.hi).toBeLessThan(2);
+  expect(big.hi).toBeCloseTo(11.2);
+  // Each line reaches the top of its own box.
+  expect((1 - small.lo) / (small.hi - small.lo)).toBeGreaterThan(0.85);
+  expect((10 - big.lo) / (big.hi - big.lo)).toBeGreaterThan(0.85);
+  // A move under 1% is not stretched to the whole box.
+  const tiny = moverLineScale([100, 100.1]);
+  expect(tiny.hi - tiny.lo).toBeGreaterThan(1);
+});
+
+it("prints the highest and lowest price of the line it draws", () => {
+  expect(lineRange([322.29, 294.94, 277.59, 277.71])).toEqual({ hi: 322.29, lo: 277.59 });
+  expect(lineRange([])).toBeNull();
+});
+
+it("reads the ticker a feed carries, to refuse another ticker's prices", () => {
+  expect(feedSymbol({ chart: { result: [{ meta: { symbol: "cdns" } }] } })).toBe("CDNS");
+  expect(feedSymbol({ chart: { result: [{}] } })).toBeNull();
+  expect(feedSymbol(undefined)).toBeNull();
+});
+
+it("flags tickers whose hourly prices are a copy of another ticker's", () => {
+  const h = (h1: number[]) => ({ m15: [], today: [], h1, h4: [] });
+  const own = [10, 11, 12, 11, 10, 9], other = [300, 305, 301, 298, 290, 280];
+  expect(copiedHistories(new Map([["CDNS", h(other)], ["SNPS", h([...other])], ["RGTI", h(own)]])).sort()).toEqual(["CDNS", "SNPS"]);
+  // Moving alike is not a copy: same shape at other prices stays.
+  expect(copiedHistories(new Map([["CDNS", h(other)], ["SNPS", h(other.map((p) => p * 1.5))]]))).toEqual([]);
 });
 
 const rising = Array.from({ length: 20 }, (_, i) => 100 + i), falling = [...rising].reverse();

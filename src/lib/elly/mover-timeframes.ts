@@ -42,11 +42,11 @@ export function moverLineValues(line: readonly number[]): number[] {
 
 export type MoverLineScale = { lo: number; hi: number };
 /**
- * One percentage axis for a set of lines. Sharing it across the visible rows keeps a small move small instead of
- * stretching every ticker to the same top and bottom; zero is always included and marks the starting price.
+ * The percentage axis of one chart, fitted to that chart's own line (zero, the starting price, always included;
+ * a move under 1% is not blown up to the full box). Every chart gets its own: a shared axis flattened most rows.
  */
-export function moverLineScale(lines: readonly (readonly number[])[]): MoverLineScale {
-  const values = lines.flatMap(moverLineValues);
+export function moverLineScale(line: readonly number[]): MoverLineScale {
+  const values = moverLineValues(line);
   if (!values.length) return { lo: -0.5, hi: 0.5 };
   let lo = Math.min(0, ...values), hi = Math.max(0, ...values);
   if (hi - lo < 1) {
@@ -56,6 +56,32 @@ export function moverLineScale(lines: readonly (readonly number[])[]): MoverLine
   }
   const pad = (hi - lo) * 0.12;
   return { lo: lo - pad, hi: hi + pad };
+}
+
+/** The highest and lowest price a chart's line reaches, printed on the chart so it can be checked against any other chart. */
+export function lineRange(line: readonly number[]): { hi: number; lo: number } | null {
+  const real = line.filter((p) => Number.isFinite(p) && p > 0);
+  return real.length ? { hi: Math.max(...real), lo: Math.min(...real) } : null;
+}
+
+/** The ticker a downloaded feed says it carries. */
+export function feedSymbol(feed: unknown): string | null {
+  const symbol = (feed as { chart?: { result?: { meta?: { symbol?: unknown } }[] } } | null | undefined)?.chart?.result?.[0]?.meta?.symbol;
+  return typeof symbol === "string" ? symbol.toUpperCase() : null;
+}
+
+/**
+ * Tickers whose hourly prices are point for point those of another ticker. Two stocks never trade at the same
+ * prices for two weeks, so such a pair is a mixed-up download: none of them is drawn, all are asked for again.
+ */
+export function copiedHistories(histories: ReadonlyMap<string, MoverHistory>): string[] {
+  const seen = new Map<string, string>(), out = new Set<string>();
+  for (const [symbol, h] of histories) {
+    if (h.h1.length < 5) continue;
+    const key = h.h1.join(","), first = seen.get(key);
+    if (first) { out.add(first); out.add(symbol); } else seen.set(key, symbol);
+  }
+  return [...out];
 }
 
 /**
@@ -107,11 +133,17 @@ export async function loadMoverHistory(symbols: readonly string[]): Promise<void
       const json = (await resp.json()) as { feeds?: Record<string, Record<string, unknown>> };
       for (const sym of batch) {
         try {
+          const feeds = json.feeds?.[sym];
+          // A reply that names another ticker is never drawn under this one.
+          if ([feeds?.["elly-h"], feeds?.["elly-15"]].some((f) => { const named = feedSymbol(f); return named !== null && named !== sym.toUpperCase(); })) continue;
           let m15: EBar[] = [];
-          try { m15 = parseBars(json.feeds?.[sym]?.["elly-15"]); } catch { /* no 15-minute bars: that chart stays empty */ }
-          cache.set(sym, { at: Date.now(), data: moverHistory(parseBars(json.feeds?.[sym]?.["elly-h"]), m15) });
+          try { m15 = parseBars(feeds?.["elly-15"]); } catch { /* no 15-minute bars: that chart stays empty */ }
+          cache.set(sym, { at: Date.now(), data: moverHistory(parseBars(feeds?.["elly-h"]), m15) });
         } catch { /* no bars for this stock: asked again next time */ }
       }
     } catch { /* the next page turn or refresh asks again */ }
   }));
+  const known = new Map<string, MoverHistory>();
+  for (const [symbol, hit] of cache) if (hit.data) known.set(symbol, hit.data);
+  for (const symbol of copiedHistories(known)) cache.delete(symbol);
 }
