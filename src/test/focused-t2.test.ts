@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 const html = readFileSync("dashboard/team2trading-dashboard.html", "utf8");
 const source = html.split("/*T2_SCOPE_START*/")[1]?.split("/*T2_SCOPE_END*/")[0];
 if (!source) throw new Error("Focused T2 scope missing");
-const { t2Allowed, t2ComparisonVisible, t2Timeframes, t2InverseDefault, t2ResetVisible, t2FastChoices, t2FastOf, t2WideDefault, t2SlotShown } = new Function(`${source}; return { t2Allowed, t2ComparisonVisible, t2Timeframes, t2InverseDefault, t2ResetVisible, t2FastChoices, t2FastOf, t2WideDefault, t2SlotShown };`)() as {
+const { t2Allowed, t2ComparisonVisible, t2Timeframes, t2InverseDefault, t2ResetVisible, t2FastChoices, t2FastOf, t2WideDefault, t2SlotShown, t2ReplaceDefault, t2ToClose } = new Function(`${source}; return { t2Allowed, t2ComparisonVisible, t2Timeframes, t2InverseDefault, t2ResetVisible, t2FastChoices, t2FastOf, t2WideDefault, t2SlotShown, t2ReplaceDefault, t2ToClose };`)() as {
+  t2ReplaceDefault: () => boolean;
+  t2ToClose: (open: string[], sym: string, replace: boolean) => string[];
   t2ComparisonVisible: (view: string, symbols: string[], sym: string) => boolean;
   t2FastChoices: () => string[];
   t2FastOf: (saved: unknown) => string;
@@ -16,6 +18,13 @@ const { t2Allowed, t2ComparisonVisible, t2Timeframes, t2InverseDefault, t2ResetV
   t2ResetVisible: (zoomOn: boolean) => boolean;
 };
 describe("Focused T2 comparison", () => {
+  it("replaces the open comparison by default and stacks when the toggle is off", () => {
+    expect(t2ReplaceDefault()).toBe(true);
+    expect(t2ToClose(["SPY"], "QQQ", true)).toEqual(["SPY"]);
+    expect(t2ToClose(["SPY", "IWM"], "QQQ", true)).toEqual(["SPY", "IWM"]);
+    expect(t2ToClose(["SPY"], "QQQ", false)).toEqual([]);
+    expect(t2ToClose(["SPY"], "SPY", true)).toEqual([]);
+  });
   it("keeps every added Focus ticker's comparison visible, not just the selected ticker", () => {
     for (const sym of ["SPY", "QQQ", "AMD"]) expect(t2ComparisonVisible("focus", ["SPY", "QQQ", "AMD"], sym)).toBe(true);
     expect(t2ComparisonVisible("focus", ["SPY"], "AMD")).toBe(false);

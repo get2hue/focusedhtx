@@ -428,4 +428,5 @@
 - [x] Replace individual-timeframe sliders with a clock; visible icon and tooltip verified.
 
 - [ ] Focused: alerts set in Settings do not reach the user (sound off, notification permission never granted from the embedded page); make permission work and say plainly when no alert can reach them.
-- [ ] Write the complete rebuild prompt (no design cues, no login/account) to Files.
+- [x] Write the complete rebuild prompt (no design cues, no login/account) to Files.
+- [ ] Focused T2: a default-on toggle beside zoom in the Show drawer; on, opening another card's T2 replaces the open comparison; off, comparisons stack as now.
