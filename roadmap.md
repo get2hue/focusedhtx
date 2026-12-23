@@ -415,3 +415,7 @@
 
 ## Early Potter boxes (Dec 22 answer)
 - [x] List fresh 15/30/45 min post-impulse consolidations before two bounces per wall, retaining duration/space/confirmation checks; label unproven walls and include them in the default card filter. Higher timeframes unchanged.
+
+## Early-box visual checks (Dec 23)
+- [x] Check Potter early-box labels at 1280/402/320px in light and dark with simulated prices as a temporary test account; label fits, fixed dark-mode timeframe readability.
+- [x] Combined Potter early boxes: 15/30/45-min tests passed; 15-min box and visible unproven-wall caption browser-checked at 1280/402/320px.
