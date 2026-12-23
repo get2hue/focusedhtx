@@ -246,7 +246,7 @@ export function potterView(symbol: string, bars: readonly Bar[], minutes: number
   const last = all.at(-1), forming = last && last.end > nowSec ? last : null;
   if (closed.length < 20 || price == null) return { bars: closed, from: 0, box: null, state: "NONE", past: false, signal: null, price, forming };
   // Under an hour the engine only names the candle size in its wording, which this page never shows.
-  const label: Tf = tf ?? (minutes >= 30 ? "30m" : "15m");
+  const label: Tf = tf ?? (minutes === 45 ? "45m" : minutes >= 30 ? "30m" : "15m");
   const an = analyzeTf(symbol, label, closed, price, CHART_CFG);
   // Boxes up to an hour are confirmed by the 15-minute close, read from the same 5-minute bars.
   const fine = { tf: CHART_CFG.fineConfirmTf, bars: aggregate([...bars], CHART_CFG.fineConfirmTf).filter((b) => b.end <= nowSec) };
@@ -258,7 +258,7 @@ export function potterView(symbol: string, bars: readonly Bar[], minutes: number
   let box = newer ?? an.box, state: PotterView["state"] = newer ? newer.kind : an.state === "UNBOXABLE" ? "NONE" : an.state, past = !!newer, signal = an.signal;
   // The box is the most recent consolidation on this candle size: when the engine's bounce-counted pick
   // is older than the stretch that followed the newest clear move, that stretch is read instead, by the same rules.
-  const latest = latestConsolidation(an.bars, CHART_CFG);
+  const latest = latestConsolidation(an.bars, CHART_CFG, label);
   if (latest && latest.endI >= n - TRIO.potterShow && (!box || box.lastContactI < latest.startI || (!box.impulse && latest.endI >= box.lastContactI))) {
     box = latest; signal = null; state = latest.kind; past = latest.phase !== "in";
     if (latest.kind === "BOX" && !latest.isVoid) {

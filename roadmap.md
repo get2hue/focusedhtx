@@ -409,6 +409,9 @@
 - [x] Potter: 15 min, 30 min, 45 min and 1 hr boxes fire on the 15 min close (30 min on the stock list, which only loads half-hour prices); 2 hr and up keep the 1 hr close. Tested; IWM replay unchanged by it.
 - [x] Combined: Focused, EllyD and Potter (30 min, 15 min, 2 hr) candles watched moving every 5 s on SPY as a test user; no fault found.
 - [x] Potter page charts: numbered price scale, price pill and coloured Trig / Stop / TP1 / Final tags (annotation 234), desktop and phone.
-- [ ] Potter vs the user's IWM 30 / 45 min screenshots: on Dec 17 the fresh premarket consolidation (259.78-260.74) was read only on 15 min and as a range (under 2 bounces a wall), so an older broken box was shown and the entry came at 262.58. Needs the user's decision on listing such fresh consolidations; the up-break there is also away from the newest gap, toward older space above.
+- [ ] Potter vs the user's IWM 30 / 45 min screenshots: on Dec 17 the fresh premarket consolidation (259.78-260.74) was read only on 15 min and as a range (under 2 bounces a wall), so an older broken box was shown and the entry came at 262.58. Early-box choice implemented and tested. Dec 17 replay now qualifies the 15m 259.78–260.74 box before the open, but still has no upward signal because the newest impulse is the upward gap (space below); matching the screenshot's older space above needs a separate direction/space-rule decision.
 - [ ] Potter stock list: 15 min closes need 5-minute prices for all 301 stocks (not loaded today).
 - [ ] Potter dashboard improvements from the review: not built.
+
+## Early Potter boxes (Dec 22 answer)
+- [x] List fresh 15/30/45 min post-impulse consolidations before two bounces per wall, retaining duration/space/confirmation checks; label unproven walls and include them in the default card filter. Higher timeframes unchanged.

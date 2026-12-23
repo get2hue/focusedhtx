@@ -16,6 +16,7 @@ import { aggregate, entryDistancePct, HOURLY_TFS, rankSignals, regimeOf, scanTic
 import { boxMap, MAP_GROUPS, type BoxRead, type Lean, type MapGroup } from "@/lib/potter/box-map";
 import { ETF_TFS, POTTER_ETFS, leadingEtfs, scanEtf, activeEtfSignals, etfAboutToActivate, type EtfResult } from "@/lib/potter/etfs";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
+import { POTTER_CONFIG } from "@/lib/potter/config";
 import { liveBars } from "@/lib/potter/live";
 import { useLiveTicks, type Tick } from "@/lib/live-ticks";
 
@@ -104,7 +105,7 @@ function PotterPage() {
   const [boardOpen, setBoardOpen] = useState(false);
   const [etfOpen, setEtfOpen] = useState(false);
   /** Touches each wall needs before a box is listed. The playbook states no minimum, so it is the user's setting. */
-  const [minTouches, setMinTouches] = useState(2);
+  const [minTouches, setMinTouches] = useState(0);
   const runId = useRef(0);
 
   useEffect(() => {
@@ -325,9 +326,9 @@ function PotterPage() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[12.5px] font-bold text-muted-foreground">Min touches per wall</span>
               <div role="group" aria-label="Minimum touches per wall" className="flex items-center gap-1.5">
-                {[2, 3].map((n) => (
+                {[0, 2, 3].map((n) => (
                   <button key={n} type="button" aria-pressed={minTouches === n} onClick={() => { setMinTouches(n); setCardLimit(CARDS_STEP); }}
-                    className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${minTouches === n ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>{n}+</button>
+                    className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${minTouches === n ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>{n === 0 ? "All boxes" : `${n}+`}</button>
                 ))}
               </div>
               <span className="text-[12px] text-muted-foreground">Your setting: the playbook states no minimum.</span>
@@ -580,6 +581,7 @@ function SignalCard({ s, dark, bg, onBg, colour = false, readinessLight = false 
         <span data-testid="setup-timeframe" title={`${TF_NAME[s.tf]}${s.triggerTf !== s.tf ? ` (${s.status === "TRIGGERED" ? `fired on ${TF_NAME[s.triggerTf]}` : `${TF_NAME[s.triggerTf]} close needed`})` : ""}`} className={`inline-flex h-7 w-14 items-center justify-center whitespace-nowrap rounded-full text-[11px] font-extrabold leading-none sm:w-16 sm:text-[12px] ${colour ? `text-white ${TF_TONE[s.tf] ?? "bg-foreground"}` : "bg-foreground text-background"}`}>{TF_NAME[s.tf]}{readinessLight && etfAboutToActivate(s) && <span className="ml-1"><ReadyLight /></span>}</span>
       </div>
       <div data-testid="setup-action" className="rounded-md bg-muted px-2.5 py-2">
+        {Math.min(s.topTouches, s.floorTouches) < POTTER_CONFIG.minContactsPerSide && <p className="text-[12px] font-bold text-muted-foreground">Early box · unproven walls</p>}
         <p className={`text-[15px] font-extrabold ${tone}`}>{historical ? "Last session · " : ""}{s.status === "TRIGGERED" ? `${calls(long)} confirmed` : s.status === "READY" ? `Wait for the ${TF_NAME[s.triggerTf]} close` : `Watch ${price(s.trigger)}`}</p>
         <p className="text-[12.5px] font-semibold text-muted-foreground">{s.status === "TRIGGERED" ? `Exit on a ${TF_NAME[s.triggerTf]} close ${long ? "below" : "above"} ${price(s.stop)}` : `${calls(long)} only after a ${TF_NAME[s.triggerTf]} close ${long ? "above" : "below"} ${price(s.trigger)}`}</p>
       </div>

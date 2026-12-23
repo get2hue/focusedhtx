@@ -311,7 +311,7 @@ function measureFill(st: Structure, bars: Bar[]): void {
  * sits in front of a clear move with at least `minSpaceHeights` box heights of space behind it. Fewer
  * than `minContactsPerSide` turns at a wall make it a RANGE.
  */
-export function latestConsolidation(bars: Bar[], cfg: PotterConfig = POTTER_CONFIG): Structure | null {
+export function latestConsolidation(bars: Bar[], cfg: PotterConfig = POTTER_CONFIG, tf?: Tf): Structure | null {
   const atr = atrSeries(bars, cfg.atrPeriod);
   const look = { ...cfg, impulseLookback: cfg.latestLookback, recentSpace: true };
   const last = bars.length - 1, hi = (i: number) => Math.max(bars[i]!.o, bars[i]!.c), lo = (i: number) => Math.min(bars[i]!.o, bars[i]!.c);
@@ -362,7 +362,7 @@ export function latestConsolidation(bars: Bar[], cfg: PotterConfig = POTTER_CONF
     if (!lastC) return null;
     const tops = contacts.filter((c) => c.kind === "H").length, floors = contacts.length - tops;
     const st: Structure = {
-      kind: tops >= cfg.minContactsPerSide && floors >= cfg.minContactsPerSide ? "BOX" : "RANGE", top, floor, cb: (top + floor) / 2, height,
+      kind: (tf != null && cfg.earlyBoxTfs.includes(tf)) || (tops >= cfg.minContactsPerSide && floors >= cfg.minContactsPerSide) ? "BOX" : "RANGE", top, floor, cb: (top + floor) / 2, height,
       topTouches: tops, floorTouches: floors, contacts, quality: "CLEAN",
       startI: from, lastContactI: end, lastContact: lastC.kind, atr: atr[end]!,
       phase: "in", brokeDir: 0, breakI: -1, reenterI: -1, isVoid: false, retested: false,
@@ -613,7 +613,7 @@ export function analyzeTf(ticker: string, tf: Tf, bars: TfBar[], live: number, c
   const reach = (s: Structure) => live <= s.top + s.height && live >= s.floor - s.height;
   // The whole consolidation in front of the untouched empty space is the box; smaller boxes found inside it are part of it.
   if (!pick && cfg.wholeConsolidation) {
-    const whole = latestConsolidation(recent, cfg);
+    const whole = latestConsolidation(recent, cfg, tf);
     if (whole && !whole.isVoid && reach(whole)) {
       const eps = cfg.breakAtr * whole.atr;
       for (let i = structures.length - 1; i >= 0; i--) {
@@ -739,7 +739,8 @@ function draftSignal(ticker: string, tf: Tf, box: Structure, structures: Structu
   if (box.impulse && box.impulse.dir === -d.dir && box.impulse.filled <= cfg.spaceFilledPct) flags.push(`Empty space ${d.dir > 0 ? "above" : "below"} to fill`);
   else if (box.impulse && box.impulse.dir === -d.dir) flags.push(`Space ${d.dir > 0 ? "above" : "below"} already traded into`);
   else if (box.impulse) flags.push("Away from the empty space");
-  if (Math.min(box.topTouches, box.floorTouches) < cfg.standardContacts) flags.push(`Early box — ${box.topTouches} top / ${box.floorTouches} floor bounces`);
+  if (Math.min(box.topTouches, box.floorTouches) < cfg.minContactsPerSide) flags.push(`Early box — unproven walls (${box.topTouches} top / ${box.floorTouches} floor bounces)`);
+  else if (Math.min(box.topTouches, box.floorTouches) < cfg.standardContacts) flags.push(`Early box — ${box.topTouches} top / ${box.floorTouches} floor bounces`);
   return {
     ticker, tf, setup: d.setup, status: d.status, dir: d.dir > 0 ? "Long" : "Short",
     top, cb, floor, topTouches: box.topTouches, floorTouches: box.floorTouches, quality: box.quality,

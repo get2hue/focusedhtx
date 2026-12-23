@@ -28,6 +28,8 @@ export const POTTER_CONFIG = {
   everyStart: true,
   /** Bounces needed at BOTH boundaries before a structure is a box rather than a range (playbook: two-to-three per side passes; three is "standard issue", see `standardContacts`). */
   minContactsPerSide: 2,
+  /** Dec 22 user choice: fresh post-impulse consolidations may list before two bounces on these sizes only. Duration, space and entry confirmation still apply. */
+  earlyBoxTfs: ["15m", "30m", "45m"] as readonly string[],
   /** A wick that reaches the line counts as a bounce even when the candle body stops short of it. */
   wickContacts: true,
   /** Waves in a row that turn in mid-box, short of a line, that a box may sit through before the next bounce; more ends it. */
