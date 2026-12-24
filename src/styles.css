@@ -354,6 +354,18 @@ section[data-lane] button[data-symbol][data-stage] {
   }
 }
 
+/* Match Focused's .layout insets and its centered 1440px desktop body. */
+.combined-page > main {
+  padding: 16px 16px max(40px, env(safe-area-inset-bottom));
+  gap: 22px;
+}
+@media (min-width: 900px) {
+  .combined-page > main {
+    padding: 18px 18px 40px;
+    gap: 22px 28px;
+  }
+}
+
 /* A brief fill sweep on opening/update, not a perpetual loading indicator. */
 @keyframes setup-ring-fill {
   from { stroke-dasharray: 0 100; }

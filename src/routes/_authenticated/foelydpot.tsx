@@ -277,7 +277,7 @@ function TrioPage() {
   const date = have.length ? dataDate(have.map((x) => x.t), Math.max(...have.map((x) => x.at))) : null;
 
   return (
-    <div className="min-h-dvh bg-background text-foreground">
+    <div className="combined-page mx-auto min-h-dvh max-w-[1440px] bg-background text-foreground">
       <header className="page-topbar relative z-10 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-2.5 sm:gap-x-5 sm:gap-y-2 sm:px-6 sm:py-3">
         <PageSelect page="foelydpot" />
         <div className="order-3 basis-full sm:order-none sm:basis-auto"><LiveStatus at={have.length ? Math.max(...have.map((x) => x.at)) : 0} /></div>
@@ -286,7 +286,7 @@ function TrioPage() {
       </header>
       <BriefNotice text={notice} />
 
-      <main className="mx-auto grid max-w-[1360px] gap-4 px-3 py-4 sm:gap-5 sm:px-6 sm:py-5">
+      <main className="grid min-w-0">
         <Collapsible asChild open={controlsOpen} onOpenChange={setControlsOpen}>
         <section aria-label="Tickers" className="relative grid min-w-0 gap-2 rounded-lg border border-edge bg-card p-2.5 pr-12 shadow-box sm:gap-2.5 sm:p-3 sm:pr-12">
           <h1 className="sr-only">Combined: Focused, EllyD and Potter charts side by side</h1>
@@ -339,7 +339,7 @@ function TrioPage() {
         </Collapsible>
 
         {/* Phones: one chart at a time, switched here; the bar stays in reach while scrolling. */}
-        <div role="tablist" aria-label="Chart" className="sticky top-0 z-10 -mx-3 grid grid-cols-3 gap-1 border-b border-edge bg-background px-3 py-1.5 md:hidden">
+        <div role="tablist" aria-label="Chart" className="sticky top-0 z-10 -mx-4 grid grid-cols-3 gap-1 border-b border-edge bg-background px-4 py-1.5 md:hidden">
           {PANELS.map(({ panel, name }) => <button key={panel} type="button" role="tab" aria-selected={tab === panel} onClick={() => setTab(panel)} className={`rounded-full py-2 text-[14px] font-bold ${tab === panel ? "bg-brand text-on-brand" : "bg-muted text-muted-foreground"}`}>{name}</button>)}
         </div>
 

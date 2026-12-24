@@ -433,6 +433,8 @@
 - [x] Match Combined’s outer page spacing to EllyD and update the rebuild prompt.
 
 ## Current mobile and Claude request
-- [ ] Match Combined’s full outer content geometry to EllyD, including width and gaps; verify visually.
-- [ ] Verify all pages on phones and improve touch controls, readable forms and clipped legends without changing strategy rules.
-- [ ] Deliver a Claude-specific complete standalone HTML rebuild prompt, exact strategy logic and required runnable support scripts; no login/account or prescribed UI design.
+- [x] Match Combined’s full outer content geometry to EllyD, including width and gaps; verified at 320/402/768/1024/1280/1920px.
+- [x] Verify all pages on phones and improve touch controls, readable forms and clipped legends without changing strategy rules; all nine pages checked at 320/402/768px, menus and Combined tabs exercised. Populated full scanner results not observed; Potter’s existing rejected three-range batches remain a separate issue.
+- [x] Deliver a Claude-specific complete standalone HTML rebuild prompt, exact strategy source appendix and required runnable support scripts; no login/account or prescribed UI design except requested page geometry.
+
+- [x] Latest choice: replace EllyD spacing on Combined with Focused’s phone/desktop outer spacing and update Claude prompt; direct browser comparison passed at 320/402/768/899/900/1024/1280/1920px.
