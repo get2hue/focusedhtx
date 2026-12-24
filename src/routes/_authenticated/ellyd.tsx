@@ -8,6 +8,7 @@ import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag, u
 import { BreakBars, LevelPill, type BreakLevels } from "@/components/BreakBars";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
 import { ChartInvertButton } from "@/components/ChartInvertButton";
+import { TickerIcon } from "@/components/TickerIcon";
 import { INVERT_BG, INVERT_CANDLE, INVERT_LINES, invertEdge, invertY, useChartInvert } from "@/lib/chart-invert";
 import { chartBackground, DEFAULT_CHART_BG, isChartBg, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
 import { Button } from "@/components/ui/button";
@@ -1055,7 +1056,8 @@ function EllyPage() {
                 const long = etf ? direction === "LONG" : (setup?.dir ?? row?.dir) === "LONG";
                 const levels = barLevels(row, gapBy.get(symbol), dayRanges[symbol]), barPrice = row?.price ?? fund?.price ?? gapBy.get(symbol)?.price ?? null;
                 const away = setup?.status === "WAIT" && setup.live ? `${Math.abs(setup.live.fromPct).toFixed(1)}% extended` : "";
-                return <Button key={symbol} variant="ghost" aria-pressed={on} data-testid="watch-row" onClick={() => openChart(symbol)} className={`mb-0.5 grid h-[3.125rem] w-full grid-cols-[minmax(0,1fr)_auto] content-center gap-x-2 gap-y-0.5 overflow-hidden rounded-md px-3 py-1.5 text-left ${on ? "bg-brand text-on-brand hover:bg-brand hover:text-on-brand" : "bg-transparent"}`}>
+                return <Button key={symbol} variant="ghost" aria-pressed={on} data-testid="watch-row" onClick={() => openChart(symbol)} className={`mb-0.5 grid h-[3.125rem] w-full grid-cols-[24px_minmax(0,1fr)_auto] content-center gap-x-2 gap-y-0.5 overflow-hidden rounded-md px-3 py-1.5 text-left ${on ? "bg-brand text-on-brand hover:bg-brand hover:text-on-brand" : "bg-transparent"}`}>
+                  <span className="row-span-2 self-center"><TickerIcon symbol={symbol} /></span>
                   <span className="flex min-w-0 items-center gap-2"><span className="font-bold">{symbol}</span>{st ? <span data-state={st.key} className={`truncate rounded-full px-2 py-px text-[11px] font-bold ${on ? "border border-on-brand text-on-brand" : st.key === "NOW" ? `text-background ${long ? "bg-long" : "bg-short"}` : "border border-pill text-muted-foreground"}`}>{st.word}</span> : <span className={`truncate text-[11px] ${on ? "text-on-brand" : "text-muted-foreground"}`}>{etf ? "" : extras.includes(symbol) ? "Saved" : "Open chart"}</span>}</span>
                   <span className="flex items-baseline gap-1.5 text-right font-semibold tabular-nums">{money(row?.price ?? fund?.price ?? (everyView ? table.get(symbol)?.price : undefined))}<span className={`text-[11px] font-semibold tabular-nums ${on ? "text-on-brand" : change == null ? "" : change >= 0 ? "text-long" : "text-short"}`}>{change != null ? `${change >= 0 ? "+" : ""}${change.toFixed(2)}%` : ""}</span></span>
                   <span data-testid="watch-bars" title={[gates.map((g) => `${g.ok ? "✓" : "–"} ${g.label}`).join(" · "), away, fund?.name].filter(Boolean).join(" · ")} className="col-span-2 flex h-3 min-w-0 items-center">{levels && barPrice != null && <LevelPill price={barPrice} levels={levels} dir={etf ? (direction === "SHORT" ? "SHORT" : "LONG") : setup?.dir ?? row?.dir ?? null} plain={on} />}</span>
@@ -1121,7 +1123,7 @@ function EllyPage() {
                     const on = (picked || selected?.symbol) === symbol;
                     return <li key={symbol} className={`flex items-center rounded-md border border-divider ${on ? "bg-muted" : "bg-background"}`}>
                       <Button variant="ghost" onClick={() => openChart(symbol)} aria-pressed={on} aria-label={`${symbol} — open its chart`} className="flex h-auto min-w-0 flex-1 justify-between gap-2 px-3 py-2">
-                        <span className="font-bold">{symbol}</span>
+                        <span className="flex min-w-0 items-center gap-2"><TickerIcon symbol={symbol} /><span className="font-bold">{symbol}</span></span>
                         <span className="grid gap-0.5 text-right text-xs tabular-nums"><span className="font-semibold">{price != null ? `$${money(price)}` : "—"}</span>{change != null && <span className={change >= 0 ? "text-long" : "text-short"}>{pct(change)}</span>}</span>
                       </Button>
                       <Button variant="ghost" size="icon" onClick={() => toggleSaved(symbol)} aria-label={`Remove ${symbol} from watchlist`} title="Remove from watchlist" className="size-9 shrink-0 text-brand hover:text-brand"><Star aria-hidden className="size-5" fill="currentColor" /></Button>
