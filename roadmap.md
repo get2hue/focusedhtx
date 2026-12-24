@@ -440,18 +440,22 @@
 - [x] Latest choice: replace EllyD spacing on Combined with Focused’s phone/desktop outer spacing and update Claude prompt; direct browser comparison passed at 320/402/768/899/900/1024/1280/1920px.
 
 ## Current navbar and logo request
-- [ ] Combined: full-width navbar matching EllyD sizing; preserve content spacing.
-- [ ] Add ticker logos to EllyD Session movers and every website watchlist; verify desktop and phones.
+- [x] Combined: full-width navbar matching EllyD sizing; preserve content spacing.
+- [x] Add ticker logos to EllyD Session movers and every website watchlist; desktop/phone logos verified on Combined, EllyD, Potter and Matty; Sketch populated results not exercised.
 
-- [ ] Combined ticker heading: logo on the left, same size as watchlist logos.
+- [x] Combined ticker heading: logo on the left, same size as watchlist logos.
 
-- [ ] Potter setup cards: left ticker logos and slightly inset header alignment.
+- [x] Potter setup cards: left ticker logos and slightly inset header alignment.
 
-- [ ] Matty setup cards: left ticker logos and slightly inset header alignment.
+- [x] Matty setup cards: left ticker logos and slightly inset header alignment.
 
-- [ ] Focused Mag 7: support T2 Replace and verify replacement versus stacking.
-- [ ] Focused: align the newly marked controls.
+- [x] Focused Mag 7: support T2 Replace and verify replacement versus stacking.
+- [x] Focused: align the newly marked controls.
 
-- [ ] EllyD detail card (latest marked image): ticker logo on left and header shifted slightly right.
+- [x] EllyD detail card (latest marked image): ticker logo on left and header shifted slightly right.
 
-- [ ] Update Claude standalone prompt with all latest changes and strict no-deviation playbook instructions.
+- [x] Update Claude standalone prompt with all latest changes and strict no-deviation playbook instructions.
+
+- [x] Focused all tabs: add left-aligned ticker logos and slight header inset.
+
+- [x] Focused logo headers: keep ticker whole, company name readable and spacing consistent.

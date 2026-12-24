@@ -710,6 +710,10 @@
   .p-head, .view-grid .p-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto auto; align-items: baseline; align-content: stretch; height: 100%; gap: 0 8px; container-type: inline-size; }
   .p-head > div:first-child { display: contents; }
   .p-sym { grid-column: 1 / 3; grid-row: 1; min-width: 0; }
+  .p-sym { display: flex; align-items: center; gap: 6px; padding-left: 4px; overflow-wrap: normal; }
+  .p-sym > span:not(.p-name) { flex-shrink: 0; white-space: nowrap; }
+  .p-sym .w-logo { width: 24px; height: 24px; }
+  .p-sym .p-name { min-width: 0; margin-left: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 1.25; }
   .p-badges, .view-grid .p-badges { grid-column: 3; grid-row: 1; }
   .p-price { grid-column: 1; grid-row: 2; }
   .p-change { grid-column: 2; grid-row: 2; min-width: 0; }
@@ -4249,7 +4253,7 @@
       panel.innerHTML = `
         <header class="p-head">
           <div>
-            <div class="p-sym">${sym}<span class="p-name" data-el="name"></span></div>
+            <div class="p-sym"><span class="w-logo" data-el="tickerLogo" aria-hidden="true">${sym.slice(0, 2)}</span><span>${sym}</span><span class="p-name" data-el="name"></span></div>
             <div class="p-price" data-el="price">—</div>
             <div class="p-change" data-el="change">&nbsp;</div>
             <div class="p-fresh" data-el="fresh"><span class="fresh-dot" aria-hidden="true"></span><span data-el="freshText">Waiting for prices…</span><button type="button" class="link-btn" data-el="freshRetry" hidden>Retry now</button></div>
@@ -4352,6 +4356,7 @@
       };
 
       tState.dom.t2Btn.hidden = !t2Allowed(settings.view);
+      loadWatchLogo(sym, q("tickerLogo"));
       tState.dom.t2Btn.addEventListener("click", () => toggleT2(sym));
       tState.dom.t2Replace.addEventListener("click", () => { settings.t2Replace = !t2ReplaceOn(); saveJsonStorage(STORAGE_KEYS.settings, settings); syncT2Replace(); });
       syncT2Replace();
