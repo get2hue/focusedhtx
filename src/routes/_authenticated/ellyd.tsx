@@ -1327,7 +1327,7 @@ function MoverList({ title, list: filtered, gaps, ranges, picked, onOpen, stage,
             <Button variant="ghost" onClick={() => onOpen(m.symbol)} aria-pressed={picked === m.symbol} aria-label={`${m.symbol} ${pct(m.changePct)} — open its chart`} className={`grid h-auto min-h-28 min-w-0 flex-1 items-center gap-x-3 rounded-none px-1 py-4 text-left whitespace-normal ${COLS}`}>
               <span className="text-xs tabular-nums text-muted-foreground">#{at * per + index + 1}</span>
               <span className="min-w-0 max-sm:col-span-3">
-                <span className={`block text-lg font-bold ${tone}`}>{up ? "▲" : "▼"} {m.symbol}</span>
+                <span className={`flex items-center gap-2 text-lg font-bold ${tone}`}><TickerIcon symbol={m.symbol} /><span>{up ? "▲" : "▼"} {m.symbol}</span></span>
                 <span className="mt-1 block text-xs tabular-nums">${money(m.price)} <span className={tone}>{pct(m.changePct)}</span></span>
                 {top && <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold text-on-brand ${agreed === "LONG" ? "bg-long" : "bg-short"}`}>Top setup · all {agreed === "LONG" ? "bullish" : "bearish"}</span>}
               </span>

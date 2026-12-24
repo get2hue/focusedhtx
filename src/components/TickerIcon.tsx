@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // Reuse Focused's free, no-key sources; keep initials when none has this ticker.
 const requests = new Map<string, Promise<string | null>>();
@@ -14,8 +14,19 @@ function TickerImage({ symbol, sources }: { symbol: string; sources: string[] })
 }
 
 export function TickerIcon({ symbol }: { symbol: string }) {
+  const holder = useRef<HTMLSpanElement>(null);
+  const [visible, setVisible] = useState(false);
   const [yahoo, setYahoo] = useState<string | null>(null);
   useEffect(() => {
+    if (!holder.current) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) { setVisible(true); observer.disconnect(); }
+    }, { rootMargin: "100px" });
+    observer.observe(holder.current);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!visible) return;
     let active = true;
     if (!requests.has(symbol)) requests.set(symbol, fetch(`/api/public/ticker-logo?symbol=${encodeURIComponent(symbol)}`)
       .then(async (response) => {
@@ -26,8 +37,8 @@ export function TickerIcon({ symbol }: { symbol: string }) {
       }).catch(() => null));
     void requests.get(symbol)?.then((url) => { if (active) setYahoo(url); });
     return () => { active = false; };
-  }, [symbol]);
+  }, [symbol, visible]);
   const safe = /^[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?$/.test(symbol);
   const sources = [...(yahoo ? [yahoo] : []), ...(safe ? [`https://financialmodelingprep.com/image-stock/${encodeURIComponent(symbol)}.png`, `https://assets.parqet.com/logos/symbol/${encodeURIComponent(symbol)}?format=png`] : [])];
-  return <TickerImage key={`${symbol}:${yahoo ?? ""}`} symbol={symbol} sources={sources} />;
+  return <span ref={holder} className="inline-flex size-6 shrink-0"><TickerImage key={`${symbol}:${yahoo ?? ""}`} symbol={symbol} sources={visible ? sources : []} /></span>;
 }

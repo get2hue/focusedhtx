@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { TickerIcon } from "@/components/TickerIcon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen } from "lucide-react";
 import { z } from "zod";
@@ -379,7 +380,7 @@ function MattyPage() {
             <div className="flex flex-wrap items-center gap-2" aria-label="Watchlist">
               {extras.map((sym) => (
                 <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-pill bg-card py-1 pl-3 pr-1 text-[13px] font-semibold shadow-box">
-                  {sym}
+                  <TickerIcon symbol={sym} />{sym}
                   <button type="button" aria-label={`Remove ${sym}`} onClick={() => save(extras.filter((x) => x !== sym))} className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-muted">×</button>
                 </span>
               ))}
@@ -397,7 +398,7 @@ function MattyPage() {
               <tbody>
                 {(allRows ? results : results.slice(0, ROWS_STEP)).map(({ plan }) => (
                   <tr key={plan.ticker} className="border-t border-divider align-top">
-                    <td className="px-2 py-2 font-bold sm:px-3">{plan.ticker}</td>
+                    <td className="px-2 py-2 font-bold sm:px-3"><span className="flex items-center gap-2"><TickerIcon symbol={plan.ticker} />{plan.ticker}</span></td>
                     <td className="px-2 py-2 tabular-nums sm:px-3">{price(plan.price)}</td>
                     <td className="px-2 py-2 sm:px-3"><PlanSide level={plan.above} target={plan.callsTarget} tone="text-long" /></td>
                     <td className="px-2 py-2 sm:px-3"><PlanSide level={plan.below} target={plan.putsTarget} tone="text-short" /></td>

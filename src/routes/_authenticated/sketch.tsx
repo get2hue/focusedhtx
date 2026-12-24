@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { TickerIcon } from "@/components/TickerIcon";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState, type PointerEvent, type ReactNode } from "react";
@@ -159,7 +160,7 @@ function StatsView({ data }: { data: Awaited<ReturnType<typeof loadTracking>> })
         <h3 className="text-[14.5px] font-bold">Saved setups</h3>
         {!saved.length ? <p className="text-[13.5px] text-muted-foreground">Nothing saved yet.</p> : (
           <ul className="grid gap-1 text-[13.5px]">{saved.map((m) => { const run = byId.get(m.scan_id); return (
-            <li key={`${m.scan_id}:${m.ticker}:${m.timeframe}`} className="grid grid-cols-[4rem_minmax(0,1fr)_auto] items-baseline gap-2 rounded-md bg-muted px-2 py-1.5"><strong>{m.ticker}</strong><span className="truncate text-muted-foreground">{run ? `${run.pattern} · ${m.timeframe || run.timeframe} · ${run.threshold}% min` : "—"} · {new Date(m.created_at).toLocaleDateString()}</span><span className="font-bold tabular-nums text-brand">{Number(m.score).toFixed(1)}%</span></li>
+            <li key={`${m.scan_id}:${m.ticker}:${m.timeframe}`} className="grid grid-cols-[6rem_minmax(0,1fr)_auto] items-baseline gap-2 rounded-md bg-muted px-2 py-1.5"><strong className="flex items-center gap-2"><TickerIcon symbol={m.ticker} />{m.ticker}</strong><span className="truncate text-muted-foreground">{run ? `${run.pattern} · ${m.timeframe || run.timeframe} · ${run.threshold}% min` : "—"} · {new Date(m.created_at).toLocaleDateString()}</span><span className="font-bold tabular-nums text-brand">{Number(m.score).toFixed(1)}%</span></li>
           ); })}</ul>
         )}
       </div>
@@ -433,7 +434,7 @@ function SketchPage() {
                 <article key={keyOf(m)} aria-label={`${m.ticker} ${m.timeframe}`} className={`${card} grid min-w-0 gap-2 p-3 ${verdict === "dismissed" ? "opacity-60" : ""} ${verdict === "saved" ? "border-brand!" : ""}`}>
                   <button type="button" aria-label={`${m.ticker} ${m.timeframe} pattern history`} onClick={() => void expand(m)} className="grid min-w-0 gap-2 text-left">
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2">
-                    <span className="flex min-w-0 items-baseline gap-2"><span className="text-[12px] font-bold text-muted-foreground">#{i + 1}</span><strong className="text-xl font-bold">{m.ticker}</strong><span data-testid="timeframe" className={`shrink-0 self-center rounded-full px-2 py-0.5 text-[12px] font-bold text-white ${TF_TONE[m.timeframe]}`}>{m.timeframe}</span><span className="truncate text-[13.5px] tabular-nums text-muted-foreground">{money(m.price)}</span></span>
+                    <span className="flex min-w-0 items-baseline gap-2"><span className="text-[12px] font-bold text-muted-foreground">#{i + 1}</span><TickerIcon symbol={m.ticker} /><strong className="text-xl font-bold">{m.ticker}</strong><span data-testid="timeframe" className={`shrink-0 self-center rounded-full px-2 py-0.5 text-[12px] font-bold text-white ${TF_TONE[m.timeframe]}`}>{m.timeframe}</span><span className="truncate text-[13.5px] tabular-nums text-muted-foreground">{money(m.price)}</span></span>
                     <span className="text-xl font-bold tabular-nums text-brand">{m.score.toFixed(1)}<small className="ml-0.5 text-[12px] font-semibold text-muted-foreground">% match</small></span>
                   </div>
                   <PriceChart candles={m.candles} view={view} line={m.line} pad={m.pad} turns={m.turns} />

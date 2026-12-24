@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { TickerIcon } from "@/components/TickerIcon";
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { dataDate, type DataDate } from "@/lib/data-date";
@@ -337,7 +338,7 @@ function PotterPage() {
               <span>Scanning <strong className="text-foreground">{watchlist.length} stocks</strong></span>
               {extras.map((sym) => (
                 <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-pill bg-background py-0.5 pl-2.5 pr-1 font-semibold text-foreground">
-                  {sym}
+                  <TickerIcon symbol={sym} />{sym}
                   <button type="button" aria-label={`Remove ${sym}`} onClick={() => save(extras.filter((x) => x !== sym))} className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-muted">×</button>
                 </span>
               ))}
@@ -434,7 +435,7 @@ function MapRow({ r, dark, bg, onBg, open, onToggle }: { r: BoxRead; dark: boole
       <button type="button" onClick={onToggle} aria-expanded={open} disabled={!r.signal} aria-label={`${r.ticker}${r.signal ? " — show its chart" : ""}`}
         className="grid w-full items-center gap-x-5 gap-y-3 p-3 text-left sm:p-4 lg:grid-cols-[7.5rem_minmax(0,1fr)_minmax(0,1.5fr)_auto]">
         <span className="grid gap-0.5">
-          <span className="text-lg font-bold">{r.ticker}</span>
+          <span className="flex items-center gap-2 text-lg font-bold"><TickerIcon symbol={r.ticker} />{r.ticker}</span>
           <span className="text-[13.5px] tabular-nums">{Number.isFinite(r.price) ? price(r.price) : "—"}</span>
           {r.line && <span className="text-[12px] text-muted-foreground">{r.line.pct.toFixed(1)}% from {r.line.name}</span>}
         </span>
@@ -573,8 +574,8 @@ function SignalCard({ s, dark, bg, onBg, colour = false, readinessLight = false 
   const historical = lastSession != null && etDayOf(lastSession) !== etDayOf(Date.now() / 1000);
   return (
     <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className={`flex min-w-0 flex-col gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4 border-l-[5px] ${long ? "border-l-long" : "border-l-short"} ${colour ? `border-t-[5px] ${TF_EDGE[s.tf] ?? ""}` : ""}`}>
-      <div data-testid="setup-heading" className="grid min-w-0 grid-cols-[auto_auto_auto_minmax(0,1fr)_auto] items-center gap-1 sm:gap-2">
-        <h3 title={s.ticker} className="max-w-16 truncate text-[17px] font-bold sm:max-w-24 sm:text-xl">{s.ticker}</h3>
+      <div data-testid="setup-heading" className="grid min-w-0 grid-cols-[auto_auto_auto_minmax(0,1fr)_auto] items-center gap-1 pl-1 sm:gap-2">
+        <h3 title={s.ticker} className="flex min-w-0 items-center gap-1 text-[17px] font-bold sm:gap-2 sm:text-xl"><TickerIcon symbol={s.ticker} /><span className="max-w-16 truncate sm:max-w-24">{s.ticker}</span></h3>
         <span data-testid="setup-status" className={`inline-flex h-7 w-14 items-center justify-center rounded-full text-[11px] font-extrabold uppercase leading-none sm:w-16 sm:text-[12px] ${statusClass}`}>{STATUS_WORD[s.status]}</span>
         <span data-testid="setup-side" data-side={long ? "long" : "short"} className={`inline-flex h-7 w-14 items-center justify-center gap-1 rounded-full text-[11px] font-extrabold uppercase leading-none text-background sm:w-16 sm:text-[12px] ${long ? "bg-long" : "bg-short"}`}><span aria-hidden>{long ? "▲" : "▼"}</span>{calls(long)}</span>
         <span title={s.setup} className={`min-w-0 truncate text-[12px] font-bold sm:text-[15px] ${tone}`}>{s.setup}</span>

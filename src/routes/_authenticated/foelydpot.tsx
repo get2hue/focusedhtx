@@ -1,5 +1,6 @@
 import { IconHint } from "@/components/trio/IconHint";
 import { createFileRoute } from "@tanstack/react-router";
+import { TickerIcon } from "@/components/TickerIcon";
 import { ChevronDown, ChevronUp, FlipVertical2, Clock3, Layers, Star, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { crossStore, DRAW_COLORS, isDrawing, MAX_DRAWINGS, type Drawing, type DrawTool } from "@/lib/chart-cross";
@@ -277,16 +278,18 @@ function TrioPage() {
   const date = have.length ? dataDate(have.map((x) => x.t), Math.max(...have.map((x) => x.at))) : null;
 
   return (
-    <div className="combined-page mx-auto min-h-dvh max-w-[1440px] bg-background text-foreground">
-      <header className="page-topbar relative z-10 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-2.5 sm:gap-x-5 sm:gap-y-2 sm:px-6 sm:py-3">
+    <div className="combined-page min-h-dvh bg-background text-foreground">
+      <header className="page-topbar relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 sm:px-6 sm:py-3">
         <PageSelect page="foelydpot" />
-        <div className="order-3 basis-full sm:order-none sm:basis-auto"><LiveStatus at={have.length ? Math.max(...have.map((x) => x.at)) : 0} /></div>
-        <p data-testid="data-date" className="order-last min-w-0 flex-1 basis-full truncate text-[12.5px] font-semibold text-muted-foreground sm:order-none sm:basis-0">{date ? date.text.replace(/ · all 1 tickers verified on that date/, "") : "Loading prices…"}</p>
-        <div className="ml-auto sm:order-last sm:ml-0"><PageMenu><ThemeBulb dark={dark} onToggle={toggleTheme} /></PageMenu></div>
+        <div className="order-last flex min-w-0 basis-full flex-wrap items-center gap-x-5 gap-y-2 lg:order-none lg:flex-1 lg:basis-0">
+          <LiveStatus at={have.length ? Math.max(...have.map((x) => x.at)) : 0} />
+          <p data-testid="data-date" className="min-w-0 flex-1 basis-full text-[12px] font-semibold text-muted-foreground sm:basis-0 sm:text-[12.5px]">{date ? date.text.replace(/ · all 1 tickers verified on that date/, "") : "Loading prices…"}</p>
+        </div>
+        <PageMenu><ThemeBulb dark={dark} onToggle={toggleTheme} /></PageMenu>
       </header>
       <BriefNotice text={notice} />
 
-      <main className="grid min-w-0">
+      <main className="mx-auto grid min-w-0 max-w-[1440px]">
         <Collapsible asChild open={controlsOpen} onOpenChange={setControlsOpen}>
         <section aria-label="Tickers" className="relative grid min-w-0 gap-2 rounded-lg border border-edge bg-card p-2.5 pr-12 shadow-box sm:gap-2.5 sm:p-3 sm:pr-12">
           <h1 className="sr-only">Combined: Focused, EllyD and Potter charts side by side</h1>
@@ -297,7 +300,7 @@ function TrioPage() {
             {chips.filter((s) => picked.includes(s)).slice(0, 3).map((s) => {
               const r = reads[s];
               return <li key={s} className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] border-brand bg-background px-2 py-[3px] text-[13.5px] font-bold tabular-nums">
-                <span>{s}</span>
+                <TickerIcon symbol={s} /><span>{s}</span>
                 {r && <><span>{money(r.price)}</span>{change(r.pct)}<span className="hidden sm:inline-flex"><BreakBars price={r.price} levels={r.levels} small /></span></>}
               </li>;
             })}
@@ -316,7 +319,7 @@ function TrioPage() {
                   <li key={s} data-read={on ? s : undefined} className={`flex shrink-0 items-center rounded-full border-[1.5px] ${on ? "border-brand bg-background text-foreground" : "border-transparent bg-muted text-muted-foreground"}`}>
                     <IconHint word="Favourite"><button type="button" aria-pressed={fav} aria-label={fav ? `Remove ${s} from favourites` : `Save ${s} as a favourite`} onClick={() => setFavs((f) => (f.includes(s) ? f.filter((x) => x !== s) : [...f, s]))} className={`grid size-6 place-items-center rounded-full ${fav ? "text-brand" : "opacity-50 hover:opacity-100"}`}><Star className="size-3.5" aria-hidden {...(fav ? { fill: "currentColor" } : {})} /></button></IconHint>
                     <button type="button" aria-pressed={on} onClick={() => toggle(s)} className="flex items-center gap-1.5 whitespace-nowrap py-[3px] pr-1 text-[13.5px] font-bold tabular-nums">
-                      <span>{s}</span>
+                      <TickerIcon symbol={s} /><span>{s}</span>
                       {r && <>{tight < 1 && <span>{money(r.price)}</span>}{change(r.pct)}</>}
                       {r && tight < 2 && <BreakBars price={r.price} levels={r.levels} small />}
                     </button>
@@ -453,7 +456,7 @@ function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, si
   return (
     <section aria-label={`${symbol} charts`} data-ticker={symbol} className="grid gap-2">
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0 px-1 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
-        <h2 className="truncate text-[16px] font-bold leading-6 tracking-tight">{symbol} <span className="tabular-nums text-muted-foreground">{money(focused?.price ?? potter?.price)}</span>{day?.pct != null && <span className="ml-2 text-[15px] tabular-nums">{change(day.pct)}</span>}</h2>
+        <h2 className="flex min-w-0 items-center gap-2 text-[16px] font-bold leading-6 tracking-tight"><TickerIcon symbol={symbol} /><span className="truncate">{symbol} <span className="tabular-nums text-muted-foreground">{money(focused?.price ?? potter?.price)}</span>{day?.pct != null && <span className="ml-2 text-[15px] tabular-nums">{change(day.pct)}</span>}</span></h2>
         {focused?.price != null && <div className="col-span-2 min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1"><LevelRings setup={ringSetup(elly?.a ?? null, sig ?? null)} session={focused.day} /></div>}
         <div className="col-start-2 row-start-1 ml-auto flex shrink-0 items-center gap-1 sm:col-start-3">
           <IconHint word="Individual"><button type="button" aria-label="Individual card timeframes" aria-pressed={individual} onClick={onIndividual} className={`grid size-7 shrink-0 place-items-center rounded-full ${individual ? "bg-brand text-on-brand" : "text-muted-foreground hover:bg-muted"}`}><Clock3 className="size-4" aria-hidden /></button></IconHint>

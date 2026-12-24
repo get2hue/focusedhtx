@@ -438,3 +438,11 @@
 - [x] Deliver a Claude-specific complete standalone HTML rebuild prompt, exact strategy source appendix and required runnable support scripts; no login/account or prescribed UI design except requested page geometry.
 
 - [x] Latest choice: replace EllyD spacing on Combined with Focused’s phone/desktop outer spacing and update Claude prompt; direct browser comparison passed at 320/402/768/899/900/1024/1280/1920px.
+
+## Current navbar and logo request
+- [ ] Combined: full-width navbar matching EllyD sizing; preserve content spacing.
+- [ ] Add ticker logos to EllyD Session movers and every website watchlist; verify desktop and phones.
+
+- [ ] Combined ticker heading: logo on the left, same size as watchlist logos.
+
+- [ ] Potter setup cards: left ticker logos and slightly inset header alignment.
