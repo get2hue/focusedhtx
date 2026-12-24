@@ -341,6 +341,19 @@ section[data-lane] button[data-symbol][data-stage] {
   border-bottom: 1px solid var(--border);
 }
 
+/* Readable phone forms without automatic focus zoom; keep charts' geometry intact. */
+@media (max-width: 639px) {
+  .min-h-dvh input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .min-h-dvh select,
+  .min-h-dvh textarea {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .min-h-dvh > main {
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+}
+
 /* A brief fill sweep on opening/update, not a perpetual loading indicator. */
 @keyframes setup-ring-fill {
   from { stroke-dasharray: 0 100; }

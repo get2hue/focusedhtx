@@ -180,7 +180,7 @@ function CalculatorPage() {
               <button type="button" onClick={() => { setProjDays(null); setProjTarget(null); }} className="justify-self-start rounded-full border border-pill bg-card shadow-box px-4 py-2 text-[13px] font-semibold sm:justify-self-end">Use today's inputs</button>
             )}
           </div>
-          <div className="overflow-x-auto rounded-lg border border-edge bg-card shadow-box">
+          <div role="region" aria-label="Compounding projection, scroll horizontally for all columns" tabIndex={0} className="overflow-x-auto rounded-lg border border-edge bg-card shadow-box">
             <table className="w-full text-[13px] sm:text-[14px]">
               <thead className="text-muted-foreground">
                 <tr>{["Day", "Start", "Contracts", "Deployed", "Gain", "End"].map((h) => <th key={h} className={`${th} ${h === "Start" || h === "Deployed" ? hideSm : ""}`}>{h}</th>)}</tr>
@@ -221,7 +221,7 @@ function CalculatorPage() {
           {log.length === 0 ? (
             <p className="text-[14.5px] text-muted-foreground">No entries yet. Type today's end balance and press Add entry.</p>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-edge bg-card shadow-box">
+            <div role="region" aria-label="Session log, scroll horizontally for all columns" tabIndex={0} className="overflow-x-auto rounded-lg border border-edge bg-card shadow-box">
               <table className="w-full text-[13px] sm:text-[14px]">
                 <thead className="text-muted-foreground">
                   <tr>{["Date", "Day", "Contracts", "Start", "End", "P&L", "Percentage", ""].map((h) => <th key={h} className={`${th} ${h === "Contracts" || h === "Start" ? hideSm : ""}`}>{h}</th>)}</tr>

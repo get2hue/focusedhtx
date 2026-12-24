@@ -431,3 +431,8 @@
 - [x] Write the complete rebuild prompt (no design cues, no login/account) to Files.
 - [x] Focused T2: a default-on toggle beside zoom in the Show drawer; on, opening another card's T2 replaces the open comparison; off, comparisons stack as now.
 - [x] Match Combined’s outer page spacing to EllyD and update the rebuild prompt.
+
+## Current mobile and Claude request
+- [ ] Match Combined’s full outer content geometry to EllyD, including width and gaps; verify visually.
+- [ ] Verify all pages on phones and improve touch controls, readable forms and clipped legends without changing strategy rules.
+- [ ] Deliver a Claude-specific complete standalone HTML rebuild prompt, exact strategy logic and required runnable support scripts; no login/account or prescribed UI design.

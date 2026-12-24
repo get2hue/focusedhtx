@@ -286,7 +286,7 @@ function TrioPage() {
       </header>
       <BriefNotice text={notice} />
 
-      <main className="mx-auto grid max-w-[1900px] gap-3 px-3 py-4 sm:px-6 sm:py-5">
+      <main className="mx-auto grid max-w-[1360px] gap-4 px-3 py-4 sm:gap-5 sm:px-6 sm:py-5">
         <Collapsible asChild open={controlsOpen} onOpenChange={setControlsOpen}>
         <section aria-label="Tickers" className="relative grid min-w-0 gap-2 rounded-lg border border-edge bg-card p-2.5 pr-12 shadow-box sm:gap-2.5 sm:p-3 sm:pr-12">
           <h1 className="sr-only">Combined: Focused, EllyD and Potter charts side by side</h1>
@@ -459,7 +459,7 @@ function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, si
           <IconHint word="Individual"><button type="button" aria-label="Individual card timeframes" aria-pressed={individual} onClick={onIndividual} className={`grid size-7 shrink-0 place-items-center rounded-full ${individual ? "bg-brand text-on-brand" : "text-muted-foreground hover:bg-muted"}`}><Clock3 className="size-4" aria-hidden /></button></IconHint>
           <IconHint word="Limit"><button type="button" aria-label="Limit to five tickers" aria-pressed={capped} onClick={onCap} className={`relative grid size-7 shrink-0 place-items-center rounded-full ${capped ? "bg-brand text-on-brand" : "text-muted-foreground hover:bg-muted"}`}><Layers className="size-4" aria-hidden /><span aria-hidden className="absolute bottom-0 right-0 text-[9px] font-bold leading-none">5</span></button></IconHint>
         <IconHint word="Mirror"><button type="button" role="switch" aria-checked={mirror} aria-label={`Mirror the ${symbol} charts`} onClick={() => onMirror(symbol)} className="col-start-2 row-start-1 -mr-1 ml-auto flex shrink-0 items-center gap-1.5 rounded-full py-1 pl-2 text-[13px] font-bold text-muted-foreground hover:text-foreground sm:col-start-3">
-          <FlipVertical2 className="size-[15px]" aria-hidden />Mirror
+          <FlipVertical2 className="size-[15px]" aria-hidden /><span className="max-[399px]:hidden">Mirror</span>
           <span aria-hidden className={`relative block h-5 w-9 rounded-full border transition-colors ${mirror ? "border-brand bg-brand" : "border-border bg-muted"}`}><span className={`absolute top-1/2 block size-3.5 -translate-y-1/2 rounded-full transition-[left] ${mirror ? "left-[18px] bg-on-brand" : "left-0.5 bg-muted-foreground"}`} /></span>
         </button></IconHint>
         </div>

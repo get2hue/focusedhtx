@@ -78,10 +78,10 @@ export function PageMenu({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="page-menu" onClick={() => setOpen(!open)} className="ml-auto grid size-9 place-items-center rounded-full border border-pill bg-card shadow-box sm:hidden">
+      <button type="button" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="page-menu" onClick={() => setOpen(!open)} className="ml-auto grid size-11 place-items-center rounded-full border border-pill bg-card shadow-box sm:hidden">
         {open ? <ChevronUp className="size-4" aria-hidden /> : <Menu className="size-4" aria-hidden />}
       </button>
-      <div id="page-menu" className={`${open ? "flex" : "hidden"} basis-full flex-wrap items-center gap-2 sm:ml-auto sm:flex sm:basis-auto sm:justify-end`}>{children}</div>
+      <div id="page-menu" className={`${open ? "flex" : "hidden"} min-w-0 max-w-full basis-full flex-wrap items-center gap-2 max-sm:[&>button]:min-h-11 max-sm:[&>label]:min-h-11 sm:ml-auto sm:flex sm:basis-auto sm:justify-end`}>{children}</div>
     </>
   );
 }
