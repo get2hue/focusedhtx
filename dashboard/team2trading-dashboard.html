@@ -4885,11 +4885,17 @@
   const ALL_PAGE = 24;
   let allOrder = ALL_SYMBOLS.slice();
   let allShown = ALL_PAGE;
-  // The All tab shows ten tickers at a time and the ETFs tab five, with Previous / Next.
+  // Minimum page sizes; round up to complete the current grid's rows.
   const ALL_PER_PAGE = 10;
   // The small-charts view fits four rows of six on a page.
   const MINI_PER_PAGE = 24;
   const ETF_PER_PAGE = 5;
+  /*CARD_PAGE_START*/
+  function cardPageSize(minimum, columns) {
+    const count = Math.max(1, Math.floor(columns) || 1);
+    return Math.ceil(minimum / count) * count;
+  }
+  /*CARD_PAGE_END*/
   let allPageIdx = 0;
   let allFilter = "";
   let allProgress = null;
@@ -5142,7 +5148,9 @@
         && (!filtering || (keys.get(sym).hasData && passesFilters(keys.get(sym), f))))
       .sort((x, y) => compareCards(sortMode, keys.get(x), keys.get(y)));
     const paged = isBigView();
-    const perPage = settings.mini ? MINI_PER_PAGE : settings.view === "etf" ? ETF_PER_PAGE : ALL_PER_PAGE;
+    const grid = document.getElementById("chartsGrid");
+    const columns = getComputedStyle(grid).gridTemplateColumns.split(/\s+/).filter(Boolean).length;
+    const perPage = cardPageSize(settings.mini ? MINI_PER_PAGE : settings.view === "etf" ? ETF_PER_PAGE : ALL_PER_PAGE, columns);
     const pages = Math.max(1, Math.ceil(allOrder.length / perPage));
     allPageIdx = Math.min(Math.max(0, allPageIdx), pages - 1);
     renderGroupRead();
@@ -5185,6 +5193,7 @@
     if (relayoutTimer) return;
     relayoutTimer = setTimeout(() => { relayoutTimer = 0; try { layoutAll(); } catch { /* next pull lays out again */ } }, 1000);
   }
+  window.addEventListener("resize", queueLayout);
 
   function selectGroupSector(sector) {
     groupSector = sector === groupSector ? "" : sector;
