@@ -430,3 +430,4 @@
 - [x] Focused: alerts set in Settings do not reach the user (sound off, notification permission never granted from the embedded page); make permission work and say plainly when no alert can reach them.
 - [x] Write the complete rebuild prompt (no design cues, no login/account) to Files.
 - [x] Focused T2: a default-on toggle beside zoom in the Show drawer; on, opening another card's T2 replaces the open comparison; off, comparisons stack as now.
+- [x] Match Combined’s outer page spacing to EllyD and update the rebuild prompt.
