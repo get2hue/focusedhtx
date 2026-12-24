@@ -1,5 +1,6 @@
 import { memo } from "react";
 import { SideTag } from "@/components/PageChrome";
+import { TickerIcon } from "@/components/TickerIcon";
 import { entryRule, SETUP_BET, tradeBrief, type Brief } from "@/lib/matty/brief";
 import { contractTerm } from "@/lib/matty/contract";
 import { MATTY_CONFIG } from "@/lib/matty/config";
@@ -61,9 +62,9 @@ function Card({ s, now, view, plan, levels, nowSec, dark, bg, onBg, lead = false
       className={`grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box sm:p-4 border-l-[6px] ${calls ? "border-l-long" : "border-l-short"} ${lead ? "lg:col-span-2 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr] lg:gap-x-5" : ""}`}>
       <div className="grid min-w-0 content-start gap-3">
         {lead && <p className="text-[11.5px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">Best {VIEW_WORD[view].toLowerCase()}</p>}
-        <header className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+        <header className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 pl-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
-            <h3 className={`font-extrabold leading-none ${lead ? "text-[28px]" : "text-[22px]"}`}>{s.ticker}</h3>
+            <h3 className={`flex items-center gap-2 font-extrabold leading-none ${lead ? "text-[28px]" : "text-[22px]"}`}><TickerIcon symbol={s.ticker} />{s.ticker}</h3>
             <SideTag long={calls} word={s.side} />
             <span title="Setup timeframe" className="inline-flex shrink-0 items-center rounded-md bg-foreground px-2.5 py-1 text-[13px] font-extrabold leading-none text-background">{TF_NAME[s.tf]}</span>
             <span className="text-[13.5px] font-bold text-muted-foreground">{s.setup} · {bet.kind}</span>

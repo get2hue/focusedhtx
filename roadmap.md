@@ -446,3 +446,12 @@
 - [ ] Combined ticker heading: logo on the left, same size as watchlist logos.
 
 - [ ] Potter setup cards: left ticker logos and slightly inset header alignment.
+
+- [ ] Matty setup cards: left ticker logos and slightly inset header alignment.
+
+- [ ] Focused Mag 7: support T2 Replace and verify replacement versus stacking.
+- [ ] Focused: align the newly marked controls.
+
+- [ ] EllyD detail card (latest marked image): ticker logo on left and header shifted slightly right.
+
+- [ ] Update Claude standalone prompt with all latest changes and strict no-deviation playbook instructions.

@@ -1195,8 +1195,8 @@ function Detail({ a, early, box, levelSet, dark, bg, onBg, onRemove, frames = tr
   const tile = "rounded-lg border border-divider bg-background px-3 py-2";
   return (
     <section aria-label={`${a.symbol} detail`} className={`flex min-w-0 flex-col gap-4 p-3 sm:p-5 ${box} border-l-[5px] ${side0 ? (calls ? "border-l-long" : "border-l-short") : "border-l-edge"}`}>
-      <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1">
-        <h2 className="text-2xl font-bold">{a.symbol}</h2>
+      <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 pl-1">
+        <h2 className="flex items-center gap-2 text-2xl font-bold"><TickerIcon symbol={a.symbol} />{a.symbol}</h2>
         <span className="text-2xl font-bold tabular-nums">{money(a.price)}</span>
         {side0 && <SideTag long={calls} word={calls ? "Calls" : "Puts"} />}
         {onRemove && <button type="button" onClick={onRemove} className="ml-auto rounded-full border border-pill bg-card px-3 py-1 text-[12.5px] font-semibold text-muted-foreground shadow-box">Remove from board</button>}

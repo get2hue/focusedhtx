@@ -427,15 +427,16 @@
 
   /* Key levels ladder */
   .block-title { font-size: 13px; font-weight: 700; color: var(--text-muted); padding-bottom: 6px; border-bottom: 1px solid var(--border); }
-  .ladder-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 64px; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+  .ladder-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px 56px; gap: 8px; align-items: center; min-height: 68px; box-sizing: border-box; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
   .l-name { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
   .l-code { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; color: #fff; background: #8b93a0; flex-shrink: 0; }
   .l-code.pd { background: var(--pd); } .l-code.pm { background: var(--pm); }
-  .l-status { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+  .l-status { flex-basis: 100%; font-size: 12px; font-weight: 600; color: var(--text-muted); }
   .l-status.long { color: var(--up-strong); } .l-status.short { color: var(--down-strong); } .l-status.failed { color: var(--ready); }
   .l-price { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
   .l-dist { font-size: 12.5px; color: var(--text-muted); text-align: right; font-variant-numeric: tabular-nums; }
-  .ladder-row.now { background: var(--text); color: var(--on-text); border-radius: 10px; padding: 8px 10px; margin: 4px 0; border-bottom: none; font-weight: 700; }
+  .ladder-row.now { background: var(--text); color: var(--on-text); border-radius: 10px; padding: 8px 0; margin: 0; border-bottom: none; font-weight: 700; }
+  .ladder-row.now .l-name { padding-left: 8px; }
   .ladder-row.now .l-dist { color: inherit; opacity: 0.7; }
 
   /* Today's setups */
@@ -4019,7 +4020,7 @@
   }
 
   /*T2_SCOPE_START*/
-  function t2Allowed(view) { return view === "focus" || view === "grid"; }
+  function t2Allowed(view) { return view === "focus" || view === "grid" || view === "mag7"; }
   function t2ComparisonVisible(view, symbols, sym) { return t2Allowed(view) && symbols.includes(sym); }
   function t2Timeframes() { return ["2m", "5m", "15m"]; }
   function t2InverseDefault() { return false; }

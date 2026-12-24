@@ -31,10 +31,14 @@ describe("Focused T2 comparison", () => {
     expect(t2ComparisonVisible("focus", [], "SPY")).toBe(false);
     expect(t2ComparisonVisible("all", ["AMD"], "AMD")).toBe(false);
   });
-  it("is available only in Focus and 3", () => {
+  it("is available in Focus, 3 and Mag 7", () => {
     expect(t2Allowed("focus")).toBe(true);
     expect(t2Allowed("grid")).toBe(true);
-    for (const view of ["mag7", "all", "etf", "foelydpot"]) expect(t2Allowed(view)).toBe(false);
+    expect(t2Allowed("mag7")).toBe(true);
+    expect(t2ComparisonVisible("mag7", ["AAPL", "MSFT"], "MSFT")).toBe(true);
+    expect(t2ToClose(["AAPL"], "MSFT", true)).toEqual(["AAPL"]);
+    expect(t2ToClose(["AAPL"], "MSFT", false)).toEqual([]);
+    for (const view of ["all", "etf", "foelydpot"]) expect(t2Allowed(view)).toBe(false);
   });
   it("uses the ticker's 2, 5 and 15 minute Focused series", () => {
     expect(t2Timeframes()).toEqual(["2m", "5m", "15m"]);
