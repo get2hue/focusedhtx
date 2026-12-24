@@ -459,3 +459,7 @@
 - [x] Focused all tabs: add left-aligned ticker logos and slight header inset.
 
 - [x] Focused logo headers: keep ticker whole, company name readable and spacing consistent.
+
+## Current All-card watchlist star
+- [ ] Add a star beside the chart bulb on All cards to toggle Focus watchlist membership, preserving selections and saved preferences; verify desktop, phone and reload.
+- [ ] Update the Claude standalone prompt with the watchlist star and retain all prior updates.
