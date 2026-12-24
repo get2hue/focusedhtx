@@ -1049,6 +1049,7 @@
           <button type="button" id="reqNotifBtn" class="ctrl-btn">Allow notifications</button>
           <button type="button" id="testSoundBtn" class="ctrl-btn">Test sound</button>
         </div>
+        <div id="alertReach" class="set-hint" role="status"></div>
         <div class="set-row">
           <div><label for="fanInput">Trend strictness</label><div class="set-hint">Minimum gap between EMAs (%) to count as a trend.</div></div>
           <input id="fanInput" class="ctrl-input num" type="number" step="0.01" min="0.01" max="1" value="0.05" />
@@ -3204,8 +3205,22 @@
 
   // ---------- Alerts (WebAudio + Notification API + Flashing Banner + Log) ----------
   let audioCtx = null;
-  function playChime(kind) {
-    if (!soundIsOn()) return;
+  function notifApi() {
+    try { if (window.parent !== window && window.parent.Notification) return window.parent.Notification; } catch {}
+    return typeof Notification === "undefined" ? null : Notification;
+  }
+  /*ALERT_REACH_START*/
+  function alertReach(soundOn, notifOn, permission) {
+    const notif = notifOn && permission === "granted";
+    if (soundOn && notif) return { ok: true, text: "Alerts: sound and notification." };
+    if (soundOn) return { ok: true, text: "Alerts: sound only." };
+    if (notif) return { ok: true, text: "Alerts: notification only, no sound." };
+    if (notifOn && permission === "denied") return { ok: false, text: "Notifications are blocked and sound is off. Turn on sound or allow notifications in your browser's site settings." };
+    return { ok: false, text: "No alert will reach you yet: allow notifications or turn on sound." };
+  }
+  /*ALERT_REACH_END*/
+  function playChime(kind, force) {
+    if (!force && !soundIsOn()) return;
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return;
@@ -3298,9 +3313,10 @@
       showAlertBanner(ev);
       playChime(ev.eventType);
 
-      if (settings.notif && typeof Notification !== "undefined" && Notification.permission === "granted") {
+      const Notif = notifApi();
+      if (settings.notif && Notif && Notif.permission === "granted") {
         try {
-          new Notification(`${ev.ticker} · ${ev.eventType.replace("_", " ")}`, { body: ev.summary });
+          new Notif(`${ev.ticker} · ${ev.eventType.replace("_", " ")}`, { body: ev.summary });
         } catch {}
       }
     }
@@ -4007,6 +4023,8 @@
   function t2ComparisonVisible(view, symbols, sym) { return t2Allowed(view) && symbols.includes(sym); }
   function t2Timeframes() { return ["2m", "5m", "15m"]; }
   function t2InverseDefault() { return false; }
+  function t2ReplaceDefault() { return true; }
+  function t2ToClose(open, sym, replace) { return replace && !open.includes(sym) ? open.slice() : []; }
   function t2ResetVisible(zoomOn) { return Boolean(zoomOn); }
   // The first chart's own switch: 2 or 3 minute candles.
   function t2FastChoices() { return ["2m", "3m"]; }
@@ -4053,6 +4071,7 @@
   const t2Rows = new Map();
   function syncT2() {
     const allowed = t2Allowed(settings.view), shown = new Set(viewSymbols());
+    syncT2Replace();
     for (const t of Object.values(state.tickers)) if (t.dom) t.dom.t2Btn.hidden = !allowed;
     for (const [sym, row] of t2Rows) {
       row.section.hidden = !t2ComparisonVisible(settings.view, [...shown], sym);
@@ -4061,16 +4080,25 @@
     const active = Array.from(t2Rows.values()).some(row => !row.section.hidden);
     document.getElementById("t2Comparisons").hidden = !active;
   }
+  function t2ReplaceOn() { return typeof settings.t2Replace === "boolean" ? settings.t2Replace : t2ReplaceDefault(); }
+  function closeT2(sym) {
+    const row = t2Rows.get(sym), dom = state.tickers[sym] && state.tickers[sym].dom;
+    if (!row) return;
+    for (const slot of row.slots) slot.observer.disconnect();
+    row.section.remove(); t2Rows.delete(sym);
+    if (dom) { dom.t2Btn.setAttribute("aria-pressed", "false"); dom.t2Btn.setAttribute("aria-label", `Show ${sym} T2 comparison`); }
+  }
+  function syncT2Replace() {
+    for (const t of Object.values(state.tickers)) if (t.dom && t.dom.t2Replace) {
+      t.dom.t2Replace.hidden = !t2Allowed(settings.view);
+      t.dom.t2Replace.setAttribute("aria-pressed", String(t2ReplaceOn()));
+    }
+  }
   function toggleT2(sym) {
     if (!t2Allowed(settings.view)) return;
     const t = state.tickers[sym];
-    if (t2Rows.has(sym)) {
-      for (const slot of t2Rows.get(sym).slots) slot.observer.disconnect();
-      t2Rows.get(sym).section.remove(); t2Rows.delete(sym);
-      t.dom.t2Btn.setAttribute("aria-pressed", "false");
-      t.dom.t2Btn.setAttribute("aria-label", `Show ${sym} T2 comparison`);
-      syncT2(); return;
-    }
+    if (t2Rows.has(sym)) { closeT2(sym); syncT2(); return; }
+    for (const other of t2ToClose([...t2Rows.keys()], sym, t2ReplaceOn())) closeT2(other);
     const section = document.createElement("section");
     section.className = "t2-comparison";
     section.setAttribute("aria-label", `${sym} T2 comparison`);
@@ -4268,6 +4296,7 @@
           <div class="chart-extras">
           <div class="zoom-tools" role="group" aria-label="${sym} chart zoom and pan">
             <button type="button" class="zoom-btn" data-el="zoomLock" aria-pressed="false" title="Unlock to zoom and pan this chart">Zoom locked</button>
+            <button type="button" class="zoom-btn" data-el="t2Replace" aria-label="Opening another T2 replaces the one already open" aria-pressed="true" title="Replace: on opens one T2 at a time; off keeps every T2 open" hidden>T2 replace</button>
             <span class="zoom-set" data-el="zoomSet" hidden>
               <button type="button" class="zoom-btn" data-el="zoomLeft" aria-label="Move ${sym} chart earlier" title="Earlier">‹</button>
               <button type="button" class="zoom-btn" data-el="zoomOut" aria-label="Zoom ${sym} chart out" title="Zoom out">−</button>
@@ -4299,7 +4328,7 @@
         fresh: q("fresh"),
         freshText: q("freshText"),
         freshRetry: q("freshRetry"),
-        t2Btn: q("t2Btn"), zoomLock: q("zoomLock"), cardLight: q("cardLight"), zonesBtn: q("zonesBtn"), invertBtn: q("invertBtn"), bgMenu: q("bgMenu"), zoomSet: q("zoomSet"), zoomLeft: q("zoomLeft"), zoomOut: q("zoomOut"), zoomIn: q("zoomIn"), zoomRight: q("zoomRight"), zoomReset: q("zoomReset"),
+        t2Btn: q("t2Btn"), t2Replace: q("t2Replace"), zoomLock: q("zoomLock"), cardLight: q("cardLight"), zonesBtn: q("zonesBtn"), invertBtn: q("invertBtn"), bgMenu: q("bgMenu"), zoomSet: q("zoomSet"), zoomLeft: q("zoomLeft"), zoomOut: q("zoomOut"), zoomIn: q("zoomIn"), zoomRight: q("zoomRight"), zoomReset: q("zoomReset"),
         livePin: q("livePin"),
         sessionBadge: q("sessionBadge"),
         decision: q("decision"),
@@ -4323,6 +4352,8 @@
 
       tState.dom.t2Btn.hidden = !t2Allowed(settings.view);
       tState.dom.t2Btn.addEventListener("click", () => toggleT2(sym));
+      tState.dom.t2Replace.addEventListener("click", () => { settings.t2Replace = !t2ReplaceOn(); saveJsonStorage(STORAGE_KEYS.settings, settings); syncT2Replace(); });
+      syncT2Replace();
       tState.dom.freshRetry.addEventListener("click", () => refreshAll());
       wantZoneHistory(sym);
 
@@ -5993,8 +6024,14 @@
 
     function updateNotifLabel() {
       const lbl = document.getElementById("notifPermLabel");
-      if (typeof Notification === "undefined") lbl.textContent = "(not supported in this browser)";
-      else lbl.textContent = Notification.permission === "granted" ? "(allowed)" : "(not allowed yet)";
+      const N = notifApi(), perm = N ? N.permission : "unsupported";
+      lbl.textContent = !N ? "(not supported)" : perm === "granted" ? "(allowed)" : perm === "denied" ? "(blocked)" : "(not allowed yet)";
+      document.getElementById("alertReach").textContent = alertReach(soundIsOn(), Boolean(settings.notif), perm).text;
+    }
+    async function askNotif() {
+      const N = notifApi();
+      if (N && N.permission === "default") { try { await N.requestPermission(); } catch {} }
+      updateNotifLabel();
     }
     updateNotifLabel();
 
@@ -6170,13 +6207,10 @@
       });
     }
 
-    document.getElementById("reqNotifBtn").addEventListener("click", async () => {
-      if (typeof Notification === "undefined") return;
-      try { await Notification.requestPermission(); } catch {}
-      updateNotifLabel();
-    });
-
-    document.getElementById("testSoundBtn").addEventListener("click", () => playChime("PULLBACK_ENTRY"));
+    document.getElementById("reqNotifBtn").addEventListener("click", () => void askNotif());
+    document.getElementById("optNotif").addEventListener("change", (e) => { if (e.target.checked) void askNotif(); else updateNotifLabel(); });
+    document.getElementById("optSound").addEventListener("change", () => updateNotifLabel());
+    document.getElementById("testSoundBtn").addEventListener("click", () => playChime("PULLBACK_ENTRY", true));
 
     document.getElementById("clearLogBtn").addEventListener("click", () => {
       alertLog = [];
