@@ -667,6 +667,14 @@
   /* Status: exactly two short lines; on wide screens they sit on the bottom edge of the top-row pills. */
   .status { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 1px; }
   .status-line { max-width: 100%; line-height: 1.35; }
+  .status-refresh { display: flex; align-items: center; gap: 6px; }
+  .status-refresh .refresh-combo { border: 0; box-shadow: none; background: transparent; gap: 4px; border-radius: 0; }
+  .status-refresh .refresh-btn { border: 0; box-shadow: none; background: transparent; padding: 0; gap: 4px; font-size: inherit; }
+  .status-refresh .refresh-btn svg { width: 12px; height: 12px; }
+  .status-refresh .rate-select { border: 0; background: transparent; box-shadow: none; font-size: inherit; padding: 0 20px 0 4px; }
+  .status-refresh .rate-wrap::after { right: 5px; }
+  .status-refresh #refreshInfo { white-space: nowrap; }
+  .topbar.menu-open .status-refresh { display: flex; flex-wrap: wrap; }
   .status-line .heartbeat, .status-line .conn-dot { display: inline-block; vertical-align: middle; margin-right: 3px; }
   .status-line .conn-dot[hidden] { display: none; }
   @media (min-width: 900px) {
@@ -729,6 +737,10 @@
   .tf-tabs { flex: 1 1 auto; min-width: 0; }
   .tf-tab { flex: 1 1 auto; min-width: 0; padding: 5px 4px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chart-foot .card-light { flex: 0 0 auto; }
+  .focus-star { display: none; }
+  body:has(#viewAllBtn[aria-pressed="true"]) .focus-star { display: inline-grid; }
+  .focus-star[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); }
+  .focus-star[aria-pressed="true"] svg { fill: currentColor; }
   .break-pill.faded { opacity: 0.62; }
   /* A canvas that is ever a fraction of a pixel off is shown pixel-for-pixel, never smoothed. */
   .chart-box canvas { image-rendering: crisp-edges; image-rendering: pixelated; }
@@ -969,16 +981,6 @@
         <button type="button" class="seg-btn" id="chartCandleBtn" aria-pressed="true" aria-label="Candles" title="Candles"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v4M8 15v6M16 3v6M16 17v4"/><rect x="5.5" y="7" width="5" height="8" rx="1"/><rect x="13.5" y="9" width="5" height="8" rx="1"/></svg></button>
         <button type="button" class="seg-btn" id="chartLineBtn" aria-pressed="false" aria-label="Line" title="Line"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l5-6 4 3 8-9"/></svg></button>
       </div>
-      <div class="refresh-combo" role="group" aria-label="Refresh">
-      <button type="button" id="refreshNowBtn" class="btn refresh-btn" aria-label="Refresh now" title="Refresh now"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.3L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.3L20 15"/><path d="M20 20v-5h-5"/></svg><span id="countdownText" class="countdown">1:00</span></button>
-      <span class="page-select-wrap rate-wrap"><select id="liveSelect" class="page-select rate-select" aria-label="How often the charts refresh" title="How often the charts on screen refresh">
-        <option value="30">Live</option>
-        <option value="60" selected>1 min</option>
-        <option value="300">5 min</option>
-        <option value="600">10 min</option>
-        <option value="900">15 min</option>
-      </select></span>
-      </div>
       <button type="button" id="settingsBtn" class="btn icon-btn" aria-label="Settings" title="Settings" aria-expanded="false" aria-controls="settingsPanel"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       <button type="button" id="themeBtn" class="btn icon-btn" aria-label="Switch to dark mode" title="Switch to dark mode"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="bulb-glass" d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></button>
       </div>
@@ -998,7 +1000,17 @@
         <span class="conn-dot" id="connDot" hidden></span><span id="connText">Connecting…</span>
         <span aria-hidden="true">·</span> <span id="dataDate" title="The trading day these prices are from, how many tickers carry that day, and the time of the newest price.">No data yet</span>
       </div>
-      <div class="status-line">
+      <div class="status-line status-refresh">
+      <div class="refresh-combo" role="group" aria-label="Refresh">
+      <button type="button" id="refreshNowBtn" class="btn refresh-btn" aria-label="Refresh now" title="Refresh now"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.3L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.3L20 15"/><path d="M20 20v-5h-5"/></svg><span id="countdownText" class="countdown">1:00</span></button>
+      <span class="page-select-wrap rate-wrap"><select id="liveSelect" class="page-select rate-select" aria-label="How often the charts refresh" title="How often the charts on screen refresh">
+        <option value="30">Live</option>
+        <option value="60" selected>1 min</option>
+        <option value="300">5 min</option>
+        <option value="600">10 min</option>
+        <option value="900">15 min</option>
+      </select></span>
+      </div>
         <span id="refreshInfo" class="verify" title="When prices were last pulled successfully.">Not refreshed yet</span>
         <span class="status-more"><span aria-hidden="true">·</span> <span id="verifyText" class="verify" title="Every price on screen is compared with the exchange's own figures and fixed automatically if it is off."></span>
         <span aria-hidden="true">·</span> <span id="healText" class="verify" title="The dashboard checks itself every 30 minutes and repairs anything it finds.">health check soon</span>
@@ -1584,7 +1596,7 @@
   // Between two full pulls the newest traded price (one small download for every chart on screen) is
   // folded into the minute that is still forming, so candles move every few seconds. Real prices only:
   // the next full pull replaces the minute with the feed's own bar.
-  const TICK_MS = 5000, TICK_MAX = 20, TICK_JUMP = 0.02;
+  const TICK_MS = 2000, TICK_MAX = 20, TICK_JUMP = 0.02;
   // The running tick for a ticker: the minute's first, highest and lowest tick so far and the newest.
   function noteTick(prev, p, ts) {
     if (!Number.isFinite(p) || p <= 0 || !Number.isFinite(ts)) return prev || null;
@@ -4291,6 +4303,7 @@
           </div>
           <button type="button" class="t2-btn" data-el="t2Btn" aria-label="Show ${sym} T2 comparison" aria-pressed="false" title="T2: 2 / 3 and 5 minute charts; wide adds 15 minute" hidden>T2</button>
           <button type="button" class="zoom-btn card-light" data-el="cardLight" aria-label="Chart background colour" aria-haspopup="true" aria-expanded="false" aria-pressed="${Boolean(settings.chartBg)}" title="Chart background colour"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 22h4M15 14c.2-1 .7-1.7 1.5-2.5a6 6 0 1 0-9 0c.8.8 1.3 1.5 1.5 2.5"/></svg></button>
+          <button type="button" class="zoom-btn card-light focus-star" data-el="focusStar" aria-label="Add ${sym} to Focus watchlist" aria-pressed="false" title="Watchlist"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.3.9-4.5 4.4 1.1 6.2-5.7-3-5.7 3 1.1-6.2L3.2 9.6l6.3-.9Z"/></svg></button>
           <button type="button" class="zoom-btn card-light" data-el="zonesBtn" aria-label="${zonesShown(sym) ? 'Hide' : 'Show'} the zones on the ${sym} chart" aria-pressed="${zonesShown(sym)}" title="${zonesShown(sym) ? 'Hide' : 'Show'} the zones on this chart"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/><rect x="3" y="14" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/></svg></button>
           <button type="button" class="zoom-btn card-light" data-el="invertBtn" aria-label="Invert the charts" aria-pressed="${Boolean(settings.invert)}" title="Invert the charts: upside down on black, candle colours swapped"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 3-5 5-5-5h10"/><path d="m17 21-5-5-5 5h10"/><path d="M4 12H2"/><path d="M10 12H8"/><path d="M16 12h-2"/><path d="M22 12h-2"/></svg></button>
           <div class="bg-menu" data-el="bgMenu" role="group" aria-label="Chart background colour" hidden>${CHART_BGS.map((c) => `<button type="button" class="bg-swatch" data-bg="${c.id}" aria-pressed="${settings.chartBg === c.id}" aria-label="${c.name} chart background" title="${c.name}" style="background:${c.bg || "var(--chart-std)"}"></button>`).join("")}</div>
@@ -4358,6 +4371,12 @@
       tState.dom.t2Btn.hidden = !t2Allowed(settings.view);
       loadWatchLogo(sym, q("tickerLogo"));
       tState.dom.t2Btn.addEventListener("click", () => toggleT2(sym));
+      q("focusStar").addEventListener("click", () => {
+        settings.watchlist = toggleFocusWatchlist(settings.watchlist, sym);
+        if (!settings.watchlist.includes(settings.focus)) settings.focus = settings.watchlist[0] || "";
+        saveJsonStorage(STORAGE_KEYS.settings, settings);
+        renderWatchlist();
+      });
       tState.dom.t2Replace.addEventListener("click", () => { settings.t2Replace = !t2ReplaceOn(); saveJsonStorage(STORAGE_KEYS.settings, settings); syncT2Replace(); });
       syncT2Replace();
       tState.dom.freshRetry.addEventListener("click", () => refreshAll());
@@ -4931,7 +4950,22 @@
     });
   }
 
+  /*FOCUS_STAR_START*/
+  function toggleFocusWatchlist(list, sym) {
+    return list.includes(sym) ? list.filter((s) => s !== sym) : [...list, sym];
+  }
+  /*FOCUS_STAR_END*/
+  function syncFocusStars() {
+    for (const sym of SYMBOLS) {
+      const button = state.tickers[sym].dom?.panel.querySelector('[data-el="focusStar"]');
+      if (!button) continue;
+      const saved = settings.watchlist.includes(sym);
+      button.setAttribute("aria-pressed", String(saved));
+      button.setAttribute("aria-label", `${saved ? "Remove" : "Add"} ${sym} ${saved ? "from" : "to"} Focus watchlist`);
+    }
+  }
   function renderWatchlist() {
+    syncFocusStars();
     const list = document.getElementById("watchList");
     list.replaceChildren();
     document.getElementById("clearWatchlistBtn").disabled = settings.watchlist.length === 0;
@@ -5161,6 +5195,7 @@
       buildPanel(sym);
       state.tickers[sym].dom.panel.style.setProperty("--ord", String(i + 1));
     });
+    syncFocusStars();
     document.getElementById("allPager").hidden = !paged || pages < 2;
     document.getElementById("pageText").textContent = `Page ${allPageIdx + 1} of ${pages}`;
     document.getElementById("pagePrev").disabled = allPageIdx === 0;

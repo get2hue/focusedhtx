@@ -461,5 +461,7 @@
 - [x] Focused logo headers: keep ticker whole, company name readable and spacing consistent.
 
 ## Current All-card watchlist star
-- [ ] Add a star beside the chart bulb on All cards to toggle Focus watchlist membership, preserving selections and saved preferences; verify desktop, phone and reload.
-- [ ] Update the Claude standalone prompt with the watchlist star and retain all prior updates.
+- [x] Add a star beside the chart bulb on All cards to toggle Focus watchlist membership, preserving selections and saved preferences; verify desktop, phone and reload.
+- [x] Update the Claude standalone prompt with the watchlist star and retain all prior updates.
+- [x] Focused navbar: combine the refresh/countdown/rate control with the left status stack, remove the redundant separate control, and include in the prompt.
+- [x] Speed up forming candles on Focused, EllyD and Combined while limiting Yahoo requests; test cadence and update the prompt.

@@ -5,7 +5,7 @@ export type Tick = { p: number; t: number; got: number };
 type OHLC = { t: number; o: number; h: number; l: number; c: number };
 
 /** Charts fold the newest price into their forming candle this often between full pulls. */
-export const TICK_MS = 5000;
+export const TICK_MS = 2000;
 const TICK_MAX = 20, TICK_JUMP = 0.02;
 
 const clock = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });

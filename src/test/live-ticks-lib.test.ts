@@ -7,7 +7,7 @@ const bars = [{ t: T, o: 100, h: 100.4, l: 99.9, c: 100.2 }, { t: T + 300, o: 10
 const tick = (p: number, t: number, got = 2000): Tick => ({ p, t, got });
 
 describe("live ticks on the React charts", () => {
-  it("asks for a new price every few seconds", () => { expect(TICK_MS).toBeLessThanOrEqual(5000); });
+  it("asks for a new price every two seconds", () => { expect(TICK_MS).toBe(2000); });
 
   it("moves the forming candle's close and stretches its wick", () => {
     const out = foldTick(bars, tick(100.05, T + 420), 300, 1000);
