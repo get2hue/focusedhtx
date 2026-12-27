@@ -391,3 +391,14 @@ section[data-lane] button[data-symbol][data-stage] {
 @media (prefers-reduced-motion: reduce) {
   .etf-ready-light { animation: none; }
 }
+
+/* iPad-only workspace. Keep normal mode intact; prioritise chart width over oversized text. */
+.ipad-workspace > main { padding: 14px 16px 32px; gap: 14px; }
+.ipad-workspace .ipad-detail { gap: 10px; padding: 12px; }
+.ipad-workspace .ipad-chart-grid { gap: 10px; }
+.ipad-workspace .ipad-chart-grid > section { gap: 6px; }
+.ipad-workspace .ipad-chart-grid button { min-height: 36px; }
+.ipad-workspace .ipad-chart-grid [data-testid$="-read"] { font-size: 12px; }
+@media (max-width: 999px) {
+  .ipad-workspace .ipad-chart-grid { grid-template-columns: minmax(0, 1fr); }
+}

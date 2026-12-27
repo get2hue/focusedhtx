@@ -478,3 +478,7 @@
 ## Current iPad mode
 - [x] iPad switch in the navbar, shown only on an iPad (user's answer), on Focused, EllyD and Combined; remembered across the three pages.
 - [x] iPad Pro 11 layout when on: bigger, cleaner charts and a clear call to action per ticker on each of the three pages; verify at 834x1194 and 1194x834.
+
+## iPad redesign
+- [ ] Replace the oversized iPad treatment with compact calls, balanced chart sizing and accessible Combined comparisons; leave normal mode and trading rules unchanged.
+- [ ] Verify all three pages in both iPad Pro 11 orientations, both themes, switching off, and non-iPad visibility.

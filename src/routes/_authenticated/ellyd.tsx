@@ -5,7 +5,7 @@ import { usePinch } from "@/hooks/use-pinch";
 import { type ChartView, clampStretch, clampView, followView, isDefaultView, panView, stretchRange, zoomView, MIN_VIEW_BARS, maxViewSpan } from "@/lib/chart-view";
 import { computePriceTicks } from "@/lib/chart-math";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Star } from "lucide-react";
-import { useIpadMode } from "@/lib/ipad-mode";
+import { IPAD_PORTRAIT_MAX, useBelow, useIpadMode } from "@/lib/ipad-mode";
 import { BackToTop, BriefNotice, IpadToggle, PageSelect, ThemeBulb, usePageTheme, SideTag, useCrispBox, PageMenu } from "@/components/PageChrome";
 import { BreakBars, LevelPill, type BreakLevels } from "@/components/BreakBars";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
@@ -225,6 +225,7 @@ async function pooled<T>(items: readonly T[], work: (item: T) => Promise<void>) 
 }
 
 function EllyPage() {
+  const ipad = useIpadMode().on;
   const [dark, toggleTheme] = usePageTheme();
   const [chartBg, setChartBg] = useState<ChartBgId>(DEFAULT_CHART_BG);
   const [epoch, setEpoch] = useState(() => lastOpen(Date.now() / 1000));
@@ -809,7 +810,7 @@ function EllyPage() {
                 </form>;
   const cardSearch = watchShut ? <span className="ml-auto grid justify-items-end gap-1">{searchBox}{chartError && <span role="alert" className="text-xs text-short">{chartError}</span>}</span> : null;
   return (
-    <div className="min-h-dvh bg-background text-foreground">
+    <div className={`min-h-dvh bg-background text-foreground ${ipad ? "ipad-workspace" : ""}`}>
       <header className="page-topbar relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 sm:px-6 sm:py-3">
         <PageSelect page="ellyd" />
         <p className="order-last min-w-0 basis-full text-[12px] text-muted-foreground sm:text-[12.5px] lg:order-none lg:flex-1 lg:basis-0" role="status">
@@ -1175,7 +1176,7 @@ function LiveClock({ at, live }: { at: number; live: boolean }) {
 
 function Detail({ a, early, box, levelSet, dark, bg, onBg, onRemove, frames = true, tools = null }: { a: Analysis; early?: Analysis | undefined; box: string; levelSet: LevelSet; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void; onRemove?: () => void; frames?: boolean; tools?: ReactNode }) {
   const [detailsFolded, setDetailsFolded] = useState(true);
-  // iPad layout: the call and its prices stay open above the chart; only the gate checks fold.
+  // iPad: a compact action ticket; full explanations remain available on request.
   const ipad = useIpadMode().on;
   // The early read speaks only while the core rules call no trade, so the panel never contradicts the lanes.
   const er = early && a.state === "CHOP" ? earlyRead(a, early) : null;
@@ -1202,7 +1203,7 @@ function Detail({ a, early, box, levelSet, dark, bg, onBg, onRemove, frames = tr
     : "bg-muted text-foreground";
   const tile = "rounded-lg border border-divider bg-background px-3 py-2";
   const call = <>
-      <div role="status" data-testid={ipad ? "ipad-call" : undefined} className={`rounded-lg px-4 py-3 shadow-box ${banner}`}>
+      <div role="status" data-testid={undefined} className={`rounded-lg px-4 py-3 shadow-box ${banner}`}>
         <p className="text-[22px] font-bold leading-tight sm:text-[26px]">{head}</p>
         <p className="text-[14px] font-semibold opacity-90">{live && a.plan ? `${TRIGGER_WORD[a.plan.trigger]} · ${a.reason}` : earlyNote || a.reason}</p>
       </div>
@@ -1232,7 +1233,7 @@ function Detail({ a, early, box, levelSet, dark, bg, onBg, onRemove, frames = tr
   </>;
   const checks = gateChecks(a, levelSet);
   return (
-    <section aria-label={`${a.symbol} detail`} className={`flex min-w-0 flex-col gap-4 p-3 sm:p-5 ${box} border-l-[5px] ${side0 ? (calls ? "border-l-long" : "border-l-short") : "border-l-edge"}`}>
+    <section aria-label={`${a.symbol} detail`} className={`ipad-detail flex min-w-0 flex-col gap-4 p-3 sm:p-5 ${box} border-l-[5px] ${side0 ? (calls ? "border-l-long" : "border-l-short") : "border-l-edge"}`}>
       <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 pl-1">
         <h2 className="flex items-center gap-2 text-2xl font-bold"><TickerIcon symbol={a.symbol} />{a.symbol}</h2>
         <span className="text-2xl font-bold tabular-nums">{money(a.price)}</span>
@@ -1241,14 +1242,19 @@ function Detail({ a, early, box, levelSet, dark, bg, onBg, onRemove, frames = tr
         {onRemove && <button type="button" onClick={onRemove} className={`${tools ? "" : "ml-auto"} rounded-full border border-pill bg-card px-3 py-1 text-[12.5px] font-semibold text-muted-foreground shadow-box`}>Remove from board</button>}
       </div>
 
-      {ipad && <div className="grid gap-3">{call}</div>}
+      {ipad && <div role="status" data-testid="ipad-call" className={`rounded-lg border border-divider border-l-4 bg-background px-3 py-2 ${side0 ? calls ? "border-l-long" : "border-l-short" : "border-l-edge"}`}>
+        <p className={`text-base font-bold leading-tight ${side0 ? tone : "text-foreground"}`}>{head}</p>
+        <p className="mt-1 text-[12px] text-muted-foreground">{a.reason}</p>
+        {live && a.plan ? <dl className="mt-2 grid grid-cols-4 gap-3">{([["Entry", a.plan.entry], ["Stop", a.plan.stop], ["Target 1", a.plan.t1], ["Runner", a.plan.t2]] as const).map(([label, value]) => <div key={label}><dt className="text-[10px] font-bold uppercase text-muted-foreground">{label}</dt><dd className="text-base font-bold tabular-nums">{money(value)}</dd></div>)}</dl>
+          : a.dir && (a.state === "WATCH" || a.state === "READY") ? <p className="mt-1 text-[13px] font-semibold">{a.broken && <>Retest {a.broken.name} {money(a.broken.price)} · </>}8 EMA tap {money(a.ema8)} · wait for {calls ? "the first higher low" : "a rejection wick"}</p> : null}
+      </div>}
       <div className="flex items-center justify-between gap-3 border-y border-divider py-2">
         <p className="min-w-0 truncate text-sm font-semibold" title={ipad ? undefined : head}>{ipad ? `The gate · ${checks.filter((c) => c.ok).length} of ${checks.length} passed` : head}</p>
         <IconHint word={detailsFolded ? "Expand trade details" : "Fold trade details"}><Button variant="ghost" size="icon" className="shrink-0 text-brand" aria-label={detailsFolded ? "Expand trade details" : "Fold trade details"} aria-expanded={!detailsFolded} aria-controls={`trade-details-${a.symbol}`} onClick={() => setDetailsFolded((value) => !value)}>{detailsFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button></IconHint>
       </div>
       <div id={`trade-details-${a.symbol}`} hidden={detailsFolded}>
       <div className="grid gap-4">
-      {!ipad && call}
+      {call}
       <ul aria-label="The gate" className="grid gap-2 sm:grid-cols-3">
         {checks.map((c) => (
           <li key={c.label} className={`flex gap-2.5 ${tile}`}>
@@ -1682,7 +1688,8 @@ function LevelsChart({ a, extra, dark, bg: pickedBg, onBg }: { a: Analysis; extr
   }, []);
   // iPad layout: a little shorter, so the call above and the whole chart share one screen.
   const ipad = useIpadMode().on;
-  const H = W < 640 ? 520 : ipad ? 600 : 720, padR = 48, padY = 16, padL = W < 640 ? 10 : 16;
+  const upright = useBelow(IPAD_PORTRAIT_MAX);
+  const H = ipad ? (upright ? 480 : 360) : W < 640 ? 520 : 720, padR = 48, padY = 16, padL = W < 640 ? 10 : 16;
   const bars = a.candles;
   // The chart starts locked on the whole day; unlocking allows zoom and pan inside today's candles only.
   const [zoomOn, setZoomOn] = useState(false);

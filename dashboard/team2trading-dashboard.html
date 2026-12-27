@@ -941,41 +941,42 @@
     .t2-legend { line-height: 1.6; overflow-wrap: anywhere; }
     .t2-controls .zoom-btn { min-height: 32px; }
   }
-  /* iPad layout (body.ipad-mode, the navbar switch on an iPad): two big cards across in landscape, one in
-     portrait, tall charts, finger-sized controls and the whole trade call always open on the card. */
+  /* iPad workspace: comparison first, a compact action ticket, secondary detail on request.
+     Only activated by the iPad-only switch; default layouts and chart framing are untouched. */
   #ipadBtn[hidden] { display: none; }
   #ipadBtn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-  body.ipad-mode.view-grid:not(.view-mini):not(.view-focus) .charts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  body.ipad-mode.view-grid.view-focus:not(.view-mini) .charts-grid { grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); }
-  @media (max-width: 1000px) { body.ipad-mode.view-grid:not(.view-mini):not(.view-focus) .charts-grid { grid-template-columns: minmax(0, 1fr); } }
-  body.ipad-mode:not(.view-mini) .ticker-panel:not(.tf-2m) .chart-box { height: 470px; }
-  @media (max-width: 1000px) { body.ipad-mode:not(.view-mini) .ticker-panel:not(.tf-2m) .chart-box { height: 580px; } }
-  body.ipad-mode:not(.view-mini) .ticker-panel .p-sym { font-size: 20px; }
-  body.ipad-mode:not(.view-mini) .ticker-panel .p-price { font-size: 24px; }
-  body.ipad-mode:not(.view-mini) .ticker-panel .break-pill { font-size: 13px; padding: 5px 11px; }
-  body.ipad-mode:not(.view-mini) .ticker-panel .decision { display: flex; flex-flow: row wrap; align-items: center; justify-content: flex-start; gap: 6px 18px; height: auto; padding: 12px 14px; overflow: visible; border-width: 2px; border-radius: 10px; }
-  body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-title { display: block; font-size: 21px; font-weight: 800; line-height: 1.2; }
-  body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-text { display: block; flex: 1 0 100%; order: 3; font-size: 14px; font-weight: 600; }
+  body.ipad-mode .layout { padding: 14px 16px 32px; gap: 14px; }
+  body.ipad-mode.view-grid:not(.view-mini):not(.view-focus) .charts-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); --cg: 14px; gap: 14px; }
+  body.ipad-mode.view-grid.view-focus:not(.view-mini) .charts-grid { grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); }
+  body.ipad-mode:not(.view-mini) .ticker-panel { row-gap: 8px; padding: 12px; }
+  body.ipad-mode:not(.view-mini) .ticker-panel:not(.tf-2m) .chart-box { height: clamp(280px, 42vh, 380px); }
+  body.ipad-mode:not(.view-mini) .ticker-panel.tf-2m .chart-box { height: clamp(360px, 52vh, 580px); }
+  @media (max-width: 1000px) {
+    body.ipad-mode.view-grid:not(.view-mini):not(.view-focus) .charts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    body.ipad-mode:not(.view-mini) .ticker-panel:not(.tf-2m) .chart-box { height: clamp(320px, 34vh, 420px); }
+  }
+  @media (max-width: 650px) { body.ipad-mode.view-grid:not(.view-mini):not(.view-focus) .charts-grid { grid-template-columns: minmax(0, 1fr); } }
+  body.ipad-mode:not(.view-mini) .ticker-panel .p-sym { font-size: 17px; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .p-price { font-size: 23px; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .decision { display: grid; gap: 5px; height: auto; min-height: 0; padding: 9px 36px 9px 10px; overflow: visible; border-width: 1px; border-radius: 8px; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-title { display: block; font-size: 16px; font-weight: 750; line-height: 1.25; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-text { display: block; font-size: 12px; line-height: 1.4; }
   body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-text[hidden] { display: none; }
-  body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-stats { display: flex; flex-wrap: wrap; gap: 4px 18px; }
-  body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-stat-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
-  body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-stat-value { font-size: 20px; font-weight: 800; }
-  body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-stat-sub { font-size: 12px; }
-  body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-fold-board { display: grid; flex: 1 0 100%; order: 4; gap: 4px; padding-top: 6px; border-top: 1px solid var(--divider); }
-  body.ipad-mode .decision .d-fold { display: none; }
-  body.ipad-mode .df-line { font-size: 13.5px; line-height: 24px; gap: 0 16px; }
-  body.ipad-mode .df-line strong { font-size: 13.5px; }
-  body.ipad-mode .df-more { font-size: 13.5px; line-height: 24px; gap: 0 18px; white-space: normal; }
-  body.ipad-mode:not(.view-mini) .ticker-panel .decision[data-cta="long"] { background: #0b7d68; border-color: #0b7d68; }
-  body.ipad-mode:not(.view-mini) .ticker-panel .decision[data-cta="short"] { background: #c62836; border-color: #c62836; }
-  body.ipad-mode:not(.view-mini) .ticker-panel .decision:is([data-cta="long"], [data-cta="short"]) { --up-strong: #fff; --down-strong: #fff; --text: #fff; --text-soft: rgba(255, 255, 255, 0.88); --text-muted: rgba(255, 255, 255, 0.88); --divider: rgba(255, 255, 255, 0.4); color: #fff; }
-  body.ipad-mode:not(.view-mini) .ticker-panel .decision:is([data-cta="long"], [data-cta="short"]) :is(.d-title, .d-text, .d-stat-label, .d-stat-value, .d-stat-sub, .df-line strong, .df-gate, .df-more, .df-more b, .df-more span) { color: #fff; }
-  body.ipad-mode .chart-foot { gap: 10px; }
-  body.ipad-mode .chart-foot .tf-tabs { flex: 0 1 180px; height: 42px; }
-  body.ipad-mode .chart-foot .tf-tab { display: grid; place-items: center; font-size: 15px; }
-  body.ipad-mode .chart-foot .card-light { width: 42px; height: 42px; padding: 10px; align-self: center; }
-  body.ipad-mode .chart-foot .t2-btn { min-height: 42px; min-width: 48px; font-size: 14px; }
-  body.ipad-mode .setups > summary { min-height: 42px; display: flex; align-items: center; font-size: 14px; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-stats:empty { display: none; }
+  body.ipad-mode .decision .d-stat-label { font-size: 10px; }
+  body.ipad-mode .decision .d-stat-value { font-size: 16px; }
+  body.ipad-mode .decision .d-stat-sub { font-size: 11px; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-fold-board { display: none; }
+  body.ipad-mode.trade-open:not(.view-mini) .ticker-panel .decision .d-fold-board { display: grid; border-top: 1px solid var(--divider); padding-top: 5px; }
+  body.ipad-mode .decision .d-fold { display: grid; position: absolute; top: 0; right: 0; width: 36px; height: 40px; transform: none; }
+  body.ipad-mode .df-line { flex-wrap: wrap; white-space: normal; }
+  body.ipad-mode .chart-foot { gap: 6px; }
+  body.ipad-mode .chart-foot .tf-tabs { height: 40px; }
+  body.ipad-mode .chart-foot .tf-tab { font-size: 13px; }
+  body.ipad-mode .chart-foot .card-light { width: 40px; height: 40px; padding: 9px; }
+  body.ipad-mode .chart-foot .t2-btn { min-height: 40px; min-width: 40px; }
+  body.ipad-mode .setups > summary { min-height: 40px; display: flex; align-items: center; }
   body.ipad-mode .topbar .icon-btn { min-width: 40px; min-height: 40px; }
 </style>
 </head>
@@ -1021,7 +1022,7 @@
       </div>
     <div class="topbar-btns">
       <span class="hb-slot hb-slot-small" data-heartbeat-slot aria-hidden="true"></span>
-      <button type="button" id="ipadBtn" class="btn icon-btn" aria-pressed="false" aria-label="iPad layout" title="iPad layout: bigger charts and a clear call on every card" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M11 18h2"/></svg></button>
+      <button type="button" id="ipadBtn" class="btn icon-btn" aria-pressed="false" aria-label="iPad layout" title="iPad workspace: compact calls and clearer comparison charts" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M11 18h2"/></svg></button>
       <button type="button" id="menuBtn" class="btn icon-btn menu-btn" aria-label="Menu" title="Menu" aria-expanded="false" aria-controls="topTools connStatus topActions"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="menu-bars" d="M4 7h16M4 12h16M4 17h16"/><path class="menu-up" d="m6 14 6-6 6 6"/></svg></button>
       <button type="button" id="topFoldBtn" class="btn icon-btn fold-btn" aria-label="Fold the top bar" aria-expanded="true" title="Fold the top bar"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
     </div>
@@ -3991,7 +3992,7 @@
       IPAD_ON = ipadDevice && Boolean(settings.ipad);
       document.body.classList.toggle("ipad-mode", IPAD_ON);
       ipadBtn.setAttribute("aria-pressed", String(IPAD_ON));
-      ipadBtn.title = IPAD_ON ? "iPad layout is on: tap for the standard layout" : "iPad layout: bigger charts and a clear call on every card";
+      ipadBtn.title = IPAD_ON ? "iPad layout is on: tap for the standard layout" : "iPad workspace: compact calls and clearer comparison charts";
     };
     ipadBtn.hidden = !ipadDevice;
     applyIpad();

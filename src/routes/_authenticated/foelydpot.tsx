@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { crossStore, DRAW_COLORS, isDrawing, MAX_DRAWINGS, type Drawing, type DrawTool } from "@/lib/chart-cross";
 import { DEFAULT_CHART_BG, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
 import { BackToTop, BriefNotice, IpadToggle, PageMenu, PageSelect, SideTag, ThemeBulb, usePageTheme } from "@/components/PageChrome";
-import { IPAD_PORTRAIT_MAX, useBelow, useIpadMode } from "@/lib/ipad-mode";
+import { useIpadMode } from "@/lib/ipad-mode";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TimeframePicker, type TimeframeFavoriteProps } from "@/components/trio/TimeframePicker";
 import { EMPTY_TIMEFRAME_FAVORITES, loadCombinedChartPrefs, saveCombinedChartPrefs, toggleTimeframeFavorite, type CombinedChartPrefs, type TimeframeFavorites } from "@/lib/combined-chart-prefs";
@@ -56,8 +56,8 @@ const PANELS: { panel: Panel; name: string }[] = [{ panel: "focused", name: "Foc
 const ALL_OPEN: Panel[] = PANELS.map((p) => p.panel);
 /** Chart height by how many share the line (fewer open = bigger), and on a phone, where one shows at a time. */
 const CHART_H: Record<number, number> = { 1: 760, 2: 700, 3: 640 }, PHONE_H = 520;
-/** iPad layout: three charts and the call fit one screen on its side; upright shows one tall chart at a time. */
-const IPAD_H = 500, IPAD_SINGLE_H = 720;
+/** iPad workspace keeps complete comparisons; CSS stacks the charts upright. */
+const IPAD_H = 350;
 const COLS: Record<number, string> = { 1: "", 2: "md:grid-cols-2", 3: "md:grid-cols-3" };
 const isPanel = (v: unknown): v is Panel => ALL_OPEN.includes(v as Panel);
 const NO_DRAWINGS: Drawing[] = [];
@@ -175,9 +175,9 @@ function TrioPage() {
   const [reads, setReads] = useState<Record<string, RowRead>>({});
   const onRead = useCallback((name: string, r: RowRead | null) => setReads((old) => { const was = old[name]; if (r ? !!was && JSON.stringify(was) === JSON.stringify(r) : !was) return old; const next = { ...old }; if (r) next[name] = r; else delete next[name]; return next; }), []);
   const phone = useIsMobile();
-  const ipad = useIpadMode().on, upright = useBelow(IPAD_PORTRAIT_MAX);
-  // One chart at a time behind the Focused / EllyD / Potter bar: on phones, and on an upright iPad in its layout.
-  const single = phone || (ipad && upright);
+  const ipad = useIpadMode().on;
+  // Only phones use chart tabs; iPad keeps every selected strategy accessible.
+  const single = phone && !ipad;
   // The mouse icon by the bulb: one switch for the page, marking the mouse's spot on a ticker's other charts.
   const [crossOn, setCrossOn] = useState(false);
   const flipCross = useCallback(() => setCrossOn((on) => !on), []);
@@ -284,7 +284,7 @@ function TrioPage() {
   const date = have.length ? dataDate(have.map((x) => x.t), Math.max(...have.map((x) => x.at))) : null;
 
   return (
-    <div className="combined-page min-h-dvh bg-background text-foreground">
+    <div className={`combined-page min-h-dvh bg-background text-foreground ${ipad ? "ipad-workspace" : ""}`}>
       <header className="page-topbar relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 sm:px-6 sm:py-3">
         <PageSelect page="foelydpot" />
         <div className="order-last flex min-w-0 basis-full flex-wrap items-center gap-x-5 gap-y-2 lg:order-none lg:flex-1 lg:basis-0">
@@ -352,7 +352,7 @@ function TrioPage() {
           {PANELS.map(({ panel, name }) => <button key={panel} type="button" role="tab" aria-selected={tab === panel} onClick={() => setTab(panel)} className={`rounded-full py-2 text-[14px] font-bold ${tab === panel ? "bg-brand text-on-brand" : "bg-muted text-muted-foreground"}`}>{name}</button>)}
         </div>
 
-        {shown.map((s) => <TickerRow timeFavorites={timeFavorites} onFavorite={onFavorite} favoritesReady={favoritesReady} key={s} symbol={s} dark={dark} sizes={combinedCardSizes(sizes, individual, cardSizes[s])} individual={individual} onIndividual={flipIndividual} capped={capped} onCap={flipCap} visible={visible} height={phone ? PHONE_H : ipad ? (single ? IPAD_SINGLE_H : IPAD_H) : CHART_H[visible.length] ?? 520} onClose={single || visible.length < 2 ? undefined : flip} zonesOn={!zonesOn.includes(s)} onZones={flipZones} mirror={mirror.includes(s)} onMirror={flipMirror} bg={invert ? INVERT_BG : chartBg} mirrorBg={invert ? chartBg : INVERT_BG} onBg={changeBackground} crossOn={crossOn} onCross={flipCross} invert={invert} onInvert={flipInvert} tool={tool} onTool={setTool} drawColor={drawColor} onDrawColor={setDrawColor} drawings={draws[s] ?? NO_DRAWINGS} onDraws={editDraws} pickedDraw={pickedDraw} onPickDraw={setPickedDraw} onRead={onRead} onSize={(panel, m) => { if (individual) setCardSizes((now) => ({ ...now, [s]: { ...(now[s] ?? sizes), [panel]: m } })); else setSize(panel, m); }} onNotice={setNotice} onFeed={onFeed} />)}
+        {shown.map((s) => <TickerRow timeFavorites={timeFavorites} onFavorite={onFavorite} favoritesReady={favoritesReady} key={s} symbol={s} dark={dark} sizes={combinedCardSizes(sizes, individual, cardSizes[s])} individual={individual} onIndividual={flipIndividual} capped={capped} onCap={flipCap} visible={visible} height={phone ? PHONE_H : ipad ? IPAD_H : CHART_H[visible.length] ?? 520} onClose={single || visible.length < 2 ? undefined : flip} zonesOn={!zonesOn.includes(s)} onZones={flipZones} mirror={mirror.includes(s)} onMirror={flipMirror} bg={invert ? INVERT_BG : chartBg} mirrorBg={invert ? chartBg : INVERT_BG} onBg={changeBackground} crossOn={crossOn} onCross={flipCross} invert={invert} onInvert={flipInvert} tool={tool} onTool={setTool} drawColor={drawColor} onDrawColor={setDrawColor} drawings={draws[s] ?? NO_DRAWINGS} onDraws={editDraws} pickedDraw={pickedDraw} onPickDraw={setPickedDraw} onRead={onRead} onSize={(panel, m) => { if (individual) setCardSizes((now) => ({ ...now, [s]: { ...(now[s] ?? sizes), [panel]: m } })); else setSize(panel, m); }} onNotice={setNotice} onFeed={onFeed} />)}
       </main>
       <BackToTop />
     </div>
@@ -479,7 +479,7 @@ function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, si
         // The mirrored set is the top set the other way up: inverted when the page is upright, upright when it is inverted.
         const bg = under ? mirrorBg : topBg, flipped = under ? { on: !invert, onToggle: () => onMirror(symbol) } : { on: invert, onToggle: onInvert }, tag = under ? " mirror" : "";
         return (
-        <div key={under ? "mirror" : "top"} data-mirror={under || undefined} className={`grid gap-3 ${COLS[visible.length] ?? ""} ${under ? "[&>section]:border-mirror-edge" : ""}`}>
+        <div key={under ? "mirror" : "top"} data-mirror={under || undefined} className={`ipad-chart-grid grid gap-3 ${COLS[visible.length] ?? ""} ${under ? "[&>section]:border-mirror-edge" : ""}`}>
           {sees("focused") && <ChartCard name="Focused" panel="focused" favorites={timeFavorites.focused} onFavorite={onFavorite} favoritesReady={favoritesReady} size={sizes.focused} onSize={setSize} onClose={onClose}
             read={focused?.price != null ? [side(focused.price, focused.emas[0]?.at(-1) ?? null, "13 EMA"), side(focused.price, focused.levels.PDH, "PDH"), side(focused.price, focused.levels.PDL, "PDL")].filter(Boolean).join(" · ") : waiting}
             legend={<><span><span className="text-ema-13">▬</span> 13</span><span><span className="text-ema-48">▬</span> 48</span><span><span className="text-ema-200">▬</span> 200</span>{(["PMH", "PML", "PDH", "PDL"] as const).map(key => {
@@ -522,17 +522,17 @@ function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, si
  * own entry, stop and target. Display only; no plan means it says so and asks to wait. */
 function IpadCall({ setup }: { setup: RingSetup | null }) {
   const { instruction } = setupRingRead(setup);
-  if (!setup) return <p role="status" data-testid="ipad-call" className="rounded-lg border-2 border-edge bg-card px-4 py-3 text-[18px] font-bold shadow-box">No setup — wait<span className="ml-2 text-[13px] font-semibold text-muted-foreground">Nothing qualifies on EllyD or Potter right now.</span></p>;
+  if (!setup) return <p role="status" data-testid="ipad-call" className="px-1 text-[13px] font-semibold text-muted-foreground">EllyD / Potter: no qualifying plan. Wait for confirmation on the charts.</p>;
   const long = setup.direction === "Calls";
-  const cells = [["Entry", setup.entry], ["Stop", setup.stop], ["Target", setup.target], ["Now", setup.price]] as const;
+  const cells = [["Entry", setup.entry], ["Stop", setup.stop], ["Target", setup.target]] as const;
   return (
-    <div role="status" data-testid="ipad-call" className={`grid items-center gap-x-5 gap-y-2 rounded-lg border-2 border-l-[6px] bg-card px-4 py-3 shadow-box min-[1000px]:grid-cols-[minmax(0,1fr)_auto] ${long ? "border-long" : "border-short"}`}>
+    <div role="status" data-testid="ipad-call" className={`grid gap-2 rounded-lg border border-divider border-l-4 bg-card px-3 py-2 min-[1000px]:grid-cols-[minmax(0,1fr)_auto] ${long ? "border-l-long" : "border-l-short"}`}>
       <div className="min-w-0">
-        <p className="flex flex-wrap items-center gap-2 text-[19px] font-bold leading-tight"><SideTag long={long} word={setup.direction} />{instruction}</p>
-        <p className="mt-0.5 truncate text-[12.5px] font-semibold text-muted-foreground">{setup.source}</p>
+        <p className="flex flex-wrap items-center gap-2 text-[14px] font-bold"><SideTag long={long} word={setup.direction} />{instruction}</p>
+        <p className="text-[11px] text-muted-foreground">{setup.source}</p>
       </div>
-      <dl className="grid grid-cols-4 gap-2">
-        {cells.map(([label, value]) => <div key={label} className="rounded-md border border-divider bg-background px-3 py-1.5"><dt className="text-[11.5px] font-bold uppercase tracking-wide text-muted-foreground">{label}</dt><dd className={`text-[19px] font-bold tabular-nums ${label === "Now" ? "" : long ? "text-long" : "text-short"}`}>{money(value)}</dd></div>)}
+      <dl className="flex flex-wrap items-center gap-x-5 gap-y-1">
+        {cells.map(([label, value]) => <div key={label}><dt className="text-[10px] font-bold uppercase text-muted-foreground">{label}</dt><dd className="text-[16px] font-bold tabular-nums">{money(value)}</dd></div>)}
       </dl>
     </div>
   );
