@@ -1,7 +1,7 @@
 // Price feed for the Potter page. Extended hours are always requested: the strategy does not work
 // on regular-hours-only data. Downloads are kept for ten minutes so repeat scans are fast and the
 // price source is not hammered.
-import { cleanBars, type Bar } from "./engine";
+import { cleanBars, withHalfHours, type Bar } from "./engine";
 import { marketHistoryTtl } from "../market-data-check";
 import { onPriceHeal } from "../data-heartbeat";
 
@@ -76,3 +76,17 @@ export const loadHalfHour = (symbol: string) => load(symbol, "potter-30");
 export const loadFiveMinute = (symbol: string) => load(symbol, "potter-m");
 /** Twenty years of the exchange's monthly bars, for the Monthly timeframe. */
 export const loadMonthly = (symbol: string) => load(symbol, "potter-mo");
+
+/** Keep the stock scanner and Review on identical inputs; each batch stays within the route's two-range limit. */
+export async function preloadStockInputs(symbols: readonly string[]): Promise<void> {
+  await preload(symbols, ["potter-h", "potter-30"]);
+  await preload(symbols, ["potter-m", "potter-mo"]);
+}
+
+export async function loadStockInputs(symbol: string): Promise<{ hourly: Bar[]; fine: Bar[]; monthly: Bar[] }> {
+  const [coarse, halves, fine, monthly] = await Promise.all([
+    loadHourly(symbol), loadHalfHour(symbol).catch(() => []),
+    loadFiveMinute(symbol).catch(() => []), loadMonthly(symbol).catch(() => []),
+  ]);
+  return { hourly: withHalfHours(coarse, halves), fine, monthly };
+}

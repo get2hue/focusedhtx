@@ -1,7 +1,7 @@
 // End-of-session scoring for Potter and Matty: download the day's candles, replay the rules, match with what was shown live, save.
 import { loadDaily, loadFiveMinute as loadMattyFive, loadHourly as loadMattyHourly, preloadFiveMinute, preloadScan } from "@/lib/matty/data";
-import { BATCH, loadHalfHour, loadHourly, loadMonthly, preload } from "@/lib/potter/data";
-import { aggregate, regimeOf, withHalfHours, type Bar, type Regime } from "@/lib/potter/engine";
+import { BATCH, loadHourly, loadStockInputs, preloadStockInputs } from "@/lib/potter/data";
+import { aggregate, regimeOf, type Bar, type Regime } from "@/lib/potter/engine";
 import { outcomeOf, scoreSession, type Fired } from "./log";
 import { replayMatty, replayPotter } from "./replay";
 import { iso, loadDay, loadOpen, saveEntries, saveScored } from "./store";
@@ -34,11 +34,10 @@ export async function scorePotter(day: string, list: readonly string[], progress
   let failed = 0, done = 0;
   for (let i = 0; i < list.length; i += BATCH) {
     const chunk = list.slice(i, i + BATCH);
-    await preload(chunk, ["potter-h", "potter-30", "potter-mo"]);
+    await preloadStockInputs(chunk);
     for (const sym of chunk) {
       try {
-        const [coarse, fine, monthly] = await Promise.all([loadHourly(sym), loadHalfHour(sym).catch(() => []), loadMonthly(sym).catch(() => [])]);
-        const hourly = withHalfHours(coarse, fine);
+        const { hourly, fine, monthly } = await loadStockInputs(sym);
         feeds.set(sym, hourly);
         truth.push(...replayPotter(sym, hourly, fine, monthly, day, regime, now));
       } catch { failed += 1; }

@@ -8,7 +8,7 @@ import { TF_NAME as MATTY_TF, type Signal as MattySignal } from "@/lib/matty/eng
 import { etDayOf, etMoment, outcomeOf, type Fired } from "./log";
 
 /** The timeframes the Potter page scans. */
-export const POTTER_SCAN_TFS: Tf[] = ["M", ...HOURLY_TFS, "30m"];
+export const POTTER_SCAN_TFS: Tf[] = ["M", ...HOURLY_TFS, "45m", "30m", "15m"];
 export const potterKey = (s: Pick<PotterSignal, "ticker" | "tf" | "dir" | "setup">) => `${s.ticker}|${s.tf}|${s.dir}|${s.setup}`;
 export const mattyKey = (s: Pick<MattySignal, "ticker" | "tf" | "side" | "setup">) => `${s.ticker}|${s.setup}|${s.tf}|${s.side}`;
 
@@ -31,11 +31,10 @@ export function mattyFired(s: MattySignal, firedAt: number): Fired | null {
   return { key: mattyKey(s), symbol: s.ticker, dir: s.side === "Calls" ? "LONG" : "SHORT", setup: s.setup, tf: MATTY_TF[s.tf], firedAt, entry: s.trigger, stop: s.stop, target: s.t1 };
 }
 
-/** Every Potter entry fired on `day`: the scan is repeated at each hourly close with the candles known then. */
+/** Every Potter entry fired on `day`: read each 15-minute close, with higher boxes still confirming hourly. */
 export function replayPotter(symbol: string, hourly: readonly Bar[], fine: readonly Bar[], monthly: Bar[], day: string, regime: Regime, now: number): Fired[] {
   const found = new Map<string, Fired>();
-  // Potter's 1H candles close on the hour (10:00 … 16:00 New York).
-  for (const step of sessionCloses(day, 60, 600)) {
+  for (const step of sessionCloses(day, 15)) {
     if (step > now) break;
     const res = scanPotter(symbol, hourly.filter((b) => b.t < step), fine.filter((b) => b.t < step), step, regime, undefined, POTTER_SCAN_TFS, monthly);
     for (const s of res.signals) {

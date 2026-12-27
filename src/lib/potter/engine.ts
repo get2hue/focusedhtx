@@ -685,6 +685,12 @@ export function liveBoxes(structures: Structure[], live: number): Structure[] {
   return structures.filter((s) => s.kind === "BOX" && !s.isVoid && live <= s.top + s.height && live >= s.floor - s.height).reverse();
 }
 
+/** State and untouched space lead; cleaner equal-state candidates win rather than search order. */
+export function pickSetupAnalysis(first: TfAnalysis, others: TfAnalysis[], cfg: PotterConfig = POTTER_CONFIG): TfAnalysis {
+  const worth = (an: TfAnalysis) => an.signal ? STATUS_RANK[an.signal.status] * 2 + (an.signal.flags.some((f) => f.startsWith("Empty space")) ? 0 : 1) : 9;
+  return others.reduce((best, o) => worth(o) < worth(best) || (worth(o) === worth(best) && o.signal && best.signal && setupScore(o.signal, cfg) > setupScore(best.signal, cfg)) ? o : best, first);
+}
+
 type Draft = { setup: Setup; status: Status; dir: 1 | -1; trigger: number; stop: number; reason: string };
 /**
  * The waiting read of a box price is still inside, never an entry itself. WATCH = price is at the top
@@ -729,6 +735,7 @@ function draftSignal(ticker: string, tf: Tf, box: Structure, structures: Structu
   const back = pathLevels(d.dir > 0 ? -1 : 1, oppWall, box, structures, recent, cfg).targets;
   // The blender: a break straight into the next box has no room to travel, so it is not a setup.
   if (breakSetup && path.blocked) return null;
+  if (breakSetup && !path.targets.length) return null;
   const risk = Math.max(Math.abs(d.trigger - d.stop), cfg.minRiskAtr * atr);
   const rr = (t?: Target) => (t ? Math.round((Math.abs(t.price - d.trigger) / risk) * 10) / 10 : null);
   const flags: string[] = [];
@@ -764,8 +771,10 @@ const ET_CLOSE = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York"
 export function applyHourlyEntries(ticker: string, byTf: TfAnalysis[], hourly: TfBar[], live: number, cfg: PotterConfig = POTTER_CONFIG, fine?: { tf: Tf; bars: TfBar[] }): void {
   if (!cfg.hourlyConfirm) return;
   for (const an of byTf) {
-    // Short boxes (`fineConfirmTfs`) are confirmed by the smaller candle when the caller has it; every other box by the hourly close.
-    const useFine = !!fine && fine.bars.length > 0 && (cfg.fineConfirmTfs as readonly string[]).includes(an.tf);
+    // A short box needs the specified real confirming candles, never a 30-minute or hourly substitute.
+    const short = cfg.fineConfirmTfs.includes(an.tf);
+    const useFine = short && fine?.tf === cfg.fineConfirmTf && fine.bars.length > 0;
+    if (short && !useFine) { an.signal = null; continue; }
     const h1 = useFine ? fine.bars : hourly, ctf: Tf = useFine ? fine.tf : "1H", cn = TF_NAME[ctf];
     // A fired entry stays listed for the same stretch of time whichever candle confirmed it.
     const freshBars = Math.max(1, Math.round((cfg.hourlyFreshBars * 3600) / TF_SEC[ctf]));
@@ -774,11 +783,14 @@ export function applyHourlyEntries(ticker: string, byTf: TfAnalysis[], hourly: T
     const box = an.box;
     if (!box || box.kind !== "BOX" || box.isVoid) continue;
     const nativeFired = an.signal?.status === "TRIGGERED";
+    // Eligibility belongs to the structure, not a provisional plan at the native close price.
+    // That price can already be beyond the target while the earlier confirming entry is still valid.
+    const nativeBreakEligible = box.phase === "out" && box.breakI >= Math.max(0, an.bars.length - cfg.freshBars);
     // A break this timeframe's own candles saw too long ago has no entry left to confirm.
     const { top, floor, cb } = box, name = TF_NAME[an.tf];
     const buf = cfg.breakAtr * box.atr, side = (b: Bar) => (b.c > top + buf ? 1 : b.c < floor - buf ? -1 : 0);
     const whenLc = ET_CLOSE.format(new Date(lc.end * 1000));
-    if (box.phase === "out" && !(nativeFired && (an.signal!.setup === "Breakout" || an.signal!.setup === "Breakdown"))) {
+    if (box.phase === "out" && !nativeBreakEligible) {
       // The break itself has passed. What is left is the retest of the wall, or the flip when price closes back inside.
       const bd = box.brokeDir as 1 | -1, up = bd > 0, wall = up ? top : floor, near = cfg.readyAtr * box.atr, pv = h1[n - 2];
       const past = bd * (live - wall);
@@ -940,20 +952,17 @@ export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: num
   const signals: Signal[] = [];
   // One entry rule for every box, Monthly through 1H: the fresh 1H close.
   const h1 = closedOf["1H"] ?? aggregate(hourly, "1H").filter((b) => b.end <= nowSec);
-  // Short boxes confirm on the 15-minute close; a scan that only has half-hour bars uses those, the smallest it has.
+  // Short boxes require real 15-minute-or-smaller input. Missing fine data never substitutes a slower close.
   const gaps = m5.slice(-6).map((b, i, a) => (i ? b.t - a[i - 1]!.t : Infinity)), step = Math.min(...gaps, Infinity);
-  const fineTf: Tf | null = step <= 900 ? cfg.fineConfirmTf : step <= 1800 ? "30m" : null;
+  const fineTf: Tf | null = step <= 900 ? cfg.fineConfirmTf : null;
   const fine = fineTf ? { tf: fineTf, bars: closedOf[fineTf] ?? aggregate(m5, fineTf).filter((b) => b.end <= nowSec) } : undefined;
   applyHourlyEntries(ticker, byTf, h1, live, cfg, fine);
   // Fired first, then Ready, then Watch; among equals a setup into untouched empty space, then the newest box.
-  const worth = (an: TfAnalysis) => (an.signal ? STATUS_RANK[an.signal.status] * 2 + (an.signal.flags.some((f) => f.startsWith("Empty space")) ? 0 : 1) : 9);
   byTf.forEach((an, i) => {
     const others = alts.get(an.tf);
     if (!others?.length) return;
     applyHourlyEntries(ticker, others, h1, live, cfg, fine);
-    let best = an;
-    for (const o of others) if (worth(o) < worth(best)) best = o;
-    byTf[i] = best;
+    byTf[i] = pickSetupAnalysis(an, others, cfg);
   });
   byTf.forEach((an, idx) => {
     const s = an.signal;

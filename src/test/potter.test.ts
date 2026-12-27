@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { aggregate, analyzeTf, cleanBars, applyHourlyEntries, dropThinPrints, withHalfHours, firedOn, rankSignals, signalsOn, type ScanResult, type Signal, type Structure, type Tf, type TfAnalysis, findStructures, findImpulse, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
+import { aggregate, analyzeTf, cleanBars, applyHourlyEntries, dropThinPrints, withHalfHours, firedOn, rankSignals, signalsOn, pickSetupAnalysis, type ScanResult, type Signal, type Structure, type Tf, type TfAnalysis, findStructures, findImpulse, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
 import { POTTER_CONFIG } from "@/lib/potter/config";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
@@ -21,7 +21,7 @@ const BOX = [80, 110, 100, 110, 100, 110, 100];
 const read = (points: number[]) => { const bars = walk(points); return analyzeTf("TEST", "1H", bars, bars[bars.length - 1]!.c); };
 // The entries the Dec 16 playbook switched off (cost basis crosses, wick entries, breaks away from the empty space) stay in the engine behind these switches.
 // Freeze the pre-Dec-20 search settings for fixtures testing the older entry and option rules.
-const LEGACY = { ...POTTER_CONFIG, swingScales: [0.6, 0.4, 0.9], contactAtr: 0.6, minRoomAtr: 1, wallEntriesOnly: false, intoSpaceOnly: false, earlyEntries: true };
+const LEGACY = { ...POTTER_CONFIG, fineConfirmTfs: [] as readonly string[], swingScales: [0.6, 0.4, 0.9], contactAtr: 0.6, minRoomAtr: 1, wallEntriesOnly: false, intoSpaceOnly: false, earlyEntries: true };
 const readOld = (points: number[]) => { const bars = walk(points); return analyzeTf("TEST", "1H", bars, bars[bars.length - 1]!.c, LEGACY); };
 
 describe("PotterBox scanner", () => {
@@ -264,9 +264,9 @@ describe("PotterBox scanner", () => {
   const hourlyClose = (c: number, t = 100): TfBar => ({ t, end: t + 100, o: 105, h: Math.max(105, c), l: Math.min(105, c), c });
 
   it("uses a closed 1H entry on every offered timeframe, Monthly through 1H", () => {
-    const analyses = OFFERED.map(fakeAnalysis);
+    const analyses = OFFERED.filter((tf) => tf !== "1H").map(fakeAnalysis);
     applyHourlyEntries("TEST", analyses, [hourlyClose(112)], 112);
-    expect(analyses.map((a) => a.signal?.tf)).toEqual(OFFERED);
+    expect(analyses.map((a) => a.signal?.tf)).toEqual(OFFERED.filter((tf) => tf !== "1H"));
     for (const a of analyses) {
       expect(a.signal?.status).toBe("TRIGGERED");
       expect(a.signal?.triggerTf).toBe("1H");
@@ -291,10 +291,10 @@ describe("PotterBox scanner", () => {
       expect(a.signal?.status, tf).not.toBe("TRIGGERED");
       expect(a.signal?.triggerTf ?? "1H", tf).toBe("1H");
     }
-    // Without smaller candles a short box still waits for the 1H close.
+    // Without smaller candles a short box must not fire on a substituted 1H close.
     const none = fakeAnalysis("30m");
     applyHourlyEntries("TEST", [none], [hourlyClose(112)], 112);
-    expect(none.signal?.triggerTf).toBe("1H");
+    expect(none.signal).toBeNull();
   });
   it("removes a higher-timeframe break when the newest 1H close is back inside", () => {
     const a = fakeAnalysis("24H");
@@ -302,6 +302,37 @@ describe("PotterBox scanner", () => {
     a.signal = { setup: "Breakout", status: "TRIGGERED" } as Signal;
     applyHourlyEntries("TEST", [a], [hourlyClose(112), hourlyClose(105, 200)], 105);
     expect(a.signal).toBeNull();
+  });
+  it.each(["15m", "30m", "45m", "1H"] as Tf[])("never substitutes a 30-minute confirming close on %s", (tf) => {
+    const a = fakeAnalysis(tf);
+    applyHourlyEntries("TEST", [a], [hourlyClose(112)], 112, POTTER_CONFIG, { tf: "30m", bars: [hourlyClose(112)] });
+    expect(a.signal).toBeNull();
+  });
+  it.each(["15m", "30m", "45m", "1H"] as Tf[])("recovers a valid 15-minute entry on an out %s box even when the native draft has no targets", (tf) => {
+    const a = fakeAnalysis(tf);
+    a.box!.phase = "out"; a.box!.brokeDir = 1; a.box!.breakI = 0;
+    a.bars = [hourlyClose(135)];
+    const native = analyzeTf("TEST", tf, a.bars, 112, POTTER_CONFIG, { box: a.box!, structures: a.structures });
+    expect(native.signal).toBeNull();
+    applyHourlyEntries("TEST", [native], [hourlyClose(105)], 112, POTTER_CONFIG, { tf: "15m", bars: [hourlyClose(105), hourlyClose(112, 200)] });
+    expect(native.signal?.setup).toBe("Breakout");
+    expect(native.signal?.trigger).toBe(112);
+    expect(native.signal?.targets.map((t) => t.price)).toEqual([121, 130]);
+    expect(native.signal?.triggerTf).toBe("15m");
+  });
+  it("rejects a confirming entry when there is no target ahead", () => {
+    const a = fakeAnalysis("4H");
+    applyHourlyEntries("TEST", [a], [hourlyClose(105), hourlyClose(135)], 135);
+    expect(a.signal).toBeNull();
+  });
+  it("chooses the cleaner equal-state box without hiding an earlier valid Fired candidate", () => {
+    const dirty = fakeAnalysis("4H"), clean = fakeAnalysis("4H"), waiting = fakeAnalysis("4H");
+    dirty.box!.quality = "DIRTY";
+    for (const a of [dirty, clean]) applyHourlyEntries("TEST", [a], [hourlyClose(105), hourlyClose(112)], 112);
+    applyHourlyEntries("TEST", [waiting], [hourlyClose(105), hourlyClose(109.8)], 109.8);
+    expect(pickSetupAnalysis(dirty, [clean])).toBe(clean);
+    expect(pickSetupAnalysis(clean, [dirty])).toBe(clean);
+    expect(pickSetupAnalysis(dirty, [waiting])).toBe(dirty);
   });
   const hours = (...closes: number[]) => closes.map((c, i) => hourlyClose(c, 100 + i * 100));
   it("fires a cost basis entry only on the 1H close through cost basis, not on the higher timeframe's own close", () => {
