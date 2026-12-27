@@ -970,6 +970,10 @@
   body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-fold-board { display: none; }
   body.ipad-mode.trade-open:not(.view-mini) .ticker-panel .decision .d-fold-board { display: grid; border-top: 1px solid var(--divider); padding-top: 5px; }
   body.ipad-mode .decision .d-fold { display: grid; position: absolute; top: 0; right: 0; width: 36px; height: 40px; transform: none; }
+  .ipad-watch { display: none; }
+  body.ipad-mode:not(.view-mini) .ipad-watch:not(:empty) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; border-top: 1px solid var(--divider); padding-top: 6px; }
+  body.ipad-mode .ipad-watch span { display: grid; font-size: 10px; line-height: 1.4; color: var(--text-soft); }
+  body.ipad-mode .ipad-watch b { color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; }
   body.ipad-mode .df-line { flex-wrap: wrap; white-space: normal; }
   body.ipad-mode .chart-foot { gap: 6px; }
   body.ipad-mode .chart-foot .tf-tabs { height: 40px; }
@@ -4354,6 +4358,7 @@
           <div class="d-break" data-el="dBreak" hidden></div>
           <p class="d-text" data-el="dText">Getting today's prices.</p>
           <div class="d-stats" data-el="dStats"></div>
+          <div class="ipad-watch" data-el="ipadWatch" aria-label="Prices to watch, not confirmed entries"></div>
           <div class="d-fold-board" data-el="dFoldBoard" aria-label="Market context"></div>
           <button type="button" class="d-fold" aria-label="${settings.tradeFolded ? "Open the trade box" : "Fold the trade box"}" aria-expanded="${!settings.tradeFolded}" title="Fold or open the trade box on every card"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
         </section>
@@ -4422,6 +4427,7 @@
         sessionBadge: q("sessionBadge"),
         decision: q("decision"),
         dTitle: q("dTitle"),
+        ipadWatch: q("ipadWatch"),
         dBreak: q("dBreak"),
         breakPill: q("breakPill"),
         name: q("name"),
@@ -4870,6 +4876,13 @@
     d.dTitle.textContent = dec.title;
     d.dText.textContent = dec.text;
     d.dText.hidden = !dec.text;
+    // Watch prices never claim an entry. Only the existing entry decision supplies In / Out / Target.
+    const watchHtml = IPAD_ON && !dec.stats.length ? [read.up && { label: `${read.up.code} above`, value: read.up.price }, read.down && { label: `${read.down.code} below`, value: read.down.price }].filter(Boolean).map((x) => `<span>Watch ${x.label}<b>${fmtPrice(x.value)}</b></span>`).join("") : "";
+    if (d.ipadWatch.innerHTML !== watchHtml) d.ipadWatch.innerHTML = watchHtml;
+    if (IPAD_ON && dec.kind === "wait" && !a.sessionClosed) {
+      d.dText.textContent = read.state.includes("ARMED") ? `${read.state.startsWith("LONG") ? "Long" : "Short"} break held · no entry confirmed. Watch the 13 EMA${read.ema13 == null ? "" : ` ${fmtPrice(read.ema13)}`} for the pullback.` : dec.text;
+      d.dText.hidden = false;
+    }
     const sideText = (side, long) => (side ? `<span class="${long ? "long" : "short"}">${side.level ? `${long ? "Long over" : "Short under"} ${side.code}` : side.code} <b>${fmtPrice(side.price)}</b>${side.pct === null ? "" : ` · ${side.pct.toFixed(2)}%`}</span>` : "");
     const more = [sideText(read.up, true), sideText(read.down, false), read.rangePct === null ? "" : `<span>Day range ${Math.round(read.rangePct)}%</span>`].filter(Boolean).join("");
     const boardHtml = `<div class="df-line"><strong class="${read.cls}">${read.state}</strong>${read.gates.map((g) => `<span class="df-gate ${g.tone}">${g.text}</span>`).join("")}</div>${settings.tradeFolded && !IPAD_ON ? "" : `<div class="df-more">${more}</div>`}`;

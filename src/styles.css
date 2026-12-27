@@ -394,6 +394,8 @@ section[data-lane] button[data-symbol][data-stage] {
 
 /* iPad-only workspace. Keep normal mode intact; prioritise chart width over oversized text. */
 .ipad-workspace > main { padding: 14px 16px 32px; gap: 14px; }
+.ipad-workspace .ipad-live-call { order: -2; }
+.ipad-workspace .ipad-selected-workspace { order: -1; }
 .ipad-workspace .ipad-detail { gap: 10px; padding: 12px; }
 .ipad-workspace .ipad-chart-grid { gap: 10px; }
 .ipad-workspace .ipad-chart-grid > section { gap: 6px; }

@@ -837,7 +837,7 @@ function EllyPage() {
 
       <main className="mx-auto grid max-w-[1360px] gap-4 px-3 py-4 sm:gap-5 sm:px-6 sm:py-5">
         {!boardActive ? <p role="status" className="py-8 text-center text-muted-foreground">New Day — page cleared. The new day's stocks arrive when premarket starts at 04:00 ET; switch New Day off to bring the last session back.</p> : <>
-        <div className="grid min-h-[52px] [&>*]:content-center"><LiveCall fresh={fresh?.plan && topList.some((r) => r.symbol === fresh.symbol && strengthOf(r, tone).score >= ELLY_CONFIG.best.minScore) ? fresh : null} top={marketLive && topPick && (topPick.status === "FRESH" || topPick.status === "TAP") ? topPick : null} row={topPick ? table.get(topPick.symbol) ?? null : null} market={market} live={marketLive} onOpen={openChart} box={box} /></div>
+        <div className="ipad-live-call grid min-h-[52px] [&>*]:content-center"><LiveCall fresh={fresh?.plan && topList.some((r) => r.symbol === fresh.symbol && strengthOf(r, tone).score >= ELLY_CONFIG.best.minScore) ? fresh : null} top={marketLive && topPick && (topPick.status === "FRESH" || topPick.status === "TAP") ? topPick : null} row={topPick ? table.get(topPick.symbol) ?? null : null} market={market} live={marketLive} onOpen={openChart} box={box} /></div>
 
         <section aria-label="What to trade today" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -971,7 +971,7 @@ function EllyPage() {
           </div>
         </section>
 
-        <div ref={detailRef} className={`grid scroll-mt-3 items-stretch gap-4 ${watchShut ? "md:grid-cols-[2.75rem_minmax(0,1fr)]" : "md:grid-cols-[270px_minmax(0,1fr)] lg:grid-cols-[280px_minmax(0,1fr)]"}`}>
+        <div ref={detailRef} className={`ipad-selected-workspace grid scroll-mt-3 items-stretch gap-4 ${watchShut ? "md:grid-cols-[2.75rem_minmax(0,1fr)]" : "md:grid-cols-[270px_minmax(0,1fr)] lg:grid-cols-[280px_minmax(0,1fr)]"}`}>
           {watchShut ? (
             <aside aria-label="My watchlist" data-shut className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-edge bg-card px-3 py-1.5 shadow-box md:flex-col md:justify-start md:px-1 md:py-2">
               <Button variant="ghost" size="icon" aria-label="Show the watchlist" title="Show the watchlist" aria-expanded={false} onClick={() => { setWatchShut(false); store(SHUT_KEY, "0"); }} className="order-last size-8 shrink-0 text-brand md:order-none"><ChevronRight aria-hidden className="hidden size-5 md:block" /><ChevronDown aria-hidden className="size-5 md:hidden" /></Button>
@@ -1203,7 +1203,7 @@ function Detail({ a, early, box, levelSet, dark, bg, onBg, onRemove, frames = tr
     : "bg-muted text-foreground";
   const tile = "rounded-lg border border-divider bg-background px-3 py-2";
   const call = <>
-      <div role="status" data-testid={undefined} className={`rounded-lg px-4 py-3 shadow-box ${banner}`}>
+      <div role="status" className={`rounded-lg px-4 py-3 shadow-box ${banner}`}>
         <p className="text-[22px] font-bold leading-tight sm:text-[26px]">{head}</p>
         <p className="text-[14px] font-semibold opacity-90">{live && a.plan ? `${TRIGGER_WORD[a.plan.trigger]} · ${a.reason}` : earlyNote || a.reason}</p>
       </div>

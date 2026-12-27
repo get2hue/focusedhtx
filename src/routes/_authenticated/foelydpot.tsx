@@ -521,7 +521,7 @@ function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, si
 /** iPad layout: the ticker's one existing plan (the same one behind the setup rings) as a clear call, with its
  * own entry, stop and target. Display only; no plan means it says so and asks to wait. */
 function IpadCall({ setup }: { setup: RingSetup | null }) {
-  const { instruction } = setupRingRead(setup);
+  const { instruction, rings } = setupRingRead(setup);
   if (!setup) return <p role="status" data-testid="ipad-call" className="px-1 text-[13px] font-semibold text-muted-foreground">EllyD / Potter: no qualifying plan. Wait for confirmation on the charts.</p>;
   const long = setup.direction === "Calls";
   const cells = [["Entry", setup.entry], ["Stop", setup.stop], ["Target", setup.target]] as const;
@@ -530,6 +530,7 @@ function IpadCall({ setup }: { setup: RingSetup | null }) {
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-2 text-[14px] font-bold"><SideTag long={long} word={setup.direction} />{instruction}</p>
         <p className="text-[11px] text-muted-foreground">{setup.source}</p>
+        <p className="text-[12px] font-semibold text-muted-foreground">Room to target {rings[1]?.value} · Reward / risk {rings[2]?.value}<span className="ml-1 font-normal">(original stop)</span></p>
       </div>
       <dl className="flex flex-wrap items-center gap-x-5 gap-y-1">
         {cells.map(([label, value]) => <div key={label}><dt className="text-[10px] font-bold uppercase text-muted-foreground">{label}</dt><dd className="text-[16px] font-bold tabular-nums">{money(value)}</dd></div>)}
