@@ -5,7 +5,9 @@ import { ChevronDown, ChevronUp, FlipVertical2, Clock3, Layers, Star, X } from "
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { crossStore, DRAW_COLORS, isDrawing, MAX_DRAWINGS, type Drawing, type DrawTool } from "@/lib/chart-cross";
 import { DEFAULT_CHART_BG, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
-import { BackToTop, BriefNotice, PageMenu, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
+import { BackToTop, BriefNotice, IpadToggle, PageMenu, PageSelect, SideTag, ThemeBulb, usePageTheme } from "@/components/PageChrome";
+import { IPAD_PORTRAIT_MAX, useBelow, useIpadMode } from "@/lib/ipad-mode";
+import { setupRingRead, type RingSetup } from "@/lib/combined-setup-rings";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TimeframePicker, type TimeframeFavoriteProps } from "@/components/trio/TimeframePicker";
 import { EMPTY_TIMEFRAME_FAVORITES, loadCombinedChartPrefs, saveCombinedChartPrefs, toggleTimeframeFavorite, type CombinedChartPrefs, type TimeframeFavorites } from "@/lib/combined-chart-prefs";
@@ -55,6 +57,8 @@ const PANELS: { panel: Panel; name: string }[] = [{ panel: "focused", name: "Foc
 const ALL_OPEN: Panel[] = PANELS.map((p) => p.panel);
 /** Chart height by how many share the line (fewer open = bigger), and on a phone, where one shows at a time. */
 const CHART_H: Record<number, number> = { 1: 760, 2: 700, 3: 640 }, PHONE_H = 520;
+/** iPad layout: three charts and the call fit one screen on its side; upright shows one tall chart at a time. */
+const IPAD_H = 500, IPAD_SINGLE_H = 720;
 const COLS: Record<number, string> = { 1: "", 2: "md:grid-cols-2", 3: "md:grid-cols-3" };
 const isPanel = (v: unknown): v is Panel => ALL_OPEN.includes(v as Panel);
 const NO_DRAWINGS: Drawing[] = [];
@@ -172,6 +176,9 @@ function TrioPage() {
   const [reads, setReads] = useState<Record<string, RowRead>>({});
   const onRead = useCallback((name: string, r: RowRead | null) => setReads((old) => { const was = old[name]; if (r ? !!was && JSON.stringify(was) === JSON.stringify(r) : !was) return old; const next = { ...old }; if (r) next[name] = r; else delete next[name]; return next; }), []);
   const phone = useIsMobile();
+  const ipad = useIpadMode().on, upright = useBelow(IPAD_PORTRAIT_MAX);
+  // One chart at a time behind the Focused / EllyD / Potter bar: on phones, and on an upright iPad in its layout.
+  const single = phone || (ipad && upright);
   // The mouse icon by the bulb: one switch for the page, marking the mouse's spot on a ticker's other charts.
   const [crossOn, setCrossOn] = useState(false);
   const flipCross = useCallback(() => setCrossOn((on) => !on), []);
@@ -250,7 +257,7 @@ function TrioPage() {
   const onFeed = useCallback((symbol: string, t: number, at: number) => setStamps((old) => (old[symbol]?.t === t && old[symbol]?.at === at ? old : { ...old, [symbol]: { t, at } })), []);
   // The last open chart cannot be closed.
   const flip = useCallback((panel: Panel) => setOpen((now) => (now.includes(panel) ? (now.length > 1 ? now.filter((p) => p !== panel) : now) : ALL_OPEN.filter((p) => p === panel || now.includes(p)))), []);
-  const visible = phone ? [tab] : open;
+  const visible = single ? [tab] : open;
   const changeSizes = (next: Sizes) => {
     setSizes(next);
     setCardSizes({});
@@ -285,7 +292,7 @@ function TrioPage() {
           <LiveStatus at={have.length ? Math.max(...have.map((x) => x.at)) : 0} />
           <p data-testid="data-date" className="min-w-0 flex-1 basis-full text-[12px] font-semibold text-muted-foreground sm:basis-0 sm:text-[12.5px]">{date ? date.text.replace(/ · all 1 tickers verified on that date/, "") : "Loading prices…"}</p>
         </div>
-        <PageMenu><ThemeBulb dark={dark} onToggle={toggleTheme} /></PageMenu>
+        <PageMenu><IpadToggle /><ThemeBulb dark={dark} onToggle={toggleTheme} /></PageMenu>
       </header>
       <BriefNotice text={notice} />
 
@@ -342,11 +349,11 @@ function TrioPage() {
         </Collapsible>
 
         {/* Phones: one chart at a time, switched here; the bar stays in reach while scrolling. */}
-        <div role="tablist" aria-label="Chart" className="sticky top-0 z-10 -mx-4 grid grid-cols-3 gap-1 border-b border-edge bg-background px-4 py-1.5 md:hidden">
+        <div role="tablist" aria-label="Chart" className={`sticky top-0 z-10 -mx-4 grid grid-cols-3 gap-1 border-b border-edge bg-background px-4 py-1.5 ${single && !phone ? "" : "md:hidden"}`}>
           {PANELS.map(({ panel, name }) => <button key={panel} type="button" role="tab" aria-selected={tab === panel} onClick={() => setTab(panel)} className={`rounded-full py-2 text-[14px] font-bold ${tab === panel ? "bg-brand text-on-brand" : "bg-muted text-muted-foreground"}`}>{name}</button>)}
         </div>
 
-        {shown.map((s) => <TickerRow timeFavorites={timeFavorites} onFavorite={onFavorite} favoritesReady={favoritesReady} key={s} symbol={s} dark={dark} sizes={combinedCardSizes(sizes, individual, cardSizes[s])} individual={individual} onIndividual={flipIndividual} capped={capped} onCap={flipCap} visible={visible} height={phone ? PHONE_H : CHART_H[visible.length] ?? 520} onClose={phone || visible.length < 2 ? undefined : flip} zonesOn={!zonesOn.includes(s)} onZones={flipZones} mirror={mirror.includes(s)} onMirror={flipMirror} bg={invert ? INVERT_BG : chartBg} mirrorBg={invert ? chartBg : INVERT_BG} onBg={changeBackground} crossOn={crossOn} onCross={flipCross} invert={invert} onInvert={flipInvert} tool={tool} onTool={setTool} drawColor={drawColor} onDrawColor={setDrawColor} drawings={draws[s] ?? NO_DRAWINGS} onDraws={editDraws} pickedDraw={pickedDraw} onPickDraw={setPickedDraw} onRead={onRead} onSize={(panel, m) => { if (individual) setCardSizes((now) => ({ ...now, [s]: { ...(now[s] ?? sizes), [panel]: m } })); else setSize(panel, m); }} onNotice={setNotice} onFeed={onFeed} />)}
+        {shown.map((s) => <TickerRow timeFavorites={timeFavorites} onFavorite={onFavorite} favoritesReady={favoritesReady} key={s} symbol={s} dark={dark} sizes={combinedCardSizes(sizes, individual, cardSizes[s])} individual={individual} onIndividual={flipIndividual} capped={capped} onCap={flipCap} visible={visible} height={phone ? PHONE_H : ipad ? (single ? IPAD_SINGLE_H : IPAD_H) : CHART_H[visible.length] ?? 520} onClose={single || visible.length < 2 ? undefined : flip} zonesOn={!zonesOn.includes(s)} onZones={flipZones} mirror={mirror.includes(s)} onMirror={flipMirror} bg={invert ? INVERT_BG : chartBg} mirrorBg={invert ? chartBg : INVERT_BG} onBg={changeBackground} crossOn={crossOn} onCross={flipCross} invert={invert} onInvert={flipInvert} tool={tool} onTool={setTool} drawColor={drawColor} onDrawColor={setDrawColor} drawings={draws[s] ?? NO_DRAWINGS} onDraws={editDraws} pickedDraw={pickedDraw} onPickDraw={setPickedDraw} onRead={onRead} onSize={(panel, m) => { if (individual) setCardSizes((now) => ({ ...now, [s]: { ...(now[s] ?? sizes), [panel]: m } })); else setSize(panel, m); }} onNotice={setNotice} onFeed={onFeed} />)}
       </main>
       <BackToTop />
     </div>
@@ -467,6 +474,7 @@ function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, si
         </button></IconHint>
         </div>
       </div>
+      {ipad && focused?.price != null && <IpadCall setup={ringSetup(elly?.a ?? null, sig ?? null)} />}
       {(mirror ? [false, true] : [false]).map((under) => {
         // The mirrored set is the top set the other way up: inverted when the page is upright, upright when it is inverted.
         const bg = under ? mirrorBg : topBg, flipped = under ? { on: !invert, onToggle: () => onMirror(symbol) } : { on: invert, onToggle: onInvert }, tag = under ? " mirror" : "";
@@ -507,6 +515,26 @@ function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, si
         );
       })}
     </section>
+  );
+}
+
+/** iPad layout: the ticker's one existing plan (the same one behind the setup rings) as a clear call, with its
+ * own entry, stop and target. Display only; no plan means it says so and asks to wait. */
+function IpadCall({ setup }: { setup: RingSetup | null }) {
+  const { instruction } = setupRingRead(setup);
+  if (!setup) return <p role="status" data-testid="ipad-call" className="rounded-lg border-2 border-edge bg-card px-4 py-3 text-[18px] font-bold shadow-box">No setup — wait<span className="ml-2 text-[13px] font-semibold text-muted-foreground">Nothing qualifies on EllyD or Potter right now.</span></p>;
+  const long = setup.direction === "Calls";
+  const cells = [["Entry", setup.entry], ["Stop", setup.stop], ["Target", setup.target], ["Now", setup.price]] as const;
+  return (
+    <div role="status" data-testid="ipad-call" className={`grid items-center gap-x-5 gap-y-2 rounded-lg border-2 border-l-[6px] bg-card px-4 py-3 shadow-box min-[1000px]:grid-cols-[minmax(0,1fr)_auto] ${long ? "border-long" : "border-short"}`}>
+      <div className="min-w-0">
+        <p className="flex flex-wrap items-center gap-2 text-[19px] font-bold leading-tight"><SideTag long={long} word={setup.direction} />{instruction}</p>
+        <p className="mt-0.5 truncate text-[12.5px] font-semibold text-muted-foreground">{setup.source}</p>
+      </div>
+      <dl className="grid grid-cols-4 gap-2">
+        {cells.map(([label, value]) => <div key={label} className="rounded-md border border-divider bg-background px-3 py-1.5"><dt className="text-[11.5px] font-bold uppercase tracking-wide text-muted-foreground">{label}</dt><dd className={`text-[19px] font-bold tabular-nums ${label === "Now" ? "" : long ? "text-long" : "text-short"}`}>{money(value)}</dd></div>)}
+      </dl>
+    </div>
   );
 }
 

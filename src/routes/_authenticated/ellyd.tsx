@@ -5,7 +5,8 @@ import { usePinch } from "@/hooks/use-pinch";
 import { type ChartView, clampStretch, clampView, followView, isDefaultView, panView, stretchRange, zoomView, MIN_VIEW_BARS, maxViewSpan } from "@/lib/chart-view";
 import { computePriceTicks } from "@/lib/chart-math";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Star } from "lucide-react";
-import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, SideTag, useCrispBox, PageMenu } from "@/components/PageChrome";
+import { useIpadMode } from "@/lib/ipad-mode";
+import { BackToTop, BriefNotice, IpadToggle, PageSelect, ThemeBulb, usePageTheme, SideTag, useCrispBox, PageMenu } from "@/components/PageChrome";
 import { BreakBars, LevelPill, type BreakLevels } from "@/components/BreakBars";
 import { ChartBackgroundPicker } from "@/components/ChartBackgroundPicker";
 import { ChartInvertButton } from "@/components/ChartInvertButton";
@@ -827,6 +828,7 @@ function EllyPage() {
           </label>
           <button type="button" aria-pressed={sound} onClick={() => { setSound(!sound); store(SOUND_KEY, sound ? "off" : "on"); }} className={top}>Sound {sound ? "on" : "off"}</button>
           {!canNotify && <button type="button" onClick={() => void askNotify()} className={`hidden sm:block ${top}`}>Notify me</button>}
+          <IpadToggle />
           <ThemeBulb dark={dark} onToggle={toggleTheme} />
           <button type="button" onClick={() => { void refresh(watchlist, false); void fullScan(); }} disabled={busy} className={`disabled:opacity-50 sm:px-4 ${top}`}>Refresh</button>
         </PageMenu>
@@ -1173,6 +1175,8 @@ function LiveClock({ at, live }: { at: number; live: boolean }) {
 
 function Detail({ a, early, box, levelSet, dark, bg, onBg, onRemove, frames = true, tools = null }: { a: Analysis; early?: Analysis | undefined; box: string; levelSet: LevelSet; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void; onRemove?: () => void; frames?: boolean; tools?: ReactNode }) {
   const [detailsFolded, setDetailsFolded] = useState(true);
+  // iPad layout: the call and its prices stay open above the chart; only the gate checks fold.
+  const ipad = useIpadMode().on;
   // The early read speaks only while the core rules call no trade, so the panel never contradicts the lanes.
   const er = early && a.state === "CHOP" ? earlyRead(a, early) : null;
   const pre = preSide(a), side0 = a.dir ?? er?.dir ?? pre;
@@ -1197,23 +1201,8 @@ function Detail({ a, early, box, levelSet, dark, bg, onBg, onRemove, frames = tr
     : a.state === "WATCH" || pre || er ? outline
     : "bg-muted text-foreground";
   const tile = "rounded-lg border border-divider bg-background px-3 py-2";
-  return (
-    <section aria-label={`${a.symbol} detail`} className={`flex min-w-0 flex-col gap-4 p-3 sm:p-5 ${box} border-l-[5px] ${side0 ? (calls ? "border-l-long" : "border-l-short") : "border-l-edge"}`}>
-      <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 pl-1">
-        <h2 className="flex items-center gap-2 text-2xl font-bold"><TickerIcon symbol={a.symbol} />{a.symbol}</h2>
-        <span className="text-2xl font-bold tabular-nums">{money(a.price)}</span>
-        {side0 && <SideTag long={calls} word={calls ? "Calls" : "Puts"} />}
-        {tools}
-        {onRemove && <button type="button" onClick={onRemove} className={`${tools ? "" : "ml-auto"} rounded-full border border-pill bg-card px-3 py-1 text-[12.5px] font-semibold text-muted-foreground shadow-box`}>Remove from board</button>}
-      </div>
-
-      <div className="flex items-center justify-between gap-3 border-y border-divider py-2">
-        <p className="min-w-0 truncate text-sm font-semibold" title={head}>{head}</p>
-        <IconHint word={detailsFolded ? "Expand trade details" : "Fold trade details"}><Button variant="ghost" size="icon" className="shrink-0 text-brand" aria-label={detailsFolded ? "Expand trade details" : "Fold trade details"} aria-expanded={!detailsFolded} aria-controls={`trade-details-${a.symbol}`} onClick={() => setDetailsFolded((value) => !value)}>{detailsFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button></IconHint>
-      </div>
-      <div id={`trade-details-${a.symbol}`} hidden={detailsFolded}>
-      <div className="grid gap-4">
-      <div role="status" className={`rounded-lg px-4 py-3 shadow-box ${banner}`}>
+  const call = <>
+      <div role="status" data-testid={ipad ? "ipad-call" : undefined} className={`rounded-lg px-4 py-3 shadow-box ${banner}`}>
         <p className="text-[22px] font-bold leading-tight sm:text-[26px]">{head}</p>
         <p className="text-[14px] font-semibold opacity-90">{live && a.plan ? `${TRIGGER_WORD[a.plan.trigger]} · ${a.reason}` : earlyNote || a.reason}</p>
       </div>
@@ -1240,9 +1229,28 @@ function Detail({ a, early, box, levelSet, dark, bg, onBg, onRemove, frames = tr
           <p className="text-[13px] text-muted-foreground sm:col-span-2">Never the break itself, never at the {calls ? "high" : "low"} of day, never floating away from the 8 EMA.</p>
         </div>
       )}
+  </>;
+  const checks = gateChecks(a, levelSet);
+  return (
+    <section aria-label={`${a.symbol} detail`} className={`flex min-w-0 flex-col gap-4 p-3 sm:p-5 ${box} border-l-[5px] ${side0 ? (calls ? "border-l-long" : "border-l-short") : "border-l-edge"}`}>
+      <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 pl-1">
+        <h2 className="flex items-center gap-2 text-2xl font-bold"><TickerIcon symbol={a.symbol} />{a.symbol}</h2>
+        <span className="text-2xl font-bold tabular-nums">{money(a.price)}</span>
+        {side0 && <SideTag long={calls} word={calls ? "Calls" : "Puts"} />}
+        {tools}
+        {onRemove && <button type="button" onClick={onRemove} className={`${tools ? "" : "ml-auto"} rounded-full border border-pill bg-card px-3 py-1 text-[12.5px] font-semibold text-muted-foreground shadow-box`}>Remove from board</button>}
+      </div>
 
+      {ipad && <div className="grid gap-3">{call}</div>}
+      <div className="flex items-center justify-between gap-3 border-y border-divider py-2">
+        <p className="min-w-0 truncate text-sm font-semibold" title={ipad ? undefined : head}>{ipad ? `The gate · ${checks.filter((c) => c.ok).length} of ${checks.length} passed` : head}</p>
+        <IconHint word={detailsFolded ? "Expand trade details" : "Fold trade details"}><Button variant="ghost" size="icon" className="shrink-0 text-brand" aria-label={detailsFolded ? "Expand trade details" : "Fold trade details"} aria-expanded={!detailsFolded} aria-controls={`trade-details-${a.symbol}`} onClick={() => setDetailsFolded((value) => !value)}>{detailsFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button></IconHint>
+      </div>
+      <div id={`trade-details-${a.symbol}`} hidden={detailsFolded}>
+      <div className="grid gap-4">
+      {!ipad && call}
       <ul aria-label="The gate" className="grid gap-2 sm:grid-cols-3">
-        {gateChecks(a, levelSet).map((c) => (
+        {checks.map((c) => (
           <li key={c.label} className={`flex gap-2.5 ${tile}`}>
             <span aria-hidden="true" className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full text-[12px] font-bold text-background ${c.ok == null ? "bg-muted-foreground" : c.ok ? "bg-long" : "bg-short"}`}>{c.ok == null ? "–" : c.ok ? "✓" : "✕"}</span>
             <span className="min-w-0"><span className="block text-[13.5px] font-bold">{c.label}<span className="sr-only">: {c.ok == null ? "not yet known" : c.ok ? "passed" : "failed"}</span></span><span className="block text-[12.5px] text-muted-foreground">{c.note}</span></span>
@@ -1672,7 +1680,9 @@ function LevelsChart({ a, extra, dark, bg: pickedBg, onBg }: { a: Analysis; extr
     window.addEventListener("resize", fit);
     return () => { ro.disconnect(); window.removeEventListener("resize", fit); };
   }, []);
-  const H = W < 640 ? 520 : 720, padR = 48, padY = 16, padL = W < 640 ? 10 : 16;
+  // iPad layout: a little shorter, so the call above and the whole chart share one screen.
+  const ipad = useIpadMode().on;
+  const H = W < 640 ? 520 : ipad ? 600 : 720, padR = 48, padY = 16, padL = W < 640 ? 10 : 16;
   const bars = a.candles;
   // The chart starts locked on the whole day; unlocking allows zoom and pan inside today's candles only.
   const [zoomOn, setZoomOn] = useState(false);

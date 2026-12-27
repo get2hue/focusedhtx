@@ -2,7 +2,8 @@
 // light/dark bulb and the back-to-top arrow.
 import { IconHint } from "@/components/trio/IconHint";
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowUp, ChevronDown, ChevronUp, Lightbulb, LightbulbOff, Menu } from "lucide-react";
+import { useIpadMode } from "@/lib/ipad-mode";
+import { ArrowUp, ChevronDown, ChevronUp, Lightbulb, LightbulbOff, Menu, Tablet } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 
 /** The Focused dashboard's saved settings; its `theme` is shared so every page switches together. */
@@ -93,6 +94,17 @@ export function ThemeBulb({ dark, onToggle }: { dark: boolean; onToggle: () => v
     <button type="button" onClick={onToggle} aria-label={label} title={label} className="grid size-8 place-items-center rounded-full border border-pill bg-card shadow-box">
       {dark ? <LightbulbOff className="size-4" aria-hidden /> : <Lightbulb className="size-4 fill-ready/40" aria-hidden />}
     </button>
+  );
+}
+
+/** The iPad layout switch: exists on an iPad only. */
+export function IpadToggle() {
+  const { device, on, toggle } = useIpadMode();
+  if (!device) return null;
+  return (
+    <IconHint word={on ? "iPad layout on" : "iPad layout"}><button type="button" onClick={toggle} aria-pressed={on} aria-label="iPad layout" className={`grid size-10 place-items-center rounded-full border shadow-box ${on ? "border-brand bg-brand text-on-brand" : "border-pill bg-card"}`}>
+      <Tablet className="size-[18px]" aria-hidden />
+    </button></IconHint>
   );
 }
 

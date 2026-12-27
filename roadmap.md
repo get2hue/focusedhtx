@@ -474,3 +474,7 @@
 - [x] EllyD: when the watchlist card is folded, move its ticker search box to the card the arrow points at
 - [x] Focused settings: every "Alert me when" and "How to alert" box off by default
 - [x] Focused: remove the zones button from the navbar; keep it on the cards only
+
+## Current iPad mode
+- [ ] iPad switch in the navbar, shown only on an iPad (user's answer), on Focused, EllyD and Combined; remembered across the three pages.
+- [ ] iPad Pro 11 layout when on: bigger, cleaner charts and a clear call to action per ticker on each of the three pages; verify at 834x1194 and 1194x834.

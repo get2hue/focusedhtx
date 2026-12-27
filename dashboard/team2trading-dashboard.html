@@ -941,6 +941,42 @@
     .t2-legend { line-height: 1.6; overflow-wrap: anywhere; }
     .t2-controls .zoom-btn { min-height: 32px; }
   }
+  /* iPad layout (body.ipad-mode, the navbar switch on an iPad): two big cards across in landscape, one in
+     portrait, tall charts, finger-sized controls and the whole trade call always open on the card. */
+  #ipadBtn[hidden] { display: none; }
+  #ipadBtn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  body.ipad-mode.view-grid:not(.view-mini):not(.view-focus) .charts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.ipad-mode.view-grid.view-focus:not(.view-mini) .charts-grid { grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); }
+  @media (max-width: 1000px) { body.ipad-mode.view-grid:not(.view-mini):not(.view-focus) .charts-grid { grid-template-columns: minmax(0, 1fr); } }
+  body.ipad-mode:not(.view-mini) .ticker-panel:not(.tf-2m) .chart-box { height: 470px; }
+  @media (max-width: 1000px) { body.ipad-mode:not(.view-mini) .ticker-panel:not(.tf-2m) .chart-box { height: 580px; } }
+  body.ipad-mode:not(.view-mini) .ticker-panel .p-sym { font-size: 20px; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .p-price { font-size: 24px; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .break-pill { font-size: 13px; padding: 5px 11px; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .decision { display: flex; flex-flow: row wrap; align-items: center; justify-content: flex-start; gap: 6px 18px; height: auto; padding: 12px 14px; overflow: visible; border-width: 2px; border-radius: 10px; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-title { display: block; font-size: 21px; font-weight: 800; line-height: 1.2; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-text { display: block; flex: 1 0 100%; order: 3; font-size: 14px; font-weight: 600; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-text[hidden] { display: none; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-stats { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-stat-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-stat-value { font-size: 20px; font-weight: 800; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-stat-sub { font-size: 12px; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .decision .d-fold-board { display: grid; flex: 1 0 100%; order: 4; gap: 4px; padding-top: 6px; border-top: 1px solid var(--divider); }
+  body.ipad-mode .decision .d-fold { display: none; }
+  body.ipad-mode .df-line { font-size: 13.5px; line-height: 24px; gap: 0 16px; }
+  body.ipad-mode .df-line strong { font-size: 13.5px; }
+  body.ipad-mode .df-more { font-size: 13.5px; line-height: 24px; gap: 0 18px; white-space: normal; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .decision[data-cta="long"] { background: #0b7d68; border-color: #0b7d68; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .decision[data-cta="short"] { background: #c62836; border-color: #c62836; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .decision:is([data-cta="long"], [data-cta="short"]) { --up-strong: #fff; --down-strong: #fff; --text: #fff; --text-soft: rgba(255, 255, 255, 0.88); --text-muted: rgba(255, 255, 255, 0.88); --divider: rgba(255, 255, 255, 0.4); color: #fff; }
+  body.ipad-mode:not(.view-mini) .ticker-panel .decision:is([data-cta="long"], [data-cta="short"]) :is(.d-title, .d-text, .d-stat-label, .d-stat-value, .d-stat-sub, .df-line strong, .df-gate, .df-more, .df-more b, .df-more span) { color: #fff; }
+  body.ipad-mode .chart-foot { gap: 10px; }
+  body.ipad-mode .chart-foot .tf-tabs { flex: 0 1 180px; height: 42px; }
+  body.ipad-mode .chart-foot .tf-tab { display: grid; place-items: center; font-size: 15px; }
+  body.ipad-mode .chart-foot .card-light { width: 42px; height: 42px; padding: 10px; align-self: center; }
+  body.ipad-mode .chart-foot .t2-btn { min-height: 42px; min-width: 48px; font-size: 14px; }
+  body.ipad-mode .setups > summary { min-height: 42px; display: flex; align-items: center; font-size: 14px; }
+  body.ipad-mode .topbar .icon-btn { min-width: 40px; min-height: 40px; }
 </style>
 </head>
 <body>
@@ -985,6 +1021,7 @@
       </div>
     <div class="topbar-btns">
       <span class="hb-slot hb-slot-small" data-heartbeat-slot aria-hidden="true"></span>
+      <button type="button" id="ipadBtn" class="btn icon-btn" aria-pressed="false" aria-label="iPad layout" title="iPad layout: bigger charts and a clear call on every card" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M11 18h2"/></svg></button>
       <button type="button" id="menuBtn" class="btn icon-btn menu-btn" aria-label="Menu" title="Menu" aria-expanded="false" aria-controls="topTools connStatus topActions"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="menu-bars" d="M4 7h16M4 12h16M4 17h16"/><path class="menu-up" d="m6 14 6-6 6 6"/></svg></button>
       <button type="button" id="topFoldBtn" class="btn icon-btn fold-btn" aria-label="Fold the top bar" aria-expanded="true" title="Fold the top bar"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
     </div>
@@ -1448,6 +1485,14 @@
 
   // The invert icon (settings.invert): every chart is drawn upside down, so both price mappings flip together.
   let CHART_INVERT = false;
+  // The iPad layout (navbar switch, shown on an iPad only): larger chart text and a wider price scale.
+  let IPAD_ON = false;
+  /*IPAD_START*/
+  // iPadOS Safari calls itself a Mac, so a touch screen on "MacIntel" counts as an iPad too.
+  function isIpadDevice(ua, platform, touchPoints) {
+    return /iPad/.test(String(ua || "")) || (String(platform || "") === "MacIntel" && Number(touchPoints) > 1);
+  }
+  /*IPAD_END*/
   function priceToY(price, range, plotTop, plotHeight) {
     return plotTop + ((CHART_INVERT ? price - range.min : range.max - price) / range.span) * plotHeight;
   }
@@ -2543,7 +2588,7 @@
   function computeMetrics(candles, viewport, width, height, room = VIEW_ROOM) {
     // Small charts (the four-per-row view) are all candles: no price column, no time row.
     const small = width < 220;
-    const axisWidth = small ? 0 : 48;
+    const axisWidth = small ? 0 : IPAD_ON ? 58 : 48;
     const timeAxisHeight = small ? 0 : 24;
     const plotLeft = 0;
     const plotTop = 0;
@@ -2940,7 +2985,7 @@
     ctx.fillStyle = CHART_COLORS.axisText;
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
-    ctx.font = "500 9px ui-monospace, monospace";
+    ctx.font = `500 ${IPAD_ON ? 11.5 : 9}px ui-monospace, monospace`;
     for (const price of computePriceTicks(range, Math.max(2, Math.floor(plotHeight / 65)))) {
       const y = priceToY(price, range, plotTop, plotHeight);
       if (placed.every((tag) => Math.abs(tag.y - y) > 20)) ctx.fillText(price.toFixed(2), plotRight + axisWidth - 4, y);
@@ -2948,7 +2993,7 @@
     ctx.restore();
 
     ctx.textBaseline = "middle";
-    ctx.font = "600 10px ui-monospace, monospace";
+    ctx.font = `600 ${IPAD_ON ? 12 : 10}px ui-monospace, monospace`;
     for (const tag of placed) {
       const yT = Math.round(tag.y - 8.5);
       ctx.textAlign = "left";
@@ -2978,7 +3023,7 @@
         ctx.strokeStyle = CHART_COLORS.pillBorder;
         ctx.stroke();
         ctx.fillStyle = CHART_COLORS.tagText;
-        ctx.font = "600 9px ui-monospace, monospace";
+        ctx.font = `600 ${IPAD_ON ? 11.5 : 9}px ui-monospace, monospace`;
         ctx.textAlign = "center";
         ctx.fillText(tag.price.toFixed(2), plotRight - 5 + (axisWidth + 1) / 2, tag.y + 0.5);
         ctx.textAlign = "left";
@@ -2991,7 +3036,7 @@
         ctx.fill();
         ctx.fillStyle = CHART_COLORS.tagText;
         ctx.textAlign = "center";
-        ctx.font = "700 9.5px ui-monospace, monospace";
+        ctx.font = `700 ${IPAD_ON ? 11.5 : 9.5}px ui-monospace, monospace`;
         ctx.fillText(tag.label, plotRight + axisWidth / 2, tag.y + 0.5);
         ctx.textAlign = "left";
       }
@@ -3011,7 +3056,7 @@
     ctx.fillStyle = CHART_COLORS.axisRule;
     ctx.fillRect(plotLeft, Math.round(plotBottom), plotWidth + axisWidth, 1);
 
-    ctx.font = "500 10px ui-monospace, monospace";
+    ctx.font = `500 ${IPAD_ON ? 12 : 10}px ui-monospace, monospace`;
     ctx.fillStyle = CHART_COLORS.axisText;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -3083,6 +3128,7 @@
     invert: false,
     groupFolded: true,
     mini: false,
+    ipad: false,
     topFolded: false,
     toolsFolded: false,
     // Phones (640px and narrower) keep their own choice: the sort and filter section starts folded there.
@@ -3938,6 +3984,26 @@
     showToolsFold();
     toolsFoldBtn.addEventListener("click", () => { const key = toolsFoldKey(); settings[key] = !settings[key]; saveJsonStorage(STORAGE_KEYS.settings, settings); showToolsFold(); });
     phoneWidth.addEventListener("change", showToolsFold);
+    // iPad layout: the switch exists on an iPad only, and the layout applies only there.
+    const ipadBtn = document.getElementById("ipadBtn");
+    const ipadDevice = isIpadDevice(navigator.userAgent, navigator.platform, navigator.maxTouchPoints);
+    const applyIpad = () => {
+      IPAD_ON = ipadDevice && Boolean(settings.ipad);
+      document.body.classList.toggle("ipad-mode", IPAD_ON);
+      ipadBtn.setAttribute("aria-pressed", String(IPAD_ON));
+      ipadBtn.title = IPAD_ON ? "iPad layout is on: tap for the standard layout" : "iPad layout: bigger charts and a clear call on every card";
+    };
+    ipadBtn.hidden = !ipadDevice;
+    applyIpad();
+    ipadBtn.addEventListener("click", () => {
+      settings.ipad = !settings.ipad;
+      saveJsonStorage(STORAGE_KEYS.settings, settings);
+      applyIpad();
+      allShown = ALL_PAGE; allPageIdx = 0;
+      layoutAll();
+      for (const sym of Object.keys(state.tickers)) { try { if (state.tickers[sym].dom) redrawPanel(sym); } catch { /* the next update redraws it */ } }
+      requestAnimationFrame(redrawShownCharts);
+    });
     const miniBtn = document.getElementById("miniBtn");
     miniBtn.setAttribute("aria-pressed", String(Boolean(settings.mini)));
     miniBtn.addEventListener("click", () => {
@@ -4798,12 +4864,14 @@
     // Bullish reads green and bearish red; in chop the box keeps the colour of the last entry, as before.
     d.decision.className = `decision ${read.tone === "wait" ? dec.tone : read.tone}`;
     d.decision.removeAttribute("data-pending");
+    // The iPad layout paints a trade that is on right now as a solid call to action.
+    d.decision.setAttribute("data-cta", dec.kind === "live" ? dec.tone : "");
     d.dTitle.textContent = dec.title;
     d.dText.textContent = dec.text;
     d.dText.hidden = !dec.text;
     const sideText = (side, long) => (side ? `<span class="${long ? "long" : "short"}">${side.level ? `${long ? "Long over" : "Short under"} ${side.code}` : side.code} <b>${fmtPrice(side.price)}</b>${side.pct === null ? "" : ` · ${side.pct.toFixed(2)}%`}</span>` : "");
     const more = [sideText(read.up, true), sideText(read.down, false), read.rangePct === null ? "" : `<span>Day range ${Math.round(read.rangePct)}%</span>`].filter(Boolean).join("");
-    const boardHtml = `<div class="df-line"><strong class="${read.cls}">${read.state}</strong>${read.gates.map((g) => `<span class="df-gate ${g.tone}">${g.text}</span>`).join("")}</div>${settings.tradeFolded ? "" : `<div class="df-more">${more}</div>`}`;
+    const boardHtml = `<div class="df-line"><strong class="${read.cls}">${read.state}</strong>${read.gates.map((g) => `<span class="df-gate ${g.tone}">${g.text}</span>`).join("")}</div>${settings.tradeFolded && !IPAD_ON ? "" : `<div class="df-more">${more}</div>`}`;
     if (d.dFoldBoard.innerHTML !== boardHtml) d.dFoldBoard.innerHTML = boardHtml;
     const statsHtml = dec.stats.map((s) => `
       <div class="d-stat ${s.tone || ""}">
