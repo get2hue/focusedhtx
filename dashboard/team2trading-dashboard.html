@@ -854,11 +854,11 @@
     .topbar-tools .refresh-combo .btn { padding: 6px 9px; }
     .topbar-tools .rate-select { padding: 6px 26px 6px 9px; }
   }
-  /* Small charts: title and chart only, six a row. */
+  /* Small charts: title and chart only, four a row. */
   .mini-btn { display: inline-grid; place-items: center; border: 1px solid var(--pill-border); border-radius: 999px; padding: 7px 11px; color: var(--text-muted); background: var(--surface); box-shadow: var(--shadow); }
   .mini-btn:hover { background: var(--surface-2); }
   .mini-btn[aria-pressed="true"], .mini-btn[aria-pressed="true"]:hover { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-  .view-grid.view-mini .charts-grid, .view-grid.view-mini.view-focus .charts-grid { --cg: 10px; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+  .view-grid.view-mini .charts-grid, .view-grid.view-mini.view-focus .charts-grid { --cg: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
   @media (max-width: 899px) { .view-grid.view-mini .charts-grid, .view-grid.view-mini.view-focus .charts-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   @media (max-width: 599px) { .view-grid.view-mini .charts-grid, .view-grid.view-mini.view-focus .charts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .view-grid.view-mini .ticker-panel { grid-row: span 2; row-gap: 5px; padding: 8px; }
@@ -2541,7 +2541,7 @@
   // T2 charts spend less of the box on empty room, so each candle is drawn wider and longer.
   const T2_ROOM = { right: 0.015, price: 0.03 };
   function computeMetrics(candles, viewport, width, height, room = VIEW_ROOM) {
-    // Small charts (the six-per-row view) are all candles: no price column, no time row.
+    // Small charts (the four-per-row view) are all candles: no price column, no time row.
     const small = width < 220;
     const axisWidth = small ? 0 : 48;
     const timeAxisHeight = small ? 0 : 24;
@@ -3900,7 +3900,7 @@
           <button type="button" class="chip-btn" data-filter="long" aria-pressed="false">Long breaks</button>
           <button type="button" class="chip-btn" data-filter="short" aria-pressed="false">Short breaks</button>
           <button type="button" class="chip-btn" data-filter="gap" aria-pressed="false">PM gappers</button>
-          <button type="button" class="mini-btn" id="miniBtn" aria-pressed="false" aria-label="Small charts, six per row" title="Small charts, six per row"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></button>
+          <button type="button" class="mini-btn" id="miniBtn" aria-pressed="false" aria-label="Small charts, four per row" title="Small charts, four per row"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></button>
           <button type="button" class="chip-btn" id="sectorClear" hidden>All sectors</button>
           <input type="search" id="allSearch" class="all-search" placeholder="Find a ticker" aria-label="Find a ticker in this list" autocomplete="off" />
         </div>
@@ -3924,7 +3924,7 @@
       layoutAll();
     });
     document.getElementById("sectorClear").addEventListener("click", () => selectGroupSector(""));
-    // Small charts: title and chart only, six a row, on every tab.
+    // Small charts: title and chart only, four a row, on every tab.
     const toolsFoldBtn = document.getElementById("toolsFoldBtn");
     const phoneWidth = window.matchMedia("(max-width: 640px)");
     const toolsFoldKey = () => (phoneWidth.matches ? "toolsFoldedPhone" : "toolsFolded");
@@ -4910,7 +4910,7 @@
   let allShown = ALL_PAGE;
   // Minimum page sizes; round up to complete the current grid's rows.
   const ALL_PER_PAGE = 10;
-  // The small-charts view fits four rows of six on a page.
+  // The small-charts view fits six rows of four on a desktop page.
   const MINI_PER_PAGE = 24;
   const ETF_PER_PAGE = 5;
   /*CARD_PAGE_START*/
