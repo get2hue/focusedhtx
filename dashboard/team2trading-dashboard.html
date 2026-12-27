@@ -781,7 +781,6 @@
   /* Top bar: desktop fold arrow; phone and tablet controls sit behind a closed menu. */
   .topbar-btns { display: flex; align-items: center; gap: 6px; }
   .topbar-btns .btn { border: 1px solid var(--pill-border); }
-  #allZonesBtn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
   .menu-btn { display: none; }
   .menu-btn .menu-up { display: none; }
   .menu-btn[aria-expanded="true"] .menu-bars { display: none; }
@@ -986,7 +985,6 @@
       </div>
     <div class="topbar-btns">
       <span class="hb-slot hb-slot-small" data-heartbeat-slot aria-hidden="true"></span>
-      <button type="button" id="allZonesBtn" class="btn icon-btn" aria-label="Zones on all Focused charts" aria-pressed="true" title="Hide zones on all Focused charts"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/><rect x="3" y="14" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/></svg></button>
       <button type="button" id="menuBtn" class="btn icon-btn menu-btn" aria-label="Menu" title="Menu" aria-expanded="false" aria-controls="topTools connStatus topActions"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="menu-bars" d="M4 7h16M4 12h16M4 17h16"/><path class="menu-up" d="m6 14 6-6 6 6"/></svg></button>
       <button type="button" id="topFoldBtn" class="btn icon-btn fold-btn" aria-label="Fold the top bar" aria-expanded="true" title="Fold the top bar"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
     </div>
@@ -1052,16 +1050,16 @@
 
       <div id="alertSettingsDrawer">
         <div class="set-title">Alert me when</div>
-        <label class="check-pill"><input type="checkbox" id="optEvBreak" checked /> A 15m candle breaks a level</label>
-        <label class="check-pill"><input type="checkbox" id="optEvEntry" checked /> A pullback entry fires</label>
-        <label class="check-pill" hidden><input type="checkbox" id="optEvAdd" checked /> A 48 EMA add fires</label>
-        <label class="check-pill"><input type="checkbox" id="optEvRisk" checked /> A trade fails (2m close through the 13 EMA)</label>
+        <label class="check-pill"><input type="checkbox" id="optEvBreak" /> A 15m candle breaks a level</label>
+        <label class="check-pill"><input type="checkbox" id="optEvEntry" /> A pullback entry fires</label>
+        <label class="check-pill" hidden><input type="checkbox" id="optEvAdd" /> A 48 EMA add fires</label>
+        <label class="check-pill"><input type="checkbox" id="optEvRisk" /> A trade fails (2m close through the 13 EMA)</label>
       </div>
 
       <div>
         <div class="set-title">How to alert</div>
         <label class="check-pill"><input type="checkbox" id="optSound" /> Play a sound</label>
-        <label class="check-pill"><input type="checkbox" id="optNotif" checked /> Browser notification <span id="notifPermLabel" class="set-hint"></span></label>
+        <label class="check-pill"><input type="checkbox" id="optNotif" /> Browser notification <span id="notifPermLabel" class="set-hint"></span></label>
         <div class="set-row" style="justify-content:flex-start">
           <button type="button" id="reqNotifBtn" class="ctrl-btn">Allow notifications</button>
           <button type="button" id="testSoundBtn" class="ctrl-btn">Test sound</button>
@@ -1300,7 +1298,7 @@
   function passesFilters(k, f) {
     if (f.sector && k.sector !== f.sector) return false;
     if (f.noEtf && k.isEtf) return false;
-    if (f.gap && !(Math.abs(k.pmGap) >= (f.gapMin > 0 ? f.gapMin : 1))) return false;
+    if (f.gap && !(Math.abs(k.pmGap) >= (f.gapMin >= 0 ? f.gapMin : 1))) return false;
     if (f.long || f.short) {
       // With PM gappers on, a gapper that has not broken a level yet counts by its gap: up is long, down is short.
       const dir = k.firstBreakDir || (f.gap ? (k.pmGap > 0 ? "LONG" : "SHORT") : null);
@@ -3063,11 +3061,11 @@
     liveSec: 30,
     fanPct: 0.05,
     sound: false,
-    notif: true,
-    evBreak: true,
-    evEntry: true,
-    evAdd: true,
-    evRisk: true,
+    notif: false,
+    evBreak: false,
+    evEntry: false,
+    evAdd: false,
+    evRisk: false,
     view: "grid",
     focus: "SPY",
     watchlist: [...CORE_SYMBOLS],
@@ -3125,6 +3123,12 @@
   }
   function setAllFocusedZones(on) { return { defaultOn: on, overrides: {} }; }
   /*FOCUSED_ZONE_VISIBILITY_END*/
+  // Alerts start off (the user's choice, Dec 26): choices saved before that are switched off once.
+  if (savedSettings.alertsVersion !== 2) {
+    settings.sound = false; settings.notif = false;
+    settings.evBreak = false; settings.evEntry = false; settings.evAdd = false; settings.evRisk = false;
+    settings.alertsVersion = 2;
+  }
   if (savedSettings.zonesVersion !== 2) {
     settings.zonesDefault = true;
     settings.zonesOn = {};
@@ -5165,14 +5169,15 @@
     };
   }
 
-  const GAP_MIN_BIG = 1, GAP_MIN_SMALL = 0.25;
+  const GAP_MIN_BIG = 1, GAP_MIN_SMALL = 0;
   const SORT_TEXT = { break: "15m breaks first", gap: "biggest gap first", gapUp: "leading longs first", gapDown: "leading shorts first", change: "top gainers first", az: "A to Z" };
 
   // Filters and sorts the open tab's cards and shows the first of them; more are added while scrolling.
   function layoutAll() {
     const base = viewSymbols();
     const keys = new Map(base.map((sym, idx) => [sym, { ...cardKey(sym, idx), sector: SECTOR_OF[sym] }]));
-    // PM gappers: 1% or more on the long lists, less on the short ones, biggest gap first.
+    // PM gappers: 1% or more on the long lists; the short tabs keep every card (premarket candles in
+    // front, biggest gap first), because a quiet premarket emptied them and that read as broken.
     const f = { ...settings.filters, sector: settings.view === "all" ? groupSector : "", gapMin: isBigView() ? GAP_MIN_BIG : GAP_MIN_SMALL };
     const sortMode = settings.sort;
     const filtering = f.sector || f.long || f.short || f.gap;
@@ -5182,6 +5187,13 @@
       .filter((sym) => (!search || sym.includes(search) || state.tickers[sym].name.toUpperCase().includes(search))
         && (!filtering || (keys.get(sym).hasData && passesFilters(keys.get(sym), f))))
       .sort((x, y) => compareCards(sortMode, keys.get(x), keys.get(y)));
+    // A long list with no 1% gapper yet (early premarket) shows its premarket charts instead of nothing.
+    if (f.gap && !allOrder.length && f.gapMin > 0) {
+      const all = { ...f, gapMin: 0 };
+      allOrder = base
+        .filter((sym) => !state.tickers[sym].noSource && keys.get(sym).hasData && (!search || sym.includes(search) || state.tickers[sym].name.toUpperCase().includes(search)) && passesFilters(keys.get(sym), all))
+        .sort((x, y) => compareCards(sortMode, keys.get(x), keys.get(y)));
+    }
     const paged = isBigView();
     const grid = document.getElementById("chartsGrid");
     const columns = getComputedStyle(grid).gridTemplateColumns.split(/\s+/).filter(Boolean).length;
@@ -5984,10 +5996,6 @@
       t.dom.zonesBtn.setAttribute("aria-label", `${on ? "Hide" : "Show"} the zones on the ${sym} chart`);
       t.dom.zonesBtn.title = `${on ? "Hide" : "Show"} the zones on this chart`;
     }
-    const allZones = allFocusedZonesOn(settings.zonesDefault, settings.zonesOn);
-    const allZonesBtn = document.getElementById("allZonesBtn");
-    allZonesBtn.setAttribute("aria-pressed", String(allZones));
-    allZonesBtn.title = `${allZones ? "Hide" : "Show"} zones on all Focused charts`;
     const line = settings.chartType === "line";
     document.getElementById("chartCandleBtn").setAttribute("aria-pressed", String(!line));
     document.getElementById("chartLineBtn").setAttribute("aria-pressed", String(line));
@@ -6192,14 +6200,6 @@
       queueRefit();
     });
 
-    document.getElementById("allZonesBtn").addEventListener("click", () => {
-      const choice = setAllFocusedZones(!allFocusedZonesOn(settings.zonesDefault, settings.zonesOn));
-      settings.zonesDefault = choice.defaultOn;
-      settings.zonesOn = choice.overrides;
-      saveJsonStorage(STORAGE_KEYS.settings, settings);
-      saveZoneChoice();
-      applyAppearance();
-    });
     document.getElementById("themeBtn").addEventListener("click", () => {
       settings.theme = settings.theme === "dark" ? "light" : "dark";
       saveJsonStorage(STORAGE_KEYS.settings, settings);

@@ -120,6 +120,11 @@ describe("sort and filter choices", () => {
     expect(passesFilters({ ...base, sym: "S", idx: 1, pmGap: 0.1 }, { ...none, gap: true, gapMin: 0.25 })).toBe(false);
   });
 
+  it("keeps every card on the short tabs: a zero minimum hides no ticker", () => {
+    expect(passesFilters({ ...base, sym: "S", idx: 0, pmGap: 0.1 }, { ...none, gap: true, gapMin: 0 })).toBe(true);
+    expect(passesFilters({ ...base, sym: "F", idx: 1, pmGap: 0 }, { ...none, gap: true, gapMin: 0 })).toBe(true);
+  });
+
   it("keeps only the chosen break direction", () => {
     const long: Key = { ...base, sym: "L", idx: 0, firstBreakTs: OPEN, firstBreakDir: "LONG" };
     const short: Key = { ...base, sym: "S", idx: 1, firstBreakTs: OPEN, firstBreakDir: "SHORT" };

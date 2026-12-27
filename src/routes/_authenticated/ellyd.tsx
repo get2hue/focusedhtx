@@ -802,6 +802,11 @@ function EllyPage() {
   const top = "rounded-full border border-pill bg-card px-3 py-1.5 text-[13px] font-semibold shadow-box";
   const box = "rounded-lg border-[1.5px] border-edge bg-card shadow-box";
 
+  // The ticker search sits in the watchlist header; with the watchlist folded it moves to the chart card.
+  const searchBox = <form className="shrink-0" onSubmit={(e) => { e.preventDefault(); viewCustomChart(); }}>
+                  <Input value={chartDraft} onChange={(e) => { setChartDraft(e.target.value); setChartError(""); }} maxLength={15} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="+ Ticker" aria-label="Add watchlist ticker" aria-invalid={Boolean(chartError)} className="h-7 w-[5.5rem] rounded-full border-pill bg-background px-3 text-xs shadow-none" />
+                </form>;
+  const cardSearch = watchShut ? <span className="ml-auto grid justify-items-end gap-1">{searchBox}{chartError && <span role="alert" className="text-xs text-short">{chartError}</span>}</span> : null;
   return (
     <div className="min-h-dvh bg-background text-foreground">
       <header className="page-topbar relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 sm:px-6 sm:py-3">
@@ -974,9 +979,7 @@ function EllyPage() {
             <div className="grid gap-2 border-b border-divider p-3">
               <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
                 <h2 className="flex min-w-0 items-baseline gap-2 overflow-hidden text-base font-bold">Watchlist<span data-testid="watch-count" data-ripe={ripe.length} data-shortlist={topList.length} className="min-w-0 truncate text-xs font-semibold tabular-nums text-muted-foreground">{bestView === "ETF" ? `${etfRows.length} ETFs` : everyView ? `${listed.length} setups` : `${ripeWatchlist.length} ripe`}</span></h2>
-                <form className="shrink-0" onSubmit={(e) => { e.preventDefault(); viewCustomChart(); }}>
-                  <Input value={chartDraft} onChange={(e) => { setChartDraft(e.target.value); setChartError(""); }} maxLength={15} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="+ Ticker" aria-label="Add watchlist ticker" aria-invalid={Boolean(chartError)} className="h-7 w-[5.5rem] rounded-full border-pill bg-background px-3 text-xs shadow-none" />
-                </form>
+                {searchBox}
                 <Button variant="ghost" size="icon" aria-label="Fold the watchlist" title="Fold the watchlist so the chart is bigger" aria-expanded onClick={() => { setWatchShut(true); store(SHUT_KEY, "1"); }} className="-mr-1 size-7 shrink-0 text-brand"><ChevronLeft aria-hidden className="hidden size-5 md:block" /><ChevronUp aria-hidden className="size-5 md:hidden" /></Button>
               </div>
               {chartError && <p role="alert" className="text-xs text-short">{chartError}</p>}
@@ -1083,11 +1086,11 @@ function EllyPage() {
             <div aria-label="Mag 7 and AVGO charts" className="grid min-w-0 content-start gap-3 min-[1100px]:grid-cols-2">
               {MAG7_BOARD.map((sym) => {
                 const a = bySymbol.get(sym);
-                return a ? <Detail key={sym} a={a} early={earlyOf(a)} box={box} levelSet={CORE.levelSet} dark={dark} bg={chartBg} onBg={changeChartBg} frames={false} />
+                return a ? <Detail key={sym} a={a} early={earlyOf(a)} box={box} levelSet={CORE.levelSet} dark={dark} bg={chartBg} onBg={changeChartBg} frames={false} tools={sym === MAG7_BOARD[0] ? cardSearch : null} />
                   : <div key={sym} role="status" className={`grid min-h-[20rem] place-items-center p-5 text-[15px] text-muted-foreground ${box}`}>{failed.includes(sym) ? `No prices for ${sym}.` : feeds[sym] ? `No current-session prices for ${sym}.` : `Loading ${sym}'s chart…`}</div>;
               })}
             </div>
-          ) : selected ? <Detail a={selected} early={earlyOf(selected)} box={box} levelSet={CORE.levelSet} dark={dark} bg={chartBg} onBg={changeChartBg} {...(extras.includes(selected.symbol) ? { onRemove: () => { saveExtras(extras.filter((x) => x !== selected.symbol)); setPicked(""); } } : {})} /> : <div role="status" className={`min-h-[40rem] p-5 text-[15px] text-muted-foreground lg:min-h-[62rem] ${box}`}>{picked && failed.includes(picked) ? `No prices for ${picked}. Check the ticker and press Enter to try again.` : pickedLoading ? `Loading ${picked}'s chart…` : picked && feeds[picked] ? `No current-session prices for ${picked}.` : busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</div>}
+          ) : selected ? <Detail a={selected} early={earlyOf(selected)} box={box} levelSet={CORE.levelSet} dark={dark} bg={chartBg} onBg={changeChartBg} tools={cardSearch} {...(extras.includes(selected.symbol) ? { onRemove: () => { saveExtras(extras.filter((x) => x !== selected.symbol)); setPicked(""); } } : {})} /> : <div role="status" className={`min-h-[40rem] p-5 text-[15px] text-muted-foreground lg:min-h-[62rem] ${box}`}>{cardSearch && <span className="mb-3 flex">{cardSearch}</span>}{picked && failed.includes(picked) ? `No prices for ${picked}. Check the ticker and press Enter to try again.` : pickedLoading ? `Loading ${picked}'s chart…` : picked && feeds[picked] ? `No current-session prices for ${picked}.` : busy || !ready ? "Loading prices…" : "No prices came back. Press Refresh to try again."}</div>}
           </div>
         </div>
 
@@ -1168,7 +1171,7 @@ function LiveClock({ at, live }: { at: number; live: boolean }) {
   );
 }
 
-function Detail({ a, early, box, levelSet, dark, bg, onBg, onRemove, frames = true }: { a: Analysis; early?: Analysis | undefined; box: string; levelSet: LevelSet; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void; onRemove?: () => void; frames?: boolean }) {
+function Detail({ a, early, box, levelSet, dark, bg, onBg, onRemove, frames = true, tools = null }: { a: Analysis; early?: Analysis | undefined; box: string; levelSet: LevelSet; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void; onRemove?: () => void; frames?: boolean; tools?: ReactNode }) {
   const [detailsFolded, setDetailsFolded] = useState(true);
   // The early read speaks only while the core rules call no trade, so the panel never contradicts the lanes.
   const er = early && a.state === "CHOP" ? earlyRead(a, early) : null;
@@ -1200,7 +1203,8 @@ function Detail({ a, early, box, levelSet, dark, bg, onBg, onRemove, frames = tr
         <h2 className="flex items-center gap-2 text-2xl font-bold"><TickerIcon symbol={a.symbol} />{a.symbol}</h2>
         <span className="text-2xl font-bold tabular-nums">{money(a.price)}</span>
         {side0 && <SideTag long={calls} word={calls ? "Calls" : "Puts"} />}
-        {onRemove && <button type="button" onClick={onRemove} className="ml-auto rounded-full border border-pill bg-card px-3 py-1 text-[12.5px] font-semibold text-muted-foreground shadow-box">Remove from board</button>}
+        {tools}
+        {onRemove && <button type="button" onClick={onRemove} className={`${tools ? "" : "ml-auto"} rounded-full border border-pill bg-card px-3 py-1 text-[12.5px] font-semibold text-muted-foreground shadow-box`}>Remove from board</button>}
       </div>
 
       <div className="flex items-center justify-between gap-3 border-y border-divider py-2">
