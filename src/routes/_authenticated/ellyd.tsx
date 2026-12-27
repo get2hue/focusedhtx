@@ -1,3 +1,4 @@
+import { IconHint } from "@/components/trio/IconHint";
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, Children, useState, type ReactNode } from "react";
 import { usePinch } from "@/hooks/use-pinch";
@@ -1064,9 +1065,9 @@ function EllyPage() {
                 </Button>;
                   })}</div>}
                   {!shut && (pages > 1 || direction !== "SAVED") && <nav aria-label={`${label} pages`} aria-hidden={pages < 2} className={`flex items-center justify-center gap-3 py-2 ${pages > 1 ? "" : "invisible"}`}>
-                    <Button variant="ghost" size="icon" aria-label={`Previous ${label} page`} disabled={at === 0} onClick={() => turn(at - 1)} className={ARROW}><ChevronLeft className="size-4" /></Button>
+                    <IconHint word="Previous page"><Button variant="ghost" size="icon" aria-label={`Previous ${label} page`} disabled={at === 0} onClick={() => turn(at - 1)} className={ARROW}><ChevronLeft className="size-4" /></Button></IconHint>
                     <span className="text-xs tabular-nums text-muted-foreground">{at + 1} / {pages}</span>
-                    <Button variant="ghost" size="icon" aria-label={`Next ${label} page`} disabled={at === pages - 1} onClick={() => turn(at + 1)} className={ARROW}><ChevronRight className="size-4" /></Button>
+                    <IconHint word="Next page"><Button variant="ghost" size="icon" aria-label={`Next ${label} page`} disabled={at === pages - 1} onClick={() => turn(at + 1)} className={ARROW}><ChevronRight className="size-4" /></Button></IconHint>
                   </nav>}
                 </section>;
               })}
@@ -1100,7 +1101,7 @@ function EllyPage() {
                 : `${moversStage === "GAPS" ? "Premarket gaps 1%+" : moversStage === "LEVELS" ? "Price beyond yesterday's range" : "Confirmed 10m breaks beyond both levels"} · ${moversRows.length} matches · ${clock(scanAt)} ET`}
             </p>
           </div>
-          <Button variant="ghost" size="icon" className="shrink-0 text-brand" aria-label={moversFolded ? "Expand session movers" : "Fold session movers"} aria-expanded={!moversFolded} aria-controls="session-movers-body" onClick={() => setMoversFolded((value) => !value)}>{moversFolded ? <ChevronDown className="size-5" /> : <ChevronUp className="size-5" />}</Button>
+          <IconHint word={moversFolded ? "Expand session movers" : "Fold session movers"}><Button variant="ghost" size="icon" className="shrink-0 text-brand" aria-label={moversFolded ? "Expand session movers" : "Fold session movers"} aria-expanded={!moversFolded} aria-controls="session-movers-body" onClick={() => setMoversFolded((value) => !value)}>{moversFolded ? <ChevronDown className="size-5" /> : <ChevronUp className="size-5" />}</Button></IconHint>
           </div>
           <div className="flex flex-wrap items-center gap-2 border-t border-divider px-4 py-3 sm:px-5" role="group" aria-label="Movers filters">
             {([['GAPS', 'Gaps'], ['LEVELS', 'Levels'], ['BREAKS', 'Breaks']] as const).map(([value, label]) => <Button key={value} size="sm" variant="ghost" aria-pressed={moversStage === value} onClick={() => chooseMovers({ stage: value })} className={moversStage === value ? "bg-brand text-on-brand hover:bg-brand/90 hover:text-on-brand" : ""}>{label}</Button>)}
@@ -1204,7 +1205,7 @@ function Detail({ a, early, box, levelSet, dark, bg, onBg, onRemove, frames = tr
 
       <div className="flex items-center justify-between gap-3 border-y border-divider py-2">
         <p className="min-w-0 truncate text-sm font-semibold" title={head}>{head}</p>
-        <Button variant="ghost" size="icon" className="shrink-0 text-brand" aria-label={detailsFolded ? "Expand trade details" : "Fold trade details"} aria-expanded={!detailsFolded} aria-controls={`trade-details-${a.symbol}`} onClick={() => setDetailsFolded((value) => !value)}>{detailsFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button>
+        <IconHint word={detailsFolded ? "Expand trade details" : "Fold trade details"}><Button variant="ghost" size="icon" className="shrink-0 text-brand" aria-label={detailsFolded ? "Expand trade details" : "Fold trade details"} aria-expanded={!detailsFolded} aria-controls={`trade-details-${a.symbol}`} onClick={() => setDetailsFolded((value) => !value)}>{detailsFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button></IconHint>
       </div>
       <div id={`trade-details-${a.symbol}`} hidden={detailsFolded}>
       <div className="grid gap-4">
@@ -1343,9 +1344,9 @@ function MoverList({ title, list: filtered, gaps, ranges, picked, onOpen, stage,
       </ol>
       {pages > 1 && (
         <div className="flex items-center justify-center gap-3 pt-1 text-[13px] font-semibold">
-          <Button variant="ghost" size="icon" aria-label={`Previous ${title} movers`} className={ARROW} disabled={at === 0} onClick={() => setPage(at - 1)}><ChevronLeft aria-hidden className="size-5" strokeWidth={3} /></Button>
+          <IconHint word="Previous page"><Button variant="ghost" size="icon" aria-label={`Previous ${title} movers`} className={ARROW} disabled={at === 0} onClick={() => setPage(at - 1)}><ChevronLeft aria-hidden className="size-5" strokeWidth={3} /></Button></IconHint>
           <span className="tabular-nums text-muted-foreground">{at + 1} / {pages}</span>
-          <Button variant="ghost" size="icon" aria-label={`Next ${title} movers`} className={ARROW} disabled={at >= pages - 1} onClick={() => setPage(at + 1)}><ChevronRight aria-hidden className="size-5" strokeWidth={3} /></Button>
+          <IconHint word="Next page"><Button variant="ghost" size="icon" aria-label={`Next ${title} movers`} className={ARROW} disabled={at >= pages - 1} onClick={() => setPage(at + 1)}><ChevronRight aria-hidden className="size-5" strokeWidth={3} /></Button></IconHint>
         </div>
       )}
     </div>
@@ -1496,9 +1497,9 @@ function TradeLane({ title, hint, empty, lead = false, rest = false, children }:
         {count === 0 ? <p className="px-1 py-2 text-[12.5px] text-muted-foreground sm:col-span-2 lg:col-span-1">{empty}</p> : items.slice(at * per, (at + 1) * per)}
       </div>
       {<nav aria-label={`${title} pages`} aria-hidden={pages < 2} className={`flex items-center justify-center gap-3 pt-1 ${pages > 1 ? "" : rest ? "hidden" : "invisible max-sm:hidden"}`}>
-        <button type="button" aria-label={`Previous ${title} page`} className={ARROW} disabled={at === 0} onClick={() => setPage(at - 1)}><ChevronLeft aria-hidden className="size-5" strokeWidth={3} /></button>
+        <IconHint word="Previous page"><button type="button" aria-label={`Previous ${title} page`} className={ARROW} disabled={at === 0} onClick={() => setPage(at - 1)}><ChevronLeft aria-hidden className="size-5" strokeWidth={3} /></button></IconHint>
         <span role="status" className="text-xs tabular-nums text-muted-foreground">{at + 1} / {pages}</span>
-        <button type="button" aria-label={`Next ${title} page`} className={ARROW} disabled={at >= pages - 1} onClick={() => setPage(at + 1)}><ChevronRight aria-hidden className="size-5" strokeWidth={3} /></button>
+        <IconHint word="Next page"><button type="button" aria-label={`Next ${title} page`} className={ARROW} disabled={at >= pages - 1} onClick={() => setPage(at + 1)}><ChevronRight aria-hidden className="size-5" strokeWidth={3} /></button></IconHint>
       </nav>}
     </section>
   );

@@ -1,3 +1,4 @@
+import { IconHint } from "@/components/trio/IconHint";
 import { createFileRoute } from "@tanstack/react-router";
 import { TickerIcon } from "@/components/TickerIcon";
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -335,7 +336,7 @@ function PotterPage() {
               {extras.map((sym) => (
                 <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-pill bg-background py-0.5 pl-2.5 pr-1 font-semibold text-foreground">
                   <TickerIcon symbol={sym} />{sym}
-                  <button type="button" aria-label={`Remove ${sym}`} onClick={() => save(extras.filter((x) => x !== sym))} className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-muted">×</button>
+                  <IconHint word={`Remove ${sym}`}><button type="button" aria-label={`Remove ${sym}`} onClick={() => save(extras.filter((x) => x !== sym))} className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-muted">×</button></IconHint>
                 </span>
               ))}
               <form onSubmit={(e) => { e.preventDefault(); add(); }} className="ml-auto flex gap-1.5">

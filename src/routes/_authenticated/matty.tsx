@@ -1,3 +1,4 @@
+import { IconHint } from "@/components/trio/IconHint";
 import { createFileRoute } from "@tanstack/react-router";
 import { TickerIcon } from "@/components/TickerIcon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -381,7 +382,7 @@ function MattyPage() {
               {extras.map((sym) => (
                 <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-pill bg-card py-1 pl-3 pr-1 text-[13px] font-semibold shadow-box">
                   <TickerIcon symbol={sym} />{sym}
-                  <button type="button" aria-label={`Remove ${sym}`} onClick={() => save(extras.filter((x) => x !== sym))} className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-muted">×</button>
+                  <IconHint word={`Remove ${sym}`}><button type="button" aria-label={`Remove ${sym}`} onClick={() => save(extras.filter((x) => x !== sym))} className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-muted">×</button></IconHint>
                 </span>
               ))}
               <form onSubmit={(e) => { e.preventDefault(); add(); }} className="flex gap-2">

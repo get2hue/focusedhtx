@@ -1,3 +1,4 @@
+import { IconHint } from "@/components/trio/IconHint";
 import { createFileRoute } from "@tanstack/react-router";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -56,9 +57,9 @@ function Stepper({ label, value, onStep }: { label: string; value: string; onSte
   const btn = "grid size-9 shrink-0 place-items-center rounded-full bg-muted";
   return (
     <div className="flex items-center justify-between gap-2 rounded-full border border-pill bg-card shadow-box p-1 text-[15px] font-semibold">
-      <button type="button" className={btn} aria-label={`Lower ${label.toLowerCase()}`} onClick={() => onStep(-1)}><Minus className="size-4" aria-hidden /></button>
+      <IconHint word={`Lower ${label.toLowerCase()}`}><button type="button" className={btn} aria-label={`Lower ${label.toLowerCase()}`} onClick={() => onStep(-1)}><Minus className="size-4" aria-hidden /></button></IconHint>
       <span className="min-w-[7.5rem] text-center tabular-nums">{label}: {value}</span>
-      <button type="button" className={btn} aria-label={`Raise ${label.toLowerCase()}`} onClick={() => onStep(1)}><Plus className="size-4" aria-hidden /></button>
+      <IconHint word={`Raise ${label.toLowerCase()}`}><button type="button" className={btn} aria-label={`Raise ${label.toLowerCase()}`} onClick={() => onStep(1)}><Plus className="size-4" aria-hidden /></button></IconHint>
     </div>
   );
 }
@@ -237,7 +238,7 @@ function CalculatorPage() {
                       <td className={`${td} font-bold ${pnlTone(entryPnl(e))}`}>{money(entryPnl(e))}</td>
                       <td className={`${td} font-bold ${pnlTone(entryPnl(e))}`}>{pct(entryPct(e))}</td>
                       <td className="px-2 py-1 text-right">
-                        <button type="button" aria-label={`Delete day ${e.day} entry`} onClick={() => setLog(log.filter((x) => x.id !== e.id))} className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-muted"><Trash2 className="size-4" aria-hidden /></button>
+                        <IconHint word="Delete entry"><button type="button" aria-label={`Delete day ${e.day} entry`} onClick={() => setLog(log.filter((x) => x.id !== e.id))} className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-muted"><Trash2 className="size-4" aria-hidden /></button></IconHint>
                       </td>
                     </tr>
                   ))}

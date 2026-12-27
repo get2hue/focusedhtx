@@ -1,3 +1,4 @@
+import { IconHint } from "@/components/trio/IconHint";
 import { createFileRoute } from "@tanstack/react-router";
 import { TickerIcon } from "@/components/TickerIcon";
 import { useServerFn } from "@tanstack/react-start";
@@ -345,7 +346,7 @@ function SketchPage() {
                 {saved.map((p) => (
                   <li key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-md border border-edge bg-card">
                     <button type="button" onClick={() => load(p.name, p.points)} className="inline-flex min-w-0 items-center gap-2 px-2.5 py-2 text-left text-[13.5px] font-semibold"><Bookmark className="size-3.5 shrink-0" aria-hidden /><span className="truncate">{p.name}</span></button>
-                    <button type="button" aria-label={`Delete ${p.name}`} disabled={deleteMutation.isPending} onClick={() => deleteMutation.mutate(p.id)} className="grid size-9 place-items-center text-muted-foreground disabled:opacity-50"><Trash2 className="size-4" aria-hidden /></button>
+                    <IconHint word="Delete pattern"><button type="button" aria-label={`Delete ${p.name}`} disabled={deleteMutation.isPending} onClick={() => deleteMutation.mutate(p.id)} className="grid size-9 place-items-center text-muted-foreground disabled:opacity-50"><Trash2 className="size-4" aria-hidden /></button></IconHint>
                   </li>
                 ))}
               </ul>
@@ -401,9 +402,9 @@ function SketchPage() {
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
               <Step n="3" title="Matching charts"><span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[13px] font-bold tabular-nums">{matches.length}</span></Step>
               <div role="group" aria-label="Chart type" className="flex shrink-0 gap-1.5">
-                <button type="button" aria-label="Scan stats" onClick={() => setStats(true)} className={`${pill(false)} inline-flex items-center gap-1.5`}><BarChart3 className="size-3.5" aria-hidden /><span className="max-sm:hidden">Stats</span></button>
+                <IconHint word="Scan stats"><button type="button" aria-label="Scan stats" onClick={() => setStats(true)} className={`${pill(false)} inline-flex items-center gap-1.5`}><BarChart3 className="size-3.5" aria-hidden /><span className="max-sm:hidden">Stats</span></button></IconHint>
                 {([["candles", "Candles", CandlestickChart], ["line", "Line", LineIcon]] as const).map(([id, label, Icon]) => (
-                  <button key={id} type="button" aria-pressed={view === id} aria-label={label} onClick={() => setView(id)} className={`${pill(view === id)} inline-flex items-center gap-1.5`}><Icon className="size-3.5" aria-hidden /><span className="max-sm:hidden">{label}</span></button>
+                  <IconHint key={id} word={label}><button type="button" aria-pressed={view === id} aria-label={label} onClick={() => setView(id)} className={`${pill(view === id)} inline-flex items-center gap-1.5`}><Icon className="size-3.5" aria-hidden /><span className="max-sm:hidden">{label}</span></button></IconHint>
                 ))}
               </div>
             </div>
@@ -419,7 +420,7 @@ function SketchPage() {
               {(failed.length > 0 || skipped > 0) && <button type="button" onClick={() => setShowFailures(true)} className="inline-flex items-center gap-1 justify-self-start text-[13px] font-semibold text-muted-foreground underline">{failed.length} charts unavailable · {skipped} with too little history<ChevronRight className="size-3.5" aria-hidden /></button>}
             </div>
           )}
-          {error && <p role="alert" className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border border-short bg-card px-3 py-2 text-[13.5px] font-semibold text-short">{error}<button type="button" aria-label="Dismiss error" onClick={() => setError("")}><X className="size-4" aria-hidden /></button></p>}
+          {error && <p role="alert" className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border border-short bg-card px-3 py-2 text-[13.5px] font-semibold text-short">{error}<IconHint word="Dismiss"><button type="button" aria-label="Dismiss error" onClick={() => setError("")}><X className="size-4" aria-hidden /></button></IconHint></p>}
           {dismissed > 0 && <button type="button" onClick={() => setShowDismissed((v) => !v)} className="justify-self-start text-[13px] font-semibold text-muted-foreground underline">{dismissed} dismissed · {showDismissed ? "hide" : "show"}</button>}
           {!matches.length ? (
             <div className={`${card} grid justify-items-center gap-1 px-4 py-10 text-center`}>
