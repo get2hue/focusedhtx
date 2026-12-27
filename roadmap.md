@@ -467,6 +467,6 @@
 - [x] Speed up forming candles on Focused, EllyD and Combined while limiting Yahoo requests; test cadence and update the prompt.
 
 ## Current Potter balance pass
-- [ ] Correct short-box stock confirmations using real 15-minute candles and expose qualifying 15m/45m stock setups.
-- [ ] Recover valid fresh breaks rejected at the native close; choose cleaner equal-state boxes, preserving playbook gates.
-- [ ] Keep Review aligned and verify scanner downloads, entry regressions and the running Potter page.
+- [x] Correct short-box stock confirmations using real 15-minute candles and expose qualifying 15m/45m stock setups.
+- [x] Recover valid fresh breaks rejected at the native close; choose cleaner equal-state boxes, preserving playbook gates.
+- [x] Keep Review aligned and verify scanner downloads, entry regressions and the running Potter page.

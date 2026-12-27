@@ -89,9 +89,9 @@ export const POTTER_CONFIG = {
   intoSpaceOnly: true,
   /** ...and the big move in front of a setup's box is at least this many ATRs. Dec 17: 3 to 2, with `readyAtr` 0.5 to 1 and `spaceFilledPct` 0.33 to 0.5, because the list was too short; a five-session replay of 301 stocks went from 63 to 146 tickers per scan and 95 to 218 entries a day, Target 1 first 49% to 54%. */
   setupImpulseAtr: 2,
-  /** A 1H candle closing out of a box or through its cost basis is the only entry, on every timeframe's box. */
+  /** Entries need the configured closed confirming candle, never the box timeframe's own provisional signal. */
   hourlyConfirm: true,
-  /** Dec 22 (the user): boxes on these short timeframes are confirmed by the `fineConfirmTf` candle close instead; 2H and up keep the 1H close. A fired entry still stays listed for the same hour. */
+  /** Boxes on these short timeframes require a real `fineConfirmTf` close; missing fine data never substitutes 30m or 1H. 2H and up keep 1H. Fired remains listed for the same hour. */
   fineConfirmTfs: ["15m", "30m", "45m", "1H"] as readonly string[],
   fineConfirmTf: "15m" as const,
   /** ...and it stays Fired while that close is one of this many newest closed 1H candles (the user chose 1: gone at the next hourly close). */

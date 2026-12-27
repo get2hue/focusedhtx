@@ -325,6 +325,13 @@ describe("PotterBox scanner", () => {
     applyHourlyEntries("TEST", [a], [hourlyClose(105), hourlyClose(135)], 135);
     expect(a.signal).toBeNull();
   });
+  it("does not revive an expired native break merely because its provisional signal was rejected", () => {
+    const a = fakeAnalysis("4H");
+    a.box!.phase = "out"; a.box!.brokeDir = 1; a.box!.breakI = 0;
+    a.bars = Array.from({ length: 6 }, (_, i) => hourlyClose(135, i * 100));
+    applyHourlyEntries("TEST", [a], [hourlyClose(105), hourlyClose(112)], 112);
+    expect(a.signal).toBeNull();
+  });
   it("chooses the cleaner equal-state box without hiding an earlier valid Fired candidate", () => {
     const dirty = fakeAnalysis("4H"), clean = fakeAnalysis("4H"), waiting = fakeAnalysis("4H");
     dirty.box!.quality = "DIRTY";

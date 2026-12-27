@@ -763,9 +763,9 @@ function draftSignal(ticker: string, tf: Tf, box: Structure, structures: Structu
 
 const ET_CLOSE = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "2-digit" });
 /**
- * The only entry, on every timeframe's box: a CLOSED 1H candle that crosses out through the top or
- * floor, or through cost basis, within the last `hourlyFreshBars` hourly candles, with the newest 1H
- * close still on that side. A higher-timeframe close never fires on its own; once the window has
+ * A CLOSED configured confirming candle crosses out through a wall (or legacy cost basis), within
+ * the `hourlyFreshBars`-hour freshness window, with the newest confirming close still on that side.
+ * Short boxes require real 15m candles; 2H and up use 1H. A native close never fires on its own; once the window has
  * passed the setup is no longer Fired, and a box price already closed out of has no entry left.
  */
 export function applyHourlyEntries(ticker: string, byTf: TfAnalysis[], hourly: TfBar[], live: number, cfg: PotterConfig = POTTER_CONFIG, fine?: { tf: Tf; bars: TfBar[] }): void {
@@ -950,7 +950,7 @@ export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: num
   const durations = (byTf.find((x) => x.tf === "24H")?.structures ?? []).filter((s) => s.kind === "BOX" && s.phase !== "in").map((s) => s.endI - s.startI + 1);
   const avgDays = durations.length >= 2 ? mean(durations) : null;
   const signals: Signal[] = [];
-  // One entry rule for every box, Monthly through 1H: the fresh 1H close.
+  // Higher boxes confirm on 1H; short boxes use the real fine feed below.
   const h1 = closedOf["1H"] ?? aggregate(hourly, "1H").filter((b) => b.end <= nowSec);
   // Short boxes require real 15-minute-or-smaller input. Missing fine data never substitutes a slower close.
   const gaps = m5.slice(-6).map((b, i, a) => (i ? b.t - a[i - 1]!.t : Infinity)), step = Math.min(...gaps, Infinity);

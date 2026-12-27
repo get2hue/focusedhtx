@@ -46,8 +46,8 @@ const MAX_EXTRA = 40;
 const CARDS_STEP = 12;
 const ROWS_STEP = 8;
 /** The timeframes the user can pick, longest first. */
-const TF_CHOICES: Tf[] = ["M", "W", "3D", "24H", "12H", "8H", "4H", "2H", "1H", "30m"];
-/** What a scan reads: Monthly from the monthly feed, the rest (hidden 8H and 1H included) from the hourly feed. */
+const TF_CHOICES: Tf[] = ["M", "W", "3D", "24H", "12H", "8H", "4H", "2H", "1H", "45m", "30m", "15m"];
+/** Monthly uses exchange months, higher boxes use hourly history, and short boxes use real five-minute bars. */
 const SCAN_TFS: Tf[] = ["M", ...HOURLY_TFS, "45m", "30m", "15m"];
 /** Each timeframe has its own colour wherever fired signals are listed. */
 const TF_TONE: Partial<Record<Tf, string>> = { M: "bg-tf-m", W: "bg-tf-w", "3D": "bg-tf-3d", "8H": "bg-tf-8", "1H": "bg-tf-1", "24H": "bg-tf-24", "12H": "bg-tf-12", "4H": "bg-tf-4", "2H": "bg-tf-2", "30m": "bg-tf-30" };
@@ -406,7 +406,7 @@ function PotterPage() {
         })()}
 
         <p className="max-w-[80ch] text-[13px] text-muted-foreground">
-          Scanner only: it finds and ranks setups and never places a trade. Position size is your decision. Not checked here: earnings dates, FOMC/CPI dates, live option prices (so no "cheap contract" flag) and timeframes under 1H.
+          Scanner only: it finds and ranks setups and never places a trade. Position size is your decision. Not checked here: earnings dates, FOMC/CPI dates and live option prices (so no "cheap contract" flag).
         </p>
       </main>
       </TickContext.Provider>
