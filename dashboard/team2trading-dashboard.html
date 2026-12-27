@@ -5221,7 +5221,7 @@
       if (on && t.dirty && (t.visible || !isBigView())) redrawPanel(sym);
     }
     const empty = document.getElementById("allEmpty");
-    empty.textContent = !base.length ? "Your watchlist is empty." : f.gap && !f.long && !f.short ? `Nothing here is gapping ${f.gapMin}% or more from yesterday's close.` : "No tickers match these filters right now.";
+    empty.textContent = !base.length ? "Your watchlist is empty." : f.gap && f.gapMin > 0 && !f.long && !f.short ? `Nothing here is gapping ${f.gapMin}% or more from yesterday's close.` : "No tickers match these filters right now.";
     empty.classList.toggle("on", !base.length || (allOrder.length === 0 && base.some((sym) => state.tickers[sym].analysis)));
     const loaded = base.filter((sym) => state.tickers[sym].analysis).length;
     const title = document.getElementById("allTitle");

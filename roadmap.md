@@ -470,7 +470,7 @@
 - [x] Correct short-box stock confirmations using real 15-minute candles and expose qualifying 15m/45m stock setups.
 - [x] Recover valid fresh breaks rejected at the native close; choose cleaner equal-state boxes, preserving playbook gates.
 - [x] Keep Review aligned and verify scanner downloads, entry regressions and the running Potter page.
-- [ ] Focused: PM gappers shows nothing before the market opens; it should show premarket gappers
-- [ ] EllyD: when the watchlist card is folded, move its ticker search box to the card the arrow points at
-- [ ] Focused settings: every "Alert me when" and "How to alert" box off by default
-- [ ] Focused: remove the zones button from the navbar; keep it on the cards only
+- [x] Focused: PM gappers shows nothing before the market opens; it should show premarket gappers
+- [x] EllyD: when the watchlist card is folded, move its ticker search box to the card the arrow points at
+- [x] Focused settings: every "Alert me when" and "How to alert" box off by default
+- [x] Focused: remove the zones button from the navbar; keep it on the cards only
