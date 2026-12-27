@@ -7,13 +7,12 @@ import { crossStore, DRAW_COLORS, isDrawing, MAX_DRAWINGS, type Drawing, type Dr
 import { DEFAULT_CHART_BG, outlinedCandles, type ChartBgId } from "@/lib/chart-bg";
 import { BackToTop, BriefNotice, IpadToggle, PageMenu, PageSelect, SideTag, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { IPAD_PORTRAIT_MAX, useBelow, useIpadMode } from "@/lib/ipad-mode";
-import { setupRingRead, type RingSetup } from "@/lib/combined-setup-rings";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TimeframePicker, type TimeframeFavoriteProps } from "@/components/trio/TimeframePicker";
 import { EMPTY_TIMEFRAME_FAVORITES, loadCombinedChartPrefs, saveCombinedChartPrefs, toggleTimeframeFavorite, type CombinedChartPrefs, type TimeframeFavorites } from "@/lib/combined-chart-prefs";
 import { LevelRings } from "@/components/trio/LevelRings";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { ringSetup } from "@/lib/combined-setup-rings";
+import { ringSetup, setupRingRead, type RingSetup } from "@/lib/combined-setup-rings";
 import { TrioChart, type ChartLevel } from "@/components/trio/TrioChart";
 import { combinedMarketStatus } from "@/lib/combined-market-status";
 import { dataDate } from "@/lib/data-date";
@@ -426,6 +425,7 @@ function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, si
   const focused = useMemo(() => (mine ? focusedView(mine.five, mine.daily, sizes.focused, zoneHist, mine.at / 1000) : null), [mine, sizes.focused, zoneHist]);
   useEffect(() => () => onRead(symbol, null), [symbol, onRead]);
   // The decision rings need EllyD's same plan even when a phone shows another chart.
+  const ipad = useIpadMode().on;
   const elly = useMemo(() => (mine ? ellyView(mine.symbol, mine.five, mine.daily, sizes.elly) : null), [mine, sizes.elly]);
   const potter = useMemo(() => {
     if (!mine || !showPotter) return null;

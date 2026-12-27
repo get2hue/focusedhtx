@@ -476,5 +476,5 @@
 - [x] Focused: remove the zones button from the navbar; keep it on the cards only
 
 ## Current iPad mode
-- [ ] iPad switch in the navbar, shown only on an iPad (user's answer), on Focused, EllyD and Combined; remembered across the three pages.
-- [ ] iPad Pro 11 layout when on: bigger, cleaner charts and a clear call to action per ticker on each of the three pages; verify at 834x1194 and 1194x834.
+- [x] iPad switch in the navbar, shown only on an iPad (user's answer), on Focused, EllyD and Combined; remembered across the three pages.
+- [x] iPad Pro 11 layout when on: bigger, cleaner charts and a clear call to action per ticker on each of the three pages; verify at 834x1194 and 1194x834.
