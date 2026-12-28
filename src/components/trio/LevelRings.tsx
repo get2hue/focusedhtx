@@ -18,7 +18,7 @@ export function LevelRings({ setup, session }: { setup: RingSetup | null; sessio
   const read = setupRingRead(setup);
   const context = `${historical ? `Last-session setup${session ? ` · ${session}` : ""}` : "Setup read"}${setup ? ` · ${setup.source} · ${setup.direction}` : ""} · ${read.instruction}`;
   return <div role="group" aria-label="Setup decision rings" className="@container grid h-8 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 bg-transparent">
-    <span title={context} className={`col-start-1 row-start-1 min-w-0 truncate text-[11px] leading-6 ${open ? "hidden" : ""}`}><span className="font-bold">Rings</span><span className="ml-1.5 text-muted-foreground">· {setup ? `${setup.source}${historical ? " · Last session" : ""}` : "No setup"}</span></span>
+    <span data-testid="setup-instruction" title={context} className={`col-start-1 row-start-1 min-w-0 truncate text-[11px] leading-6 ${open ? "hidden" : ""}`}><span className="font-bold">{read.instruction}</span>{setup && <span className="ml-1.5 text-muted-foreground">· {setup.direction}{historical ? " · Last session" : ""}</span>}</span>
     <IconHint word="Rings"><button type="button" aria-label={open ? "Fold setup rings" : "Expand setup rings"} aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(v => !v)} className="col-start-2 row-start-1 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand">
       {open ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
     </button></IconHint>

@@ -489,3 +489,9 @@
 - [x] Keep the Leading control on the same line as the Combined chart controls at the user's width; verify desktop and phone.
 - [x] Replace the redundant All charts timeframe shortcuts with live group breadth, leader and weakest ticker; preserve the same-line toolbar.
 - [x] Make Leading reorder the watchlist ticker chips as well as the chart rows.
+
+## Decision-page improvements (Dec 28)
+- [ ] Make transient price failures non-disruptive: same-day verified daily fallback, bounded page retries and honest source-failure wording.
+- [ ] EllyD: show a real board-building state while the market is open and compact empty lanes without blank card slots.
+- [ ] Combined: show the existing plan instruction in the folded setup read and keep phone daily percentages visible.
+- [ ] Focused: name armed tickers and open trades in the folded group headline.

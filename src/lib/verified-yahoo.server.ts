@@ -26,7 +26,7 @@ export async function verifiedYahooChart(symbol: string, query: string, interval
     const a = primary.status === "fulfilled" ? auditYahooCandles(primary.value, symbol) : null;
     const b = secondary.status === "fulfilled" ? auditYahooCandles(secondary.value, symbol) : null;
     const cleanA = !!a && !a.issues.length, cleanB = !!b && !b.issues.length;
-    if (!cleanA && !cleanB) return { ok: false as const, reason: "Both price copies failed candle validation" };
+    if (!cleanA && !cleanB) return { ok: false as const, reason: !a && !b ? "Price source unavailable; try again shortly" : "Both price copies failed candle validation" };
     const comparison = cleanA && cleanB ? compareYahooCandles(a!.bars, b!.bars, interval, Date.now() / 1000, fresh) : { compared: 0, issues: [] };
     if (comparison.issues.length) return { ok: false as const, reason: "Price copies disagree; refusing unconfirmed candles" };
     const json = cleanA && primary.status === "fulfilled" ? primary.value : secondary.status === "fulfilled" ? secondary.value : null;

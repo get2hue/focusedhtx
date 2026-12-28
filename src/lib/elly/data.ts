@@ -26,15 +26,33 @@ async function load(symbol: string, range: "elly-m" | "elly-d" | "elly-1"): Prom
   return parseBars(await resp.json());
 }
 
-const KEEP_MS = 10 * 60 * 1000;
+const DAILY_RETRY_MS = 60_000;
 const dailyCache = new Map<string, { at: number; bars: EBar[] }>();
-onPriceHeal(({ symbol, range }) => { if (range === "elly-d") dailyCache.delete(symbol); });
+const dailyRetry = new Map<string, number>();
+onPriceHeal(({ symbol, range }) => { if (range === "elly-d") { dailyCache.delete(symbol); dailyRetry.delete(symbol); } });
 export async function loadDaily(symbol: string): Promise<EBar[]> {
+  const now = Date.now();
   const hit = dailyCache.get(symbol);
-  if (hit && Date.now() - hit.at < marketHistoryTtl()) return hit.bars;
-  const bars = await load(symbol, "elly-d");
-  dailyCache.set(symbol, { at: Date.now(), bars });
-  return bars;
+  if (hit && now - hit.at < marketHistoryTtl()) return hit.bars;
+  // A verified same-day history still gives the right prior-day levels while a transient source
+  // failure is repaired. Never carry it into another session, and never invent a replacement.
+  const fallback = hit && et(hit.at / 1000).day === et(now / 1000).day ? hit.bars : null;
+  if ((dailyRetry.get(symbol) ?? 0) > now) {
+    if (fallback) return fallback;
+    throw new Error(`Prices for ${symbol} could not be loaded`);
+  }
+  try {
+    const bars = await load(symbol, "elly-d");
+    dailyCache.set(symbol, { at: Date.now(), bars });
+    dailyRetry.delete(symbol);
+    return bars;
+  } catch (error) {
+    // The fast page refresh must not turn one failed ticker into a request loop. The heartbeat
+    // keeps its independent repair schedule and clears this pause when a confirmed repair arrives.
+    dailyRetry.set(symbol, Date.now() + DAILY_RETRY_MS);
+    if (fallback) return fallback;
+    throw error;
+  }
 }
 /** Yesterday's exact high and low from the exchange's daily bar; it cannot change during the day, so it is asked for once. */
 const rangeCache = new Map<string, { day: string; pdh: number; pdl: number }>();

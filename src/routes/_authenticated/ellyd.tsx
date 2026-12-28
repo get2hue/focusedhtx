@@ -282,7 +282,7 @@ function EllyPage() {
   const watch = useMemo(() => picks.filter((p) => p.tier === "WATCH"), [picks]);
   // Ripe now: every stock that passes the sheet's gates, premarket gappers first; they lead the board so entries are called for them.
   const scanAt = useMemo(() => gaps.reduce((m, g) => Math.max(m, g.at), 0), [gaps]);
-  const sessionOpen = boardActive && scanAt > 0 && et(scanAt).min >= ELLY_CONFIG.open + 10;
+  const sessionOpen = boardActive && et(Date.now() / 1000).min >= ELLY_CONFIG.open + 10;
   const ripe = useMemo(() => rankRipe(picks, live, ELLY_CONFIG.gapMinPct, sessionOpen), [picks, live, sessionOpen]);
   // The market read: SPY and QQQ against their own premarket range, once the session is open.
   const market = useMemo(() => {
@@ -744,6 +744,7 @@ function EllyPage() {
   const nowCount = useMemo(() => [...table.values()].filter((r) => r.rank <= 2).length, [table]);
   const dated = useMemo(() => dataDate(gaps.map((g) => g.at), pulledAt), [gaps, pulledAt]);
   const lastSession = scanAt > 0 && et(scanAt).day !== et(Date.now() / 1000).day;
+  const buildingBoard = boardActive && marketLive && gaps.length === 0 && !scanFailed;
   // The tickers in view are the ones refreshed every few seconds.
   const everyView = bestView === "EVERY";
   inLanes.current = [...new Set([...enterNow.map(([symbol]) => symbol), ...getReady.map(([symbol]) => symbol), ...starting.filter(([, r]) => r.stage === "ENTER" || r.stage === "READY").map(([symbol]) => symbol)])];
@@ -859,7 +860,7 @@ function EllyPage() {
             <div className="flex basis-full flex-wrap items-center gap-x-1.5 gap-y-1 text-[12.5px] text-muted-foreground">
               <LiveClock at={pulledAt} live={marketLive} />
               <span>
-              {gaps.length === 0 ? (scanFailed ? "The scan did not load — trying again shortly" : `Scanning all ${SCAN_UNIVERSE.length}…`)
+              {gaps.length === 0 ? (scanFailed ? "The scan did not load — trying again shortly" : buildingBoard ? `Building today's board — checking all ${SCAN_UNIVERSE.length} stocks…` : `Scanning all ${SCAN_UNIVERSE.length}…`)
                 : `· ${lastSession ? `${et(scanAt).day} · ` : ""}${sessionOpen ? showReview ? (dayDone ? "today\u2019s results" : "previous day") : `${enterNow.length} enter · ${getReady.length} ready · ${starting.length} starting` : `${best.length} premarket picks`}${unchecked ? ` · ${unchecked} checking` : ""}`}
               </span>
             </div>
@@ -897,7 +898,7 @@ function EllyPage() {
           {!showReview && (
             <div className="grid gap-2">
             <div role="group" aria-label="Live setup callouts" className="grid grid-cols-1 items-start gap-2 lg:grid-cols-3">
-              <TradeLane title="Enter now" hint={`Entry fired · last ${ELLY_CONFIG.call.freshMin} min · still near the entry`} empty="No entry to take right now." lead rest={entriesShut}>
+              <TradeLane title="Enter now" hint={`Entry fired · last ${ELLY_CONFIG.call.freshMin} min · still near the entry`} empty={buildingBoard ? "Building today's board…" : "No entry to take right now."} lead rest={entriesShut}>
                 {enterShown.map(([symbol, e, early]) => {
                   const long = e.dir === "LONG";
                   return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="ENTER" onOpen={() => openChart(symbol)} early={early}
@@ -906,7 +907,7 @@ function EllyPage() {
                     sub={`Now $${money(bySymbol.get(symbol)?.price)} · ${e.ranPct <= 0 ? "at the entry or better" : `${Math.round(e.ranPct)}% to T1`}`} />;
                 })}
               </TradeLane>
-              <TradeLane title={sessionOpen ? "Get ready" : "Premarket picks"} hint={sessionOpen ? "At the pullback · no entry yet" : "Wait for the open and the break"} rest={entriesShut} empty={entriesShut ? `No new setups after ${lastEntryText}.` : sessionOpen ? "Nothing at a pullback." : "No premarket pick."}>
+              <TradeLane title={sessionOpen ? "Get ready" : "Premarket picks"} hint={sessionOpen ? "At the pullback · no entry yet" : "Wait for the open and the break"} rest={entriesShut} empty={buildingBoard ? "Building today's board…" : entriesShut ? `No new setups after ${lastEntryText}.` : sessionOpen ? "Nothing at a pullback." : "No premarket pick."}>
                 {sessionOpen ? readyShown.map(([symbol, g, early]) => {
                   const long = g.dir === "LONG", ripeRow = ripeBySymbol.get(symbol);
                   return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="READY" onOpen={() => openChart(symbol)} early={early}
@@ -921,7 +922,7 @@ function EllyPage() {
                     sub={`Gap ${pct(r.gapPct)}`} />;
                 })}
               </TradeLane>
-              <TradeLane title="Trend starting" hint="Trend formed · wait for the pullback" rest={entriesShut} empty={entriesShut ? `No new setups after ${lastEntryText}.` : sessionOpen ? "No trend starting." : "Starts after the open."}>
+              <TradeLane title="Trend starting" hint="Trend formed · wait for the pullback" rest={entriesShut} empty={buildingBoard ? "Building today's board…" : entriesShut ? `No new setups after ${lastEntryText}.` : sessionOpen ? "No trend starting." : "Starts after the open."}>
                 {startShown.map(([symbol, r]) => {
                   const long = r.dir === "LONG", turn = r.stage === "TURN";
                   return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage={turn ? "TURN" : "TREND"} onOpen={() => openChart(symbol)} early={!turn}
@@ -1503,18 +1504,18 @@ function LiveCall({ fresh, top, row, market, onOpen, box }: {
 function TradeLane({ title, hint, empty, lead = false, rest = false, children }: { title: string; hint: string; empty: string; lead?: boolean; rest?: boolean; children: ReactNode }) {
   const [page, setPage] = useState(0);
   const items = Children.toArray(children), count = items.length, per = ELLY_CONFIG.call.perLane;
-  const pages = Math.max(1, Math.ceil(count / per)), at = Math.min(page, pages - 1);
+  const pages = Math.max(1, Math.ceil(count / per)), at = Math.min(page, pages - 1), isEmpty = count === 0;
   return (
     <section aria-label={title} data-lane={title} className={`grid min-w-0 content-start gap-1.5 rounded-lg border-[1.5px] p-2 ${lead && count > 0 ? "border-brand" : "border-edge"}`}>
       <h3 className="grid gap-0.5 px-1">
         <span className="flex items-baseline gap-2"><span className={`whitespace-nowrap text-[13px] font-extrabold uppercase tracking-wide ${lead && count > 0 ? "text-brand" : ""}`}>{title}</span><span data-testid="lane-count" className="text-[13px] font-bold tabular-nums text-muted-foreground">{count}</span></span>
         <span className="truncate text-[11px] font-normal text-muted-foreground" title={hint}>{hint}</span>
       </h3>
-      {/* The rows' room is kept whether or not they are filled, so the page below never moves as the list updates. */}
-      <div data-rest={rest || undefined} className={`grid content-start gap-1.5 sm:grid-cols-2 lg:grid-cols-1 ${rest ? "" : "sm:min-h-[9.375rem] lg:min-h-[19.125rem]"}`}>
+      {/* Populated lanes keep their rows' room; an empty lane uses one short status instead of blank card slots. */}
+      <div data-rest={rest || undefined} data-empty={isEmpty || undefined} className={`grid content-start gap-1.5 sm:grid-cols-2 lg:grid-cols-1 ${isEmpty ? "min-h-[2.5rem]" : rest ? "" : "sm:min-h-[9.375rem] lg:min-h-[19.125rem]"}`}>
         {count === 0 ? <p className="px-1 py-2 text-[12.5px] text-muted-foreground sm:col-span-2 lg:col-span-1">{empty}</p> : items.slice(at * per, (at + 1) * per)}
       </div>
-      {<nav aria-label={`${title} pages`} aria-hidden={pages < 2} className={`flex items-center justify-center gap-3 pt-1 ${pages > 1 ? "" : rest ? "hidden" : "invisible max-sm:hidden"}`}>
+      {<nav aria-label={`${title} pages`} aria-hidden={pages < 2} className={`flex items-center justify-center gap-3 pt-1 ${pages > 1 ? "" : rest || isEmpty ? "hidden" : "invisible max-sm:hidden"}`}>
         <IconHint word="Previous page"><button type="button" aria-label={`Previous ${title} page`} className={ARROW} disabled={at === 0} onClick={() => setPage(at - 1)}><ChevronLeft aria-hidden className="size-5" strokeWidth={3} /></button></IconHint>
         <span role="status" className="text-xs tabular-nums text-muted-foreground">{at + 1} / {pages}</span>
         <IconHint word="Next page"><button type="button" aria-label={`Next ${title} page`} className={ARROW} disabled={at >= pages - 1} onClick={() => setPage(at + 1)}><ChevronRight aria-hidden className="size-5" strokeWidth={3} /></button></IconHint>

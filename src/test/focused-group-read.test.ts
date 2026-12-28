@@ -7,7 +7,7 @@ const html = readFileSync(resolve(process.cwd(), "dashboard/team2trading-dashboa
 const source = html.split("/*GROUP_READ_START*/")[1]?.split("/*GROUP_READ_END*/")[0] ?? "";
 type Row = {
   sym: string; hasData: boolean; leanDir?: "LONG" | "SHORT" | null; kind?: string; closed?: boolean;
-  armedDir?: "LONG" | "SHORT" | null; chg?: number; fresh?: boolean; entryTs?: number;
+  armedDir?: "LONG" | "SHORT" | null; chg?: number; fresh?: boolean; entryTs?: number; side?: "LONG" | "SHORT";
 };
 type Read = {
   loaded: number; total: number; longs: number; shorts: number; none: number; lean: string;
@@ -16,8 +16,9 @@ type Read = {
 const sectorSource = html.split("/*SECTORS_START*/")[1]?.split("/*SECTORS_END*/")[0] ?? "";
 const listSource = html.split("const LIST_SYMBOLS = ")[1]?.split(";")[0] ?? "[]";
 type Sector = { name: string; total: number; loaded: number; longs: number; shorts: number; on: number; avgChg: number };
-const { groupRead, sectorRead } = new Function(`${source}; return { groupRead, sectorRead };`)() as {
+const { groupRead, groupActionRead, sectorRead } = new Function(`${source}; return { groupRead, groupActionRead, sectorRead };`)() as {
   groupRead: (rows: Row[]) => Read;
+  groupActionRead: (read: Read) => string;
   sectorRead: (rows: (Row & { sector?: string })[]) => Sector[];
 };
 const { SECTORS, SECTOR_OF } = new Function(`${sectorSource}; return { SECTORS, SECTOR_OF };`)() as {
@@ -46,6 +47,15 @@ describe("Focused group read", () => {
     expect(read.on.map((r) => r.sym)).toEqual(["NEW", "OLD"]);
     expect(read.ready.map((r) => r.sym)).toEqual(["ARM2", "ARM1"]);
     expect(read).toMatchObject({ loaded: 5, total: 6 });
+  });
+
+  it("names armed tickers and open trades in the folded headline", () => {
+    const read = groupRead([
+      row("QQQ", { armedDir: "SHORT", chg: -2 }), row("SPY", { armedDir: "SHORT", chg: -1 }),
+      row("IWM", { armedDir: "LONG", chg: 0.5 }),
+    ]);
+    expect(groupActionRead(read)).toBe("2 short-armed: QQQ, SPY · IWM long-armed · no trades on");
+    expect(groupActionRead(groupRead([row("IWM", { kind: "live", side: "LONG" })]))).toBe("IWM long on");
   });
 
   it("counts finished trades by result and names the strongest and weakest ticker", () => {

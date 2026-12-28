@@ -3430,6 +3430,26 @@
       on, ready, done,
     };
   }
+  // The folded headline names what can be acted on, using only the rows above.
+  function groupActionRead(g) {
+    if (!g.ready.length && !g.on.length) return "Nothing armed · no trades on";
+    const word = (dir) => dir === "SHORT" ? "short" : "long";
+    const names = (list, label) => {
+      const shown = list.slice(0, 3).map(label).join(", ");
+      return list.length > 3 ? `${shown} +${list.length - 3} more` : shown;
+    };
+    const parts = [];
+    for (const dir of ["SHORT", "LONG"]) {
+      const list = g.ready.filter((r) => r.armedDir === dir);
+      if (!list.length) continue;
+      parts.push(list.length === 1 ? `${list[0].sym} ${word(dir)}-armed` : `${list.length} ${word(dir)}-armed: ${names(list, (r) => r.sym)}`);
+    }
+    if (g.on.length) {
+      const label = (r) => `${r.sym} ${word(r.side)}`;
+      parts.push(g.on.length === 1 ? `${label(g.on[0])} on` : `${g.on.length} trades on: ${names(g.on, label)}`);
+    } else parts.push("no trades on");
+    return parts.join(" · ");
+  }
   // The All tab by sector: each sector's average move and held breaks, strongest first.
   // Sectors still waiting for prices go last.
   function sectorRead(rows) {
@@ -3605,7 +3625,7 @@
       ${legendHtml}
       ${groupSector ? `<div class="gr-scope">${esc(groupSector)} <button type="button" class="link-btn" data-sector="">Back to all stocks</button></div>` : ""}`;
     box.innerHTML = `
-      <div class="gr-head"><span class="gr-lean ${g.lean}">${name} ${leanText}</span><span class="gr-sub">${sub.join(" · ")}</span></div>
+      <div class="gr-head"><span class="gr-lean ${g.lean}">${name} ${leanText}</span><span class="gr-sub">${settings.groupFolded ? groupActionRead(g) : sub.join(" · ")}</span></div>
       <div class="gr-bar" role="img" aria-label="${g.longs} holding above, ${g.none} no break, ${g.shorts} holding below"><i class="long" style="width:${(g.longs / total) * 100}%"></i><i style="width:${(g.none / total) * 100}%"></i><i class="short" style="width:${(g.shorts / total) * 100}%"></i></div>
       ${sectorHtml}
       <div class="gr-cols">
