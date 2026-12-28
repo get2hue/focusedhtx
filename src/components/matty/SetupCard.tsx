@@ -1,9 +1,8 @@
 import { memo } from "react";
 import { SideTag } from "@/components/PageChrome";
 import { TickerIcon } from "@/components/TickerIcon";
-import { entryRule, SETUP_BET, tradeBrief, type Brief } from "@/lib/matty/brief";
+import { entryRule, exitRule, SETUP_BET, touchesNeeded, tradeBrief, type Brief } from "@/lib/matty/brief";
 import { contractTerm } from "@/lib/matty/contract";
-import { MATTY_CONFIG } from "@/lib/matty/config";
 import type { ChartBgId } from "@/lib/chart-bg";
 import { TF_NAME, type Level, type Plan, type Signal } from "@/lib/matty/engine";
 import { SetupChart } from "./SetupChart";
@@ -15,9 +14,9 @@ const CHECK_TONE: Record<Check["tone"], string> = { yes: "text-long", no: "text-
 
 /** The playbook's ranking questions, answered from what the scanner already found. */
 function checksOf(s: Signal): Check[] {
-  const fired = s.status === "TRIGGERED", need = MATTY_CONFIG.majorTouches;
+  const fired = s.status === "TRIGGERED", need = touchesNeeded(s.setup);
   return [
-    ...(s.touches > 0 ? [{ tone: s.touches >= need ? "yes" : "no", text: `${s.touches} ${s.setup === "Box" ? "bounces" : "touches"}${s.touches >= need ? "" : ` (needs ${need})`}` } as Check] : []),
+    ...(s.touches > 0 ? [{ tone: s.touches >= need ? "yes" : "no", text: `${s.touches} ${s.setup === "Box" ? "bounces" : s.setup === "Get Money" ? "trapped-level touches" : "touches"}${s.touches >= need ? "" : ` (needs ${need})`}` } as Check] : []),
     { tone: fired ? "yes" : s.status === "READY" ? "wait" : "none", text: fired ? `${TF_NAME[s.confirmTf]} close confirmed` : s.status === "READY" ? `Waiting for the ${TF_NAME[s.confirmTf]} close` : "Not at the level" },
     { tone: s.t1 != null ? "yes" : "no", text: s.t1 != null ? "Target level ahead" : "No target level" },
     { tone: s.thin ? "yes" : "none", text: s.thin ? "Thin air to target" : "No thin zone" },
@@ -51,7 +50,7 @@ function Card({ s, now, view, plan, levels, nowSec, dark, bg, onBg, lead = false
     : ahead ? [`Enter only when ${entryRule(s)}.`, s.status === "READY" ? `${closeWord(s.confirmTf, nowSec)} · ${pct(away)} away` : `Not at the level yet · ${pct(away)} away`]
     : [`Entry is here: ${calls ? "calls" : "puts"} near ${price(s.trigger)}.`, brief.why];
   const tiles: [string, string, string, string][] = [
-    [ahead ? "Enter" : "In", price(entry), ahead ? `${pct(away)} away` : brief.sincePct == null ? "" : `${brief.sincePct >= 0 ? "+" : "−"}${pct(brief.sincePct)} since`, "text-brand"],
+    [view === "MISSED" && ahead ? "Entry was" : ahead ? "Enter" : "In", price(entry), ahead ? `${pct(away)} away` : brief.sincePct == null ? "" : `${brief.sincePct >= 0 ? "+" : "−"}${pct(brief.sincePct)} since`, "text-brand"],
     ["Get out", price(s.stop), outWord, "text-short"],
     ["Trim · T1", price(s.t1), brief.toT1Pct == null ? "no level" : brief.toT1Pct < 0 ? "already passed" : `${pct(brief.toT1Pct)} to go`, "text-long"],
     ["Runner · T2", price(s.t2), s.t2 == null ? "no level" : "next level", "text-long"],
@@ -109,7 +108,7 @@ function Card({ s, now, view, plan, levels, nowSec, dark, bg, onBg, lead = false
             <p>{bet.bet}</p>
             <p>{s.reason}</p>
             <p>{s.detail}</p>
-            <p><strong className="text-foreground">Out if </strong>{bet.out}, or the option is down {s.premiumStop.replace(/-/g, "")}.</p>
+            <p data-testid="exit-rule"><strong className="text-foreground">Out if </strong>{exitRule(s)}, or the option is down {s.premiumStop.replace(/-/g, "")}.</p>
             <p><strong className="text-foreground">Contract: </strong>{term.why} An estimate from price, not an option quote.</p>
             <p className={tone}>Missed it? Don't chase. In it? Trim at T1, let the runner work.</p>
           </div>

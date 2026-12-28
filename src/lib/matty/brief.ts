@@ -1,6 +1,6 @@
 import { MATTY_CONFIG, type MattyConfig } from "./config";
 import { etMinuteOfDay, etOffsetSec } from "@/lib/potter/engine";
-import { monthClose, rankSignals, TF_NAME, type Setup, type Signal, type Tf } from "./engine";
+import { monthClose, rankSignals, TF_NAME, type ScanResult, type Setup, type Signal, type Tf } from "./engine";
 
 /** Display only: words a signal the scanner already made. It never changes a signal. */
 export const BRIEF = {
@@ -26,7 +26,7 @@ export function ranPast(s: Pick<Signal, "setup" | "status" | "side" | "trigger" 
 export const SETUP_BET: Record<Setup, { kind: string; bet: string; out: string }> = {
   "Box": { kind: "Breakout", bet: "Price went sideways in a box and a candle closed outside it. The bet: it keeps going to the next major level.", out: "a candle closes back inside the box" },
   "Gap Fill": { kind: "Gap fill", bet: "The stock opened away from yesterday's close and a 15-minute candle confirmed the way back. The bet: it travels back to fill the gap.", out: "a candle closes back through the trigger level" },
-  "Get Money": { kind: "Fade", bet: "One huge candle ran too far. The bet is against it: price gives the move back through the levels it swallowed.", out: "a candle closes back beyond the level that triggered" },
+  "Get Money": { kind: "Fade", bet: "One huge candle ran too far. The bet is against it: price gives the move back through the levels it swallowed.", out: "a candle of the huge candle's own timeframe closes beyond its extreme" },
   "Blind Man": { kind: "Stop-hunt reversal", bet: "Price poked past a major level, grabbed the stops and a 5-minute candle closed back. The bet: it runs to the other end of the range.", out: "price goes past the wick that swept the level" },
 };
 
@@ -52,13 +52,14 @@ export type Brief = {
 };
 
 /** Reads how urgent a signal is from where price stands between its stop, entry and Target 1. */
-export function tradeBrief(s: Pick<Signal, "setup" | "status" | "side" | "trigger" | "stop" | "t1" | "premiumStop">, now: number, cfg: MattyConfig = MATTY_CONFIG): Brief {
+export function tradeBrief(s: Pick<Signal, "setup" | "status" | "side" | "trigger" | "stop" | "t1" | "premiumStop" | "late">, now: number, cfg: MattyConfig = MATTY_CONFIG): Brief {
   const sign = s.side === "Calls" ? 1 : -1;
   const pct = (d: number) => (now > 0 ? (d / now) * 100 : 0);
   const horizon = s.premiumStop === cfg.premiumStopSwing ? "Swing trade" : "Day trade";
   const toStopPct = pct(sign * (now - s.stop)), toTriggerPct = pct(Math.abs(s.trigger - now));
   const toT1Pct = s.t1 == null ? null : pct(sign * (s.t1 - now));
   const base = { horizon, toStopPct, toTriggerPct, toT1Pct } as const;
+  if (s.late) return { ...base, urgency: "LATE", word: "Already moved", why: "Price already ran past this setup before an entry could be taken. Chasing it is one of the two loss patterns; the next level will come.", progress: null, sincePct: null };
   if (s.status === "WATCH") return { ...base, urgency: "WATCH", word: "Not yet", why: "Price is not at the trigger. Nothing to do but mark the level.", progress: null, sincePct: null };
   if (s.status === "READY") {
     // Sweeps enter on the close back, so "through" only means something for the three close-beyond setups.
@@ -77,6 +78,30 @@ export function tradeBrief(s: Pick<Signal, "setup" | "status" | "side" | "trigge
   if (progress < BRIEF.early) return { ...fired, urgency: "NOW", word: "Entry is here", why: "The trigger candle has closed and almost all of the move to Target 1 is still ahead." };
   if (progress < BRIEF.late) return { ...fired, urgency: "MOVING", word: "Already moving", why: "Part of the move to Target 1 is done. Less is left for a new entry." };
   return { ...fired, urgency: "LATE", word: "Late: don't chase", why: "Most of the move to Target 1 is done. Chasing a missed entry is one of the two loss patterns." };
+}
+
+/** The one sentence that ends the trade, from the signal's own stop (the same level the scanner invalidates it on). */
+export function exitRule(s: Pick<Signal, "setup" | "side" | "stop" | "tf">): string {
+  const calls = s.side === "Calls", p = s.stop.toFixed(2), tf = TF_NAME[s.tf];
+  if (s.setup === "Blind Man") return `price goes ${calls ? "under" : "over"} ${p}, just past the wick that swept the level`;
+  if (s.setup === "Get Money") return `a ${tf} candle closes ${calls ? "below" : "above"} ${p}, the huge candle's extreme`;
+  if (s.setup === "Box") return `a ${tf} candle closes back inside the box, ${calls ? "below" : "above"} ${p}`;
+  return `a candle closes back ${calls ? "below" : "above"} ${p}`;
+}
+/** Touches the playbook asks of each setup's level: three bounces a box side, three for a major level, two for a Get Money trapped level. */
+export const touchesNeeded = (setup: Setup, cfg: MattyConfig = MATTY_CONFIG): number => (setup === "Get Money" ? cfg.trappedMinTouches : setup === "Box" ? cfg.boxMinTests : cfg.majorTouches);
+
+export type PlanRow = { r: ScanResult; /** The ticker's best setup that is coming up or just fired. */ lead: Signal | null; /** The nearer two-way trigger: calls above the level over price, puts below the one under it. */ near: { side: "Calls" | "Puts"; price: number; pct: number } | null };
+/** The two-way plan closest to a decision first: tickers with a setup coming up or just fired (`active`), then the nearest major level; the watchlist's order breaks ties. */
+export function orderPlans(results: readonly ScanResult[], active: (s: Signal) => boolean): PlanRow[] {
+  const rank = (s: Signal | null) => (!s ? 2 : s.status === "READY" ? 0 : 1);
+  return results.map((r, i) => {
+    const p = r.plan.price, sides = [
+      ...(r.plan.above ? [{ side: "Calls" as const, price: r.plan.above.high, pct: (Math.max(0, r.plan.above.high - p) / p) * 100 }] : []),
+      ...(r.plan.below ? [{ side: "Puts" as const, price: r.plan.below.low, pct: (Math.max(0, p - r.plan.below.low) / p) * 100 }] : []),
+    ].filter((x) => Number.isFinite(x.pct)).sort((a, b) => a.pct - b.pct);
+    return { row: { r, lead: rankSignals(r.signals.filter(active))[0] ?? null, near: sides[0] ?? null } satisfies PlanRow, i };
+  }).sort((a, b) => rank(a.row.lead) - rank(b.row.lead) || (a.row.near?.pct ?? Infinity) - (b.row.near?.pct ?? Infinity) || a.i - b.i).map((x) => x.row);
 }
 
 /** The one sentence that makes the entry: which candle has to close where. */

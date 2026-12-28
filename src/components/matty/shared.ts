@@ -6,10 +6,10 @@ export const price = (n: number | null) => (n == null || !Number.isFinite(n) ? "
 export const pct = (n: number) => `${Math.abs(n).toFixed(1)}%`;
 export const clockET = (t: number) => new Date(t * 1000).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York" });
 
-/** What the board shows: entries about to happen first, then the ones that just fired; a fired setup whose move is under way is "moved", never an entry. */
+/** What the board shows: entries about to happen first, then the ones that just fired; a fired setup whose move is under way, or one price already ran past (`late`), is "moved": never an entry and never a level to wait for. */
 export type View = "READY" | "TRIGGERED" | "WATCH" | "MISSED";
 export const VIEW_WORD: Record<View, string> = { READY: "Coming up", TRIGGERED: "Just fired", WATCH: "Watch", MISSED: "Already moved" };
-export const viewOf = (s: Signal, now: number): View => (s.status !== "TRIGGERED" ? (ranPast(s, now) ? "MISSED" : s.status) : tradeBrief(s, now).urgency === "NOW" ? "TRIGGERED" : "MISSED");
+export const viewOf = (s: Signal, now: number): View => (s.late ? "MISSED" : s.status !== "TRIGGERED" ? (ranPast(s, now) ? "MISSED" : s.status) : tradeBrief(s, now).urgency === "NOW" ? "TRIGGERED" : "MISSED");
 
 export const URGENCY_TONE: Record<Urgency, string> = {
   NOW: "bg-brand text-on-brand", MOVING: "bg-ready text-background", LATE: "bg-foreground text-background",

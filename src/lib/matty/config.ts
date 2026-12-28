@@ -55,6 +55,8 @@ export const MATTY_CONFIG = {
   blindFreshBars: 3,
   /** A major level within this many daily ATRs of price is on Blind Man watch. */
   blindWatchAtr: 0.5,
+  /** The 5-minute feed (sweeps are read from it) is downloaded once a major level is within this many daily ATRs: wider than the watch radius, so the candles are there before price arrives. */
+  blindFetchAtr: 1.5,
   /** Premium stops, shown as text: option prices are not available here. */
   premiumStopSwing: "-25%",
   premiumStopDay: "-18% to -20%",

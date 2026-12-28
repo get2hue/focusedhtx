@@ -13,13 +13,14 @@ import { chartBackground, DEFAULT_CHART_BG, isChartBg, outlinedCandles, type Cha
 import { useSessionLog, type Observed } from "@/hooks/use-session-log";
 import { etDayOf } from "@/lib/session/log";
 import { potterFired } from "@/lib/session/replay";
-import { BATCH, loadFiveMinute, loadHalfHour, loadHourly, loadStockInputs, preloadStockInputs } from "@/lib/potter/data";
-import { aggregate, entryDistancePct, HOURLY_TFS, rankSignals, regimeOf, scanTicker, signalsToCsv, withHalfHours, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
+import { BATCH, loadFiveMinute, loadHalfHour, loadHourly, loadStockInputs, preloadStockInputs, refreshStockInputs } from "@/lib/potter/data";
+import { aggregate, confirmRuleText, entryDistancePct, HOURLY_TFS, rankSignals, regimeOf, scanTicker, signalsToCsv, withHalfHours, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
 import { boxMap, MAP_GROUPS, type BoxRead, type Lean, type MapGroup } from "@/lib/potter/box-map";
 import { ETF_TFS, POTTER_ETFS, leadingEtfs, scanEtf, activeEtfSignals, etfAboutToActivate, type EtfResult } from "@/lib/potter/etfs";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 import { POTTER_CONFIG } from "@/lib/potter/config";
-import { liveBars } from "@/lib/potter/live";
+import { liveBars, livePrice } from "@/lib/potter/live";
+import { entriesFirst, entryRead, groupSameBox, hotTickers, type EntryState, type SignalGroup } from "@/lib/potter/board";
 import { useLiveTicks, type Tick } from "@/lib/live-ticks";
 
 const TITLE = "Potter — PotterBox scanner";
@@ -51,8 +52,8 @@ const TF_CHOICES: Tf[] = ["M", "W", "3D", "24H", "12H", "8H", "4H", "2H", "1H", 
 /** Monthly uses exchange months, higher boxes use hourly history, and short boxes use real five-minute bars. */
 const SCAN_TFS: Tf[] = ["M", ...HOURLY_TFS, "45m", "30m", "15m"];
 /** Each timeframe has its own colour wherever fired signals are listed. */
-const TF_TONE: Partial<Record<Tf, string>> = { M: "bg-tf-m", W: "bg-tf-w", "3D": "bg-tf-3d", "8H": "bg-tf-8", "1H": "bg-tf-1", "24H": "bg-tf-24", "12H": "bg-tf-12", "4H": "bg-tf-4", "2H": "bg-tf-2", "30m": "bg-tf-30" };
-const TF_EDGE: Partial<Record<Tf, string>> = { M: "border-t-tf-m", W: "border-t-tf-w", "3D": "border-t-tf-3d", "8H": "border-t-tf-8", "1H": "border-t-tf-1", "24H": "border-t-tf-24", "12H": "border-t-tf-12", "4H": "border-t-tf-4", "2H": "border-t-tf-2", "30m": "border-t-tf-30" };
+const TF_TONE: Partial<Record<Tf, string>> = { M: "bg-tf-m", W: "bg-tf-w", "3D": "bg-tf-3d", "8H": "bg-tf-8", "1H": "bg-tf-1", "24H": "bg-tf-24", "12H": "bg-tf-12", "4H": "bg-tf-4", "2H": "bg-tf-2", "45m": "bg-tf-45", "30m": "bg-tf-30", "15m": "bg-tf-15" };
+const TF_EDGE: Partial<Record<Tf, string>> = { M: "border-t-tf-m", W: "border-t-tf-w", "3D": "border-t-tf-3d", "8H": "border-t-tf-8", "1H": "border-t-tf-1", "24H": "border-t-tf-24", "12H": "border-t-tf-12", "4H": "border-t-tf-4", "2H": "border-t-tf-2", "45m": "border-t-tf-45", "30m": "border-t-tf-30", "15m": "border-t-tf-15" };
 const ALL_SET = new Set(POTTER_ALL);
 /** Price downloads running at once. */
 const SCAN_WORKERS = 6;
@@ -74,6 +75,17 @@ const LIVE_MAX = 40;
 let lastScan: { results: ScanResult[]; failed: string[]; regime: Regime; scannedAt: string; dated: DataDate | null } | null = null;
 /** A short pause that lets the page stay responsive while a long list is worked through. */
 const breathe = () => new Promise<void>((r) => window.setTimeout(r, 0));
+/** Between full scans, the tickers that can enter next are read again right after each 15-minute close (every confirming candle ends on one): this many at most, Watch ones only this close (percent) to their line, this long after the close so the candle is in the feed. */
+const HOT_MAX = 18, HOT_NEAR_PCT = 0.5, HOT_DELAY_SEC = 20;
+/** Minutes after midnight in New York on a weekday; null at the weekend. */
+function sessionMinute(): number | null {
+  const p: Record<string, string> = {};
+  for (const part of new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date())) p[part.type] = part.value;
+  return p["weekday"] === "Sat" || p["weekday"] === "Sun" ? null : Number(p["hour"]) * 60 + Number(p["minute"]);
+}
+const clockET = (ms: number) => new Date(ms).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York" });
+/** How a fired card's entry read is coloured. */
+const ENTRY_TONE: Record<EntryState, string> = { HERE: "bg-brand text-on-brand", MOVING: "bg-ready text-background", LATE: "bg-foreground text-background", STOPPED: "bg-short text-background" };
 /** The word shown for each signal state. */
 const STATUS_WORD: Record<Status, string> = { TRIGGERED: "Fired", READY: "Ready", WATCH: "Watch" };
 
@@ -109,6 +121,10 @@ function PotterPage() {
   /** Touches each wall needs before a box is listed. The playbook states no minimum, so it is the user's setting. */
   const [minTouches, setMinTouches] = useState(0);
   const runId = useRef(0);
+  const [hotAt, setHotAt] = useState("");
+  const resultsRef = useRef(results), regimeRef = useRef<Regime>("Range"), scanningRef = useRef(false);
+  resultsRef.current = results;
+  regimeRef.current = regime ?? "Range";
 
   useEffect(() => {
     try {
@@ -127,6 +143,7 @@ function PotterPage() {
 
   const scan = useCallback(async (list: string[]) => {
     const id = ++runId.current;
+    scanningRef.current = true;
     setProgress({ done: 0, total: list.length });
     const now = Math.floor(Date.now() / 1000);
     let reg: Regime = "Range";
@@ -173,6 +190,7 @@ function PotterPage() {
     const dated = dataDate(stamps, Date.now());
     setDated(dated);
     setProgress(null);
+    scanningRef.current = false;
     lastScan = { results: sorted, failed: bad, regime: reg, scannedAt: at, dated };
   }, []);
 
@@ -220,23 +238,58 @@ function PotterPage() {
     URL.revokeObjectURL(url);
   };
 
-  // Every setup, best first; the board narrows it by direction, timeframe and state.
-  const pool = useMemo(() => rankSignals(results.flatMap((r) => r.signals.filter((x) => TF_CHOICES.includes(x.tf) && Math.min(x.topTouches, x.floorTouches) >= minTouches))), [results, minTouches]);
+  // Every setup, best first (fired ones still at their entry lead); the board narrows it by direction, timeframe and state.
+  const pool = useMemo(() => entriesFirst(rankSignals(results.flatMap((r) => r.signals.filter((x) => TF_CHOICES.includes(x.tf) && Math.min(x.topTouches, x.floorTouches) >= minTouches)))), [results, minTouches]);
   const sided = useMemo(() => pool.filter((x) => side === "ALL" || x.dir === side), [pool, side]);
   const scoped = sided.filter((x) => !tfsOn.length || tfsOn.includes(x.tf));
   const shown = scoped.filter((x) => x.status === status);
+  // One card per box: the same box on several timeframes, in the same state and direction, is one plan.
+  const groups = useMemo(() => groupSameBox(pool.filter((x) => (side === "ALL" || x.dir === side) && (!tfsOn.length || tfsOn.includes(x.tf)))), [pool, side, tfsOn]);
+  const shownGroups = groups.filter((g) => g.lead.status === status);
   const inState = sided.filter((x) => x.status === status);
   const stateWord = STATES.find(([v]) => v === status)?.[1] ?? "";
   const scopeWord = !tfsOn.length ? "all timeframes" : `the ${TF_CHOICES.filter((t) => tfsOn.includes(t)).map((t) => TF_NAME[t]).join(", ")}`;
   const toggleTf = (t: Tf) => { setTfsOn(tfsOn.includes(t) ? tfsOn.filter((x) => x !== t) : [...tfsOn, t]); setCardLimit(CARDS_STEP); };
   // "All" lists the long setups first and the short ones under them, each best first.
-  const sections: [string, Signal[]][] = side === "ALL" ? [["Long", shown.filter((x) => x.dir === "Long")], ["Short", shown.filter((x) => x.dir === "Short")]] : [[side, shown]];
+  const sections: [string, SignalGroup[]][] = side === "ALL" ? [["Long", shownGroups.filter((g) => g.lead.dir === "Long")], ["Short", shownGroups.filter((g) => g.lead.dir === "Short")]] : [[side, shownGroups]];
   // Live candles: only tickers whose chart is on screen are asked for their newest price.
-  const liveSyms = useMemo(() => etfOpen ? [...POTTER_ETFS] : [...new Set([...sections.flatMap(([, list]) => list.slice(0, cardLimit).map((x) => x.ticker)), ...(mapOpen ? [mapOpen] : [])])].slice(0, LIVE_MAX),
+  const liveSyms = useMemo(() => etfOpen ? [...POTTER_ETFS] : [...new Set([...sections.flatMap(([, list]) => list.slice(0, cardLimit).map((g) => g.lead.ticker)), ...(mapOpen ? [mapOpen] : [])])].slice(0, LIVE_MAX),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [etfOpen, shown, side, cardLimit, mapOpen]);
+    [etfOpen, groups, status, side, cardLimit, mapOpen]);
   const [ticks, setTicks] = useState(NO_TICKS);
   useLiveTicks(liveSyms, (got) => setTicks((prev) => new Map([...prev, ...got])));
+  // Faster than the full scan: right after each 15-minute close, the few tickers that can enter next are downloaded and read again, so a confirming close shows within seconds.
+  const hot = useMemo(() => hotTickers(pool, HOT_MAX, HOT_NEAR_PCT), [pool]);
+  const hotRef = useRef(hot);
+  hotRef.current = etfOpen ? [...new Set([...POTTER_ETFS, ...hot])].slice(0, HOT_MAX) : hot;
+  useEffect(() => {
+    if (!ready) return;
+    const slotOf = () => Math.floor((Date.now() / 1000 - HOT_DELAY_SEC) / 900);
+    let slot = slotOf(), busy = false;
+    const timer = window.setInterval(() => {
+      const next = slotOf();
+      if (next === slot || busy) return;
+      slot = next;
+      const min = sessionMinute(), list = hotRef.current;
+      if (min == null || min < 570 || min >= 965 || scanningRef.current || document.visibilityState !== "visible" || !list.length) return;
+      busy = true;
+      void (async () => {
+        try {
+          await refreshStockInputs(list);
+          const now = Math.floor(Date.now() / 1000), fresh = new Map<string, ScanResult>();
+          await Promise.all(list.map(async (sym) => {
+            try { const { hourly, fine, monthly } = await loadStockInputs(sym); fresh.set(sym, scanTicker(sym, hourly, fine, now, regimeRef.current, undefined, SCAN_TFS, monthly)); } catch { /* keeps the scan's result */ }
+          }));
+          if (!fresh.size || scanningRef.current) return;
+          const merged = resultsRef.current.map((r) => fresh.get(r.summary.ticker) ?? r);
+          setResults(merged);
+          if (lastScan) lastScan = { ...lastScan, results: merged };
+          setHotAt(clockET(Date.now()));
+        } finally { busy = false; }
+      })();
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [ready]);
   const regimeTone = regime === "Uptrend" ? "text-long" : regime === "Downtrend" ? "text-short" : "text-muted-foreground";
 
   return (
@@ -244,7 +297,7 @@ function PotterPage() {
       <header className="page-topbar relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 sm:px-6 sm:py-3">
         <PageSelect page="potter" />
         <p className="order-last min-w-0 basis-full text-[12px] text-muted-foreground sm:text-[12.5px] lg:order-none lg:flex-1 lg:basis-0" role="status">
-          {progress ? `Scanning ${progress.done}/${progress.total}…` : scannedAt ? `Updated ${scannedAt} ET · every 10m when open` : "Loading prices…"}
+          {progress ? `Scanning ${progress.done}/${progress.total}…` : scannedAt ? `Updated ${scannedAt} ET · every 10m when open · ${hotAt ? `near entries re-read ${hotAt}` : "near entries at each 15m close"}` : "Loading prices…"}
           {dated && <span data-testid="data-date" className="font-semibold text-foreground"> · Prices {dated.label} · {dated.onDay === dated.total ? `all ${dated.total} tickers` : `${dated.onDay}/${dated.total} on date`}</span>}
           {!progress && regime && <> · SPY/QQQ: <strong className={regimeTone}>{regime}</strong></>}
         </p>
@@ -264,8 +317,8 @@ function PotterPage() {
                 <h2 className="text-lg font-bold">What to act on</h2>
                 <p className="text-[13.5px] text-muted-foreground" data-testid="board-summary">
                   {etfOpen ? "SPY · QQQ · IWM — ETF setups only" : progress && !pool.length ? "Scanning…" : boardOpen
-                    ? <>{scoped.length} setups on {scopeWord} · choose a state below</>
-                    : <>{scoped.length} setups on {scopeWord} · <span className="text-long">{scoped.filter((x) => x.dir === "Long").length} long</span> · <span className="text-short">{scoped.filter((x) => x.dir === "Short").length} short</span></>}
+                    ? <>{groups.length} setups on {scopeWord} · choose a state below</>
+                    : <>{groups.length} setups on {scopeWord} · <span className="text-long">{groups.filter((g) => g.lead.dir === "Long").length} long</span> · <span className="text-short">{groups.filter((g) => g.lead.dir === "Short").length} short</span></>}
                 </p>
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -286,7 +339,7 @@ function PotterPage() {
             {!boardOpen && !etfOpen && (
               <div role="group" aria-label="Decision snapshot" className="-mt-1 grid gap-2 md:grid-cols-3" data-testid="folded-decision-snapshot">
                 {STATES.map(([value, label, hint]) => {
-                  const list = scoped.filter((x) => x.status === value);
+                  const list = groups.filter((g) => g.lead.status === value).map((g) => g.lead);
                   return <BoardBrief key={value} status={value} label={label} hint={hint} list={list} selected={status === value} onPick={() => { setStatus(value); setCardLimit(CARDS_STEP); }} />;
                 })}
               </div>
@@ -297,7 +350,7 @@ function PotterPage() {
               {STATES.map(([v, label, hint]) => (
                 <button key={v} type="button" aria-pressed={status === v} onClick={() => { setStatus(v); setCardLimit(CARDS_STEP); }}
                   className={`grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 rounded-lg border-[1.5px] p-3 text-left ${status === v ? "border-brand bg-brand text-on-brand" : "border-edge bg-background"}`}>
-                  <span className="row-span-2 text-3xl font-bold tabular-nums">{scoped.filter((x) => x.status === v).length}</span>
+                  <span className="row-span-2 text-3xl font-bold tabular-nums">{groups.filter((g) => g.lead.status === v).length}</span>
                   <span className="text-[15px] font-bold">{label}</span>
                   <span className={`text-[12.5px] ${status === v ? "text-on-brand" : "text-muted-foreground"}`}>{hint}</span>
                 </button>
@@ -347,13 +400,13 @@ function PotterPage() {
             </div>
             </div>
           </div>
-          <EtfSetups open={etfOpen} refreshed={scannedAt} regime={regime ?? "Range"} dark={dark} bg={chartBg} onBg={changeChartBg} />
+          <EtfSetups open={etfOpen} refreshed={`${scannedAt}|${hotAt}`} regime={regime ?? "Range"} dark={dark} bg={chartBg} onBg={changeChartBg} />
           {!etfOpen && sections.map(([name, list]) => (
             <div key={name} role="region" aria-label={`${name} setups`} className="grid gap-3">
-              <h3 className={`flex items-baseline gap-2 text-[15px] font-bold ${name === "Long" ? "text-long" : "text-short"}`}>{name === "Long" ? "▲ Long" : "▼ Short"} <span className="text-[13px] font-semibold text-muted-foreground">{list.length} {stateWord.toLowerCase()}, {status !== "TRIGGERED" ? "closest to the line first" : "best first"}</span></h3>
+              <h3 className={`flex items-baseline gap-2 text-[15px] font-bold ${name === "Long" ? "text-long" : "text-short"}`}>{name === "Long" ? "▲ Long" : "▼ Short"} <span className="text-[13px] font-semibold text-muted-foreground">{list.length} {stateWord.toLowerCase()}, {status === "TRIGGERED" ? `${list.filter((g) => entryRead(g.lead, g.lead.live)?.state === "HERE").length} still at the entry, those first` : status === "READY" ? "closest to the line first" : "cleanest box first"}</span></h3>
               {list.length === 0 && !progress && <p className="rounded-lg border border-edge bg-card p-4 text-[14px] text-muted-foreground shadow-box">No {name.toLowerCase()} setups {stateWord.toLowerCase()} on {scopeWord} right now.</p>}
               <div className="grid items-start gap-4 md:grid-cols-2">
-                {list.slice(0, cardLimit).map((x) => <MemoSignalCard key={`${x.ticker}-${x.tf}`} s={x} dark={dark} bg={chartBg} onBg={changeChartBg} colour={tfsOn.length !== 1} />)}
+                {list.slice(0, cardLimit).map((g) => <MemoSignalCard key={`${g.lead.ticker}-${g.lead.tf}`} s={g.lead} also={g.also} dark={dark} bg={chartBg} onBg={changeChartBg} colour={tfsOn.length !== 1} />)}
               </div>
             </div>
           ))}
@@ -372,7 +425,7 @@ function PotterPage() {
             <section aria-label="Box map" className="grid gap-3">
               <div>
                 <h2 className="text-lg font-bold">Box map <span className="text-[13px] font-medium text-muted-foreground">· where every ticker sits in its {TF_NAME[tf]} box</span></h2>
-                <p className="max-w-[80ch] text-[13px] text-muted-foreground">Cost basis is the middle of the box: above it the top is the next stop, below it the floor. The only entry is a fresh confirming close (15m or 30m on boxes up to 1H, 1H on 2H and longer) out through the top (calls) or the floor (puts), toward untouched empty space. Tap a ticker for its chart.</p>
+                <p className="max-w-[80ch] text-[13px] text-muted-foreground">Cost basis is the middle of the box: above it the top is the next stop, below it the floor. The only entry is a fresh confirming close ({confirmRuleText()}) out through the top (calls) or the floor (puts), toward untouched empty space. Tap a ticker for its chart.</p>
               </div>
               <div role="group" aria-label="Box map timeframe" className="flex flex-wrap items-center gap-1.5">
                 {TF_CHOICES.map((t) => (
@@ -468,7 +521,7 @@ function BoardBrief({ status, label, hint, list, selected, onPick }: { status: S
   const lead = list[0];
   const long = list.filter((x) => x.dir === "Long").length;
   const distance = lead && status !== "TRIGGERED" ? entryDistancePct(lead) : null;
-  const next = !lead ? hint : status === "TRIGGERED" ? `${lead.ticker} ${lead.setup}: confirmed on the latest ${TF_NAME[lead.triggerTf]} close` : status === "READY" ? `${lead.ticker} ${lead.setup}: ${distance != null && distance < 0.05 ? "at trigger" : `${distance?.toFixed(1)}% from trigger`}, needs the ${TF_NAME[lead.triggerTf]} close` : `${lead.ticker} ${lead.setup}: arm at ${price(lead.trigger)}, wait for the ${TF_NAME[lead.triggerTf]} close`;
+  const next = !lead ? hint : status === "TRIGGERED" ? `${lead.ticker} ${lead.setup}: ${(entryRead(lead, lead.live)?.word ?? "confirmed").toLowerCase()}, confirmed on the latest ${TF_NAME[lead.triggerTf]} close` : status === "READY" ? `${lead.ticker} ${lead.setup}: ${distance != null && distance < 0.05 ? "at trigger" : `${distance?.toFixed(1)}% from trigger`}, needs the ${TF_NAME[lead.triggerTf]} close` : `${lead.ticker} ${lead.setup}: arm at ${price(lead.trigger)}, wait for the ${TF_NAME[lead.triggerTf]} close`;
   return (
     <button type="button" aria-pressed={selected} onClick={onPick} title={next}
       className={`flex min-w-0 items-center gap-2 rounded-full border-[1.5px] px-3 py-1.5 text-left text-[13px] transition-colors ${selected ? "border-brand bg-brand text-on-brand" : "border-pill bg-background hover:border-brand"}`}>
@@ -555,7 +608,8 @@ function ReadyLight() {
   return <span role="img" aria-label="Ready: waiting for the confirming close" className="etf-ready-light inline-block size-2 shrink-0 rounded-full bg-long" />;
 }
 
-function SignalCard({ s, dark, bg, onBg, colour = false, readinessLight = false }: { s: Signal; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void; colour?: boolean; readinessLight?: boolean }) {
+const NO_ALSO: Signal[] = [];
+function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readinessLight = false }: { s: Signal; also?: Signal[]; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void; colour?: boolean; readinessLight?: boolean }) {
   const long = s.dir === "Long";
   const tone = long ? "text-long" : "text-short";
   const statusClass = s.status === "TRIGGERED" ? (long ? "bg-long text-background" : "bg-short text-background") : s.status === "READY" ? "bg-ready text-background" : "bg-muted text-muted-foreground";
@@ -567,8 +621,11 @@ function SignalCard({ s, dark, bg, onBg, colour = false, readinessLight = false 
   ];
   const calls = (isLong: boolean) => (isLong ? "Calls" : "Puts");
   const flipLong = s.flip.dir === "Long";
-  const lastSession = s.bars.at(-1)?.t;
-  const historical = lastSession != null && etDayOf(lastSession) !== etDayOf(Date.now() / 1000);
+  // "Last session" follows the candle that confirmed the entry, never the box's own (possibly day-old) candle.
+  const historical = s.status === "TRIGGERED" && s.firedAt != null && etDayOf(s.firedAt) !== etDayOf(Date.now() / 1000);
+  // Is a fired entry still an entry? Read from the newest price against its own entry, stop and Target 1 (display only).
+  const now = livePrice(s.live, useContext(TickContext).get(s.ticker));
+  const read = entryRead(s, now);
   return (
     <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className={`flex min-w-0 flex-col gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4 border-l-[5px] ${long ? "border-l-long" : "border-l-short"} ${colour ? `border-t-[5px] ${TF_EDGE[s.tf] ?? ""}` : ""}`}>
       <div data-testid="setup-heading" className="grid min-w-0 grid-cols-[auto_auto_auto_minmax(0,1fr)_auto] items-center gap-1 pl-1 sm:gap-2">
@@ -580,8 +637,13 @@ function SignalCard({ s, dark, bg, onBg, colour = false, readinessLight = false 
       </div>
       <div data-testid="setup-action" className="rounded-md bg-muted px-2.5 py-2">
         {Math.min(s.topTouches, s.floorTouches) < POTTER_CONFIG.minContactsPerSide && <p className="text-[12px] font-bold text-muted-foreground">Early box · unproven walls</p>}
-        <p className={`text-[15px] font-extrabold ${tone}`}>{historical ? "Last session · " : ""}{s.status === "TRIGGERED" ? `${calls(long)} confirmed` : s.status === "READY" ? `Wait for the ${TF_NAME[s.triggerTf]} close` : `Watch ${price(s.trigger)}`}</p>
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {read && <span data-testid="entry-read" data-entry={read.state} className={`rounded-full px-2 py-0.5 text-[11.5px] font-extrabold uppercase tracking-wide ${ENTRY_TONE[read.state]}`}>{read.word}</span>}
+          <span className={`text-[15px] font-extrabold ${tone}`}>{historical ? "Last session · " : ""}{s.status === "TRIGGERED" ? `${calls(long)} confirmed${s.firedAt != null ? ` ${clockET(s.firedAt * 1000)} ET` : ""}` : s.status === "READY" ? `Wait for the ${TF_NAME[s.triggerTf]} close` : `Watch ${price(s.trigger)}`}</span>
+        </p>
+        {read && <p data-testid="entry-room" className="text-[12.5px] font-semibold tabular-nums">Now {price(now)} · {read.state === "STOPPED" ? `back through ${price(s.stop)}: no entry` : read.toT1Pct == null ? "no target ahead" : read.toT1Pct <= 0 ? "Target 1 reached" : `${read.toT1Pct.toFixed(1)}% left to Target 1${read.progress != null ? ` (${Math.round(read.progress * 100)}% done)` : ""}`}</p>}
         <p className="text-[12.5px] font-semibold text-muted-foreground">{s.status === "TRIGGERED" ? `Exit on a ${TF_NAME[s.triggerTf]} close ${long ? "below" : "above"} ${price(s.stop)}` : `${calls(long)} only after a ${TF_NAME[s.triggerTf]} close ${long ? "above" : "below"} ${price(s.trigger)}`}</p>
+        {also.length > 0 && <p data-testid="setup-also" className="mt-1 flex flex-wrap items-center gap-1 text-[12px] font-semibold text-muted-foreground">Same box, one plan · also on {also.map((a) => <span key={a.tf} className={`rounded-full px-1.5 py-px text-[11px] font-bold ${TF_TONE[a.tf] ? `text-white ${TF_TONE[a.tf]}` : "bg-foreground text-background"}`}>{TF_NAME[a.tf]}</span>)}</p>}
       </div>
       <dl className="grid grid-cols-4 gap-x-2 gap-y-2">
         {stats.map(([label, value]) => (

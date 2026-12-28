@@ -162,6 +162,8 @@ export type Signal = {
   confirmTf: Tf;
   /** Get Money: the huge candle (or burst) being faded, for the chart. */
   impulse?: { from: number; to: number; low: number; high: number };
+  /** Price has already run past this setup (Target 1 reached, or through a trapped level with no fresh close): listed as "already moved", never as a level still to wait for. */
+  late?: boolean;
 };
 type Draft = Omit<Signal, "premiumStop" | "thin" | "flow" | "risk">;
 function finish(d: Draft, thin: Zone[], cfg: MattyConfig): Signal {
@@ -217,7 +219,7 @@ export function findBox(bars: Bar[], end: number, cfg: MattyConfig = MATTY_CONFI
 }
 
 /** `bars` are closed candles of the box's own timeframe; `m15` closed 15-minute candles for the confirmation note. */
-export function boxSignal(ticker: string, tf: "M" | "D" | "4H" | "1H", bars: Candle[], live: number, m15: Candle[], levels: Level[], thin: Zone[], cfg: MattyConfig = MATTY_CONFIG): Signal | null {
+export function boxSignal(ticker: string, tf: "M" | "W" | "D" | "4H" | "1H", bars: Candle[], live: number, m15: Candle[], levels: Level[], thin: Zone[], cfg: MattyConfig = MATTY_CONFIG): Signal | null {
   const n = bars.length;
   const build = (box: Box, long: boolean, status: Status): Signal => {
     const edge = long ? box.top : box.bottom, height = box.top - box.bottom;
@@ -354,6 +356,8 @@ export function getMoneySignal(ticker: string, tf: "M" | "W" | "D", bars: Candle
     ticker, setup: "Get Money", tf, status, side: imp.up ? "Puts" : "Calls", zoneLow: first.low, zoneHigh: first.high, touches: first.touches,
     trigger: s * fLow, stop: s * ext, t1: rest[0]?.mid ?? imp.start, t2: rest[0] ? rest[1]?.mid ?? imp.start : null, reason, bars, chartTf: tf, confirmTf,
     impulse: { from: imp.t, to: imp.end, low: imp.low, high: imp.high },
+    // Through the trapped level with no fresh close: the fade already happened.
+    ...(status === "WATCH" && v < fLow ? { late: true } : {}),
     detail: `Fade only · impulse ${px(imp.low)}–${px(imp.high)}, started ${px(imp.start)} · stop is a close ${imp.up ? "above" : "below"} ${px(s * ext)}`,
   }, thin, cfg);
 }
@@ -392,9 +396,11 @@ function sweepLong(ses: Bar[], lo: number, mid: number, hi: number, buf: number,
   if (found?.status === "TRIGGERED" && ses.length - 1 - found.entryI >= cfg.blindFreshBars) return null; // too old to take: do not chase
   return found;
 }
+/** The levels a sweep is read against: trade-grade, from Monthly, Weekly, Daily and 4H. */
+export const blindLevels = (levels: readonly Level[]) => levels.filter((l) => l.major && (l.tf === "M" || l.tf === "W" || l.tf === "D" || l.tf === "4H"));
 /** Levels come from Monthly, Weekly, Daily and 4H; `m5` are closed regular-session 5-minute candles. No sweep = no trade. */
 export function blindManSignal(ticker: string, levels: Level[], m5: Candle[], live: number, dayAtr: number, thin: Zone[], cfg: MattyConfig = MATTY_CONFIG): Signal | null {
-  const majors = levels.filter((l) => l.major && (l.tf === "M" || l.tf === "W" || l.tf === "D" || l.tf === "4H"));
+  const majors = blindLevels(levels);
   const lastBar = m5[m5.length - 1];
   if (!lastBar || !majors.length) return null;
   const ses = m5.filter((b) => etDay(b.t) === etDay(lastBar.t));
@@ -467,11 +473,11 @@ export function latestPrice(daily: Bar[], hourly: Bar[], fiveMinute: Bar[]): num
   return candidates.reduce<Bar | undefined>((latest, b) => !latest || b.t >= latest.t ? b : latest, undefined)?.c ?? NaN;
 }
 
-/** An entry whose first target price has already reached has nothing left to take: it is shown as Watch, never as Fired. */
+/** An entry whose first target price has already reached has nothing left to take: it is marked `late` (the page lists it under "already moved"), never Fired. */
 export function noChase(signals: Signal[], live: number): Signal[] {
   for (const s of signals) {
     if (s.status !== "TRIGGERED" || s.t1 == null || !Number.isFinite(live)) continue;
-    if (s.side === "Calls" ? live >= s.t1 : live <= s.t1) { s.status = "WATCH"; s.reason = `Target 1 ${px(s.t1)} is already reached — too late to enter. ${s.reason}`; }
+    if (s.side === "Calls" ? live >= s.t1 : live <= s.t1) { s.status = "WATCH"; s.late = true; s.reason = `Target 1 ${px(s.t1)} is already reached — too late to enter. ${s.reason}`; }
   }
   return signals;
 }
@@ -487,7 +493,7 @@ export function scanTicker(ticker: string, dailyRaw: Bar[], hourlyRaw: Bar[], m5
   const levels = mergeLevels([...findLevels(m, "M", cfg), ...findLevels(w, "W", cfg), ...findLevels(d, "D", cfg), ...findLevels(h4, "4H", cfg), ...(on("1H") ? findLevels(h1, "1H", cfg) : [])]);
   const thin = thinZones(d, cfg);
   const signals = [
-    boxSignal(ticker, "M", m, live, m15, levels, thin, cfg), boxSignal(ticker, "D", d, live, m15, levels, thin, cfg), boxSignal(ticker, "4H", h4, live, m15, levels, thin, cfg), on("1H") ? boxSignal(ticker, "1H", h1, live, m15, levels, thin, cfg) : null,
+    boxSignal(ticker, "M", m, live, m15, levels, thin, cfg), boxSignal(ticker, "W", w, live, m15, levels, thin, cfg), boxSignal(ticker, "D", d, live, m15, levels, thin, cfg), boxSignal(ticker, "4H", h4, live, m15, levels, thin, cfg), on("1H") ? boxSignal(ticker, "1H", h1, live, m15, levels, thin, cfg) : null,
     on("15m") ? gapSignal(ticker, dAll, m15, live, thin, cfg) : null,
     getMoneySignal(ticker, "M", m, d, on("1H") ? h1 : h4, on("1H") ? "1H" : "4H", live, thin, cfg),
     // The fade is confirmed on the lowest timeframe in use: the 4H close once the 1H is out.

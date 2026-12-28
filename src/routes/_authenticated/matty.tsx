@@ -9,15 +9,15 @@ import { dataDate, type DataDate } from "@/lib/data-date";
 import { BackToTop, BriefNotice, PageSelect, ThemeBulb, usePageTheme, PageMenu } from "@/components/PageChrome";
 import { DEFAULT_CHART_BG, isChartBg, type ChartBgId } from "@/lib/chart-bg";
 import { SetupCard } from "@/components/matty/SetupCard";
-import { keyOf, price, viewOf, VIEW_WORD, type View } from "@/components/matty/shared";
-import { entryRule, nextClose, rankUpcoming, SETUP_BET } from "@/lib/matty/brief";
+import { closeWord, keyOf, price, viewOf, VIEW_WORD, type View } from "@/components/matty/shared";
+import { entryRule, nextClose, orderPlans, rankUpcoming, SETUP_BET } from "@/lib/matty/brief";
 import { MATTY_CONFIG } from "@/lib/matty/config";
-import { needsFiveMinute } from "@/lib/matty/intraday";
+import { needsFiveMinute, onBlindWatch } from "@/lib/matty/intraday";
 import { useSessionLog, type Observed } from "@/hooks/use-session-log";
 import { sessionAt } from "@/lib/session/log";
 import { mattyFired } from "@/lib/session/replay";
 import { BATCH, loadDaily, loadFiveMinute, loadHourly, loadLivePrices, preloadFiveMinute, preloadScan } from "@/lib/matty/data";
-import { atr, rankSignals, scanTicker, ACTIVE_SETUPS as SETUPS, TF_NAME, toDaily, type Level, type ScanResult, type Setup, type Signal, type Status } from "@/lib/matty/engine";
+import { rankSignals, scanTicker, ACTIVE_SETUPS as SETUPS, TF_NAME, type Level, type ScanResult, type Setup, type Signal, type Status } from "@/lib/matty/engine";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 import { matchesTimeframe, selectedTimeframes, TIMEFRAMES } from "@/lib/matty/timeframe-filter";
 
@@ -58,7 +58,7 @@ const STATES: [View, string, string][] = [
   ["TRIGGERED", "Just fired", "The candle closed and most of the move is still ahead."],
   ["WATCH", "Watch", "Not at the trigger yet. Mark the level, nothing to do."],
 ];
-/** Tickers refreshed every minute while the market is open: anything Ready or Fired, and Watch setups this close (percent) to their trigger. */
+/** Tickers refreshed every minute while the market is open: anything Ready or Fired, any inside the Blind Man watch radius of a major level, and Watch setups this close (percent) to their trigger. */
 const LIVE_MAX = 80, LIVE_NEAR_PCT = 1, SOUND_KEY = "focused.sound";
 const marketOpen = () => nextClose("5m", Date.now() / 1000) != null;
 function chime() {
@@ -142,7 +142,7 @@ function MattyPage() {
           } catch { /* counted as failed below */ }
         }));
         if (id !== runId.current) return;
-        const intraday = new Set(chunk.filter((sym) => { const f = first.get(sym); return f && needsFiveMinute(f.r, atr(toDaily(f.daily), MATTY_CONFIG.atrPeriod)); }));
+        const intraday = new Set(chunk.filter((sym) => { const f = first.get(sym); return f && needsFiveMinute(f.r); }));
         if (intraday.size) await preloadFiveMinute([...intraday]);
         for (const sym of chunk) {
         if (id !== runId.current) return;
@@ -199,15 +199,23 @@ function MattyPage() {
     const pull = async () => {
       setNowSec(Math.floor(Date.now() / 1000));
       if (scanningRef.current || !marketOpen() || document.visibilityState !== "visible") return;
-      const hot = resultsRef.current.filter((r) => r.signals.some((x) => x.status !== "WATCH" || Math.abs(r.plan.price - x.trigger) / r.plan.price * 100 <= LIVE_NEAR_PCT)).map((r) => r.plan.ticker).slice(0, LIVE_MAX);
+      // Ready and Fired lead the list, so the cap never drops an entry for a level that is only close.
+      const urgent = (r: ScanResult) => r.signals.some((x) => !x.late && x.status !== "WATCH");
+      const picked = resultsRef.current.filter((r) => urgent(r) || onBlindWatch(r) || r.signals.some((x) => !x.late && Math.abs(r.plan.price - x.trigger) / r.plan.price * 100 <= LIVE_NEAR_PCT))
+        .sort((a, b) => Number(urgent(b)) - Number(urgent(a))).slice(0, LIVE_MAX);
+      const hot = picked.map((r) => r.plan.ticker);
       if (!hot.length) return;
+      // A ticker that came within reach of a level after the full scan gets its 5-minute candles now: without them no sweep can be read.
+      const wantFive = picked.filter((r) => !fiveRef.current.has(r.plan.ticker) && needsFiveMinute(r)).map((r) => r.plan.ticker);
+      for (let i = 0; i < wantFive.length; i += BATCH) await preloadFiveMinute(wantFive.slice(i, i + BATCH));
+      for (const sym of wantFive) fiveRef.current.add(sym);
       const prices = await loadLivePrices(hot), now = Math.floor(Date.now() / 1000), fresh = new Map<string, ScanResult>();
       await Promise.all(hot.map(async (sym) => {
         const live = prices.get(sym);
         if (live == null) return;
         try {
           const [daily, hourly] = await Promise.all([loadDaily(sym), loadHourly(sym)]);
-          fresh.set(sym, scanTicker(sym, daily, hourly, fiveRef.current.has(sym) ? await loadFiveMinute(sym) : [], now, MATTY_CONFIG, live));
+          fresh.set(sym, scanTicker(sym, daily, hourly, fiveRef.current.has(sym) ? await loadFiveMinute(sym).catch(() => []) : [], now, MATTY_CONFIG, live));
         } catch { /* keeps the scan's result */ }
       }));
       if (fresh.size && !scanningRef.current) setResults((prev) => prev.map((r) => fresh.get(r.plan.ticker) ?? r));
@@ -256,6 +264,8 @@ function MattyPage() {
     if (sound) chime();
     if (canNotify) { try { new Notification(`${first.ticker} ${first.side} setting up`, { body: `Enter only when ${entryRule(first)}` }); } catch { /* notifications are optional */ } }
   }, [upcoming, signals.length, progress, sound, canNotify]);
+  // The two-way plan, closest to a decision first: a setup coming up or just fired, then the nearest major level.
+  const planRows = useMemo(() => orderPlans(results, (x) => { const v = views.get(x); return v === "READY" || v === "TRIGGERED"; }), [results, views]);
   // One board: direction first, then the state, then the setup type.
   const sided = signals.filter((s) => (side === "All" || s.side === side) && matchesTimeframe(s.tf, selectedTfs));
   const bySetup = sided.filter((s) => setup === "All" || s.setup === setup);
@@ -377,7 +387,7 @@ function MattyPage() {
 
         <section aria-label="Two-way plan" className="grid gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-bold">Two-way plan <span className="text-[13px] font-medium text-muted-foreground">· the market picks the side</span></h2>
+            <h2 className="text-lg font-bold">Two-way plan <span className="text-[13px] font-medium text-muted-foreground">· the market picks the side · closest to a decision first</span></h2>
             <div className="flex flex-wrap items-center gap-2" aria-label="Watchlist">
               {extras.map((sym) => (
                 <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-pill bg-card py-1 pl-3 pr-1 text-[13px] font-semibold shadow-box">
@@ -397,9 +407,10 @@ function MattyPage() {
                 <tr>{["Ticker", "Price", "Calls above", "Puts below", ...SETUPS].map((h, i) => <th key={h} className={`px-2 py-2 font-semibold sm:px-3 ${i > 3 ? "hidden sm:table-cell" : ""}`}>{h}</th>)}</tr>
               </thead>
               <tbody>
-                {(allRows ? results : results.slice(0, ROWS_STEP)).map(({ plan }) => (
+                {(allRows ? planRows : planRows.slice(0, ROWS_STEP)).map(({ r: { plan }, lead, near }) => (
                   <tr key={plan.ticker} className="border-t border-divider align-top">
-                    <td className="px-2 py-2 font-bold sm:px-3"><span className="flex items-center gap-2"><TickerIcon symbol={plan.ticker} />{plan.ticker}</span></td>
+                    <td className="px-2 py-2 sm:px-3"><span className="flex items-center gap-2 font-bold"><TickerIcon symbol={plan.ticker} />{plan.ticker}</span>
+                      <span data-testid="plan-next" className={`block text-[12px] ${lead ? "font-semibold text-foreground" : "text-muted-foreground"}`}>{lead ? `${lead.setup} ${lead.side.toLowerCase()} · ${lead.status === "READY" ? closeWord(lead.confirmTf, nowSec) : "just fired"}` : near ? `${near.pct.toFixed(1)}% to ${near.side.toLowerCase()} ${price(near.price)}` : "No major level near"}</span></td>
                     <td className="px-2 py-2 tabular-nums sm:px-3">{price(plan.price)}</td>
                     <td className="px-2 py-2 sm:px-3"><PlanSide level={plan.above} target={plan.callsTarget} tone="text-long" /></td>
                     <td className="px-2 py-2 sm:px-3"><PlanSide level={plan.below} target={plan.putsTarget} tone="text-short" /></td>
