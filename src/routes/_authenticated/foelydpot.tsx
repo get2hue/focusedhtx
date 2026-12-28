@@ -1,5 +1,6 @@
 import { IconHint } from "@/components/trio/IconHint";
 import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
 import { TickerIcon } from "@/components/TickerIcon";
 import { ChevronDown, ChevronUp, FlipVertical2, Clock3, Layers, Star, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -30,12 +31,13 @@ import { loadZoneHistory } from "@/lib/zones-data";
 import { COMBINED_ZONES_DEFAULT, combinedZonesOff, loadZonePrefs, saveZonePrefs } from "@/lib/zone-prefs";
 import type { ZBar } from "@/lib/zones";
 import { BreakBars } from "@/components/BreakBars";
-import { addCombinedTicker, combinedCardSizes, candleClosesIn, cleanSizes, dayRead, ellyView, focusedLean, focusedLevelLights, focusedView, INITIAL_SIZES, potterView, SHARED_SIZES, sizeWord, type ChartLean, type Levels, type Panel, type Sizes } from "@/lib/trio";
+import { addCombinedTicker, combinedCardSizes, candleClosesIn, cleanSizes, combinedGroupRead, dayRead, ellyView, focusedLean, focusedLevelLights, focusedView, INITIAL_SIZES, potterView, sizeWord, sortCombinedTickers, type ChartLean, type CombinedSort, type Levels, type Panel, type Sizes } from "@/lib/trio";
 
 const TITLE = "Combined — Focused, EllyD and Potter side by side";
 const DESCRIPTION = "One ticker on three charts at once: the Focused chart, the EllyD chart and the Potter box chart, each on the candle size you pick.";
 
 export const Route = createFileRoute("/_authenticated/foelydpot")({
+  validateSearch: z.object({ sort: z.string().default("added").catch("added") }),
   head: () => ({
     meta: [
       { title: TITLE },
@@ -87,6 +89,10 @@ const save = (key: string, value: unknown) => { try { window.localStorage.setIte
 const chip = (on: boolean, compact = false) => `rounded-full ${compact ? "min-w-0 px-1 text-[12px]" : "px-2.5 text-[12.5px]"} py-1 font-semibold tabular-nums ${on ? "bg-brand text-on-brand" : "bg-muted text-muted-foreground hover:text-foreground"}`;
 
 function TrioPage() {
+  const { sort: sortParam } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const sort: CombinedSort = sortParam === "leading" ? "leading" : "added";
+  const changeSort = (next: CombinedSort) => { void navigate({ search: (prev) => ({ ...prev, sort: next }), replace: true }); };
   const [dark, toggleTheme] = usePageTheme();
   const [list, setList] = useState<string[]>(START_LIST);
   // Every picked ticker gets a line of three charts of its own.
@@ -270,9 +276,10 @@ function TrioPage() {
     setTimeFavorites(favorites);
     prefsMutation.mutate(prefsRef.current);
   };
-  const shown = list.filter((s) => picked.includes(s)), have = shown.flatMap((s) => (stamps[s] ? [stamps[s]] : []));
+  const shown = sortCombinedTickers(list.filter((s) => picked.includes(s)), reads, sort), have = shown.flatMap((s) => (stamps[s] ? [stamps[s]] : []));
+  const group = combinedGroupRead(shown, reads);
   useLiveTicks(shown, sendTicks);
-  const chips = [...list.filter((s) => favs.includes(s)), ...list.filter((s) => !favs.includes(s))];
+  const chips = sortCombinedTickers([...list.filter((s) => favs.includes(s)), ...list.filter((s) => !favs.includes(s))], reads, sort);
   const fitKey = `${chipsW}:${chips.join()}:${shown.map((s) => `${money(reads[s]?.price).length}${reads[s]?.leans.length ?? 0}`).join()}`;
   const tight = fit.key === fitKey ? fit.level : 0;
   useLayoutEffect(() => {
@@ -338,9 +345,16 @@ function TrioPage() {
               <span className="mr-1 text-[12.5px] font-semibold text-muted-foreground">Charts</span>
               {PANELS.map(({ panel, name }) => <button key={panel} type="button" aria-pressed={open.includes(panel)} disabled={open.length === 1 && open[0] === panel} title={open.includes(panel) ? `Close the ${name} chart` : `Open the ${name} chart`} onClick={() => flip(panel)} className={chip(open.includes(panel))}>{name}</button>)}
             </div>
-            <div role="group" aria-label="All charts" className="flex items-center gap-1">
-              <span className="mr-1 text-[12.5px] font-semibold text-muted-foreground">All charts</span>
-              {SHARED_SIZES.map((m) => <button key={m} type="button" aria-pressed={sizes.focused === m && sizes.elly === m && sizes.potter === m} onClick={() => changeSizes({ focused: m, elly: m, potter: m })} className={chip(sizes.focused === m && sizes.elly === m && sizes.potter === m)}>{m} min</button>)}
+            <div role="status" aria-label="Group market read" className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] font-semibold">
+              <span className="text-muted-foreground">Group</span>
+              {group.priced ? <>
+                <span className="whitespace-nowrap">{group.up} up · {group.down} down{group.flat ? ` · ${group.flat} flat` : ""}</span>
+                {group.leader && <span className="whitespace-nowrap">Leader {group.leader.symbol} {change(group.leader.pct)}</span>}
+                {group.weakest && group.weakest.symbol !== group.leader?.symbol && <span className="whitespace-nowrap">Weakest {group.weakest.symbol} {change(group.weakest.pct)}</span>}
+              </> : <span className="text-muted-foreground">Loading prices…</span>}
+            </div>
+            <div role="group" aria-label="Sort ticker cards" className="flex items-center">
+              <button type="button" aria-label="Sort by leading" aria-pressed={sort === "leading"} title="Biggest daily percentage gain first; off keeps added order" onClick={() => changeSort(sort === "leading" ? "added" : "leading")} className={chip(sort === "leading")}>Leading</button>
             </div>
           </div>
           </CollapsibleContent>

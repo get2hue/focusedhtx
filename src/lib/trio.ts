@@ -27,6 +27,40 @@ export function addCombinedTicker(list: string[], symbol: string, capped: boolea
   const next = list.includes(symbol) ? list : [symbol, ...list];
   return capped ? next.slice(0, 5) : next;
 }
+export type CombinedSort = "added" | "leading";
+export type CombinedDayMove = { pct: number | null };
+/** Card order only: Leading puts the biggest live daily percentage gain first; the watchlist keeps its own order. */
+export function sortCombinedTickers(symbols: readonly string[], reads: Readonly<Record<string, CombinedDayMove | undefined>>, sort: CombinedSort): string[] {
+  if (sort === "added") return [...symbols];
+  return symbols.map((symbol, index) => ({ symbol, index, pct: reads[symbol]?.pct }))
+    .sort((a, b) => {
+      const aKnown = a.pct != null && Number.isFinite(a.pct), bKnown = b.pct != null && Number.isFinite(b.pct);
+      if (!aKnown || !bKnown) return aKnown === bKnown ? a.index - b.index : aKnown ? -1 : 1;
+      return b.pct! - a.pct! || a.index - b.index;
+    })
+    .map((row) => row.symbol);
+}
+export type CombinedGroupRead = {
+  priced: number; up: number; down: number; flat: number;
+  leader: { symbol: string; pct: number } | null;
+  weakest: { symbol: string; pct: number } | null;
+};
+/** Live breadth and extremes for the selected cards; unloaded prices are never counted as flat. */
+export function combinedGroupRead(symbols: readonly string[], reads: Readonly<Record<string, CombinedDayMove | undefined>>): CombinedGroupRead {
+  const rows = symbols.flatMap((symbol) => {
+    const pct = reads[symbol]?.pct;
+    return pct != null && Number.isFinite(pct) ? [{ symbol, pct }] : [];
+  });
+  const byMove = [...rows].sort((a, b) => b.pct - a.pct);
+  return {
+    priced: rows.length,
+    up: rows.filter((row) => row.pct > 0).length,
+    down: rows.filter((row) => row.pct < 0).length,
+    flat: rows.filter((row) => row.pct === 0).length,
+    leader: byMove[0] ?? null,
+    weakest: byMove.at(-1) ?? null,
+  };
+}
 /** Individual mode edits only this ticker; linked mode edits the shared chart size. */
 export function combinedCardSizes(shared: Sizes, individual: boolean, own?: Sizes): Sizes {
   return individual && own ? own : shared;
