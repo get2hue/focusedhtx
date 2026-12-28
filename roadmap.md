@@ -486,6 +486,6 @@
 
 ## Current Combined Leading sort
 - [x] Add Leading card sorting by live daily percentage gain, with added order retained when off.
-- [ ] Keep the Leading control on the same line as the Combined chart controls at the user's width; verify desktop and phone.
-- [ ] Replace the redundant All charts timeframe shortcuts with live group breadth, leader and weakest ticker; preserve the same-line toolbar.
-- [ ] Make Leading reorder the watchlist ticker chips as well as the chart rows.
+- [x] Keep the Leading control on the same line as the Combined chart controls at the user's width; verify desktop and phone.
+- [x] Replace the redundant All charts timeframe shortcuts with live group breadth, leader and weakest ticker; preserve the same-line toolbar.
+- [x] Make Leading reorder the watchlist ticker chips as well as the chart rows.

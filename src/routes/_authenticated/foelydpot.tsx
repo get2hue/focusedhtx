@@ -321,7 +321,7 @@ function TrioPage() {
           <CollapsibleContent forceMount className={controlsOpen ? "min-w-0" : "hidden"}>
           {/* The whole bar is one line: add, the watchlist (each shown ticker with its price and the three charts' leans), which charts, candle size. */}
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-            <form onSubmit={(e) => { e.preventDefault(); add(); }} role="search" className="flex min-w-0 flex-1 basis-full gap-1.5 sm:w-56 sm:flex-none">
+            <form onSubmit={(e) => { e.preventDefault(); add(); }} role="search" className="flex min-w-0 flex-1 basis-full gap-1.5 sm:w-48 sm:flex-none xl:w-56">
               <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add a ticker" aria-label="Add a ticker" autoCapitalize="characters" className="min-w-0 flex-1 rounded-full border border-pill bg-background px-3.5 py-1.5 text-[14px] text-foreground" />
               <button type="submit" className="rounded-full bg-foreground px-4 py-1.5 text-[13.5px] font-semibold text-background">Add</button>
             </form>
