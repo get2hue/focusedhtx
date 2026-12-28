@@ -491,7 +491,7 @@
 - [x] Make Leading reorder the watchlist ticker chips as well as the chart rows.
 
 ## Decision-page improvements (Dec 28)
-- [ ] Make transient price failures non-disruptive: same-day verified daily fallback, bounded page retries and honest source-failure wording.
-- [ ] EllyD: show a real board-building state while the market is open and compact empty lanes without blank card slots.
-- [ ] Combined: show the existing plan instruction in the folded setup read and keep phone daily percentages visible.
-- [ ] Focused: name armed tickers and open trades in the folded group headline.
+- [x] Make transient price failures non-disruptive: same-day verified daily fallback, bounded page retries and honest source-failure wording.
+- [x] EllyD: show a real board-building state while the market is open and compact empty lanes without blank card slots.
+- [x] Combined: show the existing plan instruction in the folded setup read and keep phone daily percentages visible.
+- [x] Focused: name armed tickers and open trades in the folded group headline.

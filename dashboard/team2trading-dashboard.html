@@ -3625,7 +3625,7 @@
       ${legendHtml}
       ${groupSector ? `<div class="gr-scope">${esc(groupSector)} <button type="button" class="link-btn" data-sector="">Back to all stocks</button></div>` : ""}`;
     box.innerHTML = `
-      <div class="gr-head"><span class="gr-lean ${g.lean}">${name} ${leanText}</span><span class="gr-sub">${settings.groupFolded ? groupActionRead(g) : sub.join(" · ")}</span></div>
+      <div class="gr-head"><span class="gr-lean ${g.lean}">${name} ${leanText}</span><span data-testid="group-action-read" class="gr-sub">${settings.groupFolded ? groupActionRead(g) : sub.join(" · ")}</span></div>
       <div class="gr-bar" role="img" aria-label="${g.longs} holding above, ${g.none} no break, ${g.shorts} holding below"><i class="long" style="width:${(g.longs / total) * 100}%"></i><i style="width:${(g.none / total) * 100}%"></i><i class="short" style="width:${(g.shorts / total) * 100}%"></i></div>
       ${sectorHtml}
       <div class="gr-cols">
