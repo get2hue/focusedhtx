@@ -66,6 +66,8 @@
   --color-tf-8: var(--tf-8);
   --color-tf-1: var(--tf-1);
   --color-tf-30: var(--tf-30);
+  --color-tf-45: var(--tf-45);
+  --color-tf-15: var(--tf-15);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
@@ -177,6 +179,8 @@ section[data-lane] button[data-symbol][data-stage] {
   --tf-8: oklch(0.55 0.14 55);
   --tf-1: oklch(0.5 0.19 350);
   --tf-30: oklch(0.52 0.03 250);
+  --tf-45: oklch(0.5 0.13 300);
+  --tf-15: oklch(0.55 0.12 140);
   --foreground: oklch(0.19 0.02 255);
   --card: oklch(0.955172 0.026117 82.386);
   --card-foreground: oklch(0.19 0.02 255);

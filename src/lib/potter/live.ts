@@ -18,3 +18,9 @@ export function liveBars(closed: readonly TfBar[], forming: TfBar | undefined, t
   if (tick.t < last.end) return [...base.slice(0, -1), { ...last, h: Math.max(last.h, p), l: Math.min(last.l, p), c: p }];
   return [...base, { t: Math.max(last.end, last.t + 1), end: Math.max(last.end, tick.t) + (last.end - last.t), o: p, h: p, l: p, c: p }];
 }
+
+/** The price a card reads its entry state from: the newest regular-hours price when it is a sane step from the scan's, else the scan's own. */
+export function livePrice(scanPrice: number, tick: Tick | undefined): number {
+  if (!tick || !(tick.p > 0) || !regularHours(tick.t)) return scanPrice;
+  return Number.isFinite(scanPrice) && scanPrice > 0 && Math.abs(tick.p - scanPrice) / scanPrice > TICK_JUMP * 2 ? scanPrice : tick.p;
+}

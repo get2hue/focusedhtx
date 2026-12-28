@@ -41,11 +41,11 @@ export function takePreloaded(symbol: string, range: Range): unknown {
 export const BATCH = 6;
 /** Downloads these feeds for several stocks in one request. Whatever is missing afterwards is
  *  downloaded stock by stock, so a failed batch only costs time. */
-export async function preload(symbols: readonly string[], ranges: readonly Range[], have: (symbol: string, range: Range) => boolean = () => false): Promise<void> {
+export async function preload(symbols: readonly string[], ranges: readonly Range[], have: (symbol: string, range: Range) => boolean = () => false, fresh = false): Promise<void> {
   const need = symbols.filter((sym) => ranges.some((r) => !have(sym, r) && !isFresh(`${sym}:${r}`)));
   if (!need.length) return;
   try {
-    const resp = await fetch(`/api/public/yahoo?symbols=${encodeURIComponent(need.join(","))}&ranges=${ranges.join(",")}`, { signal: AbortSignal.timeout(TIMEOUT_MS * 2) });
+    const resp = await fetch(`/api/public/yahoo?symbols=${encodeURIComponent(need.join(","))}&ranges=${ranges.join(",")}${fresh ? "&fresh=1" : ""}`, { signal: AbortSignal.timeout(TIMEOUT_MS * 2) });
     if (!resp.ok) return;
     const json = (await resp.json()) as { feeds?: Record<string, Record<string, unknown>> };
     for (const [sym, feeds] of Object.entries(json.feeds ?? {})) for (const [r, chart] of Object.entries(feeds)) if (chart) waiting.set(`${sym}:${r}`, chart);
@@ -89,4 +89,16 @@ export async function loadStockInputs(symbol: string): Promise<{ hourly: Bar[]; 
     loadFiveMinute(symbol).catch(() => []), loadMonthly(symbol).catch(() => []),
   ]);
   return { hourly: withHalfHours(coarse, halves), fine, monthly };
+}
+
+/** The candle feeds a confirming close is read from, downloaded again past every kept copy: the page's re-read of the few tickers about to enter. */
+export async function refreshStockInputs(symbols: readonly string[]): Promise<void> {
+  const ranges = ["potter-h", "potter-30", "potter-m"] as const;
+  for (const sym of symbols) for (const r of ranges) cache.delete(`${sym}:${r}`);
+  const chunks: string[][] = [];
+  for (let i = 0; i < symbols.length; i += BATCH) chunks.push(symbols.slice(i, i + BATCH));
+  await Promise.all(chunks.map(async (chunk) => {
+    await preload(chunk, ["potter-h", "potter-30"], undefined, true);
+    await preload(chunk, ["potter-m"], undefined, true);
+  }));
 }

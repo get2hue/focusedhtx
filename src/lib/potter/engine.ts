@@ -223,6 +223,8 @@ export type Structure = {
   endI: number;
   /** The fast move that led into the consolidation and left empty space behind it; a box always has one. */
   impulse: Impulse | null;
+  /** Why a RANGE is not a box: too few bounces, too short a consolidation, or no clear move in front of it (the Box map words it). */
+  rejected?: "bounces" | "duration" | "impulse";
 };
 export type Impulse = { fromI: number; toI: number; dir: 1 | -1; from: number; to: number; /** Size of the move in ATRs (measured before it began). */ atrs: number;
   /** Share of the empty space (box wall to where the move began) that price has traded back into since; 0 = untouched. */
@@ -507,6 +509,7 @@ function structuresAt(bars: Bar[], cfg: PotterConfig): Structure[] {
     trackBreak(st, bars, cfg);
     // Counted from the impulse's end to the last candle inside the lines, a tight consolidation lasts as long as it looks.
     if (cfg.spanFromImpulse && st.kind === "RANGE" && isBox && impulse && st.endI - Math.min(impulse.toI, st.startI) + 1 >= cfg.minBoxBars) st.kind = "BOX";
+    if (st.kind === "RANGE") st.rejected = !isBox ? "bounces" : !impulse ? "impulse" : "duration";
     measureFill(st, bars);
     return { st, isBox, b };
   };
@@ -759,6 +762,14 @@ function draftSignal(ticker: string, tf: Tf, box: Structure, structures: Structu
     rr1: rr(path.targets[0]), rr2: rr(path.targets[1]),
     strike: "", expiry: "", hedge: "", flags, reason: d.reason, sameBoxOn: [], live, firedAt: null, structuresInPath: path.structuresInPath, bars: recent, box,
   };
+}
+
+/** The candle whose close confirms an entry on a box of this timeframe: `fineConfirmTf` on the short boxes, 1H on the rest. */
+export const confirmTfOf = (tf: Tf, cfg: PotterConfig = POTTER_CONFIG): Tf => (cfg.fineConfirmTfs.includes(tf) ? cfg.fineConfirmTf : "1H");
+/** That rule in words, for the page (never a second copy of the numbers). */
+export function confirmRuleText(cfg: PotterConfig = POTTER_CONFIG): string {
+  const short = TFS.filter((t) => cfg.fineConfirmTfs.includes(t)), long = TFS.filter((t) => !cfg.fineConfirmTfs.includes(t) && HOURLY_TFS.includes(t));
+  return `${TF_NAME[cfg.fineConfirmTf]} on boxes up to ${TF_NAME[short[0] ?? cfg.fineConfirmTf]}, 1H on ${TF_NAME[long.at(-1) ?? "2H"]} and longer`;
 }
 
 const ET_CLOSE = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "2-digit" });
@@ -1034,12 +1045,13 @@ export function entryDistancePct(s: Signal): number {
   return live == null || !(s.trigger > 0) ? Infinity : Math.abs(live - s.trigger) / s.trigger * 100;
 }
 
-/** Fired first by quality; Ready, then Watch, each by closest entry. Timeframe breaks ties. */
+/** Fired first by quality; Ready by closest entry (what may fire next); Watch by quality, then closest. Timeframe breaks ties. */
 export function rankSignals(list: Signal[]): Signal[] {
   return list.slice().sort((a, b) =>
     STATUS_RANK[a.status] - STATUS_RANK[b.status]
-    || (a.status !== "TRIGGERED" && b.status !== "TRIGGERED" ? entryDistancePct(a) - entryDistancePct(b) : 0)
+    || (a.status === "READY" && b.status === "READY" ? entryDistancePct(a) - entryDistancePct(b) : 0)
     || setupScore(b) - setupScore(a)
+    || (a.status === "WATCH" && b.status === "WATCH" ? entryDistancePct(a) - entryDistancePct(b) : 0)
     || TFS.indexOf(a.tf) - TFS.indexOf(b.tf));
 }
 

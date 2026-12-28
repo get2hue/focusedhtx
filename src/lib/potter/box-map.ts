@@ -1,5 +1,5 @@
 import { POTTER_CONFIG, type PotterConfig } from "./config";
-import { TF_NAME, type ScanResult, type Signal, type Tf } from "./engine";
+import { confirmTfOf, TF_NAME, type ScanResult, type Signal, type Tf } from "./engine";
 
 /** Display only: where a ticker sits in its box and what the playbook waits for. Never changes a signal. */
 export type Zone = "OUT_UP" | "AT_TOP" | "ABOVE_CB" | "AT_CB" | "BELOW_CB" | "AT_FLOOR" | "OUT_DOWN" | "NONE";
@@ -51,13 +51,13 @@ export function boxRead(r: ScanResult, tf: Tf, stackTfs: readonly Tf[], cfg: Pot
   const mine: Lean = live >= b.cb ? "UP" : "DOWN";
   const tradable = d.state === "BOX";
   let plan: string;
-  if (d.state === "RANGE") plan = `A range, not a box: fewer than ${cfg.minContactsPerSide} bounces on a side. No entries; use ${fmt(b.top)} and ${fmt(b.floor)} as levels only.`;
+  if (d.state === "RANGE") plan = `A range, not a box: ${b.rejected === "impulse" ? "the bounces are there, but no clear one-way move sits in front of them, so there is no empty space to trade into" : b.rejected === "duration" ? `the bounces are there, but the consolidation is shorter than ${cfg.minBoxBars} candles` : `fewer than ${cfg.minContactsPerSide} bounces on a side`}. No entries; use ${fmt(b.top)} and ${fmt(b.floor)} as levels only.`;
   else if (d.state === "VOID") plan = `Price punched clean through this box, so it is a void now. No entries; ${fmt(b.top)} and ${fmt(b.floor)} are levels only.`;
   else if (d.signal) {
     const t = d.signal.targets[0];
     plan = `${d.signal.reason}${t ? ` Target 1: ${fmt(t.price)} (${t.label})${d.signal.rr1 == null ? "" : `, ${d.signal.rr1} to 1`}.` : ""}`;
   } else if (zone === "OUT_UP" || zone === "OUT_DOWN") plan = `Already closed ${zone === "OUT_UP" ? `above the top ${fmt(b.top)}` : `below the floor ${fmt(b.floor)}`} and travelling; the entry has passed or the next box is too close. Wait for a pullback into the box or a new box.`;
-  else plan = `Inside the box with nothing to arm yet. Calls above ${fmt(b.top)}, puts below ${fmt(b.floor)}: the entry is a confirming close out through the level that faces untouched empty space.`;
+  else plan = `Inside the box with nothing to arm yet. Calls above ${fmt(b.top)}, puts below ${fmt(b.floor)}: the entry is a ${TF_NAME[confirmTfOf(tf, cfg)]} close out through the level that faces untouched empty space.`;
   return {
     ...base, zone, group: tradable ? groupOf(zone, live >= b.cb) : "NONE", top: b.top, cb: b.cb, floor: b.floor,
     at: b.top > b.floor ? (live - b.floor) / (b.top - b.floor) : null, line: lines[0] ?? null,

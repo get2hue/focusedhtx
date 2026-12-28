@@ -495,3 +495,10 @@
 - [x] EllyD: show a real board-building state while the market is open and compact empty lanes without blank card slots.
 - [x] Combined: show the existing plan instruction in the folded setup read and keep phone daily percentages visible.
 - [x] Focused: name armed tickers and open trades in the folded group headline.
+
+## Potter and Matty improvements (Dec 28)
+- [ ] Potter: fired cards say whether the entry is still enterable (price now, room to Target 1), enterable first; "Last session" from the confirming close.
+- [ ] Potter: one card per box across timeframes; Watch cleanest first; confirmation wording from the engine's rule; 45m/15m colours.
+- [ ] Potter: re-read near-entry tickers right after each 15-minute close.
+- [ ] Matty: "already moved" separate from Watch; Get Money touch check and one exit rule; Weekly Box; Blind Man refresh follows its level distance; Two-way plan ordered by what is closest to a decision.
+- [ ] Tests, browser check, rules and memory updated.
