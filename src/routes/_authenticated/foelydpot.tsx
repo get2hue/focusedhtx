@@ -98,7 +98,6 @@ function TrioPage() {
   // Every picked ticker gets a line of three charts of its own.
   const [picked, setPicked] = useState<string[]>(START_LIST);
   const [front, setFront] = useState<string | null>(null);
-  const [frontClick, setFrontClick] = useState(0);
   const [sizes, setSizes] = useState<Sizes>(INITIAL_SIZES);
   const [individual, setIndividual] = useState(false);
   const [cardSizes, setCardSizes] = useState<Record<string, Sizes>>({});
@@ -246,11 +245,10 @@ function TrioPage() {
     if (!customMarketSymbol.safeParse(name).success) { setNotice(`"${name}" is not a ticker.`); return; }
     if (!capped && !list.includes(name) && list.length >= MAX_LIST) { setNotice(`The watchlist holds ${MAX_LIST} tickers.`); return; }
     setNotice("");
-    // The newest ticker leads: its charts open at the top of the page, in place of the leading ticker when the capped list is full.
+    // The newest ticker leads: its charts open at the top of the page, and the ticker that led moves to second.
     const next = addCombinedTicker(list, name, capped, shown[0] ?? null);
     setList(next);
     setFront(name);
-    setFrontClick((n) => n + 1);
     setFavs((now) => now.filter((s) => next.includes(s)));
     setPicked((now) => pickMore(now.filter((s) => next.includes(s)), name, rowLimit));
     setDraft("");
@@ -265,7 +263,6 @@ function TrioPage() {
   const toggle = (name: string) => {
     setPicked((now) => now.includes(name) ? now : pickMore(now, name, rowLimit));
     setFront(name);
-    setFrontClick((n) => n + 1);
   };
   const onFeed = useCallback((symbol: string, t: number, at: number) => setStamps((old) => (old[symbol]?.t === t && old[symbol]?.at === at ? old : { ...old, [symbol]: { t, at } })), []);
   // The last open chart cannot be closed.
@@ -285,9 +282,6 @@ function TrioPage() {
     prefsMutation.mutate(prefsRef.current);
   };
   const shown = bringTickerFirst(sortCombinedTickers(list.filter((s) => picked.includes(s)), reads, sort), front), have = shown.flatMap((s) => (stamps[s] ? [stamps[s]] : []));
-  useLayoutEffect(() => {
-    if (front) document.querySelector(`[data-ticker="${front}"]`)?.scrollIntoView({ block: "start", behavior: "instant" });
-  }, [front, frontClick, picked]);
   const group = combinedGroupRead(shown, reads);
   useLiveTicks(shown, sendTicks);
   const chips = sortCombinedTickers([...list.filter((s) => favs.includes(s)), ...list.filter((s) => !favs.includes(s))], reads, sort);
@@ -377,7 +371,7 @@ function TrioPage() {
           {PANELS.map(({ panel, name }) => <button key={panel} type="button" role="tab" aria-selected={tab === panel} onClick={() => setTab(panel)} className={`rounded-full py-2 text-[14px] font-bold ${tab === panel ? "bg-brand text-on-brand" : "bg-muted text-muted-foreground"}`}>{name}</button>)}
         </div>
 
-        {shown.map((s) => <TickerRow timeFavorites={timeFavorites} onFavorite={onFavorite} favoritesReady={favoritesReady} key={s} symbol={s} dark={dark} sizes={combinedCardSizes(sizes, individual, cardSizes[s])} individual={individual} onIndividual={flipIndividual} capped={capped} onCap={flipCap} visible={visible} height={phone ? PHONE_H : ipad ? IPAD_H : CHART_H[visible.length] ?? 520} onClose={single || visible.length < 2 ? undefined : flip} zonesOn={!zonesOn.includes(s)} onZones={flipZones} mirror={mirror.includes(s)} onMirror={flipMirror} bg={invert ? INVERT_BG : chartBg} mirrorBg={invert ? chartBg : INVERT_BG} onBg={changeBackground} crossOn={crossOn} onCross={flipCross} invert={invert} onInvert={flipInvert} tool={tool} onTool={setTool} drawColor={drawColor} onDrawColor={setDrawColor} drawings={draws[s] ?? NO_DRAWINGS} onDraws={editDraws} pickedDraw={pickedDraw} onPickDraw={setPickedDraw} onRead={onRead} onSize={(panel, m) => { if (individual) setCardSizes((now) => ({ ...now, [s]: { ...(now[s] ?? sizes), [panel]: m } })); else setSize(panel, m); }} onNotice={setNotice} onFeed={onFeed} />)}
+        {shown.map((s) => <TickerRow lead={s === front} timeFavorites={timeFavorites} onFavorite={onFavorite} favoritesReady={favoritesReady} key={s} symbol={s} dark={dark} sizes={combinedCardSizes(sizes, individual, cardSizes[s])} individual={individual} onIndividual={flipIndividual} capped={capped} onCap={flipCap} visible={visible} height={phone ? PHONE_H : ipad ? IPAD_H : CHART_H[visible.length] ?? 520} onClose={single || visible.length < 2 ? undefined : flip} zonesOn={!zonesOn.includes(s)} onZones={flipZones} mirror={mirror.includes(s)} onMirror={flipMirror} bg={invert ? INVERT_BG : chartBg} mirrorBg={invert ? chartBg : INVERT_BG} onBg={changeBackground} crossOn={crossOn} onCross={flipCross} invert={invert} onInvert={flipInvert} tool={tool} onTool={setTool} drawColor={drawColor} onDrawColor={setDrawColor} drawings={draws[s] ?? NO_DRAWINGS} onDraws={editDraws} pickedDraw={pickedDraw} onPickDraw={setPickedDraw} onRead={onRead} onSize={(panel, m) => { if (individual) setCardSizes((now) => ({ ...now, [s]: { ...(now[s] ?? sizes), [panel]: m } })); else setSize(panel, m); }} onNotice={setNotice} onFeed={onFeed} />)}
       </main>
       <BackToTop />
     </div>
@@ -385,7 +379,7 @@ function TrioPage() {
 }
 
 /** One ticker's line: its three charts, fed by its own prices. */
-function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, sizes, individual, onIndividual, capped, onCap, visible, height, onClose, zonesOn, onZones, mirror, onMirror, bg: topBg, mirrorBg, onBg, crossOn, onCross, invert, onInvert, tool, onTool, drawColor, onDrawColor, drawings, onDraws, pickedDraw, onPickDraw, onRead, onSize: setSize, onNotice: setNotice, onFeed }: { individual: boolean; onIndividual: () => void; capped: boolean; onCap: () => void; timeFavorites: TimeframeFavorites; onFavorite: TimeframeFavoriteProps["onFavorite"]; favoritesReady: boolean; symbol: string; dark: boolean; /** This line's own zones switch. */ zonesOn: boolean; onZones: (symbol: string) => void; /** The mirror switch: the same charts again underneath, the other way up, on `mirrorBg`. */ mirror: boolean; onMirror: (symbol: string) => void; mirrorBg: ChartBgId; /** The bulb's chart background, one for every chart. */ bg: ChartBgId; onBg: (id: ChartBgId) => void; /** The page's shared-pointer switch. */ crossOn: boolean; onCross: () => void; /** The page's invert switch. */ invert: boolean; onInvert: () => void; /** Drawing: the tool in hand, its colour and this ticker's drawings. */ tool: DrawTool | null; onTool: (tool: DrawTool | null) => void; drawColor: string; onDrawColor: (color: string) => void; drawings: Drawing[]; onDraws: (symbol: string, edit: (now: Drawing[]) => Drawing[]) => void; pickedDraw: string | null; onPickDraw: (id: string | null) => void; onRead: (symbol: string, read: RowRead | null) => void; sizes: Sizes; /** Charts drawn on this line, in page order. */ visible: Panel[]; height: number; onClose: ((panel: Panel) => void) | undefined; onSize: (panel: Panel, m: number) => void; onNotice: (text: string) => void; onFeed: (symbol: string, t: number, at: number) => void }) {
+function TickerRow({ lead, timeFavorites, onFavorite, favoritesReady, symbol, dark, sizes, individual, onIndividual, capped, onCap, visible, height, onClose, zonesOn, onZones, mirror, onMirror, bg: topBg, mirrorBg, onBg, crossOn, onCross, invert, onInvert, tool, onTool, drawColor, onDrawColor, drawings, onDraws, pickedDraw, onPickDraw, onRead, onSize: setSize, onNotice: setNotice, onFeed }: { /** Just brought to the top: fades in where it lands; the page never scrolls. */ lead: boolean; individual: boolean; onIndividual: () => void; capped: boolean; onCap: () => void; timeFavorites: TimeframeFavorites; onFavorite: TimeframeFavoriteProps["onFavorite"]; favoritesReady: boolean; symbol: string; dark: boolean; /** This line's own zones switch. */ zonesOn: boolean; onZones: (symbol: string) => void; /** The mirror switch: the same charts again underneath, the other way up, on `mirrorBg`. */ mirror: boolean; onMirror: (symbol: string) => void; mirrorBg: ChartBgId; /** The bulb's chart background, one for every chart. */ bg: ChartBgId; onBg: (id: ChartBgId) => void; /** The page's shared-pointer switch. */ crossOn: boolean; onCross: () => void; /** The page's invert switch. */ invert: boolean; onInvert: () => void; /** Drawing: the tool in hand, its colour and this ticker's drawings. */ tool: DrawTool | null; onTool: (tool: DrawTool | null) => void; drawColor: string; onDrawColor: (color: string) => void; drawings: Drawing[]; onDraws: (symbol: string, edit: (now: Drawing[]) => Drawing[]) => void; pickedDraw: string | null; onPickDraw: (id: string | null) => void; onRead: (symbol: string, read: RowRead | null) => void; sizes: Sizes; /** Charts drawn on this line, in page order. */ visible: Panel[]; height: number; onClose: ((panel: Panel) => void) | undefined; onSize: (panel: Panel, m: number) => void; onNotice: (text: string) => void; onFeed: (symbol: string, t: number, at: number) => void }) {
   const [mine, setFeed] = useState<Feed | null>(null);
   // This ticker's shared pointer: the mouse on one of its charts is marked on its others.
   const pointer = useMemo(crossStore, []);
@@ -486,7 +480,7 @@ function TickerRow({ timeFavorites, onFavorite, favoritesReady, symbol, dark, si
   const leanKey = JSON.stringify(leans);
   useEffect(() => { onRead(symbol, day && focused ? { price: day.price, pct: day.pct, levels: focused.levels, leans: JSON.parse(leanKey) as RowRead["leans"] } : null); }, [symbol, day, focused, leanKey, onRead]);
   return (
-    <section aria-label={`${symbol} charts`} data-ticker={symbol} className="grid scroll-mt-2 gap-2">
+    <section aria-label={`${symbol} charts`} data-ticker={symbol} className={`grid gap-2 [overflow-anchor:none] ${lead ? "animate-in fade-in duration-500 motion-reduce:animate-none" : ""}`}>
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0 px-1 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
         <h2 className="flex min-w-0 items-center gap-2 text-[16px] font-bold leading-6 tracking-tight"><TickerIcon symbol={symbol} /><span className="flex min-w-0 flex-1 items-baseline"><span className="min-w-0 flex-1 truncate">{symbol} <span className="tabular-nums text-muted-foreground">{money(focused?.price ?? potter?.price)}</span></span>{day?.pct != null && <span data-testid="ticker-day-change" className="ml-2 shrink-0 whitespace-nowrap text-[15px] tabular-nums">{change(day.pct)}</span>}</span></h2>
         {focused?.price != null && <div className="col-span-2 min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1"><LevelRings setup={ringSetup(elly?.a ?? null, sig ?? null)} session={focused.day} /></div>}

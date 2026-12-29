@@ -509,4 +509,6 @@
 
 ## Dec 29
 - [ ] Test Potter and Matty against real prices: Fired entry status and Weekly Box setups.
-- [ ] Combined: a newly typed ticker replaces the ticker at the top.
+- [ ] Combined: a newly typed ticker goes on top (also over a tapped ticker) and the ticker that led moves to second; the cap still drops the first added.
+- [ ] Combined: tapping or typing a ticker must not move the page; the top row changes in place, gradually.
+- [ ] Potter: a filter for every playbook setup and side of cost basis; inside-box entries (Punchback, Cost Basis Break, Floor Punchback, Top Rejection) listed only while their filter is picked; verify each lists exactly its setup.

@@ -11,12 +11,10 @@ describe("Combined card controls", () => {
     const list = ["MSFT", "AAPL", "IWM", "QQQ", "SPY"];
     expect(addCombinedTicker(addCombinedTicker(list, "SPY", true), "NVDA", true)).toEqual(["NVDA", "MSFT", "AAPL", "IWM", "QQQ"]);
   });
-  it("a typed ticker takes the place of the ticker at the top when the capped list is full", () => {
-    expect(addCombinedTicker(["UNH", "AVGO", "NVDA", "TSLA", "SPY"], "AMD", true, "UNH")).toEqual(["AMD", "AVGO", "NVDA", "TSLA", "SPY"]);
-    expect(addCombinedTicker(["UNH", "AVGO", "NVDA", "TSLA", "SPY"], "AMD", true, "TSLA")).toEqual(["AMD", "UNH", "AVGO", "NVDA", "SPY"]);
-  });
-  it("under five tickers a typed ticker is added on top and nothing is removed", () => {
-    expect(addCombinedTicker(["UNH", "AVGO"], "AMD", true, "UNH")).toEqual(["AMD", "UNH", "AVGO"]);
+  it("a typed ticker goes on top and the ticker that led moves to second", () => {
+    expect(addCombinedTicker(["UNH", "AVGO", "NVDA", "TSLA", "SPY"], "AMD", true, "UNH")).toEqual(["AMD", "UNH", "AVGO", "NVDA", "TSLA"]);
+    expect(addCombinedTicker(["UNH", "AVGO", "NVDA", "TSLA", "SPY"], "AMD", true, "TSLA")).toEqual(["AMD", "TSLA", "UNH", "AVGO", "NVDA"]);
+    expect(addCombinedTicker(["UNH", "AVGO"], "AMD", true, "AVGO")).toEqual(["AMD", "AVGO", "UNH"]);
   });
   it("allows more than five when the cap is off", () => {
     expect(addCombinedTicker(["MSFT", "AAPL", "IWM", "QQQ", "SPY"], "NVDA", false)).toHaveLength(6);

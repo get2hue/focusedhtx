@@ -25,9 +25,9 @@ export type Sizes = Record<Panel, number>;
 /** Watchlist is newest-added first; re-adding an existing symbol never changes its age. */
 export function addCombinedTicker(list: string[], symbol: string, capped: boolean, top: string | null = null): string[] {
   if (list.includes(symbol)) return capped ? list.slice(0, 5) : list;
-  // A full capped list swaps the new ticker in for the one leading the page (`top`); with no leader named, the first added drops off.
-  const rest = capped && list.length >= 5 && top && list.includes(top) ? list.filter((s) => s !== top) : list;
-  const next = [symbol, ...rest];
+  // The new ticker leads and the one that led the page (`top`) sits second; a capped list then drops its last, first-added ticker.
+  const lead = top && list.includes(top) ? [top] : [];
+  const next = [symbol, ...lead, ...list.filter((s) => !lead.includes(s))];
   return capped ? next.slice(0, 5) : next;
 }
 export type CombinedSort = "added" | "leading";
