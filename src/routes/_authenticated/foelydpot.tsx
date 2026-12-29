@@ -246,9 +246,11 @@ function TrioPage() {
     if (!customMarketSymbol.safeParse(name).success) { setNotice(`"${name}" is not a ticker.`); return; }
     if (!capped && !list.includes(name) && list.length >= MAX_LIST) { setNotice(`The watchlist holds ${MAX_LIST} tickers.`); return; }
     setNotice("");
-    // The newest ticker leads: its charts open at the top of the page.
-    const next = addCombinedTicker(list, name, capped);
+    // The newest ticker leads: its charts open at the top of the page, in place of the leading ticker when the capped list is full.
+    const next = addCombinedTicker(list, name, capped, shown[0] ?? null);
     setList(next);
+    setFront(name);
+    setFrontClick((n) => n + 1);
     setFavs((now) => now.filter((s) => next.includes(s)));
     setPicked((now) => pickMore(now.filter((s) => next.includes(s)), name, rowLimit));
     setDraft("");

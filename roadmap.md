@@ -506,3 +506,7 @@
 - [x] Combined: tapping a ticker moves its complete three-chart row to the top.
 - [x] Focused: verify and repair the reported missing T2 5-minute chart.
 - [x] Combined: verify all marked ticker chips bring and scroll their charts to the top, including repeated taps.
+
+## Dec 29
+- [ ] Test Potter and Matty against real prices: Fired entry status and Weekly Box setups.
+- [ ] Combined: a newly typed ticker replaces the ticker at the top.

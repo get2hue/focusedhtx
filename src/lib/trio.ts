@@ -23,8 +23,11 @@ export const sizeWord = (m: number) => (m >= 60 ? `${m / 60} hr` : `${m} min`);
 export type Panel = "focused" | "elly" | "potter";
 export type Sizes = Record<Panel, number>;
 /** Watchlist is newest-added first; re-adding an existing symbol never changes its age. */
-export function addCombinedTicker(list: string[], symbol: string, capped: boolean): string[] {
-  const next = list.includes(symbol) ? list : [symbol, ...list];
+export function addCombinedTicker(list: string[], symbol: string, capped: boolean, top: string | null = null): string[] {
+  if (list.includes(symbol)) return capped ? list.slice(0, 5) : list;
+  // A full capped list swaps the new ticker in for the one leading the page (`top`); with no leader named, the first added drops off.
+  const rest = capped && list.length >= 5 && top && list.includes(top) ? list.filter((s) => s !== top) : list;
+  const next = [symbol, ...rest];
   return capped ? next.slice(0, 5) : next;
 }
 export type CombinedSort = "added" | "leading";
