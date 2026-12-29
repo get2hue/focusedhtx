@@ -1,6 +1,6 @@
 // Display only: how the Potter page reads and arranges the signals the engine already made. Nothing here changes a signal.
 import { POTTER_CONFIG, type PotterConfig } from "./config";
-import { entryDistancePct, type Signal, type Tf } from "./engine";
+import { entryDistancePct, type Setup, type Signal, type Tf } from "./engine";
 
 /** Where a fired entry stands now: still at its entry, part of the move done, most of it done, or back through its stop. */
 export type EntryState = "HERE" | "MOVING" | "LATE" | "STOPPED";
@@ -59,3 +59,17 @@ export function hotTickers(signals: readonly Signal[], max: number, nearPct: num
   const watch = signals.filter((s) => s.status === "WATCH" && entryDistancePct(s) <= nearPct).sort((a, b) => entryDistancePct(a) - entryDistancePct(b));
   return [...new Set([...ready, ...watch].map((s) => s.ticker))].slice(0, max);
 }
+
+/** The playbook's setups as board filters. Wall setups are what the scanner lists; inside-box setups were switched off on Dec 16 and are read only for their own filter. */
+export const WALL_SETUPS: readonly Setup[] = ["Breakout", "Breakdown", "Retest"];
+export const INSIDE_SETUPS: readonly Setup[] = ["Cost Basis Break", "Punchback", "Punchdown", "Floor Punchback", "Top Rejection", "Floor Reclaim"];
+export const isInsideSetup = (setup: Setup | null): boolean => setup != null && INSIDE_SETUPS.includes(setup);
+/** The engine's own rules with its inside-box entries switched back on; every other gate (impulse, untouched space, confirming close) is unchanged. */
+export const insideConfig = (cfg: PotterConfig = POTTER_CONFIG): PotterConfig => ({ ...cfg, wallEntriesOnly: false, earlyEntries: true });
+/** From a scan made with `insideConfig`: only the inside-box setups, so the wall-break list is never touched by it. */
+export const insideOnly = (signals: readonly Signal[]): Signal[] => signals.filter((s) => INSIDE_SETUPS.includes(s.setup));
+export type CbSide = "ABOVE" | "BELOW";
+/** Which side of the box's cost basis the newest price is on; null exactly on it. */
+export const cbSideOf = (s: Pick<Signal, "live" | "cb">): CbSide | null => (s.live > s.cb ? "ABOVE" : s.live < s.cb ? "BELOW" : null);
+export type BoardFilter = { setup: Setup | null; cb: CbSide | null };
+export const matchesBoard = (s: Pick<Signal, "setup" | "live" | "cb">, f: BoardFilter): boolean => (f.setup == null || s.setup === f.setup) && (f.cb == null || cbSideOf(s) === f.cb);

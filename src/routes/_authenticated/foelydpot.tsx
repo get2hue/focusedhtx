@@ -13,6 +13,7 @@ import { TimeframePicker, type TimeframeFavoriteProps } from "@/components/trio/
 import { EMPTY_TIMEFRAME_FAVORITES, loadCombinedChartPrefs, saveCombinedChartPrefs, toggleTimeframeFavorite, type CombinedChartPrefs, type TimeframeFavorites } from "@/lib/combined-chart-prefs";
 import { LevelRings } from "@/components/trio/LevelRings";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ringSetup, setupRingRead, type RingSetup } from "@/lib/combined-setup-rings";
 import { TrioChart, type ChartLevel } from "@/components/trio/TrioChart";
 import { combinedMarketStatus } from "@/lib/combined-market-status";
@@ -31,7 +32,7 @@ import { loadZoneHistory } from "@/lib/zones-data";
 import { COMBINED_ZONES_DEFAULT, combinedZonesOff, loadZonePrefs, saveZonePrefs } from "@/lib/zone-prefs";
 import type { ZBar } from "@/lib/zones";
 import { BreakBars } from "@/components/BreakBars";
-import { bringTickerFirst, addCombinedTicker, combinedCardSizes, candleClosesIn, cleanSizes, combinedGroupRead, dayRead, ellyView, focusedLean, focusedLevelLights, focusedView, INITIAL_SIZES, potterView, sizeWord, sortCombinedTickers, type ChartLean, type CombinedSort, type Levels, type Panel, type Sizes } from "@/lib/trio";
+import { bringTickerFirst, toggleWatchStar, addCombinedTicker, combinedCardSizes, candleClosesIn, cleanSizes, combinedGroupRead, dayRead, ellyView, focusedLean, focusedLevelLights, focusedView, INITIAL_SIZES, potterView, sizeWord, sortCombinedTickers, type ChartLean, type CombinedSort, type Levels, type Panel, type Sizes } from "@/lib/trio";
 
 const TITLE = "Combined — Focused, EllyD and Potter side by side";
 const DESCRIPTION = "One ticker on three charts at once: the Focused chart, the EllyD chart and the Potter box chart, each on the candle size you pick.";
@@ -66,6 +67,8 @@ const NO_DRAWINGS: Drawing[] = [];
 const START_LIST = ["SPY"], MAX_LIST = 30, LIVE_MS = 10_000;
 /** Lines of charts open at once: each one pulls live prices. */
 const MAX_ROWS = MAX_LIST;
+/** Starred tickers kept in the WL watchlist, on screen or not: ten, and an eleventh replaces the oldest (the user's number). */
+const MAX_FAVS = 10;
 /** Shows one more ticker; past the limit the one picked longest ago makes room. */
 const pickMore = (now: string[], name: string, limit: number) => [...now.filter((s) => s !== name), name].slice(-limit);
 /** What a ticker's chip at the top says: price, the day's change and which way each open chart leans. */
@@ -112,7 +115,6 @@ function TrioPage() {
       const keep = list.slice(0, 5);
       setList(keep);
       setPicked((now) => now.filter((s) => keep.includes(s)));
-      setFavs((now) => now.filter((s) => keep.includes(s)));
     }
     setCapped(!capped);
   };
@@ -203,6 +205,7 @@ function TrioPage() {
   const editDraws = useCallback((name: string, edit: (now: Drawing[]) => Drawing[]) => setDraws((all) => ({ ...all, [name]: edit(all[name] ?? []).slice(-MAX_DRAWINGS) })), []);
   // Starred tickers lead the watchlist, for quick access.
   const [favs, setFavs] = useState<string[]>([]);
+  const [wlOpen, setWlOpen] = useState(false);
   // The watchlist stays on one line: a crowded line drops the prices, then the lean dots, before it scrolls.
   const chipsRef = useRef<HTMLUListElement>(null);
   const [chipsW, setChipsW] = useState(0);
@@ -234,13 +237,14 @@ function TrioPage() {
     if ((DRAW_COLORS as readonly unknown[]).includes(wasColor)) setDrawColor(wasColor as string);
     const wasDraws = read(DRAW_KEY);
     if (wasDraws && typeof wasDraws === "object") setDraws(Object.fromEntries(Object.entries(wasDraws as Record<string, unknown>).filter(([k]) => use.includes(k)).map(([k, v]) => [k, (Array.isArray(v) ? v : []).filter(isDrawing).slice(-MAX_DRAWINGS)])));
-    setFavs(names(read(FAV_KEY)).filter((s) => use.includes(s)));
+    setFavs(names(read(FAV_KEY)).slice(-MAX_FAVS));
     setReady(true);
   }, []);
   useEffect(() => { if (ready) { save(WATCH_KEY, list); save(PICK_KEY, picked); save(SIZE_KEY, sizes); save(OPEN_KEY, open); save(TAB_KEY, tab); save(ZONES_KEY, [COMBINED_ZONES_DEFAULT, ...zonesOn]); save(BG_KEY, chartBg); save(CROSS_KEY, crossOn); save(FAV_KEY, favs); save(INVERT_KEY, invert); save(DRAW_KEY, draws); save(DRAW_COLOR_KEY, drawColor); } }, [ready, list, picked, sizes, open, tab, zonesOn, chartBg, crossOn, favs, invert, draws, drawColor]);
 
-  const add = () => {
-    const name = draft.trim().toUpperCase();
+  // `given`: a ticker picked from the WL watchlist instead of typed.
+  const add = (given?: string) => {
+    const name = (given ?? draft).trim().toUpperCase();
     if (!name) return;
     if (!customMarketSymbol.safeParse(name).success) { setNotice(`"${name}" is not a ticker.`); return; }
     if (!capped && !list.includes(name) && list.length >= MAX_LIST) { setNotice(`The watchlist holds ${MAX_LIST} tickers.`); return; }
@@ -249,14 +253,12 @@ function TrioPage() {
     const next = addCombinedTicker(list, name, capped, shown[0] ?? null);
     setList(next);
     setFront(name);
-    setFavs((now) => now.filter((s) => next.includes(s)));
     setPicked((now) => pickMore(now.filter((s) => next.includes(s)), name, rowLimit));
-    setDraft("");
+    if (given == null) setDraft("");
   };
   const remove = (name: string) => {
     const next = list.filter((s) => s !== name), left = picked.filter((s) => s !== name);
     setList(next);
-    setFavs((f) => f.filter((s) => s !== name));
     setDraws((all) => { const { [name]: _gone, ...rest } = all; return rest; });
     setPicked(left.length ? left : next.slice(0, 1));
   };
@@ -330,22 +332,44 @@ function TrioPage() {
               <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add a ticker" aria-label="Add a ticker" autoCapitalize="characters" className="min-w-0 flex-1 rounded-full border border-pill bg-background px-3.5 py-1.5 text-[14px] text-foreground" />
               <button type="submit" className="rounded-full bg-foreground px-4 py-1.5 text-[13.5px] font-semibold text-background">Add</button>
             </form>
-            <ul aria-label="Watchlist" title={`Tap a ticker to bring its charts to the top · ${shown.length} of up to ${rowLimit} shown · bars: green fills toward a break of yesterday's high, red toward a break of yesterday's low; a dot = broken`} ref={chipsRef} data-tight={tight} className="flex min-w-0 max-w-full flex-1 basis-full gap-1.5 overflow-x-auto pb-0.5 md:order-last md:flex-none">
+            <div className="flex min-w-0 max-w-full flex-1 basis-full items-center gap-1.5 md:order-last">
+            <ul aria-label="Watchlist" title={`Tap a ticker to bring its charts to the top · ${shown.length} of up to ${rowLimit} shown · bars: green fills toward a break of yesterday's high, red toward a break of yesterday's low; a dot = broken`} ref={chipsRef} data-tight={tight} className="flex min-w-0 gap-1.5 overflow-x-auto pb-0.5">
               {chips.map((s) => {
                 const on = picked.includes(s), r = on ? reads[s] : undefined, fav = favs.includes(s);
                 return (
                   <li key={s} data-read={on ? s : undefined} className={`flex shrink-0 items-center rounded-full border-[1.5px] ${on ? "border-brand bg-background text-foreground" : "border-transparent bg-muted text-muted-foreground"}`}>
-                    <IconHint word="Favourite"><button type="button" aria-pressed={fav} aria-label={fav ? `Remove ${s} from favourites` : `Save ${s} as a favourite`} onClick={() => setFavs((f) => (f.includes(s) ? f.filter((x) => x !== s) : [...f, s]))} className={`grid size-6 place-items-center rounded-full ${fav ? "text-brand" : "opacity-50 hover:opacity-100"}`}><Star className="size-3.5" aria-hidden {...(fav ? { fill: "currentColor" } : {})} /></button></IconHint>
+                    <IconHint word="Favourite"><button type="button" aria-pressed={fav} aria-label={fav ? `Remove ${s} from favourites` : `Save ${s} as a favourite`} onClick={() => setFavs((f) => toggleWatchStar(f, s, MAX_FAVS))} className={`grid size-6 place-items-center rounded-full ${fav ? "text-brand" : "opacity-50 hover:opacity-100"}`}><Star className="size-3.5" aria-hidden {...(fav ? { fill: "currentColor" } : {})} /></button></IconHint>
                     <button type="button" aria-pressed={on} onClick={() => toggle(s)} title={`Bring ${s} charts to top`} className="flex flex-1 items-center gap-1.5 whitespace-nowrap py-[3px] pr-1 text-[13.5px] font-bold tabular-nums">
                       <TickerIcon symbol={s} /><span>{s}</span>
                       {r && <>{tight < 1 && <span>{money(r.price)}</span>}{change(r.pct)}</>}
                       {r && tight < 2 && <BreakBars price={r.price} levels={r.levels} small />}
                     </button>
-                    <IconHint word="Remove"><button type="button" aria-label={`Remove ${s}`} disabled={list.length < 2} onClick={() => remove(s)} className="grid size-6 place-items-center rounded-full opacity-70 hover:opacity-100 disabled:opacity-25"><X className="size-3.5" aria-hidden /></button></IconHint>
+                    <IconHint word="Remove"><button type="button" aria-label={`Remove ${s} charts`} disabled={list.length < 2} onClick={() => remove(s)} className="grid size-6 place-items-center rounded-full opacity-70 hover:opacity-100 disabled:opacity-25"><X className="size-3.5" aria-hidden /></button></IconHint>
                   </li>
                 );
               })}
             </ul>
+            {/* WL: every starred ticker, kept even after it leaves the five on screen; a tap brings it back on top. */}
+            <Popover open={wlOpen} onOpenChange={setWlOpen}>
+              <IconHint word="Watchlist"><PopoverTrigger aria-label={`Watchlist: ${favs.length} starred ${favs.length === 1 ? "ticker" : "tickers"}`} className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-full border-[1.5px] px-2.5 text-[12.5px] font-extrabold ${wlOpen ? "border-brand bg-brand text-on-brand" : "border-pill bg-background text-foreground hover:border-brand"}`}>
+                <Star className="size-3.5" aria-hidden fill="currentColor" />WL{favs.length > 0 && <span className="tabular-nums opacity-80">{favs.length}</span>}
+              </PopoverTrigger></IconHint>
+              <PopoverContent align="end" className="w-56 p-2">
+                <p className="px-1 pb-1 text-[12px] font-bold text-muted-foreground">Watchlist</p>
+                {favs.length === 0 ? <p className="px-1 py-2 text-[13px] text-muted-foreground">Star a ticker above to save it here.</p>
+                  : <ul aria-label="Starred tickers" className="grid max-h-72 gap-0.5 overflow-y-auto">
+                    {favs.map((s) => (
+                      <li key={s} className="flex items-center gap-1 rounded-md hover:bg-muted">
+                        <button type="button" onClick={() => { if (list.includes(s)) toggle(s); else add(s); setWlOpen(false); }} title={list.includes(s) ? `Bring ${s} charts to top` : `Open ${s} charts on top`} className="flex min-w-0 flex-1 items-center gap-2 px-1.5 py-1.5 text-left text-[13.5px] font-bold">
+                          <TickerIcon symbol={s} /><span className="truncate">{s}</span>
+                        </button>
+                        <button type="button" aria-label={`Remove ${s} from the watchlist`} title="Remove" onClick={() => setFavs((f) => f.filter((x) => x !== s))} className="grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground hover:text-foreground"><X className="size-3.5" aria-hidden /></button>
+                      </li>
+                    ))}
+                  </ul>}
+              </PopoverContent>
+            </Popover>
+            </div>
             <div role="group" aria-label="Charts shown" className="hidden items-center gap-1 md:flex">
               <span className="mr-1 text-[12.5px] font-semibold text-muted-foreground">Charts</span>
               {PANELS.map(({ panel, name }) => <button key={panel} type="button" aria-pressed={open.includes(panel)} disabled={open.length === 1 && open[0] === panel} title={open.includes(panel) ? `Close the ${name} chart` : `Open the ${name} chart`} onClick={() => flip(panel)} className={chip(open.includes(panel))}>{name}</button>)}

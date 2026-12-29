@@ -30,6 +30,10 @@ export function addCombinedTicker(list: string[], symbol: string, capped: boolea
   const next = [symbol, ...lead, ...list.filter((s) => !lead.includes(s))];
   return capped ? next.slice(0, 5) : next;
 }
+/** The WL watchlist: starring adds a ticker, starring again removes it; past `max` the oldest star drops off. */
+export function toggleWatchStar(favs: readonly string[], symbol: string, max = 10): string[] {
+  return favs.includes(symbol) ? favs.filter((s) => s !== symbol) : [...favs, symbol].slice(-max);
+}
 export type CombinedSort = "added" | "leading";
 export type CombinedDayMove = { pct: number | null };
 /** Card order only: Leading puts the biggest live daily percentage gain first; the watchlist keeps its own order. */

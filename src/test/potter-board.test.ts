@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { entriesFirst, entryRead, groupSameBox, hotTickers } from "@/lib/potter/board";
+import { cbSideOf, entriesFirst, entryRead, groupSameBox, hotTickers, INSIDE_SETUPS, insideConfig, insideOnly, isInsideSetup, matchesBoard, WALL_SETUPS } from "@/lib/potter/board";
+import { POTTER_CONFIG } from "@/lib/potter/config";
 import { boxRead } from "@/lib/potter/box-map";
 import { confirmRuleText, confirmTfOf, rankSignals, type ScanResult, type Signal, type Status, type Structure, type Tf } from "@/lib/potter/engine";
 import { livePrice } from "@/lib/potter/live";
@@ -78,5 +79,32 @@ describe("Potter ranking and confirmation wording", () => {
     expect(boxRead(range("impulse"), "4H", ["4H"]).plan).toContain("no clear one-way move");
     expect(boxRead(range("duration"), "4H", ["4H"]).plan).toContain("shorter than");
     expect(boxRead(range("bounces"), "4H", ["4H"]).plan).toContain("fewer than 2 bounces");
+  });
+});
+
+describe("Potter playbook filters", () => {
+  const list = [
+    sig({ ticker: "A", setup: "Breakout", live: 105, cb: 100 }), sig({ ticker: "B", setup: "Retest", live: 95, cb: 100 }),
+    sig({ ticker: "C", setup: "Punchback", live: 101, cb: 100 }), sig({ ticker: "D", setup: "Cost Basis Break", live: 99, cb: 100 }),
+  ];
+  it("a setup filter lists exactly that setup", () => {
+    for (const setup of [...WALL_SETUPS, ...INSIDE_SETUPS]) expect(list.filter((s) => matchesBoard(s, { setup, cb: null })).every((s) => s.setup === setup)).toBe(true);
+    expect(list.filter((s) => matchesBoard(s, { setup: "Punchback", cb: null })).map((s) => s.ticker)).toEqual(["C"]);
+    expect(list.filter((s) => matchesBoard(s, { setup: null, cb: null }))).toHaveLength(4);
+  });
+  it("the cost-basis filter lists the tickers priced on that side, and combines with a setup", () => {
+    expect(list.filter((s) => matchesBoard(s, { setup: null, cb: "ABOVE" })).map((s) => s.ticker)).toEqual(["A", "C"]);
+    expect(list.filter((s) => matchesBoard(s, { setup: null, cb: "BELOW" })).map((s) => s.ticker)).toEqual(["B", "D"]);
+    expect(list.filter((s) => matchesBoard(s, { setup: "Retest", cb: "ABOVE" }))).toHaveLength(0);
+    expect(cbSideOf({ live: 100, cb: 100 })).toBeNull();
+  });
+  it("inside-box entries stay off in the normal rules and come only from their own read", () => {
+    expect(POTTER_CONFIG.wallEntriesOnly).toBe(true);
+    expect(POTTER_CONFIG.earlyEntries).toBe(false);
+    expect(insideConfig()).toMatchObject({ wallEntriesOnly: false, earlyEntries: true, intoSpaceOnly: POTTER_CONFIG.intoSpaceOnly, requireUntouchedSpace: POTTER_CONFIG.requireUntouchedSpace, hourlyConfirm: true });
+    expect(insideOnly(list).map((s) => s.ticker)).toEqual(["C", "D"]);
+    expect(isInsideSetup("Punchback")).toBe(true);
+    expect(isInsideSetup("Breakout")).toBe(false);
+    expect(isInsideSetup(null)).toBe(false);
   });
 });

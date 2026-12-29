@@ -14,13 +14,13 @@ import { useSessionLog, type Observed } from "@/hooks/use-session-log";
 import { etDayOf } from "@/lib/session/log";
 import { potterFired } from "@/lib/session/replay";
 import { BATCH, loadFiveMinute, loadHalfHour, loadHourly, loadStockInputs, preloadStockInputs, refreshStockInputs } from "@/lib/potter/data";
-import { aggregate, confirmRuleText, entryDistancePct, HOURLY_TFS, rankSignals, regimeOf, scanTicker, signalsToCsv, withHalfHours, TF_NAME, type Regime, type ScanResult, type Signal, type Status, type Tf } from "@/lib/potter/engine";
+import { aggregate, confirmRuleText, entryDistancePct, HOURLY_TFS, rankSignals, regimeOf, scanTicker, signalsToCsv, withHalfHours, TF_NAME, type Regime, type ScanResult, type Setup, type Signal, type Status, type Tf } from "@/lib/potter/engine";
 import { boxMap, MAP_GROUPS, type BoxRead, type Lean, type MapGroup } from "@/lib/potter/box-map";
 import { ETF_TFS, POTTER_ETFS, leadingEtfs, scanEtf, activeEtfSignals, etfAboutToActivate, type EtfResult } from "@/lib/potter/etfs";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 import { POTTER_CONFIG } from "@/lib/potter/config";
 import { liveBars, livePrice } from "@/lib/potter/live";
-import { entriesFirst, entryRead, groupSameBox, hotTickers, type EntryState, type SignalGroup } from "@/lib/potter/board";
+import { cbSideOf, entriesFirst, entryRead, groupSameBox, hotTickers, INSIDE_SETUPS, insideConfig, insideOnly, isInsideSetup, matchesBoard, WALL_SETUPS, type CbSide, type EntryState, type SignalGroup } from "@/lib/potter/board";
 import { useLiveTicks, type Tick } from "@/lib/live-ticks";
 
 const TITLE = "Potter — PotterBox scanner";
@@ -120,6 +120,11 @@ function PotterPage() {
   const [etfOpen, setEtfOpen] = useState(false);
   /** Touches each wall needs before a box is listed. The playbook states no minimum, so it is the user's setting. */
   const [minTouches, setMinTouches] = useState(0);
+  // Playbook filters: one setup at a time and the side of cost basis. Inside-box setups are read only once their filter is picked.
+  const [setupOn, setSetupOn] = useState<Setup | null>(null);
+  const [cbOn, setCbOn] = useState<CbSide | null>(null);
+  const [inside, setInside] = useState<{ of: ScanResult[]; signals: Signal[] } | null>(null);
+  const [insideDone, setInsideDone] = useState<number | null>(null);
   const runId = useRef(0);
   const [hotAt, setHotAt] = useState("");
   const resultsRef = useRef(results), regimeRef = useRef<Regime>("Range"), scanningRef = useRef(false);
@@ -239,7 +244,29 @@ function PotterPage() {
   };
 
   // Every setup, best first (fired ones still at their entry lead); the board narrows it by direction, timeframe and state.
-  const pool = useMemo(() => entriesFirst(rankSignals(results.flatMap((r) => r.signals.filter((x) => TF_CHOICES.includes(x.tf) && Math.min(x.topTouches, x.floorTouches) >= minTouches)))), [results, minTouches]);
+  const wantInside = isInsideSetup(setupOn), insideSignals = inside?.of === results ? inside.signals : null;
+  useEffect(() => {
+    if (!wantInside || insideSignals || !results.length) return;
+    let live = true;
+    void (async () => {
+      const cfg = insideConfig(), now = Date.now() / 1000, found: Signal[] = [];
+      let done = 0;
+      for (const r of results) {
+        if (!live) return;
+        try { const { hourly, fine, monthly } = await loadStockInputs(r.summary.ticker); found.push(...insideOnly(scanTicker(r.summary.ticker, hourly, fine, now, regimeRef.current, cfg, SCAN_TFS, monthly).signals)); } catch { /* a ticker without prices has no inside-box read */ }
+        done += 1;
+        if (done % 6 === 0) { setInsideDone(done); await breathe(); }
+      }
+      if (live) { setInside({ of: results, signals: found }); setInsideDone(null); }
+    })();
+    return () => { live = false; };
+  }, [wantInside, insideSignals, results]);
+  const touchOk = (x: Signal) => TF_CHOICES.includes(x.tf) && Math.min(x.topTouches, x.floorTouches) >= minTouches;
+  // Every setup before the playbook filters, best first: the wall-break list, or the inside-box reads while one of their filters is picked.
+  const unfiltered = useMemo(() => entriesFirst(rankSignals((wantInside ? insideSignals ?? [] : results.flatMap((r) => r.signals)).filter(touchOk))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [results, minTouches, wantInside, insideSignals]);
+  const pool = useMemo(() => unfiltered.filter((x) => matchesBoard(x, { setup: setupOn, cb: cbOn })), [unfiltered, setupOn, cbOn]);
   const sided = useMemo(() => pool.filter((x) => side === "ALL" || x.dir === side), [pool, side]);
   const scoped = sided.filter((x) => !tfsOn.length || tfsOn.includes(x.tf));
   const shown = scoped.filter((x) => x.status === status);
@@ -371,6 +398,33 @@ function PotterPage() {
                       <span aria-hidden className={`size-2 rounded-full ${TF_TONE[t] ?? "bg-foreground"}`} />{TF_NAME[t]} <span className="tabular-nums opacity-80">{n}</span>
                     </button>
                   );
+                })}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[12.5px] font-bold text-muted-foreground">Setup</span>
+              <div role="group" aria-label="Playbook setup" className="flex flex-wrap items-center gap-1.5">
+                {([null, ...WALL_SETUPS, ...INSIDE_SETUPS] as (Setup | null)[]).map((v) => {
+                  const on = setupOn === v, insideChip = isInsideSetup(v);
+                  // Counts follow the chosen direction, timeframes, state and side of cost basis; inside-box setups are counted once they have been read.
+                  const from = insideChip ? (wantInside ? unfiltered : null) : wantInside ? null : unfiltered;
+                  const n = from?.filter((x) => (side === "ALL" || x.dir === side) && (!tfsOn.length || tfsOn.includes(x.tf)) && x.status === status && matchesBoard(x, { setup: v, cb: cbOn })).length;
+                  return (
+                    <button key={v ?? "all"} type="button" aria-pressed={on} data-inside={insideChip || undefined} title={insideChip ? "Inside-box entry: listed only while this filter is picked" : undefined}
+                      onClick={() => { setSetupOn(v); setCardLimit(CARDS_STEP); }} className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${on ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>
+                      {v ?? "All"}{n != null && <span className="tabular-nums opacity-80"> {n}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+              {wantInside && <span role="status" className="text-[12px] text-muted-foreground">{insideSignals ? "Inside-box entry: shown only while this filter is picked." : `Reading inside-box entries${insideDone != null ? ` · ${insideDone}/${results.length}` : ""}…`}</span>}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[12.5px] font-bold text-muted-foreground">Cost basis</span>
+              <div role="group" aria-label="Side of cost basis" className="flex flex-wrap items-center gap-1.5">
+                {([[null, "Either side"], ["ABOVE", "Price above"], ["BELOW", "Price below"]] as [CbSide | null, string][]).map(([v, word]) => {
+                  const on = cbOn === v;
+                  return <button key={word} type="button" aria-pressed={on} onClick={() => { setCbOn(v); setCardLimit(CARDS_STEP); }} className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${on ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>{word}</button>;
                 })}
               </div>
             </div>
@@ -628,7 +682,7 @@ function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readine
   const read = entryRead(s, now);
   return (
     <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className={`flex min-w-0 flex-col gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4 border-l-[5px] ${long ? "border-l-long" : "border-l-short"} ${colour ? `border-t-[5px] ${TF_EDGE[s.tf] ?? ""}` : ""}`}>
-      <div data-testid="setup-heading" className="grid min-w-0 grid-cols-[auto_auto_auto_minmax(0,1fr)_auto] items-center gap-1 pl-1 sm:gap-2">
+      <div data-testid="setup-heading" data-setup={s.setup} data-cb-side={cbSideOf(s) ?? "ON"} className="grid min-w-0 grid-cols-[auto_auto_auto_minmax(0,1fr)_auto] items-center gap-1 pl-1 sm:gap-2">
         <h3 title={s.ticker} className="flex min-w-0 items-center gap-1 text-[17px] font-bold sm:gap-2 sm:text-xl"><TickerIcon symbol={s.ticker} /><span className="max-w-16 truncate sm:max-w-24">{s.ticker}</span></h3>
         <span data-testid="setup-status" className={`inline-flex h-7 w-14 items-center justify-center rounded-full text-[11px] font-extrabold uppercase leading-none sm:w-16 sm:text-[12px] ${statusClass}`}>{STATUS_WORD[s.status]}</span>
         <span data-testid="setup-side" data-side={long ? "long" : "short"} className={`inline-flex h-7 w-14 items-center justify-center gap-1 rounded-full text-[11px] font-extrabold uppercase leading-none text-background sm:w-16 sm:text-[12px] ${long ? "bg-long" : "bg-short"}`}><span aria-hidden>{long ? "▲" : "▼"}</span>{calls(long)}</span>
