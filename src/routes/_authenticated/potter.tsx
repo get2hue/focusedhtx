@@ -265,7 +265,7 @@ function PotterPage() {
   useEffect(() => {
     if (!ready) return;
     const slotOf = () => Math.floor((Date.now() / 1000 - HOT_DELAY_SEC) / 900);
-    let slot = slotOf(), busy = false;
+    let slot = slotOf(), busy = false, active = true;
     const timer = window.setInterval(() => {
       const next = slotOf();
       if (next === slot || busy) return;
@@ -280,7 +280,7 @@ function PotterPage() {
           await Promise.all(list.map(async (sym) => {
             try { const { hourly, fine, monthly } = await loadStockInputs(sym); fresh.set(sym, scanTicker(sym, hourly, fine, now, regimeRef.current, undefined, SCAN_TFS, monthly)); } catch { /* keeps the scan's result */ }
           }));
-          if (!fresh.size || scanningRef.current) return;
+          if (!active || !fresh.size || scanningRef.current) return;
           const merged = resultsRef.current.map((r) => fresh.get(r.summary.ticker) ?? r);
           setResults(merged);
           if (lastScan) lastScan = { ...lastScan, results: merged };
@@ -288,7 +288,7 @@ function PotterPage() {
         } finally { busy = false; }
       })();
     }, 5000);
-    return () => window.clearInterval(timer);
+    return () => { active = false; window.clearInterval(timer); };
   }, [ready]);
   const regimeTone = regime === "Uptrend" ? "text-long" : regime === "Downtrend" ? "text-short" : "text-muted-foreground";
 
@@ -598,7 +598,7 @@ function EtfSetups({ open, refreshed, regime, dark, bg, onBg }: { open: boolean;
     </div>
     {anyReady && <button type="button" onClick={() => setLightsPaused(!lightsPaused)} className="justify-self-end text-[11px] text-muted-foreground underline-offset-2 hover:underline">{lightsPaused ? "Resume lights" : "Pause lights"}</button>}
     {open && <div role="region" aria-label="All ETF setup cards" className="grid items-start gap-4 md:grid-cols-2">
-      {leaders.flatMap(({ result }) => rankSignals(result.signals)).map((signal) => <div key={`${signal.ticker}-${signal.tf}`} className="min-w-0"><SignalCard s={signal} dark={dark} bg={bg} onBg={onBg} colour readinessLight /></div>)}
+      {groupSameBox(entriesFirst(leaders.flatMap(({ result }) => rankSignals(result.signals)))).map((g) => <div key={`${g.lead.ticker}-${g.lead.tf}`} className="min-w-0"><SignalCard s={g.lead} also={g.also} dark={dark} bg={bg} onBg={onBg} colour readinessLight /></div>)}
       {!busy && !signals.length && <p className="text-[13px] text-muted-foreground">No qualifying ETF setups right now.</p>}
     </div>}
   </section>;
@@ -638,10 +638,10 @@ function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readine
       <div data-testid="setup-action" className="rounded-md bg-muted px-2.5 py-2">
         {Math.min(s.topTouches, s.floorTouches) < POTTER_CONFIG.minContactsPerSide && <p className="text-[12px] font-bold text-muted-foreground">Early box · unproven walls</p>}
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {read && <span data-testid="entry-read" data-entry={read.state} className={`rounded-full px-2 py-0.5 text-[11.5px] font-extrabold uppercase tracking-wide ${ENTRY_TONE[read.state]}`}>{read.word}</span>}
+          {read && <span data-testid="entry-read" data-entry={read.state} className={`rounded-full px-2 py-0.5 text-[11.5px] font-extrabold uppercase tracking-wide ${ENTRY_TONE[read.state]}`}>{historical ? "Past entry" : read.word}</span>}
           <span className={`text-[15px] font-extrabold ${tone}`}>{historical ? "Last session · " : ""}{s.status === "TRIGGERED" ? `${calls(long)} confirmed${s.firedAt != null ? ` ${clockET(s.firedAt * 1000)} ET` : ""}` : s.status === "READY" ? `Wait for the ${TF_NAME[s.triggerTf]} close` : `Watch ${price(s.trigger)}`}</span>
         </p>
-        {read && <p data-testid="entry-room" className="text-[12.5px] font-semibold tabular-nums">Now {price(now)} · {read.state === "STOPPED" ? `back through ${price(s.stop)}: no entry` : read.toT1Pct == null ? "no target ahead" : read.toT1Pct <= 0 ? "Target 1 reached" : `${read.toT1Pct.toFixed(1)}% left to Target 1${read.progress != null ? ` (${Math.round(read.progress * 100)}% done)` : ""}`}</p>}
+        {read && <p data-testid="entry-room" className="text-[12.5px] font-semibold tabular-nums">Now {price(now)} · {historical ? "past confirmation, not a new entry" : read.state === "STOPPED" ? `back through ${price(s.stop)}: no entry` : read.toT1Pct == null ? "no target ahead" : read.toT1Pct <= 0 ? "Target 1 reached" : `${read.toT1Pct.toFixed(1)}% left to Target 1${read.progress != null ? ` (${Math.round(read.progress * 100)}% done)` : ""}`}</p>}
         <p className="text-[12.5px] font-semibold text-muted-foreground">{s.status === "TRIGGERED" ? `Exit on a ${TF_NAME[s.triggerTf]} close ${long ? "below" : "above"} ${price(s.stop)}` : `${calls(long)} only after a ${TF_NAME[s.triggerTf]} close ${long ? "above" : "below"} ${price(s.trigger)}`}</p>
         {also.length > 0 && <p data-testid="setup-also" className="mt-1 flex flex-wrap items-center gap-1 text-[12px] font-semibold text-muted-foreground">Same box, one plan · also on {also.map((a) => <span key={a.tf} className={`rounded-full px-1.5 py-px text-[11px] font-bold ${TF_TONE[a.tf] ? `text-white ${TF_TONE[a.tf]}` : "bg-foreground text-background"}`}>{TF_NAME[a.tf]}</span>)}</p>}
       </div>

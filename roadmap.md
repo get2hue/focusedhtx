@@ -502,3 +502,4 @@
 - [ ] Potter: re-read near-entry tickers right after each 15-minute close.
 - [ ] Matty: "already moved" separate from Watch; Get Money touch check and one exit rule; Weekly Box; Blind Man refresh follows its level distance; Two-way plan ordered by what is closest to a decision.
 - [ ] Tests, browser check, rules and memory updated.
+- [ ] Focused: add 10m and 15m timeframe choices to the T2 5-minute chart on every tab.

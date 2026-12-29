@@ -24,3 +24,23 @@ describe("Potter stock inputs", () => {
     expect(inputs.monthly).toHaveLength(2);
   });
 });
+describe("Potter confirming-close refresh", () => {
+  it("bypasses kept candle copies, uses batches within the route limits, and does not redownload monthly history", async () => {
+    const { refreshStockInputs } = await import("@/lib/potter/data");
+    const at = Date.UTC(2026, 11, 28, 14) / 1000;
+    const calls: URL[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      const u = new URL(url, "http://localhost:8080"); calls.push(u);
+      const symbols = u.searchParams.get("symbols")!.split(","), ranges = u.searchParams.get("ranges")!.split(",");
+      expect(symbols.length).toBeLessThanOrEqual(6);
+      expect(ranges.length).toBeLessThanOrEqual(2);
+      const chart = { chart: { result: [{ timestamp: [at, at + 300], indicators: { quote: [{ open: [100, 100], high: [101, 101], low: [99, 99], close: [100, 100.5] }] } }] } };
+      return Response.json({ feeds: Object.fromEntries(symbols.map((s) => [s, Object.fromEntries(ranges.map((r) => [r, chart]))])) });
+    }));
+    const symbols = Array.from({ length: 8 }, (_, i) => `REFRESH${i}`);
+    await refreshStockInputs(symbols);
+    expect(calls).toHaveLength(4);
+    expect(calls.every((u) => u.searchParams.get("fresh") === "1")).toBe(true);
+    expect(calls.some((u) => u.searchParams.get("ranges")!.includes("potter-mo"))).toBe(false);
+  });
+});

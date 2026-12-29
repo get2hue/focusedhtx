@@ -64,3 +64,14 @@ describe("Focused T2 comparison", () => {
     expect(t2SlotShown("15m", true)).toBe(true);
   });
 });
+
+const { t2SlowChoices, t2SlowOf } = new Function(`${source}; return { t2SlowChoices, t2SlowOf };`)() as { t2SlowChoices: () => string[]; t2SlowOf: (saved: unknown) => string };
+describe("Focused T2 second chart", () => {
+  it("offers 5, 10 and 15 minute candles, keeps 5 as the default, and restores valid saved choices", () => {
+    expect(t2SlowChoices()).toEqual(["5m", "10m", "15m"]);
+    expect(t2SlowOf(undefined)).toBe("5m");
+    expect(t2SlowOf("10m")).toBe("10m");
+    expect(t2SlowOf("15m")).toBe("15m");
+    expect(t2SlowOf("2m")).toBe("5m");
+  });
+});

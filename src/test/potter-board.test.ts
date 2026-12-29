@@ -37,9 +37,9 @@ describe("Potter fired entries: still enterable?", () => {
   });
   it("uses the newest regular-hours price only when it is a sane step from the scan's", () => {
     const noon = Date.UTC(2026, 11, 28, 17, 0) / 1000, night = Date.UTC(2026, 11, 29, 2, 0) / 1000;
-    expect(livePrice(100, { p: 100.4, t: noon })).toBe(100.4);
-    expect(livePrice(100, { p: 100.4, t: night })).toBe(100);
-    expect(livePrice(100, { p: 120, t: noon })).toBe(100);
+    expect(livePrice(100, { p: 100.4, t: noon, got: noon })).toBe(100.4);
+    expect(livePrice(100, { p: 100.4, t: night, got: night })).toBe(100);
+    expect(livePrice(100, { p: 120, t: noon, got: noon })).toBe(100);
     expect(livePrice(100, undefined)).toBe(100);
   });
 });

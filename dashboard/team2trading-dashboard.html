@@ -2102,6 +2102,10 @@
     const bars2m = resampleBars(bars1m, 2, sessionClosed);
     // Display only (T2's 2 / 3 switch): no rule reads the 3-minute candles.
     const bars3m = resampleBars(bars1m, 3, sessionClosed);
+    // T2 second chart: display-only candle sizes, from the same minute feed as 5m.
+    const bars10m = resampleBars(bars1m, 10, sessionClosed);
+    const closes10 = bars10m.map((b) => b.close);
+    const emas10 = { ema13: calculateEma(closes10, 13), ema48: calculateEma(closes10, 48), ema200: calculateEma(closes10, 200) };
     const emas3 = (() => { const c = bars3m.map((b) => b.close); return { ema13: calculateEma(c, 13), ema48: calculateEma(c, 48), ema200: calculateEma(c, 200) }; })();
 
     const closes15 = bars15m.map((b) => b.close);
@@ -2570,6 +2574,8 @@
         "15m+pm": pmSeries(bars15m, emas15, flags15m),
         "5m+pm": pmSeries(bars5m, emas5, flags5m),
         "2m+pm": pmSeries(bars2m, emas2, flags2m),
+        "10m": pmSeries(bars10m, emas10, [], false),
+        "10m+pm": pmSeries(bars10m, emas10, []),
         "3m": pmSeries(bars3m, emas3, [], false),
         "3m+pm": pmSeries(bars3m, emas3, []),
       },
@@ -4141,6 +4147,9 @@
   // The first chart's own switch: 2 or 3 minute candles.
   function t2FastChoices() { return ["2m", "3m"]; }
   function t2FastOf(saved) { return t2FastChoices().includes(saved) ? saved : "2m"; }
+  // The second chart keeps 5m as its default, with 10m and 15m available.
+  function t2SlowChoices() { return ["5m", "10m", "15m"]; }
+  function t2SlowOf(saved) { return t2SlowChoices().includes(saved) ? saved : "5m"; }
   // Wide: the first chart takes a full row on top, 5 and 15 minute share the row under it.
   function t2WideDefault() { return false; }
   // The 15 minute chart is already on the card above, so it joins the comparison only in wide.
@@ -4233,15 +4242,16 @@
       if (inverse) { grid.dataset.inverseGrid = "true"; grid.hidden = !t2InverseDefault(); }
       grid.setAttribute("aria-label", inverse ? `${sym} inverse timeframes` : `${sym} timeframes`);
       for (const baseTf of t2Timeframes()) {
-        const fast = baseTf === "2m", tf = fast ? t2FastOf(settings.t2Fast) : baseTf;
+        const fast = baseTf === "2m", slow = baseTf === "5m", tf = fast ? t2FastOf(settings.t2Fast) : slow ? t2SlowOf(settings.t2Slow) : baseTf;
         const card = document.createElement("article"); card.className = "t2-card";
         card.dataset.inverse = String(inverse);
         card.dataset.timeframe = tf;
-        card.innerHTML = `<h3><span data-el="tfName">${tf.replace("m", " min")}${inverse ? " · Inverse" : ""}</span>${fast ? `<span class="tf-tabs t2-fast" role="tablist" aria-label="${sym}${inverse ? " inverse" : ""} fast chart candle size">${t2FastChoices().map(c => `<button type="button" class="tf-tab${c === tf ? " active" : ""}" role="tab" data-fast="${c}" aria-selected="${c === tf}" aria-label="${c.replace("m", " minute")} candles">${c.replace("m", "")}</button>`).join("")}</span>` : ""}</h3><div class="chart-box"><canvas aria-label="${sym} T2 ${tf}${inverse ? ' inverse' : ''} chart"></canvas><div class="chart-empty"><strong>Loading ${sym}…</strong></div></div><div class="t2-controls">${baseTf !== "15m" ? `<button type="button" class="zoom-btn card-light" data-tool="follow" aria-label="Follow latest ${sym} T2 ${tf}${inverse ? ' inverse' : ''} candles" title="Zoom in and follow latest candles" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h4l1 8M20 4h-4l-1 8M9 10h6M3 9l-1 8M21 9l1 8"/><circle cx="6" cy="17" r="4"/><circle cx="18" cy="17" r="4"/></svg></button>` : ""}<button type="button" class="zoom-btn" data-tool="lock" aria-pressed="false">Zoom locked</button><button type="button" class="zoom-btn" data-tool="reset" hidden>Reset</button><button type="button" class="zoom-btn card-light" data-tool="zones" aria-label="${zonesShown(sym) ? 'Hide' : 'Show'} ${sym} T2 ${tf}${inverse ? ' inverse' : ''} zones" title="Toggle zones" aria-pressed="${zonesShown(sym)}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/><rect x="3" y="14" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/></svg></button></div><div class="t2-legend">13 · 48 · 200 EMA · <span data-level-light="PMH">PMH</span> / <span data-level-light="PML">PML</span> · <span data-level-light="PDH">PDH</span> / <span data-level-light="PDL">PDL</span></div>`;
+        card.innerHTML = `<h3><span data-el="tfName">${tf.replace("m", " min")}${inverse ? " · Inverse" : ""}</span>${fast ? `<span class="tf-tabs t2-fast" role="tablist" aria-label="${sym}${inverse ? " inverse" : ""} fast chart candle size">${t2FastChoices().map(c => `<button type="button" class="tf-tab${c === tf ? " active" : ""}" role="tab" data-fast="${c}" aria-selected="${c === tf}" aria-label="${c.replace("m", " minute")} candles">${c.replace("m", "")}</button>`).join("")}</span>` : slow ? `<span class="tf-tabs t2-slow" role="tablist" aria-label="${sym}${inverse ? " inverse" : ""} second chart candle size">${t2SlowChoices().map(c => `<button type="button" class="tf-tab${c === tf ? " active" : ""}" role="tab" data-slow="${c}" aria-selected="${c === tf}" aria-label="${c.replace("m", " minute")} candles" title="${c.replace("m", " minute")} candles">${c.replace("m", "")}</button>`).join("")}</span>` : ""}</h3><div class="chart-box"><canvas aria-label="${sym} T2 ${tf}${inverse ? ' inverse' : ''} chart"></canvas><div class="chart-empty"><strong>Loading ${sym}…</strong></div></div><div class="t2-controls">${baseTf !== "15m" ? `<button type="button" class="zoom-btn card-light" data-tool="follow" aria-label="Follow latest ${sym} T2 ${tf}${inverse ? ' inverse' : ''} candles" title="Zoom in and follow latest candles" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h4l1 8M20 4h-4l-1 8M9 10h6M3 9l-1 8M21 9l1 8"/><circle cx="6" cy="17" r="4"/><circle cx="18" cy="17" r="4"/></svg></button>` : ""}<button type="button" class="zoom-btn" data-tool="lock" aria-pressed="false">Zoom locked</button><button type="button" class="zoom-btn" data-tool="reset" hidden>Reset</button><button type="button" class="zoom-btn card-light" data-tool="zones" aria-label="${zonesShown(sym) ? 'Hide' : 'Show'} ${sym} T2 ${tf}${inverse ? ' inverse' : ''} zones" title="Toggle zones" aria-pressed="${zonesShown(sym)}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/><rect x="3" y="14" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/></svg></button></div><div class="t2-legend">13 · 48 · 200 EMA · <span data-level-light="PMH">PMH</span> / <span data-level-light="PML">PML</span> · <span data-level-light="PDH">PDH</span> / <span data-level-light="PDL">PDL</span></div>`;
         grid.appendChild(card);
-        const slot = { tf, fast, inverse, card, dom: { canvas: card.querySelector("canvas"), chartBox: card.querySelector(".chart-box"), empty: card.querySelector(".chart-empty") }, viewport: null, viewDef: null, zoomOn: false, followOn: false, followSpan: null, metrics: null, drag: null };
+        const slot = { tf, baseTf, fast, slow, inverse, card, dom: { canvas: card.querySelector("canvas"), chartBox: card.querySelector(".chart-box"), empty: card.querySelector(".chart-empty") }, viewport: null, viewDef: null, zoomOn: false, followOn: false, followSpan: null, metrics: null, drag: null };
         slots.push(slot);
         for (const b of card.querySelectorAll("[data-fast]")) b.addEventListener("click", () => { settings.t2Fast = b.dataset.fast; saveJsonStorage(STORAGE_KEYS.settings, settings); applyT2Layout(); });
+        for (const b of card.querySelectorAll("[data-slow]")) b.addEventListener("click", () => { settings.t2Slow = b.dataset.slow; saveJsonStorage(STORAGE_KEYS.settings, settings); applyT2Layout(); });
         const follow = card.querySelector('[data-tool="follow"]');
         const stopFollow = () => { slot.followOn = false; if (follow) follow.setAttribute("aria-pressed", "false"); };
         if (follow) follow.addEventListener("click", () => {
@@ -4297,20 +4307,22 @@
   }
   // The wide layout and the 2 / 3 minute choice are one saved choice for every open comparison, upright and inverse.
   function applyT2Layout() {
-    const wide = Boolean(settings.t2Wide), fastTf = t2FastOf(settings.t2Fast);
+    const wide = Boolean(settings.t2Wide), fastTf = t2FastOf(settings.t2Fast), slowTf = t2SlowOf(settings.t2Slow);
     for (const [sym, row] of t2Rows) {
       row.section.dataset.wide = String(wide);
       const btn = row.section.querySelector('[data-tool="wide"]');
       btn.setAttribute("aria-pressed", String(wide));
       btn.setAttribute("aria-label", wide ? `Show ${sym} T2 charts on one line` : `Widen ${sym} T2 first chart`);
       for (const slot of row.slots) {
-        if (!slot.fast) continue;
-        if (slot.tf !== fastTf) { slot.tf = fastTf; slot.viewport = null; slot.viewDef = null; slot.followSpan = slot.followOn ? t2FollowSpan(fastTf, slot.dom.chartBox.clientWidth) : null; }
+        if (!slot.fast && !slot.slow) continue;
+        const pickedTf = slot.fast ? fastTf : slowTf;
+        if (slot.tf !== pickedTf) { slot.tf = pickedTf; slot.viewport = null; slot.viewDef = null; slot.followSpan = slot.followOn ? t2FollowSpan(pickedTf, slot.dom.chartBox.clientWidth) : null; }
+        slot.card.dataset.timeframe = pickedTf;
         const follow = slot.card.querySelector('[data-tool="follow"]');
-        if (follow) follow.setAttribute("aria-label", `Follow latest ${sym} T2 ${fastTf}${slot.inverse ? ' inverse' : ''} candles`);
-        slot.card.querySelector('[data-el="tfName"]').textContent = `${fastTf.replace("m", " min")}${slot.inverse ? " · Inverse" : ""}`;
-        slot.dom.canvas.setAttribute("aria-label", `${sym} T2 ${fastTf}${slot.inverse ? " inverse" : ""} chart`);
-        for (const b of slot.card.querySelectorAll("[data-fast]")) { const on = b.dataset.fast === fastTf; b.classList.toggle("active", on); b.setAttribute("aria-selected", String(on)); }
+        if (follow) follow.setAttribute("aria-label", `Follow latest ${sym} T2 ${pickedTf}${slot.inverse ? ' inverse' : ''} candles`);
+        slot.card.querySelector('[data-el="tfName"]').textContent = `${pickedTf.replace("m", " min")}${slot.inverse ? " · Inverse" : ""}`;
+        slot.dom.canvas.setAttribute("aria-label", `${sym} T2 ${pickedTf}${slot.inverse ? " inverse" : ""} chart`);
+        for (const b of slot.card.querySelectorAll(slot.fast ? "[data-fast]" : "[data-slow]")) { const on = (slot.fast ? b.dataset.fast : b.dataset.slow) === pickedTf; b.classList.toggle("active", on); b.setAttribute("aria-selected", String(on)); }
       }
       redrawT2(sym);
     }
@@ -4321,7 +4333,7 @@
     if (!row || row.section.hidden || !t) return;
     for (const slot of row.slots) {
       if (slot.inverse && !row.inverseOn) continue;
-      if (!t2SlotShown(slot.tf, settings.t2Wide)) continue;
+      if (!t2SlotShown(slot.baseTf, settings.t2Wide)) continue;
       const series = t.analysis && chartSeries(t.analysis, slot.tf);
       if (!series || !series.candles.length) { slot.dom.empty.innerHTML = `<strong>${sym}: no session candles yet</strong>`; slot.dom.empty.classList.remove("hidden"); continue; }
       slot.dom.empty.classList.add("hidden");
@@ -4397,7 +4409,7 @@
             <button type="button" class="tf-tab" data-tf="5m" role="tab" aria-selected="false" aria-label="5 minute chart: entries" title="5 minute chart: entries">5</button>
             <button type="button" class="tf-tab" data-tf="2m" role="tab" aria-selected="false" aria-label="2 minute chart: entries" title="2 minute chart: entries">2</button>
           </div>
-          <button type="button" class="t2-btn" data-el="t2Btn" aria-label="Show ${sym} T2 comparison" aria-pressed="false" title="T2: 2 / 3 and 5 minute charts; wide adds 15 minute" hidden>T2</button>
+          <button type="button" class="t2-btn" data-el="t2Btn" aria-label="Show ${sym} T2 comparison" aria-pressed="false" title="T2: 2 / 3 and 5 / 10 / 15 minute charts; wide adds a separate 15 minute" hidden>T2</button>
           <button type="button" class="zoom-btn card-light" data-el="cardLight" aria-label="Chart background colour" aria-haspopup="true" aria-expanded="false" aria-pressed="${Boolean(settings.chartBg)}" title="Chart background colour"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 22h4M15 14c.2-1 .7-1.7 1.5-2.5a6 6 0 1 0-9 0c.8.8 1.3 1.5 1.5 2.5"/></svg></button>
           <button type="button" class="zoom-btn card-light focus-star" data-el="focusStar" aria-label="Add ${sym} to Focus watchlist" aria-pressed="false" title="Add to Focus watchlist"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.3.9-4.5 4.4 1.1 6.2-5.7-3-5.7 3 1.1-6.2L3.2 9.6l6.3-.9Z"/></svg></button>
           <button type="button" class="zoom-btn card-light" data-el="zonesBtn" aria-label="${zonesShown(sym) ? 'Hide' : 'Show'} the zones on the ${sym} chart" aria-pressed="${zonesShown(sym)}" title="${zonesShown(sym) ? 'Hide' : 'Show'} the zones on this chart"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/><rect x="3" y="14" width="18" height="5" rx="1" fill="currentColor" fill-opacity="0.3"/></svg></button>
