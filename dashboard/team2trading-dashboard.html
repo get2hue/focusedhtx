@@ -929,8 +929,11 @@
   .t2-controls .zoom-btn { font-size: 10px; padding: 4px 7px; }
   .t2-legend { font-size: 10px; color: var(--text-muted); margin-top: 7px; }
   [data-level-light] { padding: 1px 3px; border-radius: 4px; }
-  [data-level-light][data-lit="true"] { font-weight: 800; color: var(--up-strong); background: var(--up-bg); }
-  [data-level-light$="L"][data-lit="true"] { color: var(--down-strong); background: var(--down-bg); }
+  /* A lit level takes the colour of its own chart line (CHART_COLORS pmh/pdh levels), not green/red by direction. */
+  :root { --lvl-pm: #e53935; --lvl-pd: #9c27b0; }
+  :root[data-theme="dark"] { --lvl-pm: #ff8592; --lvl-pd: #dd87ef; }
+  [data-level-light^="PM"][data-lit="true"] { font-weight: 800; color: var(--lvl-pm); background: color-mix(in srgb, var(--lvl-pm) 15%, transparent); }
+  [data-level-light^="PD"][data-lit="true"] { font-weight: 800; color: var(--lvl-pd); background: color-mix(in srgb, var(--lvl-pd) 15%, transparent); }
   @media (max-width: 700px) {
     /* Fit every upright/inverse chart to the phone; never crop the scale in a sideways grid. */
     .t2-grid, .t2-comparison[data-wide="true"] .t2-grid { grid-template-columns: minmax(0, 1fr); }

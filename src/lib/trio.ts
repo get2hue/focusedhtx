@@ -214,7 +214,7 @@ export function agreement(leans: readonly ChartLean[]): Agreement {
 }
 
 export type Entry = { i: number; up: boolean; price: number; at: number };
-export type EllyView = { day: string | null; a: Analysis; bars: Candle[]; e8: number[]; e21: number[]; vwap: (number | null)[]; entries: Entry[] };
+export type EllyView = { day: string | null; a: Analysis; bars: Candle[]; e8: number[]; e21: number[]; vwap: (number | null)[]; entries: Entry[]; /** Close of the newest finished 10-minute session candle (the candle EllyD's rules read), for the legend's level lights. */ confirmedClose: number | null };
 /**
  * EllyD's chart. The rules always read 10-minute candles (`analyze`); on 5 or 15 minutes the same
  * session, levels and entries are drawn on the other candle size, with the EMAs counted on it.
@@ -248,7 +248,9 @@ export function ellyView(symbol: string, fiveMin: readonly EBar[], daily: readon
     const i = bars.findIndex((b) => al.t >= b.t && al.t < b.t + minutes * 60);
     return i >= 0 ? [{ i, up: al.plan.dir === "LONG", price: al.plan.entry, at: al.t }] : [];
   });
-  return { day, a, bars, e8, e21, vwap, entries };
+  const newest = withoutAfterHours(five).at(-1);
+  const confirmedClose = newest ? a.candles.filter((b) => { const e = et(b.t); return e.day === day && inSession(e.min) && b.t + 600 <= newest.t + 300; }).at(-1)?.c ?? null : null;
+  return { day, a, bars, e8, e21, vwap, entries, confirmedClose };
 }
 
 /** `past`: the box drawn is the newest finished one, not a live pick of the engine's; it is drawn over its own candles only. */

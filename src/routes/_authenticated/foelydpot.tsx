@@ -13,7 +13,6 @@ import { TimeframePicker, type TimeframeFavoriteProps } from "@/components/trio/
 import { EMPTY_TIMEFRAME_FAVORITES, loadCombinedChartPrefs, saveCombinedChartPrefs, toggleTimeframeFavorite, type CombinedChartPrefs, type TimeframeFavorites } from "@/lib/combined-chart-prefs";
 import { LevelRings } from "@/components/trio/LevelRings";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ringSetup, setupRingRead, type RingSetup } from "@/lib/combined-setup-rings";
 import { TrioChart, type ChartLevel } from "@/components/trio/TrioChart";
 import { combinedMarketStatus } from "@/lib/combined-market-status";
@@ -332,7 +331,7 @@ function TrioPage() {
               <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add a ticker" aria-label="Add a ticker" autoCapitalize="characters" className="min-w-0 flex-1 rounded-full border border-pill bg-background px-3.5 py-1.5 text-[14px] text-foreground" />
               <button type="submit" className="rounded-full bg-foreground px-4 py-1.5 text-[13.5px] font-semibold text-background">Add</button>
             </form>
-            <div className="flex min-w-0 max-w-full flex-1 basis-full items-center gap-1.5 md:order-last">
+            <div className="-mr-9 flex min-w-0 flex-1 basis-full items-center gap-1.5 md:order-last">
             <ul aria-label="Watchlist" title={`Tap a ticker to bring its charts to the top · ${shown.length} of up to ${rowLimit} shown · bars: green fills toward a break of yesterday's high, red toward a break of yesterday's low; a dot = broken`} ref={chipsRef} data-tight={tight} className="flex min-w-0 gap-1.5 overflow-x-auto pb-0.5">
               {chips.map((s) => {
                 const on = picked.includes(s), r = on ? reads[s] : undefined, fav = favs.includes(s);
@@ -349,27 +348,24 @@ function TrioPage() {
                 );
               })}
             </ul>
-            {/* WL: every starred ticker, kept even after it leaves the five on screen; a tap brings it back on top. */}
-            <Popover open={wlOpen} onOpenChange={setWlOpen}>
-              <IconHint word="Watchlist"><PopoverTrigger aria-label={`Watchlist: ${favs.length} starred ${favs.length === 1 ? "ticker" : "tickers"}`} className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-full border-[1.5px] px-2.5 text-[12.5px] font-extrabold ${wlOpen ? "border-brand bg-brand text-on-brand" : "border-pill bg-background text-foreground hover:border-brand"}`}>
-                <Star className="size-3.5" aria-hidden fill="currentColor" />WL{favs.length > 0 && <span className="tabular-nums opacity-80">{favs.length}</span>}
-              </PopoverTrigger></IconHint>
-              <PopoverContent align="end" className="w-56 p-2">
-                <p className="px-1 pb-1 text-[12px] font-bold text-muted-foreground">Watchlist</p>
-                {favs.length === 0 ? <p className="px-1 py-2 text-[13px] text-muted-foreground">Star a ticker above to save it here.</p>
-                  : <ul aria-label="Starred tickers" className="grid max-h-72 gap-0.5 overflow-y-auto">
-                    {favs.map((s) => (
-                      <li key={s} className="flex items-center gap-1 rounded-md hover:bg-muted">
-                        <button type="button" onClick={() => { if (list.includes(s)) toggle(s); else add(s); setWlOpen(false); }} title={list.includes(s) ? `Bring ${s} charts to top` : `Open ${s} charts on top`} className="flex min-w-0 flex-1 items-center gap-2 px-1.5 py-1.5 text-left text-[13.5px] font-bold">
-                          <TickerIcon symbol={s} /><span className="truncate">{s}</span>
-                        </button>
-                        <button type="button" aria-label={`Remove ${s} from the watchlist`} title="Remove" onClick={() => setFavs((f) => f.filter((x) => x !== s))} className="grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground hover:text-foreground"><X className="size-3.5" aria-hidden /></button>
-                      </li>
-                    ))}
-                  </ul>}
-              </PopoverContent>
-            </Popover>
+            {/* WL: every starred ticker, kept even after it leaves the five on screen. The button opens a line of them inside this box. */}
+            <IconHint word="Watchlist"><button type="button" aria-expanded={wlOpen} aria-controls="combined-wl" aria-label={`Watchlist: ${favs.length} starred ${favs.length === 1 ? "ticker" : "tickers"}`} onClick={() => setWlOpen(!wlOpen)} className={`inline-flex h-8 shrink-0 items-center gap-0.5 rounded-full border-[1.5px] pl-2.5 pr-1.5 text-[12.5px] font-extrabold ${wlOpen ? "border-brand bg-brand text-on-brand" : "border-pill bg-background text-foreground hover:border-brand"}`}>
+              WL<ChevronDown className={`size-4 transition-transform ${wlOpen ? "rotate-180" : ""}`} aria-hidden />
+            </button></IconHint>
             </div>
+            {wlOpen && <div id="combined-wl" className="flex min-w-0 basis-full flex-wrap items-center gap-1.5 border-t border-divider pt-2 md:order-last">
+              {favs.length === 0 ? <p className="text-[13px] text-muted-foreground">Star a ticker above to save it here.</p>
+                : <ul aria-label="Starred tickers" className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  {favs.map((s) => (
+                    <li key={s} className="flex items-center rounded-full border border-pill bg-background">
+                      <button type="button" onClick={() => { if (list.includes(s)) toggle(s); else add(s); }} title={list.includes(s) ? `Bring ${s} charts to top` : `Open ${s} charts on top`} className="flex items-center gap-1.5 py-[3px] pl-1.5 pr-1 text-[13.5px] font-bold">
+                        <TickerIcon symbol={s} /><span>{s}</span>
+                      </button>
+                      <button type="button" aria-label={`Remove ${s} from the watchlist`} title="Remove" onClick={() => setFavs((f) => f.filter((x) => x !== s))} className="grid size-6 place-items-center rounded-full text-muted-foreground hover:text-foreground"><X className="size-3.5" aria-hidden /></button>
+                    </li>
+                  ))}
+                </ul>}
+            </div>}
             <div role="group" aria-label="Charts shown" className="hidden items-center gap-1 md:flex">
               <span className="mr-1 text-[12.5px] font-semibold text-muted-foreground">Charts</span>
               {PANELS.map(({ panel, name }) => <button key={panel} type="button" aria-pressed={open.includes(panel)} disabled={open.length === 1 && open[0] === panel} title={open.includes(panel) ? `Close the ${name} chart` : `Open the ${name} chart`} onClick={() => flip(panel)} className={chip(open.includes(panel))}>{name}</button>)}
@@ -525,10 +521,7 @@ function TickerRow({ lead, timeFavorites, onFavorite, favoritesReady, symbol, da
         <div key={under ? "mirror" : "top"} data-mirror={under || undefined} className={`ipad-chart-grid grid gap-3 ${COLS[visible.length] ?? ""} ${under ? "[&>section]:border-mirror-edge" : ""}`}>
           {sees("focused") && <ChartCard name="Focused" panel="focused" favorites={timeFavorites.focused} onFavorite={onFavorite} favoritesReady={favoritesReady} size={sizes.focused} onSize={setSize} onClose={onClose}
             read={focused?.price != null ? [side(focused.price, focused.emas[0]?.at(-1) ?? null, "13 EMA"), side(focused.price, focused.levels.PDH, "PDH"), side(focused.price, focused.levels.PDL, "PDL")].filter(Boolean).join(" · ") : waiting}
-            legend={<><span><span className="text-ema-13">▬</span> 13</span><span><span className="text-ema-48">▬</span> 48</span><span><span className="text-ema-200">▬</span> 200</span>{(["PMH", "PML", "PDH", "PDL"] as const).map(key => {
-              const on = focusedLevelLights(focused?.confirmedClose ?? null, focused?.levels ?? {})[key];
-              return <span key={key} data-level-light={key} data-lit={on} title={`${key}: ${on ? "15min close holding beyond" : "no confirmed 15min break"}`} className={`rounded px-1 ${on ? key.endsWith("H") ? "bg-long/15 text-long" : "bg-short/15 text-short" : ""}`}>{key}</span>;
-            })}</>}>
+            legend={<><span><span className="text-ema-13">▬</span> 13</span><span><span className="text-ema-48">▬</span> 48</span><span><span className="text-ema-200">▬</span> 200</span><LevelLights close={focused?.confirmedClose ?? null} levels={focused?.levels ?? {}} candle="15min" pd="bg-ema-48/15 text-ema-48" /></>}>
             <TrioChart priceNumbers room="full" height={height} name={`${symbol} Focused${tag}`} viewKey={symbol} timeframe={sizes.focused} title={`${symbol} Focused ${sizes.focused}-minute candles with the 13, 48 and 200 EMA and PDH, PDL, PMH, PML`} empty={waiting || "No session candles yet."}
               bars={focused?.bars ?? []} outline={outlinedCandles(dark, bg)} zonesOn={zonesOn} onZones={() => onZones(symbol)} bg={bg} onBg={onBg} cross={cross("focused")} invert={flipped} draw={draw}
               zones={focused?.zones.map((z) => ({ t: z.t, top: z.top, bottom: z.bottom, edge: z.kind === "R" ? "top" as const : "bottom" as const, tone: z.wasBroken ? "broken" as const : z.kind === "R" ? "res" as const : "sup" as const })) ?? []}
@@ -538,7 +531,7 @@ function TickerRow({ lead, timeFavorites, onFavorite, favoritesReady, symbol, da
 
           {showElly && <ChartCard name="EllyD" panel="elly" favorites={timeFavorites.elly} onFavorite={onFavorite} favoritesReady={favoritesReady} size={sizes.elly} onSize={setSize} onClose={onClose}
             read={ellyRead}
-            legend={<><span><span className="text-ema-8">▬</span> 8</span><span><span className="text-ema-21">▬</span> 21</span><span><span className="text-vwap">┅</span> VWAP</span><span><span className="text-short">━</span> PMH</span><span><span className="text-short">━</span> PML</span><span><span className="text-ema-21">━</span> PD</span></>}>
+            legend={<><span><span className="text-ema-8">▬</span> 8</span><span><span className="text-ema-21">▬</span> 21</span><span><span className="text-vwap">┅</span> VWAP</span><LevelLights close={elly?.confirmedClose ?? null} levels={elly?.a.levels ?? {}} candle="10min" pd="bg-ema-21/15 text-ema-21" /></>}>
             <TrioChart priceNumbers room="full" height={height} name={`${symbol} EllyD${tag}`} viewKey={symbol} timeframe={sizes.elly} title={`${symbol} EllyD ${sizes.elly}-minute candles with the 8 EMA, the 21 EMA, VWAP, PDH, PDL, PMH, PML and the day's entries`} empty={waiting || "No session candles yet."}
               bars={elly?.bars ?? []} outline={outlinedCandles(dark, bg)} bg={bg} onBg={onBg} cross={cross("elly")} invert={flipped} draw={draw}
               lines={elly ? [{ key: "vwap", values: elly.vwap, cls: "stroke-vwap", dash: "7 5" }, { key: "21", values: elly.e21, cls: "stroke-ema-21" }, { key: "8", values: elly.e8, cls: "stroke-ema-8", width: 2 }] : []}
@@ -582,6 +575,14 @@ function IpadCall({ setup }: { setup: RingSetup | null }) {
   );
 }
 
+/** The four levels in a chart's legend, same order and size on every chart; one lights up while that chart's confirming candle has closed beyond it. */
+function LevelLights({ close, levels, candle, pd }: { close: number | null; levels: Partial<Levels>; candle: string; /** The lit colour of PDH / PDL: the colour of that chart's own prior-day lines. */ pd: string }) {
+  const lit = focusedLevelLights(close, levels);
+  return <>{(["PMH", "PML", "PDH", "PDL"] as const).map((key) => {
+    const on = lit[key];
+    return <span key={key} data-level-light={key} data-lit={on} title={`${key}: ${on ? `${candle} close holding beyond` : `no confirmed ${candle} break`}`} className={`rounded px-1 ${on ? `font-extrabold ${key.startsWith("PM") ? "bg-short/15 text-short" : pd}` : ""}`}>{key}</span>;
+  })}</>;
+}
 function ChartCard({ favorites, onFavorite, favoritesReady, name, panel, size, onSize, onClose, read, legend, children, ext = false }: TimeframeFavoriteProps & { name: string; panel: Panel; size: number; /** Closes this chart so the others grow; absent on a phone and on the last open chart. */ onClose: ((panel: Panel) => void) | undefined; /** Candles also trade before and after the session (Potter). */ ext?: boolean; onSize: (panel: Panel, m: number) => void; read: string; legend: ReactNode; children: ReactNode }) {
   const timeframe = <TimeframePicker name={name} panel={panel} size={size} onSize={onSize} favorites={favorites} onFavorite={onFavorite} favoritesReady={favoritesReady} />;
   return (
