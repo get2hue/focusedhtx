@@ -407,7 +407,7 @@ function PotterPage() {
                 {([null, ...WALL_SETUPS, ...INSIDE_SETUPS] as (Setup | null)[]).map((v) => {
                   const on = setupOn === v, insideChip = isInsideSetup(v);
                   // Counts follow the chosen direction, timeframes, state and side of cost basis; inside-box setups are counted once they have been read.
-                  const from = insideChip ? (wantInside ? unfiltered : null) : wantInside ? null : unfiltered;
+                  const from = insideChip ? (wantInside && insideSignals ? unfiltered : null) : wantInside ? null : unfiltered;
                   const n = from?.filter((x) => (side === "ALL" || x.dir === side) && (!tfsOn.length || tfsOn.includes(x.tf)) && x.status === status && matchesBoard(x, { setup: v, cb: cbOn })).length;
                   return (
                     <button key={v ?? "all"} type="button" aria-pressed={on} data-inside={insideChip || undefined} title={insideChip ? "Inside-box entry: listed only while this filter is picked" : undefined}

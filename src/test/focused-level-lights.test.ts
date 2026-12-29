@@ -15,6 +15,16 @@ describe.each([["Focused", inline], ["Combined", focusedLevelLights]])("%s level
     expect(lights(94, levels)).toEqual({ PMH: false, PDH: false, PML: true, PDL: false });
     expect(lights(89, levels).PDL).toBe(true);
   });
+  it("lights a level once a confirmed candle has closed across it today, either way (the user's SPY: opened under PDL, closed back over it)", () => {
+    // Open 88 (under PDL 90), then closes 89, 91 (over PDL), 96 (over PML), 106 (over PMH).
+    expect(lights([88, 89, 91, 96, 106], levels)).toEqual({ PMH: true, PDH: false, PML: true, PDL: true });
+    // A dip that closed under PML and came back over it keeps PML lit.
+    expect(lights([100, 94, 97], levels)).toEqual({ PMH: false, PDH: false, PML: true, PDL: false });
+    // Never crossed and not beyond: nothing lit. A wick does not count, only closes.
+    expect(Object.values(lights([100, 101, 99], levels))).not.toContain(true);
+    // A gap that opens and stays above a high is lit with no cross.
+    expect(lights([112, 113], levels)).toMatchObject({ PMH: true, PDH: true });
+  });
   it("does not light missing levels, an equal close or no confirmed candle", () => {
     expect(Object.values(lights(null, levels))).not.toContain(true);
     expect(Object.values(lights(100, {}))).not.toContain(true);

@@ -131,13 +131,15 @@ export function sessionDay(five: readonly EBar[]): string | null {
   return null;
 }
 
-export type FocusedView = { day: string | null; bars: Candle[]; emas: number[][]; levels: Levels; price: number | null; confirmedClose: number | null; /** The close of the session before, for the day's change. */ prevClose: number | null; zones: Zone[] };
+export type FocusedView = { day: string | null; bars: Candle[]; emas: number[][]; levels: Levels; price: number | null; confirmedClose: number | null; /** The session's open, then each confirmed 15-minute close: what the legend's level lights read. */ confirmedCloses: number[]; /** The close of the session before, for the day's change. */ prevClose: number | null; zones: Zone[] };
 /*FOCUSED_LEVEL_LIGHTS_START*/
-export function focusedLevelLights(close: number | null, levels: Partial<Levels>): Record<keyof Levels, boolean> {
-  return { PMH: close != null && levels.PMH != null && close > levels.PMH,
-    PML: close != null && levels.PML != null && close < levels.PML,
-    PDH: close != null && levels.PDH != null && close > levels.PDH,
-    PDL: close != null && levels.PDL != null && close < levels.PDL };
+export function focusedLevelLights(closes: readonly number[] | number | null, levels: Partial<Levels>): Record<keyof Levels, boolean> {
+  // `closes`: the session's open, then each confirmed candle close. A level is lit while the newest close holds beyond it
+  // (above a high, below a low), or once a confirmed candle has closed across it today, either way.
+  const seq = typeof closes === "number" ? [closes] : closes ?? [], last = seq.length ? seq[seq.length - 1]! : null;
+  const crossed = (level: number) => seq.some((c, i) => i > 0 && (seq[i - 1]! - level) * (c - level) < 0);
+  const lit = (level: number | null | undefined, high: boolean) => level != null && last != null && ((high ? last > level : last < level) || crossed(level));
+  return { PMH: lit(levels.PMH, true), PML: lit(levels.PML, false), PDH: lit(levels.PDH, true), PDL: lit(levels.PDL, false) };
 }
 /*FOCUSED_LEVEL_LIGHTS_END*/
 /**
@@ -148,7 +150,7 @@ export function focusedLevelLights(close: number | null, levels: Partial<Levels>
 export function focusedView(fiveMin: readonly EBar[], daily: readonly EBar[], minutes: number, history: readonly ZBar[] = [], nowSec = Infinity): FocusedView {
   const five = withoutAfterHours(fiveMin), day = sessionDay(five);
   const levels: Levels = { PDH: null, PDL: null, PMH: null, PML: null };
-  if (!day) return { day, bars: [], emas: [], levels, price: null, confirmedClose: null, prevClose: null, zones: [] };
+  if (!day) return { day, bars: [], emas: [], levels, price: null, confirmedClose: null, confirmedCloses: [], prevClose: null, zones: [] };
   const upTo = five.filter((b) => et(b.t).day <= day);
   const all = candlesOf(upTo, minutes), closes = all.map((b) => b.c);
   const emaAll = TRIO.focusedEmas.map((p) => emaOf(closes, p));
@@ -170,7 +172,7 @@ export function focusedView(fiveMin: readonly EBar[], daily: readonly EBar[], mi
   const clock = Number.isFinite(nowSec) ? et(nowSec) : null;
   const sessionFinished = !clock || clock.day > day || (clock.day === day && clock.min >= C.close);
   const zones = dailyZones(withZoneHistory(history, quarters), day, { high: levels.PDH, low: levels.PDL }, sessionFinished);
-  return { day, bars: keep.map((i) => all[i]!), emas: emaAll.map((e) => keep.map((i) => e[i]!)), levels, price: upTo.at(-1)?.c ?? null, confirmedClose: quarters.filter(b => b.day === day).at(-1)?.c ?? null, prevClose: prev?.c ?? null, zones };
+  return { day, bars: keep.map((i) => all[i]!), emas: emaAll.map((e) => keep.map((i) => e[i]!)), levels, price: upTo.at(-1)?.c ?? null, confirmedClose: quarters.filter(b => b.day === day).at(-1)?.c ?? null, confirmedCloses: closeTrail(quarters.filter((b) => b.day === day)), prevClose: prev?.c ?? null, zones };
 }
 
 export type LevelGap = { name: string; p: number; /** Distance from price, in percent of price (always positive). */ pct: number };
@@ -214,7 +216,9 @@ export function agreement(leans: readonly ChartLean[]): Agreement {
 }
 
 export type Entry = { i: number; up: boolean; price: number; at: number };
-export type EllyView = { day: string | null; a: Analysis; bars: Candle[]; e8: number[]; e21: number[]; vwap: (number | null)[]; entries: Entry[]; /** Close of the newest finished 10-minute session candle (the candle EllyD's rules read), for the legend's level lights. */ confirmedClose: number | null };
+/** A session's open followed by each of its candle closes. */
+const closeTrail = (candles: readonly { o: number; c: number }[]): number[] => (candles[0] ? [candles[0].o, ...candles.map((b) => b.c)] : []);
+export type EllyView = { day: string | null; a: Analysis; bars: Candle[]; e8: number[]; e21: number[]; vwap: (number | null)[]; entries: Entry[]; /** Close of the newest finished 10-minute session candle (the candle EllyD's rules read), for the legend's level lights. */ confirmedClose: number | null; /** The session's open, then each finished 10-minute close. */ confirmedCloses: number[] };
 /**
  * EllyD's chart. The rules always read 10-minute candles (`analyze`); on 5 or 15 minutes the same
  * session, levels and entries are drawn on the other candle size, with the EMAs counted on it.
@@ -249,8 +253,8 @@ export function ellyView(symbol: string, fiveMin: readonly EBar[], daily: readon
     return i >= 0 ? [{ i, up: al.plan.dir === "LONG", price: al.plan.entry, at: al.t }] : [];
   });
   const newest = withoutAfterHours(five).at(-1);
-  const confirmedClose = newest ? a.candles.filter((b) => { const e = et(b.t); return e.day === day && inSession(e.min) && b.t + 600 <= newest.t + 300; }).at(-1)?.c ?? null : null;
-  return { day, a, bars, e8, e21, vwap, entries, confirmedClose };
+  const done = newest ? a.candles.filter((b) => { const e = et(b.t); return e.day === day && inSession(e.min) && b.t + 600 <= newest.t + 300; }) : [];
+  return { day, a, bars, e8, e21, vwap, entries, confirmedClose: done.at(-1)?.c ?? null, confirmedCloses: closeTrail(done) };
 }
 
 /** `past`: the box drawn is the newest finished one, not a live pick of the engine's; it is drawn over its own candles only. */

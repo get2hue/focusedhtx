@@ -509,9 +509,11 @@
 
 ## Dec 29
 - [ ] Test Potter and Matty against real prices: Fired entry status and Weekly Box setups.
-- [ ] Combined: a newly typed ticker goes on top (also over a tapped ticker) and the ticker that led moves to second; the cap still drops the first added.
-- [ ] Combined: tapping or typing a ticker must not move the page; the top row changes in place, gradually.
+- [x] Combined: a newly typed ticker goes on top (also over a tapped ticker) and the ticker that led moves to second; the cap still drops the first added.
+- [x] Combined: tapping or typing a ticker must not move the page; the top row changes in place, gradually.
 - [ ] Potter: a filter for every playbook setup and side of cost basis; inside-box entries (Punchback, Cost Basis Break, Floor Punchback, Top Rejection) listed only while their filter is picked; verify each lists exactly its setup.
-- [ ] Combined: a WL button in the control line opens a small watchlist of the starred tickers; starring a ticker at the top adds it; logo and ticker only, ten at most, oldest replaced first.
-- [ ] Combined chart legends: show the full legend (PDH and PDL included), fitted and aligned on one line, each level lighting up once a candle closes over it.
-- [ ] Combined legends: a lit level uses its chart line's colour (PMH/PML red, PDH/PDL purple).
+- [x] Combined: a WL button in the control line opens a small watchlist of the starred tickers; starring a ticker at the top adds it; logo and ticker only, ten at most, oldest replaced first.
+- [x] Combined chart legends: show the full legend (PDH and PDL included), fitted and aligned on one line, each level lighting up once a candle closes over it.
+- [x] Combined legends: a lit level uses its chart line's colour (PMH/PML red, PDH/PDL purple).
+- [ ] Legend lights (Combined Focused + EllyD, Focused page): a level lights once a confirmed candle has closed across it today, not only on a break away from the range.
+- [ ] Speed and accuracy pass over every page (no questions): measure, fix what the measurements show, verify.

@@ -2537,6 +2537,8 @@
       priorDate,
       sessionClosed,
       confirmedClose15: bars15m.filter(b => b.dateKey === todayDate && b.session === "regular" && b.closed).at(-1)?.close ?? null,
+      // The session's open, then each confirmed 15-minute close: what the legend's level lights read.
+      confirmedCloses15: (list => list.length ? [list[0].open, ...list.map(b => b.close)] : [])(bars15m.filter(b => b.dateKey === todayDate && b.session === "regular" && b.closed)),
       lastPrice,
       lastLabel: latest1m.label,
       priorClose,
@@ -4166,18 +4168,20 @@
   }
   /*T2_SCOPE_END*/
   /*FOCUSED_LEVEL_LIGHTS_START*/
-  function focusedLevelLights(close, levels) {
-    return { PMH: close != null && levels.PMH != null && close > levels.PMH,
-      PML: close != null && levels.PML != null && close < levels.PML,
-      PDH: close != null && levels.PDH != null && close > levels.PDH,
-      PDL: close != null && levels.PDL != null && close < levels.PDL };
+  function focusedLevelLights(closes, levels) {
+    // closes: the session's open, then each confirmed 15-minute close. Lit while the newest close holds beyond the level,
+    // or once a confirmed candle has closed across it today, either way.
+    const seq = typeof closes === "number" ? [closes] : closes ?? [], last = seq.length ? seq[seq.length - 1] : null;
+    const crossed = (level) => seq.some((c, i) => i > 0 && (seq[i - 1] - level) * (c - level) < 0);
+    const lit = (level, high) => level != null && last != null && ((high ? last > level : last < level) || crossed(level));
+    return { PMH: lit(levels.PMH, true), PML: lit(levels.PML, false), PDH: lit(levels.PDH, true), PDL: lit(levels.PDL, false) };
   }
   /*FOCUSED_LEVEL_LIGHTS_END*/
   function updateLevelLights(root, analysis) {
-    const lights = focusedLevelLights(analysis?.confirmedClose15 ?? null, { PMH: analysis?.pmh, PML: analysis?.pml, PDH: analysis?.pdh, PDL: analysis?.pdl });
+    const lights = focusedLevelLights(analysis?.confirmedCloses15 ?? [], { PMH: analysis?.pmh, PML: analysis?.pml, PDH: analysis?.pdh, PDL: analysis?.pdl });
     for (const el of root.querySelectorAll('[data-level-light]')) {
       const on = lights[el.dataset.levelLight]; el.dataset.lit = String(on);
-      el.title = `${el.dataset.levelLight}: ${on ? '15min close holding beyond' : 'no confirmed 15min break'}`;
+      el.title = `${el.dataset.levelLight}: ${on ? 'a 15min candle has closed across it today' : 'no 15min close across it today'}`;
     }
   }
   /*CANDLE_PIXELS_START*/

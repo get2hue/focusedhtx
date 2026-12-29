@@ -521,7 +521,7 @@ function TickerRow({ lead, timeFavorites, onFavorite, favoritesReady, symbol, da
         <div key={under ? "mirror" : "top"} data-mirror={under || undefined} className={`ipad-chart-grid grid gap-3 ${COLS[visible.length] ?? ""} ${under ? "[&>section]:border-mirror-edge" : ""}`}>
           {sees("focused") && <ChartCard name="Focused" panel="focused" favorites={timeFavorites.focused} onFavorite={onFavorite} favoritesReady={favoritesReady} size={sizes.focused} onSize={setSize} onClose={onClose}
             read={focused?.price != null ? [side(focused.price, focused.emas[0]?.at(-1) ?? null, "13 EMA"), side(focused.price, focused.levels.PDH, "PDH"), side(focused.price, focused.levels.PDL, "PDL")].filter(Boolean).join(" · ") : waiting}
-            legend={<><span><span className="text-ema-13">▬</span> 13</span><span><span className="text-ema-48">▬</span> 48</span><span><span className="text-ema-200">▬</span> 200</span><LevelLights close={focused?.confirmedClose ?? null} levels={focused?.levels ?? {}} candle="15min" pd="bg-ema-48/15 text-ema-48" /></>}>
+            legend={<><span><span className="text-ema-13">▬</span> 13</span><span><span className="text-ema-48">▬</span> 48</span><span><span className="text-ema-200">▬</span> 200</span><LevelLights closes={focused?.confirmedCloses ?? NO_CLOSES} levels={focused?.levels ?? {}} candle="15min" pd="bg-ema-48/15 text-ema-48" /></>}>
             <TrioChart priceNumbers room="full" height={height} name={`${symbol} Focused${tag}`} viewKey={symbol} timeframe={sizes.focused} title={`${symbol} Focused ${sizes.focused}-minute candles with the 13, 48 and 200 EMA and PDH, PDL, PMH, PML`} empty={waiting || "No session candles yet."}
               bars={focused?.bars ?? []} outline={outlinedCandles(dark, bg)} zonesOn={zonesOn} onZones={() => onZones(symbol)} bg={bg} onBg={onBg} cross={cross("focused")} invert={flipped} draw={draw}
               zones={focused?.zones.map((z) => ({ t: z.t, top: z.top, bottom: z.bottom, edge: z.kind === "R" ? "top" as const : "bottom" as const, tone: z.wasBroken ? "broken" as const : z.kind === "R" ? "res" as const : "sup" as const })) ?? []}
@@ -531,7 +531,7 @@ function TickerRow({ lead, timeFavorites, onFavorite, favoritesReady, symbol, da
 
           {showElly && <ChartCard name="EllyD" panel="elly" favorites={timeFavorites.elly} onFavorite={onFavorite} favoritesReady={favoritesReady} size={sizes.elly} onSize={setSize} onClose={onClose}
             read={ellyRead}
-            legend={<><span><span className="text-ema-8">▬</span> 8</span><span><span className="text-ema-21">▬</span> 21</span><span><span className="text-vwap">┅</span> VWAP</span><LevelLights close={elly?.confirmedClose ?? null} levels={elly?.a.levels ?? {}} candle="10min" pd="bg-ema-21/15 text-ema-21" /></>}>
+            legend={<><span><span className="text-ema-8">▬</span> 8</span><span><span className="text-ema-21">▬</span> 21</span><span><span className="text-vwap">┅</span> VWAP</span><LevelLights closes={elly?.confirmedCloses ?? NO_CLOSES} levels={elly?.a.levels ?? {}} candle="10min" pd="bg-ema-21/15 text-ema-21" /></>}>
             <TrioChart priceNumbers room="full" height={height} name={`${symbol} EllyD${tag}`} viewKey={symbol} timeframe={sizes.elly} title={`${symbol} EllyD ${sizes.elly}-minute candles with the 8 EMA, the 21 EMA, VWAP, PDH, PDL, PMH, PML and the day's entries`} empty={waiting || "No session candles yet."}
               bars={elly?.bars ?? []} outline={outlinedCandles(dark, bg)} bg={bg} onBg={onBg} cross={cross("elly")} invert={flipped} draw={draw}
               lines={elly ? [{ key: "vwap", values: elly.vwap, cls: "stroke-vwap", dash: "7 5" }, { key: "21", values: elly.e21, cls: "stroke-ema-21" }, { key: "8", values: elly.e8, cls: "stroke-ema-8", width: 2 }] : []}
@@ -576,11 +576,12 @@ function IpadCall({ setup }: { setup: RingSetup | null }) {
 }
 
 /** The four levels in a chart's legend, same order and size on every chart; one lights up while that chart's confirming candle has closed beyond it. */
-function LevelLights({ close, levels, candle, pd }: { close: number | null; levels: Partial<Levels>; candle: string; /** The lit colour of PDH / PDL: the colour of that chart's own prior-day lines. */ pd: string }) {
-  const lit = focusedLevelLights(close, levels);
+const NO_CLOSES: readonly number[] = [];
+function LevelLights({ closes, levels, candle, pd }: { /** The session open, then each confirmed close of that chart's rule candle. */ closes: readonly number[]; levels: Partial<Levels>; candle: string; /** The lit colour of PDH / PDL: the colour of that chart's own prior-day lines. */ pd: string }) {
+  const lit = focusedLevelLights(closes, levels);
   return <>{(["PMH", "PML", "PDH", "PDL"] as const).map((key) => {
     const on = lit[key];
-    return <span key={key} data-level-light={key} data-lit={on} title={`${key}: ${on ? `${candle} close holding beyond` : `no confirmed ${candle} break`}`} className={`rounded px-1 ${on ? `font-extrabold ${key.startsWith("PM") ? "bg-short/15 text-short" : pd}` : ""}`}>{key}</span>;
+    return <span key={key} data-level-light={key} data-lit={on} title={`${key}: ${on ? `a ${candle} candle has closed across it today` : `no ${candle} close across it today`}`} className={`rounded px-1 ${on ? `font-extrabold ${key.startsWith("PM") ? "bg-short/15 text-short" : pd}` : ""}`}>{key}</span>;
   })}</>;
 }
 function ChartCard({ favorites, onFavorite, favoritesReady, name, panel, size, onSize, onClose, read, legend, children, ext = false }: TimeframeFavoriteProps & { name: string; panel: Panel; size: number; /** Closes this chart so the others grow; absent on a phone and on the last open chart. */ onClose: ((panel: Panel) => void) | undefined; /** Candles also trade before and after the session (Potter). */ ext?: boolean; onSize: (panel: Panel, m: number) => void; read: string; legend: ReactNode; children: ReactNode }) {
