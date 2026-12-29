@@ -40,6 +40,10 @@ export function sortCombinedTickers(symbols: readonly string[], reads: Readonly<
     })
     .map((row) => row.symbol);
 }
+/** A tapped ticker leads the chart rows until another is tapped; the remaining rows keep their chosen sort. */
+export function bringTickerFirst(symbols: readonly string[], ticker: string | null): string[] {
+  return ticker && symbols.includes(ticker) ? [ticker, ...symbols.filter((s) => s !== ticker)] : [...symbols];
+}
 export type CombinedGroupRead = {
   priced: number; up: number; down: number; flat: number;
   leader: { symbol: string; pct: number } | null;

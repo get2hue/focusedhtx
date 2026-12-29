@@ -25,3 +25,9 @@ describe("Combined Leading card sort", () => {
     expect(added).toEqual(["SPY", "QQQ", "IWM"]);
   });
 });
+
+it("brings a tapped ticker's entire chart row first without changing the other rows' order", async () => {
+  const { bringTickerFirst } = await import("@/lib/trio");
+  expect(bringTickerFirst(["SPY", "IWM", "MSTR"], "MSTR")).toEqual(["MSTR", "SPY", "IWM"]);
+  expect(bringTickerFirst(["SPY", "IWM"], "ABSENT")).toEqual(["SPY", "IWM"]);
+});

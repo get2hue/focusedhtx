@@ -497,9 +497,12 @@
 - [x] Focused: name armed tickers and open trades in the folded group headline.
 
 ## Potter and Matty improvements (Dec 28)
-- [ ] Potter: fired cards say whether the entry is still enterable (price now, room to Target 1), enterable first; "Last session" from the confirming close.
-- [ ] Potter: one card per box across timeframes; Watch cleanest first; confirmation wording from the engine's rule; 45m/15m colours.
-- [ ] Potter: re-read near-entry tickers right after each 15-minute close.
-- [ ] Matty: "already moved" separate from Watch; Get Money touch check and one exit rule; Weekly Box; Blind Man refresh follows its level distance; Two-way plan ordered by what is closest to a decision.
-- [ ] Tests, browser check, rules and memory updated.
-- [ ] Focused: add 10m and 15m timeframe choices to the T2 5-minute chart on every tab.
+- [x] Potter: fired cards say whether the entry is still enterable (price now, room to Target 1), enterable first; "Last session" from the confirming close.
+- [x] Potter: one card per box across timeframes; Watch cleanest first; confirmation wording from the engine's rule; 45m/15m colours.
+- [x] Potter: re-read near-entry tickers right after each 15-minute close.
+- [x] Matty: "already moved" separate from Watch; Get Money touch check and one exit rule; Weekly Box; Blind Man refresh follows its level distance; Two-way plan ordered by what is closest to a decision.
+- [x] Tests, browser check, rules and memory updated.
+- [x] Focused: add 10m and 15m timeframe choices to the T2 5-minute chart on every tab.
+- [x] Combined: tapping a ticker moves its complete three-chart row to the top.
+- [x] Focused: verify and repair the reported missing T2 5-minute chart.
+- [x] Combined: verify all marked ticker chips bring and scroll their charts to the top, including repeated taps.

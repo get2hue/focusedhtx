@@ -63,3 +63,5 @@ use the editor.
 - Page styling and scanner-card direction rules: `src/routes/AGENTS.md`.
 - Combined backgrounds use `combined_chart_prefs.background` with the same serialized profile-save queue as sizes/favorites; Standard is the fallback, never the old device color. Why: account choices follow refreshes and devices.
 
+
+- Potter board presentation lives in `src/lib/potter/board.ts`: current-price entry reads and same-box card grouping never change engine signals. Why: keep action wording and card reduction separate from the playbook.
