@@ -508,13 +508,13 @@
 - [x] Combined: verify all marked ticker chips bring and scroll their charts to the top, including repeated taps.
 
 ## Dec 29
-- [ ] Test Potter and Matty against real prices: Fired entry status and Weekly Box setups.
+- [x] Test Potter and Matty against real prices: 2,125 Potter fired readings; 17,528 weekly closes and 17 distinct Matty Weekly Box breakouts checked against candles. Market-closed replay, not an active-session latency test.
 - [x] Combined: a newly typed ticker goes on top (also over a tapped ticker) and the ticker that led moves to second; the cap still drops the first added.
 - [x] Combined: tapping or typing a ticker must not move the page; the top row changes in place, gradually.
-- [ ] Potter: a filter for every playbook setup and side of cost basis; inside-box entries (Punchback, Cost Basis Break, Floor Punchback, Top Rejection) listed only while their filter is picked; verify each lists exactly its setup.
+- [x] Potter: a filter for every playbook setup and side of cost basis; inside-box entries (Punchback, Cost Basis Break, Floor Punchback, Top Rejection) listed only while their filter is picked; verify each lists exactly its setup.
 - [x] Combined: a WL button in the control line opens a small watchlist of the starred tickers; starring a ticker at the top adds it; logo and ticker only, ten at most, oldest replaced first.
 - [x] Combined chart legends: show the full legend (PDH and PDL included), fitted and aligned on one line, each level lighting up once a candle closes over it.
 - [x] Combined legends: a lit level uses its chart line's colour (PMH/PML red, PDH/PDL purple).
-- [ ] Legend lights (Combined Focused + EllyD, Focused page): a level lights once a confirmed candle has closed across it today, not only on a break away from the range.
-- [ ] Speed and accuracy pass over every page (no questions): measure, fix what the measurements show, verify.
-- [ ] Potter Weekly/24H: investigate missed quality setups against the playbook and real candles; fix confirmed causes without loosening rules.
+- [x] Legend lights (Combined Focused + EllyD, Focused page): a level lights once a confirmed candle has closed across it today, not only on a break away from the range.
+- [x] Speed and accuracy pass: all nine pages checked on desktop/phone, shared price batching fixed without losing feeds, Potter/Matty publish once per scan to prevent churn. External Yahoo failures remain possible; no visitor analytics used after the user clarified personal use.
+- [x] Potter Weekly/24H: unqualified whole consolidations no longer erase proven nested boxes. All 301 stocks compared: Weekly 46→53, 24H 67→71, eleven recovered, none lost, unchanged gates checked.

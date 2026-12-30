@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { aggregate, analyzeTf, cleanBars, applyHourlyEntries, dropThinPrints, withHalfHours, firedOn, rankSignals, signalsOn, pickSetupAnalysis, type ScanResult, type Signal, type Structure, type Tf, type TfAnalysis, findStructures, findImpulse, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
+import { canReplaceNested, aggregate, analyzeTf, cleanBars, applyHourlyEntries, dropThinPrints, withHalfHours, firedOn, rankSignals, signalsOn, pickSetupAnalysis, type ScanResult, type Signal, type Structure, type Tf, type TfAnalysis, findStructures, findImpulse, optionsPlan, scanTicker, type Bar, type TfBar } from "@/lib/potter/engine";
 import { POTTER_CONFIG } from "@/lib/potter/config";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 
@@ -544,5 +544,20 @@ describe("PotterBox scanner", () => {
     const older = bar(at(9, 0) - 86400 * 3, 320, 321, 319, 320.5);
     const out = aggregate(withHalfHours([older, ...hourly], halves), "1H");
     expect(out.map((b) => [b.o, b.c])).toEqual([[320, 320.5], [323.27, 326.39], [326.07, 321.74]]);
+  });
+});
+
+describe("proven higher-timeframe boxes survive unqualified whole consolidations", () => {
+  const box = { kind: "BOX", isVoid: false, impulse: { filled: 0.1, atrs: 3 } } as Structure;
+  it("keeps proven boxes when the whole consolidation still lacks its bounces", () => {
+    expect(canReplaceNested({ ...box, kind: "RANGE" })).toBe(false);
+  });
+  it("keeps proven boxes when the whole consolidation's empty space has been filled or its impulse is too small", () => {
+    expect(canReplaceNested({ ...box, impulse: { ...box.impulse!, filled: 0.6 } })).toBe(false);
+    expect(canReplaceNested({ ...box, impulse: { ...box.impulse!, atrs: 1.9 } })).toBe(false);
+  });
+  it("still replaces nested boxes when the whole box meets the unchanged playbook gates", () => {
+    expect(canReplaceNested(box)).toBe(true);
+    expect(canReplaceNested({ ...box, isVoid: true })).toBe(false);
   });
 });

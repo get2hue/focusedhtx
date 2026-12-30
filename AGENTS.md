@@ -66,3 +66,5 @@ use the editor.
 
 - Potter board presentation lives in `src/lib/potter/board.ts`: current-price entry reads and same-box card grouping never change engine signals. Why: keep action wording and card reduction separate from the playbook.
 - Potter's playbook filters (`matchesBoard`, `insideConfig`, `insideOnly` in `board.ts`): inside-box setups are read by a second pass only while their filter is picked and never join the normal list. Why: the user wants every setup filterable while the list stays wall breaks only.
+
+- Whole Potter consolidations supersede nested boxes only through `canReplaceNested` when they meet the existing box and untouched-space gates. Why: developing ranges erased valid Weekly/24H candidates.

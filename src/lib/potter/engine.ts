@@ -608,6 +608,12 @@ function pathLevels(dir: 1 | -1, entry: number, box: Structure, all: Structure[]
   return { targets: targets.slice(0, 3), space, blocked, structuresInPath };
 }
 
+/** Only a proven whole box with qualifying untouched space supersedes nested boxes. A developing range is context, not a reason to discard a valid setup. */
+export function canReplaceNested(box: Structure, cfg: PotterConfig = POTTER_CONFIG): boolean {
+  return box.kind === "BOX" && !box.isVoid && (!cfg.requireUntouchedSpace || Boolean(box.impulse && box.impulse.filled <= cfg.spaceFilledPct))
+    && (!cfg.wallEntriesOnly || (box.impulse?.atrs ?? 0) >= cfg.setupImpulseAtr);
+}
+
 /** Reads one timeframe: its active box and, if the rules allow, one signal. `bars` must be closed candles only. */
 export function analyzeTf(ticker: string, tf: Tf, bars: TfBar[], live: number, cfg: PotterConfig = POTTER_CONFIG, pick?: { box: Structure; structures: Structure[] }): TfAnalysis {
   const recent = bars.slice(-cfg.lookbackBars);
@@ -618,10 +624,14 @@ export function analyzeTf(ticker: string, tf: Tf, bars: TfBar[], live: number, c
   if (!pick && cfg.wholeConsolidation) {
     const whole = latestConsolidation(recent, cfg, tf);
     if (whole && !whole.isVoid && reach(whole)) {
-      const eps = cfg.breakAtr * whole.atr;
-      for (let i = structures.length - 1; i >= 0; i--) {
-        const s = structures[i]!;
-        if (s.startI >= whole.startI && s.top <= whole.top + eps && s.floor >= whole.floor - eps) structures.splice(i, 1);
+      // A developing range or already-filled space must not erase proven boxes inside it.
+      // Keep the whole-consolidation drawing, but only a qualifying whole box can replace its nested candidates.
+      if (canReplaceNested(whole, cfg)) {
+        const eps = cfg.breakAtr * whole.atr;
+        for (let i = structures.length - 1; i >= 0; i--) {
+          const s = structures[i]!;
+          if (s.startI >= whole.startI && s.top <= whole.top + eps && s.floor >= whole.floor - eps) structures.splice(i, 1);
+        }
       }
       structures.push(whole);
       box = whole;
