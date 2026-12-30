@@ -16,6 +16,13 @@ type Read = {
 const sectorSource = html.split("/*SECTORS_START*/")[1]?.split("/*SECTORS_END*/")[0] ?? "";
 const listSource = html.split("const LIST_SYMBOLS = ")[1]?.split(";")[0] ?? "[]";
 type Sector = { name: string; total: number; loaded: number; longs: number; shorts: number; on: number; avgChg: number };
+type Facts = { open: number; price: number; hi: number; lo: number; vwap: number; fiveDay: number; minute: number };
+type TrendOut = { state: string; longs: string[]; shorts: string[]; of: number; closed: boolean };
+const { trendLean, trendRead, trendText } = new Function(`${source}; return { trendLean, trendRead, trendText };`)() as {
+  trendLean: (f: Partial<Facts> | null) => "LONG" | "SHORT" | null;
+  trendRead: (rows: (Row & { trend?: Facts | null })[]) => TrendOut;
+  trendText: (t: TrendOut) => string;
+};
 const { groupRead, groupActionRead, sectorRead } = new Function(`${source}; return { groupRead, groupActionRead, sectorRead };`)() as {
   groupRead: (rows: Row[]) => Read;
   groupActionRead: (read: Read) => string;
@@ -112,5 +119,35 @@ describe("Focused group read", () => {
     expect(match(filters)).toEqual(["LCID", "XPEV"]);
     expect(match({ ...filters, long: false, gap: false })).toEqual(["LCID", "XPEV", "TSLA", "F"]);
     expect(match({ ...filters, sector: "" })).toEqual(["LCID", "NVDA", "XPEV"]);
+  });
+});
+
+describe("Focused trend read", () => {
+  const up: Facts = { open: 100, price: 101.8, hi: 102, lo: 99.5, vwap: 101, fiveDay: 3, minute: 640 };
+  const down: Facts = { open: 100, price: 98.2, hi: 100.5, lo: 98, vwap: 99, fiveDay: -3, minute: 640 };
+  const t = (sym: string, trend: Facts) => ({ sym, hasData: true, trend });
+
+  it("leans long only above the open and VWAP, in the top 30% of today's range, with the last five sessions up", () => {
+    expect(trendLean(up)).toBe("LONG");
+    expect(trendLean(down)).toBe("SHORT");
+    expect(trendLean({ ...up, fiveDay: -1 })).toBeNull();
+    expect(trendLean({ ...up, vwap: 101.9 })).toBeNull();
+    expect(trendLean({ ...up, price: 101.2 })).toBeNull();
+    expect(trendLean({ ...up, fiveDay: NaN })).toBeNull();
+  });
+  it("makes no call before 10:30 ET", () => {
+    const early = trendRead([t("A", { ...up, minute: 615 }), t("B", { ...up, minute: 615 })]);
+    expect(early.state).toBe("early");
+    expect(trendText(early)).toBe("Too early to call a trend · read at 10:30 ET");
+  });
+  it("says which side to focus on when two or more lean one way and at least twice the other side", () => {
+    const short = trendRead([t("QQQ", down), t("SPY", down), t("IWM", { ...down, price: 99.5 })]);
+    expect(short).toMatchObject({ state: "short", shorts: ["QQQ", "SPY"], of: 3 });
+    expect(trendText(short)).toBe("Focus on shorts · 2 of 3 trending down: QQQ, SPY");
+    expect(trendRead([t("A", up), t("B", down), t("C", up)]).state).toBe("long");
+    const split = trendRead([t("A", up), t("B", down)]);
+    expect(split.state).toBe("none");
+    expect(trendText(split)).toBe("No clear side · 1 trending up, 1 down");
+    expect(trendText(trendRead([t("A", { ...up, price: 100.1 })]))).toBe("No trend forming");
   });
 });

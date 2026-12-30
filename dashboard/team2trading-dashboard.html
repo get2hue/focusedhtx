@@ -478,6 +478,8 @@
   .gr-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
   .gr-lean { font-size: 18px; font-weight: 800; letter-spacing: -0.01em; }
   .gr-lean.long { color: var(--up-strong); } .gr-lean.short { color: var(--down-strong); }
+  .gr-trend { flex-basis: 100%; font-size: 13.5px; font-weight: 700; color: var(--text-muted); }
+  .gr-trend.long { color: var(--up-strong); } .gr-trend.short { color: var(--down-strong); }
   .gr-sub { font-size: 12.5px; font-weight: 500; color: var(--text-muted); font-variant-numeric: tabular-nums; }
   .gr-bar { display: flex; height: 8px; margin: 8px 0 10px; border-radius: 999px; overflow: hidden; background: var(--surface-2); border: 1px solid var(--border); }
   .gr-bar i { display: block; height: 100%; }
@@ -2530,6 +2532,16 @@
     return {
       symbol,
       priorFromExchange: Boolean(daily && daily[priorDate]),
+      // What the group card's trend read needs (display only): today's regular session so far and the last five sessions' direction.
+      trendFacts: (() => {
+        if (!regToday1m.length) return null;
+        let pv = 0, vol = 0;
+        for (const b of regToday1m) { pv += ((b.high + b.low + b.close) / 3) * (b.volume || 0); vol += b.volume || 0; }
+        const days = daily ? Object.keys(daily).filter((d) => d < todayDate).sort() : [];
+        const last = days.length >= 6 ? daily[days[days.length - 1]].close - daily[days[days.length - 6]].close : NaN;
+        return { open: regToday1m[0].open, price: lastPrice, hi: Math.max(...regToday1m.map((b) => b.high)), lo: Math.min(...regToday1m.map((b) => b.low)),
+          vwap: vol > 0 ? pv / vol : NaN, fiveDay: last, minute: regToday1m[regToday1m.length - 1].minOfDay };
+      })(),
       lastTs: latest1m.ts,
       dayHigh: regToday1m.length ? Math.max(...regToday1m.map((b) => b.high)) : null,
       dayLow: regToday1m.length ? Math.min(...regToday1m.map((b) => b.low)) : null,
@@ -3483,6 +3495,40 @@
       .map((sec) => ({ ...sec, avgChg: sec.loaded ? sec.sum / sec.loaded : 0 }))
       .sort((a, b) => Number(b.loaded > 0) - Number(a.loaded > 0) || b.avgChg - a.avgChg || a.name.localeCompare(b.name));
   }
+  // Trend read. Display only: whether the group is trending one way early enough to pick a side. A ticker leans long when
+  // it trades above its open and its VWAP, in the top part of today's range, with the last five sessions up (the mirror
+  // for short). Read from 10:30 ET: in a 59-session replay the first hour's direction reversed as often as it held, and
+  // from 10:30 a lean kept going to the close on 54-59% of tickers (62-80% of the days the three indexes agreed).
+  const TREND = { fromMin: 630, outer: 0.3, minCount: 2, minShare: 0.3, ratio: 2 };
+  function trendLean(f) {
+    if (!f || ![f.open, f.price, f.hi, f.lo, f.vwap, f.fiveDay].every(Number.isFinite) || f.hi <= f.lo) return null;
+    const pos = (f.price - f.lo) / (f.hi - f.lo);
+    if (f.price > f.open && f.price > f.vwap && pos >= 1 - TREND.outer && f.fiveDay > 0) return "LONG";
+    if (f.price < f.open && f.price < f.vwap && pos <= TREND.outer && f.fiveDay < 0) return "SHORT";
+    return null;
+  }
+  function trendRead(rows) {
+    const live = rows.filter((r) => r.hasData && r.trend);
+    const minute = live.reduce((m, r) => Math.max(m, Number.isFinite(r.trend.minute) ? r.trend.minute : -1), -1);
+    const closed = live.length > 0 && live.every((r) => r.closed);
+    const base = { state: "pre", longs: [], shorts: [], of: live.length, closed };
+    if (!live.length || minute < 570) return base;
+    if (minute < TREND.fromMin) return { ...base, state: "early" };
+    const longs = live.filter((r) => trendLean(r.trend) === "LONG").map((r) => r.sym);
+    const shorts = live.filter((r) => trendLean(r.trend) === "SHORT").map((r) => r.sym);
+    const need = Math.max(Math.min(TREND.minCount, live.length), Math.ceil(live.length * TREND.minShare));
+    const state = longs.length >= need && longs.length >= shorts.length * TREND.ratio ? "long"
+      : shorts.length >= need && shorts.length >= longs.length * TREND.ratio ? "short" : "none";
+    return { ...base, state, longs, shorts };
+  }
+  function trendText(t) {
+    const names = (list) => (list.length > 4 ? `${list.slice(0, 4).join(", ")} +${list.length - 4}` : list.join(", "));
+    if (t.state === "pre") return "Trend read from 10:30 ET";
+    if (t.state === "early") return "Too early to call a trend · read at 10:30 ET";
+    if (t.state === "long") return `${t.closed ? "Trended up" : "Focus on longs"} · ${t.longs.length} of ${t.of} trending up: ${names(t.longs)}`;
+    if (t.state === "short") return `${t.closed ? "Trended down" : "Focus on shorts"} · ${t.shorts.length} of ${t.of} trending down: ${names(t.shorts)}`;
+    return t.longs.length || t.shorts.length ? `No clear side · ${t.longs.length} trending up, ${t.shorts.length} down` : "No trend forming";
+  }
   /*GROUP_READ_END*/
 
   /*SECTORS_START*/
@@ -3536,6 +3582,7 @@
         sym, sector: SECTOR_OF[sym] || "Other", hasData: true, closed: Boolean(a.sessionClosed), kind: dec.kind,
         // The break it is holding now; after the close, the day's first break.
         leanDir: a.sessionClosed ? (fb ? fb.dir : null) : (armed ? armed.armedDir : null),
+        trend: a.trendFacts || null,
         armedDir: armed ? armed.armedDir : null, armedLevel: armed ? armed.name : "",
         chg: a.priorClose > 0 ? ((a.lastPrice - a.priorClose) / a.priorClose) * 100 : 0,
         side: entry ? entry.dir : null, entryTs: entry ? entry.entryTs : 0,
@@ -3636,7 +3683,7 @@
       ${legendHtml}
       ${groupSector ? `<div class="gr-scope">${esc(groupSector)} <button type="button" class="link-btn" data-sector="">Back to all stocks</button></div>` : ""}`;
     box.innerHTML = `
-      <div class="gr-head"><span class="gr-lean ${g.lean}">${name} ${leanText}</span><span data-testid="group-action-read" class="gr-sub">${settings.groupFolded ? groupActionRead(g) : sub.join(" · ")}</span></div>
+      <div class="gr-head"><span class="gr-lean ${g.lean}">${name} ${leanText}</span><span data-testid="group-action-read" class="gr-sub">${settings.groupFolded ? groupActionRead(g) : sub.join(" · ")}</span>${(() => { const t = trendRead(allRows); return `<span data-testid="group-trend" data-state="${t.state}" class="gr-trend ${t.state}" title="Above the open and VWAP, in the top of today's range, with the last five sessions up (the mirror for shorts). Read from 10:30 ET.">${trendText(t)}</span>`; })()}</div>
       <div class="gr-bar" role="img" aria-label="${g.longs} holding above, ${g.none} no break, ${g.shorts} holding below"><i class="long" style="width:${(g.longs / total) * 100}%"></i><i style="width:${(g.none / total) * 100}%"></i><i class="short" style="width:${(g.shorts / total) * 100}%"></i></div>
       ${sectorHtml}
       <div class="gr-cols">

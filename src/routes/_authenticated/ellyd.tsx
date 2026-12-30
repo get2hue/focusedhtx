@@ -104,6 +104,8 @@ const ARROW = "grid size-8 shrink-0 place-items-center rounded-full bg-brand tex
 type Feed = { five: EBar[]; daily: EBar[]; at: number };
 /** A feed is read once: the board is worked out again only for the tickers whose prices changed. */
 const analysed = new WeakMap<Feed, Analysis>(), analysedEarly = new WeakMap<Feed, Analysis>();
+// Trend reads per feed, so a refresh that keeps a feed keeps its reads.
+const trendReads = new WeakMap<Feed, Map<string, TrendRead | null>>();
 /** A finished day never changes, so each ticker is replayed once per day. */
 const caughtCache = new Map<string, Caught[]>();
 const LEVEL_WORD = { PMH: "premarket high", PML: "premarket low", PDH: "yesterday's high", PDL: "yesterday's low" } as const;
