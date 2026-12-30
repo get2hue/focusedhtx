@@ -29,6 +29,7 @@ import { gapOf, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type
 import { earlyRead, earlyScan, type EarlyRead } from "@/lib/elly/early";
 import { boardPlan, screenRanks } from "@/lib/elly/board";
 import { caughtOf, firstBreak, leadRank, reviewDay, type Caught } from "@/lib/elly/review";
+import { byTrend, trendRead, type TrendRead } from "@/lib/elly/trend";
 import { bestOf, boardOf, confirmRipe, entryRead, groupBest, readyRead, marketRead, rankLive, rankRipe, rankWatch, SETUP_TYPES, steadyBest, strengthOf, whyOf, type EntryRead, type Live, type ReadyRead, type Ripe, type SetupType, type Why } from "@/lib/elly/live";
 import { tally, trackKey, VERDICTS, type Judged, type Seen, type Verdict } from "@/lib/elly/track";
 import { useSetupTracking, type TrackDay } from "@/hooks/use-setup-tracking";
@@ -680,8 +681,19 @@ function EllyPage() {
     const a = bySymbol.get(symbol), open = a?.candles[0]?.o;
     return { at: a ? firstBreak(earlyOf(a) ?? a, dir) : null, move: a?.price != null && open ? ((dir === "LONG" ? 1 : -1) * (a.price - open) / open) * 100 : 0 };
   };
-  const lead = <T extends [string, { dir: Dir }, ...unknown[]]>(list: T[]): T[] => {
-    if (!leaders) return list;
+  // The trend read of a lane row (`trend.ts`): how much of yesterday, the gap and the morning backs it. Order and label only.
+  const trendOf = (symbol: string, dir: Dir, at?: number): TrendRead | null => {
+    const f = feeds[symbol];
+    if (!f) return null;
+    let known = trendReads.get(f);
+    if (!known) trendReads.set(f, known = new Map());
+    const key = `${dir}:${at ?? ""}`;
+    if (!known.has(key)) known.set(key, trendRead(f.five, f.daily, dir, at));
+    return known.get(key) ?? null;
+  };
+  const lead = <T extends [string, { dir: Dir; at?: number }, ...unknown[]]>(list: T[]): T[] => {
+    // Best-backed first; an entry is read as of its own candle, a setup as of the newest price.
+    if (!leaders) return byTrend(list, (x) => trendOf(x[0], x[1].dir, typeof x[1].at === "number" && x[1].at > 1e9 ? x[1].at : undefined));
     const info = new Map(list.map((x) => [x, leadOf(x[0], x[1].dir)]));
     return leadRank(list, (x) => info.get(x)?.at ?? null, (x) => info.get(x)?.move ?? 0);
   };
@@ -901,7 +913,7 @@ function EllyPage() {
               <TradeLane title="Enter now" hint={`Entry fired · last ${ELLY_CONFIG.call.freshMin} min · still near the entry`} empty={buildingBoard ? "Building today's board…" : "No entry to take right now."} lead rest={entriesShut}>
                 {enterShown.map(([symbol, e, early]) => {
                   const long = e.dir === "LONG";
-                  return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="ENTER" onOpen={() => openChart(symbol)} early={early}
+                  return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="ENTER" onOpen={() => openChart(symbol)} early={early} trend={trendOf(symbol, e.dir, e.at)}
                     right={`${clock(e.at)} · ${Math.round(e.ageMin)}m ago`}
                     line={`${e.nth > 1 ? "Re-entry" : "In"} $${money(e.entry)} · Stop $${money(e.stop)} · T1 $${money(e.t1)}`}
                     sub={`Now $${money(bySymbol.get(symbol)?.price)} · ${e.ranPct <= 0 ? "at the entry or better" : `${Math.round(e.ranPct)}% to T1`}`} />;
@@ -910,13 +922,13 @@ function EllyPage() {
               <TradeLane title={sessionOpen ? "Get ready" : "Premarket picks"} hint={sessionOpen ? "At the pullback · no entry yet" : "Wait for the open and the break"} rest={entriesShut} empty={buildingBoard ? "Building today's board…" : entriesShut ? `No new setups after ${lastEntryText}.` : sessionOpen ? "Nothing at a pullback." : "No premarket pick."}>
                 {sessionOpen ? readyShown.map(([symbol, g, early]) => {
                   const long = g.dir === "LONG", ripeRow = ripeBySymbol.get(symbol);
-                  return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="READY" onOpen={() => openChart(symbol)} early={early}
+                  return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage="READY" onOpen={() => openChart(symbol)} early={early} trend={trendOf(symbol, g.dir)}
                     right={`$${money(bySymbol.get(symbol)?.price)}`} {...(ripeRow ? { gates: whyOf(ripeRow, tone).gates } : {})}
                     line={`Watch ${g.watch === "LEVEL" ? `${g.name} retest` : "8 EMA tap"} $${money(g.at)}`}
                     sub={`${g.awayPct.toFixed(2)}% away${g.t1 != null ? ` · T1 $${money(g.t1)} (${long ? "HOD" : "LOD"})` : ""}`} />;
                 }) : prePicks.map((r) => {
                   const long = r.dir === "LONG";
-                  return <LaneRow key={r.symbol} symbol={r.symbol} long={long} on={picked === r.symbol} stage="READY" onOpen={() => openChart(r.symbol)}
+                  return <LaneRow key={r.symbol} symbol={r.symbol} long={long} on={picked === r.symbol} stage="READY" onOpen={() => openChart(r.symbol)} trend={trendOf(r.symbol, r.dir)}
                     right={`$${money(r.price)}`} gates={whyOf(r, tone).gates}
                     line={r.pick ? `${Math.abs(r.pick.thruPct).toFixed(1)}% ${long ? "above" : "below"} yesterday's ${long ? "high" : "low"} $${money(r.pick.level)}` : "Premarket pick"}
                     sub={`Gap ${pct(r.gapPct)}`} />;
@@ -925,7 +937,7 @@ function EllyPage() {
               <TradeLane title="Trend starting" hint="Trend formed · wait for the pullback" rest={entriesShut} empty={buildingBoard ? "Building today's board…" : entriesShut ? `No new setups after ${lastEntryText}.` : sessionOpen ? "No trend starting." : "Starts after the open."}>
                 {startShown.map(([symbol, r]) => {
                   const long = r.dir === "LONG", turn = r.stage === "TURN";
-                  return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage={turn ? "TURN" : "TREND"} onOpen={() => openChart(symbol)} early={!turn}
+                  return <LaneRow key={symbol} symbol={symbol} long={long} on={picked === symbol} stage={turn ? "TURN" : "TREND"} onOpen={() => openChart(symbol)} early={!turn} trend={trendOf(symbol, r.dir)}
                     right={`$${money(bySymbol.get(symbol)?.price)}`}
                     line={turn ? `Heads-up: ${long ? "off the low, over" : "off the high, under"} the 8 EMA`
                       : r.entry ? `Early in $${money(r.entry.entry)} · ${clock(r.entry.at)} · stop $${money(r.entry.stop)}`
@@ -1570,7 +1582,7 @@ function TrackBar({ rows, state, pick, onPick, history }: { rows: (Judged & { re
 }
 
 /** One ticker in a lane: side, the price that matters, and the one thing to watch. */
-function LaneRow({ symbol, long, on, stage, right, line, sub, gates, early = false, result, off = false, onOpen }: { symbol: string; long: boolean; on: boolean; stage: "ENTER" | "READY" | "TREND" | "TURN"; right: string; line: string; sub: string; gates?: Why["gates"]; early?: boolean; result?: Caught["result"]; off?: boolean; onOpen: () => void }) {
+function LaneRow({ symbol, long, on, stage, right, line, sub, gates, early = false, trend = null, result, off = false, onOpen }: { symbol: string; trend?: TrendRead | null; long: boolean; on: boolean; stage: "ENTER" | "READY" | "TREND" | "TURN"; right: string; line: string; sub: string; gates?: Why["gates"]; early?: boolean; result?: Caught["result"]; off?: boolean; onOpen: () => void }) {
   return (
     <Button type="button" variant="outline" data-symbol={symbol} data-stage={stage} data-result={result} disabled={off} aria-pressed={on} onClick={onOpen}
       title={`${symbol} · ${line}${sub ? ` · ${sub}` : ""}`}
@@ -1581,6 +1593,8 @@ function LaneRow({ symbol, long, on, stage, right, line, sub, gates, early = fal
         <span className="shrink-0 @max-[11rem]:hidden"><SideTag long={long} word={long ? "Calls" : "Puts"} /></span>
         {gates && <span className="shrink-0 @max-[16rem]:hidden"><GateBubbles gates={gates} long={long} /></span>}
         {early && <span title="Early: one of the two levels is broken so far" className="shrink-0 rounded-sm bg-brand px-1 text-[10px] font-extrabold uppercase leading-4 tracking-wide text-on-brand @max-[15rem]:hidden">Early</span>}
+        {trend && (trend.grade !== "PLAIN") && <span data-testid="trend-tag" data-grade={trend.grade} title={`Trend read ${trend.score} of ${trend.of}: ${trend.checks.map((c) => `${c.ok == null ? "–" : c.ok ? "✓" : "✗"} ${c.label} (${c.detail})`).join(" · ")}`}
+          className={`shrink-0 rounded-sm px-1 text-[10px] font-extrabold uppercase leading-4 tracking-wide @max-[13rem]:hidden ${trend.grade === "STRONG" ? "bg-foreground text-background" : trend.grade === "GOOD" ? "border border-edge text-foreground" : "border border-short text-short"}`}>{trend.grade === "AGAINST" ? "Against day" : `Trend ${trend.score}/${trend.of}`}</span>}
         <span className="ml-auto shrink-0 text-[12px] font-bold tabular-nums text-muted-foreground">{right}</span>
       </span>
       <span className={`h-[18px] truncate text-[12.5px] font-bold leading-[18px] tabular-nums ${stage === "TURN" ? "text-muted-foreground" : ""}`}>{line}</span>

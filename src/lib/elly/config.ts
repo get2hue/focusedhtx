@@ -99,6 +99,11 @@ export const ELLY_CONFIG = {
    *  closes across the 8 EMA after the day's high or low came within `testPct` percent of the level behind it, and is
    *  listed only within `reachPct` percent of the level it has to break. */
   early: { minMovePct: 0.3, closes: 2, testPct: 0.1, reachPct: 2 },
+  /** Trend read (`trend.ts`): five checks beside every lane row, counted, never a gate. Yesterday closed in the outer `closeShare`
+   *  of its range, the open gapped `gapAtr` of a 14-day average range, opening volume (first `volMin` minutes) `rvol` times the
+   *  feed's earlier sessions (`volDays` needed), price on its side of the day's open, and of VWAP. `strong` / `good` are the counts
+   *  for those words; an entry against the day's open or VWAP is "against". Replay numbers: see `src/lib/elly/AGENTS.md`. */
+  trend: { closeShare: 0.75, gapAtr: 0.5, rvol: 1.2, volMin: 30, volDays: 2, atrDays: 14, strong: 4, good: 3 },
   moversPerPage: 5,
 } as const;
 

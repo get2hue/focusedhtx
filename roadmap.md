@@ -518,3 +518,9 @@
 - [x] Legend lights (Combined Focused + EllyD, Focused page): a level lights once a confirmed candle has closed across it today, not only on a break away from the range.
 - [x] Speed and accuracy pass: all nine pages checked on desktop/phone, shared price batching fixed without losing feeds, Potter/Matty publish once per scan to prevent churn. External Yahoo failures remain possible; no visitor analytics used after the user clarified personal use.
 - [x] Potter Weekly/24H: unqualified whole consolidations no longer erase proven nested boxes. All 301 stocks compared: Weekly 46→53, 24H 67→71, eleven recovered, none lost, unchanged gates checked.
+
+## Dec 30 trend work
+- [ ] EllyD "What to trade today": back-tested trend read (yesterday, premarket, morning candles) on every lane row, best-backed first.
+- [ ] Focused group card (Focus, 3, Mag 7): early read of whether a trend is forming and whether to focus on longs or shorts, from the last 5 days and the 10/15-minute morning candles; back-test first.
+- [ ] Potter: compare the recovered Weekly / 24H setups with the playbook and say which are actionable.
+- [ ] Price feeds: fewer failures, and a clear unavailable / stale notice.
