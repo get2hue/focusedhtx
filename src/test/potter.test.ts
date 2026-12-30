@@ -561,3 +561,15 @@ describe("proven higher-timeframe boxes survive unqualified whole consolidations
     expect(canReplaceNested({ ...box, isVoid: true })).toBe(false);
   });
 });
+
+describe("retest reach", () => {
+  it("measures a wall tag on the confirming candles, so a Weekly box's wide ATR cannot stretch it", async () => {
+    const { retestReach } = await import("@/lib/potter/engine");
+    const { POTTER_CONFIG } = await import("@/lib/potter/config");
+    const hours = Array.from({ length: 60 }, (_, i) => ({ t: i * 3600, o: 100, h: 101, l: 99, c: 100 }));
+    // Weekly ATR 26, hourly range 2: the tag must come within the hourly reach, not 26 away.
+    expect(retestReach(26, hours)).toBeCloseTo(POTTER_CONFIG.readyAtr * 2, 5);
+    // A box narrower than the confirming candles keeps its own reach.
+    expect(retestReach(0.5, hours)).toBeCloseTo(POTTER_CONFIG.readyAtr * 0.5, 5);
+  });
+});

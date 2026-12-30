@@ -520,8 +520,9 @@
 - [x] Potter Weekly/24H: unqualified whole consolidations no longer erase proven nested boxes. All 301 stocks compared: Weekly 46→53, 24H 67→71, eleven recovered, none lost, unchanged gates checked.
 
 ## Dec 30 trend work
-- [ ] EllyD "What to trade today": back-tested trend read (yesterday, premarket, morning candles) on every lane row, best-backed first.
-- [ ] Focused group card (Focus, 3, Mag 7): early read of whether a trend is forming and whether to focus on longs or shorts, from the last 5 days and the 10/15-minute morning candles; back-test first.
-- [ ] Potter: compare the recovered Weekly / 24H setups with the playbook and say which are actionable.
-- [ ] Price feeds: fewer failures, and a clear unavailable / stale notice.
+- [x] EllyD "What to trade today": back-tested trend read (yesterday, premarket, morning candles) on every lane row, best-backed first.
+- [x] Focused group card (Focus, 3, Mag 7): early read of whether a trend is forming and whether to focus on longs or shorts, from the last 5 days and the 10/15-minute morning candles; back-test first.
+- [x] Potter: compare the recovered Weekly / 24H setups with the playbook and say which are actionable.
+- [x] Price feeds: fewer failures, and a clear unavailable / stale notice.
 - [x] Focused: the marked pill is too big; make it the size of the timeframe switch on its left.
+- [ ] EllyD trend tags and Focused "Focus on longs / shorts" not yet watched in market hours (market closed during the build).

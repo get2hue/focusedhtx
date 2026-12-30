@@ -3528,7 +3528,7 @@
     if (t.state === "early") return "Too early to call a trend · read at 10:30 ET";
     if (t.state === "long") return `${t.closed ? "Trended up" : "Focus on longs"} · ${t.longs.length} of ${t.of} trending up: ${names(t.longs)}`;
     if (t.state === "short") return `${t.closed ? "Trended down" : "Focus on shorts"} · ${t.shorts.length} of ${t.of} trending down: ${names(t.shorts)}`;
-    return t.longs.length || t.shorts.length ? `No clear side · ${t.longs.length} trending up, ${t.shorts.length} down` : "No trend forming";
+    return t.longs.length || t.shorts.length ? `No clear side · ${t.longs.length} trending up, ${t.shorts.length} down` : t.closed ? "No trend held into the close" : "No trend forming";
   }
   /*GROUP_READ_END*/
 

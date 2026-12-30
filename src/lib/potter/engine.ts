@@ -815,12 +815,15 @@ export function applyHourlyEntries(ticker: string, byTf: TfAnalysis[], hourly: T
       // The break itself has passed. What is left is the retest of the wall, or the flip when price closes back inside.
       const bd = box.brokeDir as 1 | -1, up = bd > 0, wall = up ? top : floor, near = cfg.readyAtr * box.atr, pv = h1[n - 2];
       const past = bd * (live - wall);
+      // "Tagged the wall" is measured on the confirming candles' own scale: a Weekly box's ATR is many 1H candles wide,
+      // and with it a 1H candle 14% under the wall (MRVL Weekly, Dec 29) counted as a retest of it.
+      const tag = retestReach(box.atr, h1, cfg);
       let r: Draft | null = null, fired = false;
       if (cfg.earlyEntries && pv && side(pv) === bd && side(lc) === 0 && bd * (lc.c - cb) > 0) {
         fired = true;
         r = { setup: up ? "Top Rejection" : "Floor Punchback", status: "TRIGGERED", dir: up ? -1 : 1, trigger: lc.c, stop: wall,
           reason: `After the ${up ? "breakout" : "breakdown"}, the ${cn} candle that closed ${whenLc} ET closed back inside the ${name} box ${up ? "top" : "floor"} at ${fmt(wall)}: the ${up ? "call" : "put"} idea is dead, bias flips ${up ? "short" : "long"}. First target is cost basis ${fmt(cb)}.` };
-      } else if (cfg.retestEntries && pv && side(pv) === bd && side(lc) === bd && (up ? lc.l <= top + near : lc.h >= floor - near)) {
+      } else if (cfg.retestEntries && pv && side(pv) === bd && side(lc) === bd && (up ? lc.l <= top + tag : lc.h >= floor - tag)) {
         fired = true;
         r = { setup: "Retest", status: "TRIGGERED", dir: bd, trigger: lc.c, stop: wall,
           reason: `Price broke ${up ? "above" : "below"} the ${name} box, came back to the ${up ? "top" : "floor"} at ${fmt(wall)}, and the ${cn} candle that closed ${whenLc} ET tagged it and closed back ${up ? "above" : "below"}: the retest entry.` };
@@ -948,6 +951,12 @@ export function summarize(ticker: string, d: TfAnalysis | undefined, live: numbe
  * extended hours; `m5` may be empty when no timeframe under 1H is scanned. Monthly candles come from
  * the exchange's own monthly bars (`monthly`), since the hourly feed only reaches back a year.
  */
+/** How close to a broken wall the confirming candle must come to count as its retest: `readyAtr` of that candle
+ *  size's own ATR, never more than the box's. */
+export function retestReach(boxAtr: number, confirm: readonly Bar[], cfg: PotterConfig = POTTER_CONFIG): number {
+  const own = atrSeries(confirm.slice(-(cfg.atrPeriod * 3)), cfg.atrPeriod).at(-1);
+  return cfg.readyAtr * Math.min(boxAtr, own != null && own > 0 ? own : boxAtr);
+}
 export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: number, regime: Regime, cfg: PotterConfig = POTTER_CONFIG, tfs: readonly Tf[] = TFS, monthly: Bar[] = []): ScanResult {
   const live = (m5[m5.length - 1] ?? hourly[hourly.length - 1])?.c ?? NaN;
   const nowMin = etMinuteOfDay(nowSec);

@@ -1595,8 +1595,8 @@ function LaneRow({ symbol, long, on, stage, right, line, sub, gates, early = fal
         <span className="shrink-0 @max-[11rem]:hidden"><SideTag long={long} word={long ? "Calls" : "Puts"} /></span>
         {gates && <span className="shrink-0 @max-[16rem]:hidden"><GateBubbles gates={gates} long={long} /></span>}
         {early && <span title="Early: one of the two levels is broken so far" className="shrink-0 rounded-sm bg-brand px-1 text-[10px] font-extrabold uppercase leading-4 tracking-wide text-on-brand @max-[15rem]:hidden">Early</span>}
-        {trend && (trend.grade !== "PLAIN") && <span data-testid="trend-tag" data-grade={trend.grade} title={`Trend read ${trend.score} of ${trend.of}: ${trend.checks.map((c) => `${c.ok == null ? "–" : c.ok ? "✓" : "✗"} ${c.label} (${c.detail})`).join(" · ")}`}
-          className={`shrink-0 rounded-sm px-1 text-[10px] font-extrabold uppercase leading-4 tracking-wide @max-[13rem]:hidden ${trend.grade === "STRONG" ? "bg-foreground text-background" : trend.grade === "GOOD" ? "border border-edge text-foreground" : "border border-short text-short"}`}>{trend.grade === "AGAINST" ? "Against day" : `Trend ${trend.score}/${trend.of}`}</span>}
+        {trend && <span data-testid="trend-tag" data-grade={trend.grade} title={`Trend read ${trend.score} of ${trend.of}: ${trend.checks.map((c) => `${c.ok == null ? "–" : c.ok ? "✓" : "✗"} ${c.label} (${c.detail})`).join(" · ")}`}
+          className={`shrink-0 rounded-sm px-1 text-[10px] font-extrabold uppercase leading-4 tracking-wide @max-[13rem]:hidden ${trend.grade === "STRONG" ? "bg-foreground text-background" : trend.grade === "GOOD" ? "border border-edge text-foreground" : trend.grade === "PLAIN" ? "border border-edge text-muted-foreground" : "border border-short text-short"}`}>{trend.grade === "AGAINST" ? "Against day" : `Trend ${trend.score}/${trend.of}`}</span>}
         <span className="ml-auto shrink-0 text-[12px] font-bold tabular-nums text-muted-foreground">{right}</span>
       </span>
       <span className={`h-[18px] truncate text-[12.5px] font-bold leading-[18px] tabular-nums ${stage === "TURN" ? "text-muted-foreground" : ""}`}>{line}</span>
