@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { customMarketSymbol } from "@/lib/market-symbol";
+import { PRICE_BATCH_SYMBOLS, PRICE_BATCH_RANGES } from "@/lib/market-batch";
 import { marketHistoryTtl } from "@/lib/market-data-check";
 import { verifiedYahooChart } from "@/lib/verified-yahoo.server";
 
@@ -94,7 +95,7 @@ function slimChart(body: string, withVolume = false): string {
 /** A price source that does not answer is given up on, so one stuck download cannot hold a whole scan. */
 const UPSTREAM_MS = 8000;
 /** A scan asks for several stocks' history feeds in one request: this many stocks and feeds at most. */
-const BATCH_SYMBOLS = 6, BATCH_RANGES = 2;
+const BATCH_SYMBOLS = PRICE_BATCH_SYMBOLS, BATCH_RANGES = PRICE_BATCH_RANGES;
 
 /** Slow-moving feeds (hourly, daily, monthly history) are kept at the edge for ten minutes, so a
  *  repeat scan or a reload is answered at once and Yahoo is asked far less often. */

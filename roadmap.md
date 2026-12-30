@@ -517,3 +517,4 @@
 - [x] Combined legends: a lit level uses its chart line's colour (PMH/PML red, PDH/PDL purple).
 - [ ] Legend lights (Combined Focused + EllyD, Focused page): a level lights once a confirmed candle has closed across it today, not only on a break away from the range.
 - [ ] Speed and accuracy pass over every page (no questions): measure, fix what the measurements show, verify.
+- [ ] Potter Weekly/24H: investigate missed quality setups against the playbook and real candles; fix confirmed causes without loosening rules.

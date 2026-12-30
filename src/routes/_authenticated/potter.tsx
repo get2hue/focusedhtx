@@ -180,7 +180,7 @@ function PotterPage() {
         if (id === runId.current) {
           setProgress({ done, total: list.length });
           // Results appear while the long list is still loading; a finished scan stays up until the new one is complete.
-          if ((done === BATCH || done % 96 === 0) && !lastScan) publish();
+          // Publish once at completion: partial scans repeatedly replaced visible cards and their rankings.
         }
         if (done % 8 === 0) await breathe();
         }
@@ -336,9 +336,9 @@ function PotterPage() {
       </header>
 
       <TickContext.Provider value={ticks}>
-      <main className="mx-auto grid max-w-[1200px] gap-5 px-3 py-4 sm:gap-7 sm:px-6 sm:py-6">
-        <section aria-label="Signals" className="grid gap-4">
-          <div className="grid gap-4 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box sm:p-4">
+      <main className="mx-auto grid w-full min-w-0 max-w-[1200px] gap-5 px-3 py-4 sm:gap-7 sm:px-6 sm:py-6">
+        <section aria-label="Signals" className="grid min-w-0 gap-4">
+          <div className="grid min-w-0 gap-4 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box sm:p-4">
             <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
               <div>
                 <h2 className="text-lg font-bold">What to act on</h2>
@@ -457,7 +457,7 @@ function PotterPage() {
           <EtfSetups open={etfOpen} refreshed={`${scannedAt}|${hotAt}`} regime={regime ?? "Range"} dark={dark} bg={chartBg} onBg={changeChartBg} />
           {!etfOpen && sections.map(([name, list]) => (
             <div key={name} role="region" aria-label={`${name} setups`} className="grid gap-3">
-              <h3 className={`flex items-baseline gap-2 text-[15px] font-bold ${name === "Long" ? "text-long" : "text-short"}`}>{name === "Long" ? "▲ Long" : "▼ Short"} <span className="text-[13px] font-semibold text-muted-foreground">{list.length} {stateWord.toLowerCase()}, {status === "TRIGGERED" ? `${list.filter((g) => entryRead(g.lead, g.lead.live)?.state === "HERE").length} still at the entry, those first` : status === "READY" ? "closest to the line first" : "cleanest box first"}</span></h3>
+              <h3 className={`flex min-w-0 flex-wrap items-baseline gap-2 text-[15px] font-bold ${name === "Long" ? "text-long" : "text-short"}`}>{name === "Long" ? "▲ Long" : "▼ Short"} <span className="text-[13px] font-semibold text-muted-foreground">{list.length} {stateWord.toLowerCase()}, {status === "TRIGGERED" ? `${list.filter((g) => entryRead(g.lead, g.lead.live)?.state === "HERE").length} still at the entry, those first` : status === "READY" ? "closest to the line first" : "cleanest box first"}</span></h3>
               {list.length === 0 && !progress && <p className="rounded-lg border border-edge bg-card p-4 text-[14px] text-muted-foreground shadow-box">No {name.toLowerCase()} setups {stateWord.toLowerCase()} on {scopeWord} right now.</p>}
               <div className="grid items-start gap-4 md:grid-cols-2">
                 {list.slice(0, cardLimit).map((g) => <MemoSignalCard key={`${g.lead.ticker}-${g.lead.tf}`} s={g.lead} also={g.also} dark={dark} bg={chartBg} onBg={changeChartBg} colour={tfsOn.length !== 1} />)}

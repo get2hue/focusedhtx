@@ -4,6 +4,7 @@
 import { cleanBars, withHalfHours, type Bar } from "./engine";
 import { marketHistoryTtl } from "../market-data-check";
 import { onPriceHeal } from "../data-heartbeat";
+import { priceBatches, PRICE_BATCH_SYMBOLS } from "../market-batch";
 
 const KEEP_MS = 10 * 60 * 1000;
 const cache = new Map<string, { at: number; bars: Bar[] }>();
@@ -38,18 +39,21 @@ export function takePreloaded(symbol: string, range: Range): unknown {
   return hit;
 }
 /** Stocks per batch request; the price route allows no more. */
-export const BATCH = 6;
+export const BATCH = PRICE_BATCH_SYMBOLS;
 /** Downloads these feeds for several stocks in one request. Whatever is missing afterwards is
  *  downloaded stock by stock, so a failed batch only costs time. */
 export async function preload(symbols: readonly string[], ranges: readonly Range[], have: (symbol: string, range: Range) => boolean = () => false, fresh = false): Promise<void> {
   const need = symbols.filter((sym) => ranges.some((r) => !have(sym, r) && !isFresh(`${sym}:${r}`)));
   if (!need.length) return;
-  try {
-    const resp = await fetch(`/api/public/yahoo?symbols=${encodeURIComponent(need.join(","))}&ranges=${ranges.join(",")}${fresh ? "&fresh=1" : ""}`, { signal: AbortSignal.timeout(TIMEOUT_MS * 2) });
-    if (!resp.ok) return;
-    const json = (await resp.json()) as { feeds?: Record<string, Record<string, unknown>> };
-    for (const [sym, feeds] of Object.entries(json.feeds ?? {})) for (const [r, chart] of Object.entries(feeds)) if (chart) waiting.set(`${sym}:${r}`, chart);
-  } catch { /* each stock is then downloaded by itself */ }
+  // Oversized callers are split here, not rejected and retried ticker by ticker. Sequential batches keep outbound work bounded.
+  for (const batch of priceBatches(need, ranges)) {
+    try {
+      const resp = await fetch(`/api/public/yahoo?symbols=${encodeURIComponent(batch.symbols.join(","))}&ranges=${batch.ranges.join(",")}${fresh ? "&fresh=1" : ""}`, { signal: AbortSignal.timeout(TIMEOUT_MS * 2) });
+      if (!resp.ok) continue;
+      const json = (await resp.json()) as { feeds?: Record<string, Record<string, unknown>> };
+      for (const [sym, feeds] of Object.entries(json.feeds ?? {})) for (const [r, chart] of Object.entries(feeds)) if (chart) waiting.set(`${sym}:${r}`, chart);
+    } catch { /* each missing stock is then downloaded by itself */ }
+  }
 }
 const isFresh = (key: string) => { const hit = cache.get(key); return Boolean(hit && Date.now() - hit.at < marketHistoryTtl()); };
 

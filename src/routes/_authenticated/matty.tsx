@@ -161,7 +161,7 @@ function MattyPage() {
         if (id === runId.current) {
           setProgress({ done, total: list.length });
           // A finished scan stays up until the new one is complete.
-          if ((done === BATCH || done % 96 === 0) && !lastScan) publish();
+          // Publish once at completion so partial scans do not replace the best visible setup repeatedly.
         }
         if (done % 8 === 0) await breathe();
         }

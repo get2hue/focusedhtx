@@ -598,10 +598,10 @@ function ChartCard({ favorites, onFavorite, favoritesReady, name, panel, size, o
         </div>
       </div>
       <div className="hidden md:block">{timeframe}</div>
-      <p data-testid={`${panel}-read`} title={read} className="min-h-[1.3em] text-[13px] font-semibold leading-[1.3] md:h-[2.6em] md:overflow-hidden">{read}</p>
+      <p data-testid={`${panel}-read`} title={read} className="h-[2.6em] overflow-hidden text-[13px] font-semibold leading-[1.3]">{read}</p>
       {children}
       {/* One line, whatever the width: the names are short and a line that still cannot fit is cut, never wrapped. */}
-      <p className="hidden gap-x-2.5 overflow-hidden whitespace-nowrap text-[11.5px] font-semibold text-muted-foreground md:flex [&>span]:shrink-0">{legend}</p>
+      <p className="hidden justify-between gap-x-0.5 whitespace-nowrap text-[10.5px] font-semibold text-muted-foreground md:flex [&>span]:shrink-0">{legend}</p>
       <details className="text-[11.5px] font-semibold text-muted-foreground md:hidden">
         <summary className="cursor-pointer py-0.5">What the lines mean</summary>
         <p className="flex flex-wrap gap-x-3 pt-1">{legend}</p>
