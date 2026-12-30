@@ -1,3 +1,4 @@
+import { feedNotice, staleSymbols } from "@/lib/no-source";
 import { IconHint } from "@/components/trio/IconHint";
 import { createFileRoute } from "@tanstack/react-router";
 import { TickerIcon } from "@/components/TickerIcon";
@@ -72,7 +73,7 @@ const TickContext = createContext(NO_TICKS);
 /** Tickers asked for a newest price at once (the charts on screen). */
 const LIVE_MAX = 40;
 /** The last finished scan, kept while the tab is open so coming back to this page shows it at once. */
-let lastScan: { results: ScanResult[]; failed: string[]; regime: Regime; scannedAt: string; dated: DataDate | null } | null = null;
+let lastScan: { results: ScanResult[]; failed: string[]; stale: string[]; regime: Regime; scannedAt: string; dated: DataDate | null } | null = null;
 /** A short pause that lets the page stay responsive while a long list is worked through. */
 const breathe = () => new Promise<void>((r) => window.setTimeout(r, 0));
 /** Between full scans, the tickers that can enter next are read again right after each 15-minute close (every confirming candle ends on one): this many at most, Watch ones only this close (percent) to their line, this long after the close so the candle is in the feed. */
@@ -108,6 +109,8 @@ function PotterPage() {
   const firedToday = useMemo(() => results.flatMap((r) => r.signals.filter((x) => TF_CHOICES.includes(x.tf)).flatMap((x): Observed[] => { const f = potterFired(x); return f ? [{ ...f, day: etDayOf(f.firedAt) }] : []; })), [results]);
   useSessionLog("potter", firedToday);
   const [failed, setFailed] = useState<string[]>(() => lastScan?.failed ?? []);
+  // Tickers whose newest price is from an earlier day than the rest; named in the top bar until a scan finds them current.
+  const [stale, setStale] = useState<string[]>(() => lastScan?.stale ?? []);
   const [regime, setRegime] = useState<Regime | null>(() => lastScan?.regime ?? null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [scannedAt, setScannedAt] = useState<string>(() => lastScan?.scannedAt ?? "");
@@ -159,7 +162,7 @@ function PotterPage() {
     } catch { /* regime stays Range when the indexes cannot be read */ }
     if (id !== runId.current) return;
     setRegime(reg);
-    const found: ScanResult[] = [], bad: string[] = [], stamps: number[] = [];
+    const found: ScanResult[] = [], bad: string[] = [], stamps: number[] = [], newest: [string, number][] = [];
     const order = new Map(list.map((sym, i) => [sym, i]));
     const publish = () => { const sorted = found.slice().sort((x, y) => (order.get(x.summary.ticker) ?? 0) - (order.get(y.summary.ticker) ?? 0)); setResults(sorted); return sorted; };
     let next = 0, done = 0;
@@ -174,7 +177,7 @@ function PotterPage() {
           // Real five-minute bars build the short boxes and their 15-minute confirmation; never inflate half-hour bars.
           const { hourly, fine, monthly } = await loadStockInputs(sym);
           found.push(scanTicker(sym, hourly, fine, now, reg, undefined, SCAN_TFS, monthly));
-          stamps.push(hourly[hourly.length - 1]?.t ?? 0);
+          stamps.push(hourly[hourly.length - 1]?.t ?? 0); newest.push([sym, hourly[hourly.length - 1]?.t ?? 0]);
         } catch { bad.push(sym); }
         done += 1;
         if (id === runId.current) {
@@ -190,13 +193,15 @@ function PotterPage() {
     if (id !== runId.current) return;
     const sorted = publish();
     setFailed(bad);
+    const old = staleSymbols(newest);
+    setStale(old);
     const at = new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York" });
     setScannedAt(at);
     const dated = dataDate(stamps, Date.now());
     setDated(dated);
     setProgress(null);
     scanningRef.current = false;
-    lastScan = { results: sorted, failed: bad, regime: reg, scannedAt: at, dated };
+    lastScan = { results: sorted, failed: bad, stale: old, regime: reg, scannedAt: at, dated };
   }, []);
 
   useEffect(() => { if (ready) void scan(watchlist); return () => { runId.current++; }; }, [ready, watchlist, scan]);
@@ -326,6 +331,7 @@ function PotterPage() {
         <p className="order-last min-w-0 basis-full text-[12px] text-muted-foreground sm:text-[12.5px] lg:order-none lg:flex-1 lg:basis-0" role="status">
           {progress ? `Scanning ${progress.done}/${progress.total}…` : scannedAt ? `Updated ${scannedAt} ET · every 10m when open · ${hotAt ? `near entries re-read ${hotAt}` : "near entries at each 15m close"}` : "Loading prices…"}
           {dated && <span data-testid="data-date" className="font-semibold text-foreground"> · Prices {dated.label} · {dated.onDay === dated.total ? `all ${dated.total} tickers` : `${dated.onDay}/${dated.total} on date`}</span>}
+          {!progress && feedNotice(failed, stale) && <span data-testid="feed-note" className="font-semibold text-short"> · {feedNotice(failed, stale)}</span>}
           {!progress && regime && <> · SPY/QQQ: <strong className={regimeTone}>{regime}</strong></>}
         </p>
               <PageMenu>

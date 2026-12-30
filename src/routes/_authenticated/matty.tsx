@@ -1,3 +1,4 @@
+import { feedNotice, staleSymbols } from "@/lib/no-source";
 import { IconHint } from "@/components/trio/IconHint";
 import { createFileRoute } from "@tanstack/react-router";
 import { TickerIcon } from "@/components/TickerIcon";
@@ -41,7 +42,7 @@ export const Route = createFileRoute("/_authenticated/matty")({
 
 const EXTRA_KEY = "matty.extra", BG_KEY = "matty.chartBg";
 /** The last finished scan, kept while the tab is open so coming back to this page shows it at once. */
-let lastScan: { results: ScanResult[]; failed: string[]; scannedAt: string; dated: DataDate | null } | null = null;
+let lastScan: { results: ScanResult[]; failed: string[]; stale: string[]; scannedAt: string; dated: DataDate | null } | null = null;
 /** A short pause that lets the page stay responsive while a long list is worked through. */
 const breathe = () => new Promise<void>((r) => window.setTimeout(r, 0));
 const MAX_EXTRA = 40;
@@ -91,6 +92,8 @@ function MattyPage() {
   const [chartBg, setChartBg] = useState<ChartBgId>(DEFAULT_CHART_BG);
   const [results, setResults] = useState<ScanResult[]>(() => lastScan?.results ?? []);
   const [failed, setFailed] = useState<string[]>(() => lastScan?.failed ?? []);
+  // Tickers whose newest price is from an earlier day than the rest; named in the top bar until a scan finds them current.
+  const [stale, setStale] = useState<string[]>(() => lastScan?.stale ?? []);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [scannedAt, setScannedAt] = useState(() => lastScan?.scannedAt ?? "");
   const [dated, setDated] = useState<DataDate | null>(() => lastScan?.dated ?? null);
@@ -124,7 +127,7 @@ function MattyPage() {
     scanningRef.current = true;
     setProgress({ done: 0, total: list.length });
     const now = Math.floor(Date.now() / 1000);
-    const found: ScanResult[] = [], bad: string[] = [], stamps: number[] = [];
+    const found: ScanResult[] = [], bad: string[] = [], stamps: number[] = [], newest: [string, number][] = [];
     const order = new Map(list.map((sym, i) => [sym, i]));
     const publish = () => { const sorted = found.slice().sort((x, y) => (order.get(x.plan.ticker) ?? 0) - (order.get(y.plan.ticker) ?? 0)); setResults(sorted); return sorted; };
     let next = 0, done = 0;
@@ -155,7 +158,7 @@ function MattyPage() {
             try { r = scanTicker(sym, daily, hourly, await loadFiveMinute(sym), now); fiveRef.current.add(sym); } catch { /* keep the result without intraday entries */ }
           }
           found.push(r);
-          stamps.push(Math.max(daily[daily.length - 1]?.t ?? 0, hourly[hourly.length - 1]?.t ?? 0));
+          stamps.push(Math.max(daily[daily.length - 1]?.t ?? 0, hourly[hourly.length - 1]?.t ?? 0)); newest.push([sym, Math.max(daily[daily.length - 1]?.t ?? 0, hourly[hourly.length - 1]?.t ?? 0)]);
         } catch { bad.push(sym); }
         done += 1;
         if (id === runId.current) {
@@ -171,13 +174,15 @@ function MattyPage() {
     if (id !== runId.current) return;
     const sorted = publish();
     setFailed(bad);
+    const old = staleSymbols(newest);
+    setStale(old);
     const at = new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York" });
     setScannedAt(at);
     const dated = dataDate(stamps, Date.now());
     setDated(dated);
     setProgress(null);
     scanningRef.current = false;
-    lastScan = { results: sorted, failed: bad, scannedAt: at, dated };
+    lastScan = { results: sorted, failed: bad, stale: old, scannedAt: at, dated };
   }, []);
 
   useEffect(() => { if (ready) void scan(watchlist); return () => { runId.current++; }; }, [ready, watchlist, scan]);
@@ -285,6 +290,7 @@ function MattyPage() {
         <p className="order-last min-w-0 basis-full text-[12px] text-muted-foreground sm:text-[12.5px] lg:order-none lg:flex-1 lg:basis-0" role="status">
           {progress ? `Scanning ${progress.done}/${progress.total}…` : scannedAt ? `Scanned ${scannedAt} ET · every 10m, hot ones every minute` : "Loading prices…"}
           {dated && <span data-testid="data-date" className="font-semibold text-foreground"> · Prices {dated.label} · {dated.onDay === dated.total ? `all ${dated.total}` : `${dated.onDay}/${dated.total} on date`}</span>}
+          {!progress && feedNotice(failed, stale) && <span data-testid="feed-note" className="font-semibold text-short"> · {feedNotice(failed, stale)}</span>}
         </p>
         <PageMenu>
           <ThemeBulb dark={dark} onToggle={toggleTheme} />

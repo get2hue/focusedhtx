@@ -23,6 +23,24 @@ export function auditYahooCandles(json: unknown, symbol: string, now = Date.now(
   return { bars, issues: [...new Set(issues)] };
 }
 
+/** Yahoo ends daily, weekly and monthly feeds with a snapshot row stamped at the last trade: a second row for the candle
+ *  still forming, carrying that day's open and low, so it breaks its own bounds (open under the low). It is not a candle;
+ *  the row before it is. Returns the reply without it; nothing else is touched. */
+export function dropSnapshotRow<T>(json: T, interval: string): T {
+  if (!["1d", "1wk", "1mo"].includes(interval)) return json;
+  const r = (json as { chart?: { result?: { timestamp?: unknown[]; indicators?: Record<string, Record<string, unknown[]>[] | undefined> }[] } })?.chart?.result?.[0];
+  const ts = r?.timestamp;
+  if (!Array.isArray(ts) || ts.length < 2) return json;
+  const a = ts[ts.length - 2], b = ts[ts.length - 1];
+  if (typeof a !== "number" || typeof b !== "number") return json;
+  const da = et(a).day, db = et(b).day;
+  const same = interval === "1mo" ? da.slice(0, 7) === db.slice(0, 7) : interval === "1wk" ? b - a < 7 * 86400 && et(b).dow >= et(a).dow : da === db;
+  if (!same) return json;
+  ts.pop();
+  for (const group of Object.values(r?.indicators ?? {})) for (const row of group ?? []) for (const list of Object.values(row)) if (Array.isArray(list) && list.length === ts.length + 1) list.pop();
+  return json;
+}
+
 export function liveMarketNow(now = Date.now() / 1000): boolean {
   const e = et(now); return e.dow >= 1 && e.dow <= 5 && e.min >= 240 && e.min < 960;
 }

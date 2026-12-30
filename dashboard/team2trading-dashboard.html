@@ -920,8 +920,9 @@
   #allTitle[hidden] { display: none; }
   .t2-card { min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: var(--shadow); }
   .t2-card h3 { font-size: 14px; margin: 0 0 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; }
-  .t2-fast { flex: 0 0 72px; height: 26px; padding: 2px; background: var(--surface-2); }
-  .t2-fast .tf-tab { flex: 1 1 0; padding: 2px 8px; font-size: 11px; }
+  .t2-fast, .t2-slow { flex: 0 0 72px; height: 26px; padding: 2px; background: var(--surface-2); }
+  .t2-slow { flex-basis: 108px; }
+  .t2-fast .tf-tab, .t2-slow .tf-tab { flex: 1 1 0; padding: 2px 8px; font-size: 11px; }
   .t2-comparison[data-wide="true"] .t2-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .t2-comparison[data-wide="true"] .t2-card:first-child { grid-column: 1 / -1; }
   .t2-comparison[data-wide="true"] .t2-card:first-child .chart-box { height: clamp(620px, 92vh, 1040px) !important; }

@@ -524,3 +524,4 @@
 - [ ] Focused group card (Focus, 3, Mag 7): early read of whether a trend is forming and whether to focus on longs or shorts, from the last 5 days and the 10/15-minute morning candles; back-test first.
 - [ ] Potter: compare the recovered Weekly / 24H setups with the playbook and say which are actionable.
 - [ ] Price feeds: fewer failures, and a clear unavailable / stale notice.
+- [x] Focused: the marked pill is too big; make it the size of the timeframe switch on its left.

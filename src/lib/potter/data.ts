@@ -5,6 +5,7 @@ import { cleanBars, withHalfHours, type Bar } from "./engine";
 import { marketHistoryTtl } from "../market-data-check";
 import { onPriceHeal } from "../data-heartbeat";
 import { priceBatches, PRICE_BATCH_SYMBOLS } from "../market-batch";
+import { guardNoSource, knownNoSource } from "../no-source";
 
 const KEEP_MS = 10 * 60 * 1000;
 const cache = new Map<string, { at: number; bars: Bar[] }>();
@@ -43,7 +44,7 @@ export const BATCH = PRICE_BATCH_SYMBOLS;
 /** Downloads these feeds for several stocks in one request. Whatever is missing afterwards is
  *  downloaded stock by stock, so a failed batch only costs time. */
 export async function preload(symbols: readonly string[], ranges: readonly Range[], have: (symbol: string, range: Range) => boolean = () => false, fresh = false): Promise<void> {
-  const need = symbols.filter((sym) => ranges.some((r) => !have(sym, r) && !isFresh(`${sym}:${r}`)));
+  const need = symbols.filter((sym) => !knownNoSource(sym) && ranges.some((r) => !have(sym, r) && !isFresh(`${sym}:${r}`)));
   if (!need.length) return;
   // Oversized callers are split here, not rejected and retried ticker by ticker. Sequential batches keep outbound work bounded.
   for (const batch of priceBatches(need, ranges)) {
@@ -61,12 +62,16 @@ async function load(symbol: string, range: "potter-h" | "potter-30" | "potter-m"
   const key = `${symbol}:${range}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < marketHistoryTtl()) return hit.bars;
+  // A ticker the source no longer trades is not asked for again on every scan.
+  guardNoSource(symbol);
   let json = takePreloaded(symbol, range);
   if (json === undefined) {
     const resp = await fetch(`/api/public/yahoo?symbol=${encodeURIComponent(symbol)}&range=${range}&custom=1`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (resp.status === 404) guardNoSource(symbol, await resp.json().catch(() => null));
     if (!resp.ok) throw new Error(`Prices for ${symbol} could not be loaded`);
     json = await resp.json();
   }
+  guardNoSource(symbol, json);
   const parsed = parseChart(json);
   // Monthly OHLC contains real multi-week swings, not isolated intraday prints.
   const bars = range === "potter-mo" ? parsed : cleanBars(parsed);

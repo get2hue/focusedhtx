@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { customMarketSymbol } from "@/lib/market-symbol";
 import { PRICE_BATCH_SYMBOLS, PRICE_BATCH_RANGES } from "@/lib/market-batch";
 import { marketHistoryTtl } from "@/lib/market-data-check";
-import { verifiedYahooChart } from "@/lib/verified-yahoo.server";
+import { NoSourceAtYahoo, verifiedYahooChart } from "@/lib/verified-yahoo.server";
 
 // Mirrors the symbol lists in dashboard/team2trading-dashboard.html.
 const ALLOWED_SYMBOLS = new Set([
@@ -169,6 +169,8 @@ async function fetchYahooChart(symbol: string, range: string, fresh = false): Pr
         });
       }
     } catch (err) {
+      // A ticker the source no longer trades is a plain answer the pages name, not an outage to retry.
+      if (err instanceof NoSourceAtYahoo) return Response.json({ error: err.message, symbol, noSource: true, lastTrade: err.lastTrade }, { status: 404, headers: { "Cache-Control": "public, max-age=3600", ...CORS_HEADERS } });
       return Response.json({ error: err instanceof Error ? err.message : "Candle verification failed", symbol }, { status: 502, headers: CORS_HEADERS });
     }
 }
@@ -227,7 +229,7 @@ export const Route = createFileRoute("/api/public/yahoo")({
               const sym = symbols[cursor++]!;
               const charts: string[] = [];
               for (const r of ranges) {
-                try { const resp = await cachedChart(sym, r, fresh); charts.push(`${JSON.stringify(r)}:${resp.ok ? await resp.text() : "null"}`); } catch { charts.push(`${JSON.stringify(r)}:null`); }
+                try { const resp = await cachedChart(sym, r, fresh); charts.push(`${JSON.stringify(r)}:${resp.ok || resp.status === 404 ? await resp.text() : "null"}`); } catch { charts.push(`${JSON.stringify(r)}:null`); }
               }
               parts.push(`${JSON.stringify(sym)}:{${charts.join(",")}}`);
             }
