@@ -902,6 +902,17 @@
     .topbar-tools .refresh-combo .btn { padding: 6px 9px; }
     .topbar-tools .rate-select { padding: 6px 26px 6px 9px; }
   }
+  /* Shared desktop/iPad navigation geometry; leave the compact phone row unchanged. */
+  @media (min-width: 700px) {
+    .topbar { align-items: center; gap: 10px; }
+    .topbar .brand { gap: 8px; align-items: center; }
+    .topbar .brand-mark { width: 30px; height: 30px; flex: none; }
+    .topbar .brand .page-select-wrap { height: 36px; padding: 2px; align-items: center; }
+    .topbar .brand .page-select { height: 30px; padding: 0 30px 0 12px; font-size: 13px; line-height: 30px; }
+    .topbar .topbar-actions { align-items: center; align-self: center; }
+    .topbar .seg-main { display: flex; align-items: center; width: auto; height: 36px; padding: 3px 0; gap: 4px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+    .topbar .seg-main .seg-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; height: 30px; min-height: 30px; padding: 0 14px; font-size: 13px; line-height: 1; white-space: nowrap; border-radius: 8px; box-shadow: none; }
+  }
   /* Small charts: title and chart only, four a row. */
   .mini-btn { display: inline-grid; place-items: center; border: 1px solid var(--pill-border); border-radius: 999px; padding: 7px 11px; color: var(--text-muted); background: var(--surface); box-shadow: var(--shadow); }
   .mini-btn:hover { background: var(--surface-2); }
