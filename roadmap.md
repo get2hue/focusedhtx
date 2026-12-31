@@ -653,3 +653,5 @@
 
 ## Uploaded animation
 - [x] Match animation.mov: sharper price line, dense gradient particles, pale moving transition and smooth return; check drag, live read and reduced motion.
+- [x] Focused live dashboard: stop showing Power once the market has closed.
+- [x] Focused live dashboard: approved smooth 2min line weight for line and slider edge, settled particle cloud with line dissolve as in the recording, net-volume bars under the chart.

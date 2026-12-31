@@ -61,6 +61,39 @@ describe("Focused live dashboard", () => {
     expect(dashPathAt(path,5)).toBeGreaterThan(10);
     expect(points).toEqual([{x:0,y:10},{x:10,y:30},{x:20,y:0},{x:30,y:20}]);
   });
+  it("builds the price line from closes that end on the newest one, every close at 120s", () => {
+    const { dashLinePoints } = new Function(`${source};return {dashLinePoints};`)() as { dashLinePoints: (b: {ts:number;open:number;close:number}[], step:number) => {ts:number;price:number}[] };
+    const bars = Array.from({ length: 8 }, (_, i) => ({ ts: 1000 + i * 120, open: 10 + i, close: 11 + i }));
+    const before = JSON.stringify(bars);
+    const pts = dashLinePoints(bars, 300);
+    expect(pts[0]).toEqual({ ts: 1000, price: 10 });
+    expect(pts.map(p => p.ts)).toEqual([1000, 1360, 1600, 1960]);
+    expect(dashLinePoints(bars, 120).map(p => p.price)).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18]);
+    expect(pts[pts.length - 1]).toEqual({ ts: 1960, price: 18 });
+    expect(pts.length).toBeLessThan(bars.length);
+    expect(JSON.stringify(bars)).toBe(before);
+    expect(dashLinePoints([], 300)).toEqual([]);
+  });
+  it("sums net volume into 5min bars and says whether the last 30 minutes back the call", () => {
+    const { dashFlowBars, dashVolumeRead } = new Function(`${source};return {dashFlowBars,dashVolumeRead};`)() as { dashFlowBars: (b:{ts:number}[], f:number[], step:number)=>{ts:number;v:number}[]; dashVolumeRead: (f:number[], side:string|null)=>string };
+    const bars = [0, 120, 240, 360, 480].map(ts => ({ ts }));
+    expect(dashFlowBars(bars, [5, 3, 4, 10, 6], 300)).toEqual([{ ts: 0, v: 4 }, { ts: 300, v: 2 }]);
+    expect(dashVolumeRead([0, -5], "SHORT")).toBe("last 30min backs SHORT");
+    expect(dashVolumeRead([0, 5], "SHORT")).toBe("last 30min against SHORT");
+    expect(dashVolumeRead([0, 5], "LONG")).toBe("last 30min backs LONG");
+    expect(dashVolumeRead([0, -5], null)).toBe("last 30min selling");
+    expect(dashVolumeRead([3, 3], "LONG")).toBe("");
+    const long = Array.from({ length: 40 }, (_, i) => (i < 24 ? i : 24 - (i - 24)));
+    expect(dashVolumeRead(long, "LONG")).toBe("last 30min against LONG");
+  });
+  it("shows Close, never Power, once the bell has rung", () => {
+    const label = new Function(`${source}; return dashPartLabel;`)() as (m: number, closed: boolean, sec: number) => string;
+    expect(label(958, false, 60)).toBe("Power");
+    expect(label(958, false, 0)).toBe("Close");
+    expect(label(958, false, -300)).toBe("Close");
+    expect(label(958, true, 600)).toBe("Close");
+    expect(label(700, false, 9000)).toBe("Midday");
+  });
   it("counts down to the exchange bell in seconds, with open and closed states", () => {
     const countdown = new Function(`${source}; return dashCountdown;`)() as (open: number, close: number) => { time: string; label: string };
     expect(countdown(-1, 18 * 60)).toEqual({ time: "18:00", label: "TO THE BELL" });
