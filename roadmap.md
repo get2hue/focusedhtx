@@ -643,3 +643,10 @@
 ## Live trend color and call reasoning
 - [x] Card edges: live red / amber / green, independent of old breaks; observed live amber and tested all three colors in both themes.
 - [x] Explained IWM’s 3:18pm switch, showed frozen component scores and two confirming scores; latest drivers use the actual turn components.
+
+## Countdown and slider correction
+- [x] Prominent red closing-bell timer ticking each second, red Power label; desktop/tablet/phone checked.
+- [x] Rewatched recording; reveal uses identical smoothed price path, fixed scale and live call; drag/release tested at desktop/tablet/phone.
+- [x] Timer and Power label: match 32px buttons; red only in final 15 minutes, tested.
+- [x] Explained old −5 closed-candle rule; current momentum pauses to ASIDE when checks disagree, IWM observed live ASIDE.
+- [x] Matched full animated dot cloud between even and price curve; animation, alignment, drag and spring-back checked on desktop/tablet/phone.

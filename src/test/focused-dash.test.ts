@@ -30,6 +30,45 @@ const { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers, dashRevi
 const bar = (i: number, open: number, close: number): Bar => ({ ts: i * 120, open, high: Math.max(open, close), low: Math.min(open, close), close });
 
 describe("Focused live dashboard", () => {
+  it("pauses a confirmed momentum call when the newest price breaks its live alignment", () => {
+    const liveRead = new Function(`${source};return dashLiveRead;`)() as (t: Timeline,b:Bar[],price:number,ts:number)=>{side:string|null;pause:string};
+    const bars = Array.from({length:40},(_,i)=>bar(i,100+i,101+i));
+    const timeline = { calls: [{dir:"LONG",kind:"turn",ts:120,idx:1,from:101,best:1,endTs:null}], sides: [] };
+    expect(liveRead(timeline,bars,140,4800).side).toBe("LONG");
+    expect(liveRead(timeline,bars,105,4800)).toMatchObject({side:null,pause:expect.stringContaining("LONG paused live")});
+    expect(liveRead(timeline,bars,140,4800).side).toBe("LONG");
+    expect(timeline.calls[0]?.endTs).toBeNull();
+    const short = {...timeline,calls:timeline.calls.map(c=>({...c,dir:"SHORT"}))};
+    const falling=Array.from({length:40},(_,i)=>bar(i,100-i,99-i));
+    expect(liveRead(short,falling,60,4800).side).toBe("SHORT");
+    expect(liveRead(short,falling,96,4800).side).toBeNull();
+  });
+  it("turns both closing warnings red only during the final 15 minutes", () => {
+    const urgent = new Function(`${source}; return dashCloseUrgent;`)() as (open: number, close: number) => boolean;
+    expect(urgent(-1, 901)).toBe(false);
+    expect(urgent(-1, 900)).toBe(true);
+    expect(urgent(-1, 1)).toBe(true);
+    expect(urgent(-1, 0)).toBe(false);
+    expect(urgent(10, 900)).toBe(false);
+  });
+  it("reveals dots on the identical smoothed price path without shifting the chart", () => {
+    const { dashPricePath, dashPathAt } = new Function(`${source};return {dashPricePath,dashPathAt};`)() as { dashPricePath: (p: {x:number;y:number}[]) => {x:number;y:number}[]; dashPathAt: (p:{x:number;y:number}[],x:number)=>number };
+    const points = [{x:0,y:10},{x:10,y:30},{x:20,y:0},{x:30,y:20}];
+    const path = dashPricePath(points);
+    expect(path[0]).toEqual(points[0]);
+    expect(path[path.length-1]).toEqual(points[3]);
+    for (const p of path) expect(dashPathAt(path,p.x)).toBeCloseTo(p.y);
+    expect(dashPathAt(path,5)).toBeGreaterThan(10);
+    expect(points).toEqual([{x:0,y:10},{x:10,y:30},{x:20,y:0},{x:30,y:20}]);
+  });
+  it("counts down to the exchange bell in seconds, with open and closed states", () => {
+    const countdown = new Function(`${source}; return dashCountdown;`)() as (open: number, close: number) => { time: string; label: string };
+    expect(countdown(-1, 18 * 60)).toEqual({ time: "18:00", label: "TO THE BELL" });
+    expect(countdown(-2, 18 * 60 - 1)).toEqual({ time: "17:59", label: "TO THE BELL" });
+    expect(countdown(-1, 3601)).toEqual({ time: "1:00:01", label: "TO THE BELL" });
+    expect(countdown(60, 9000)).toEqual({ time: "01:00", label: "TO OPEN" });
+    expect(countdown(-1, -5)).toEqual({ time: "00:00", label: "MARKET CLOSED" });
+  });
   const dashCardTrend = new Function(`${source}; return dashCardTrend;`)() as (series: object, price: number) => string;
   const trendBars = (direction: number): Bar[] => Array.from({ length: 40 }, (_, i) => bar(i, 100 + direction * i, 100 + direction * (i + 1)));
   it("colors bearish momentum red and bullish momentum green, independent of an older break", () => {

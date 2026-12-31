@@ -994,7 +994,10 @@
   .dash-tag em { margin-left: auto; font-style: normal; font-size: 10px; opacity: 0.8; }
   .dash-tag em b { font-weight: 600; }
   .dash-tag em .l { color: var(--up); } .dash-tag em .s { color: var(--down); }
-  .dash-bell { flex: none; font-size: 11px; letter-spacing: 0.18em; color: var(--text-muted); white-space: nowrap; }
+  .dash-bell { flex: none; display: grid; align-content: center; gap: 1px; box-sizing: border-box; height: 32px; padding: 2px 8px; border: 1px solid var(--pill-border); border-radius: 999px; background: transparent; color: var(--text-muted); font-size: 13px; font-weight: 700; line-height: 1; letter-spacing: 0; font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
+  .dash-bell small { font-size: 7px; font-weight: 600; letter-spacing: 0.06em; }
+  .dash-tag [data-el="part"] { padding: 3px 6px; border-radius: 5px; }
+  .dash-bell[data-urgent="true"], .dash-tag [data-el="part"][data-urgent="true"] { background: #b42335; border-color: #b42335; color: #fff; }
   .dash-grid { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(320px, 1fr); gap: 12px; align-items: stretch; min-width: 0; }
   .dash-side { display: grid; gap: 12px; align-content: start; min-width: 0; }
   .dash-box { min-width: 0; padding: 14px 16px; background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; box-shadow: var(--card-shadow); }
@@ -1005,6 +1008,7 @@
   .dash-word { margin-top: 14px; font-size: 30px; font-weight: 500; letter-spacing: 0.3em; line-height: 1.1; color: var(--text-muted); }
   .dash-call[data-side="LONG"] .dash-word, .dash-call[data-side="LONG"] .dash-move b { color: var(--up); }
   .dash-call[data-side="SHORT"] .dash-word, .dash-call[data-side="SHORT"] .dash-move b { color: var(--down); }
+  .dash-call[data-side="ASIDE"] .dash-word { color: #b7791f; }
   .dash-sub { margin-top: 6px; font-size: 13px; color: var(--text-muted); min-height: 18px; }
   .dash-move { display: flex; align-items: center; gap: 10px; margin-top: 12px; min-height: 20px; }
   .dash-move span { flex: 1; height: 0; border-top: 2px dotted var(--card-border); }
@@ -1039,7 +1043,9 @@
     .dash-canvas { min-height: 340px; }
   }
   @media (max-width: 640px) {
-    .dash-bell { letter-spacing: 0.08em; font-size: 10px; }
+    .dash-head { gap: 6px; }
+    .dash-head > .dash-tag { font-size: 9px; letter-spacing: 0.06em; }
+    .dash-bell { padding: 2px 7px; font-size: 13px; }
     .dash-stats b { font-size: 19px; }
     .dash-word { font-size: 26px; }
   }
@@ -4542,12 +4548,47 @@
     };
   }
   function dashHeld(min) { return min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min}m`; }
+  // Pause an unaligned momentum lean on live prices; retain confirmed history and entry rules.
+  function dashLiveRead(timeline, bars, price, nowTs) {
+    const read = dashRead(timeline, price, nowTs), call = timeline.calls[timeline.calls.length - 1];
+    if (!read.side || call.kind !== "turn" || !bars.length) return { ...read, pause: "" };
+    const live = bars.slice(), last = live[live.length - 1];
+    if (Number.isFinite(price) && price > 0) live[live.length - 1] = { ...last, close: price, high: Math.max(last.high, price), low: Math.min(last.low, price) };
+    const score = dashScores(live).slice(-1)[0];
+    if (score.dir === read.side) return { ...read, pause: "" };
+    const labels = ["this part of the session", "last 30 minutes", "last 10 minutes", "VWAP"], sign = read.side === "LONG" ? 1 : -1;
+    const weak = score.parts.map((n, i) => n * sign <= 0 ? labels[i] : "").filter(Boolean);
+    const why = weak.length ? `${weak.join(", ")} no longer ${read.side === "LONG" ? "bullish" : "bearish"}` : `momentum score ${score.score} no longer meets the ${sign * DASH_TURN.on} threshold`;
+    return { ...read, side: null, pause: `${read.side} paused live: ${why}. Wait for all four checks to agree; no opposite call confirmed.` };
+  }
   function dashPart(minOfDay) { return minOfDay < 690 ? "Morning" : minOfDay < 840 ? "Midday" : minOfDay < 900 ? "Afternoon" : "Power"; }
   function dashBell(secToOpen, secToClose) {
     if (secToClose <= 0) return "After the bell";
     if (secToOpen > 0) return "Before the bell";
     const min = Math.ceil(secToClose / 60);
     return `${min >= 60 ? `${Math.floor(min / 60)}h ` : ""}${min % 60}m to the bell`;
+  }
+  function dashCountdown(secToOpen, secToClose) {
+    const before = secToOpen > 0, remaining = Math.max(0, Math.ceil(before ? secToOpen : secToClose));
+    const h = Math.floor(remaining / 3600), m = Math.floor(remaining % 3600 / 60), s = remaining % 60;
+    return { time: `${h ? `${h}:` : ""}${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`, label: before ? "TO OPEN" : secToClose > 0 ? "TO THE BELL" : "MARKET CLOSED" };
+  }
+  function dashCloseUrgent(secToOpen, secToClose) { return secToOpen <= 0 && secToClose > 0 && secToClose <= 900; }
+  // Sample the same smoothed price path for the line and dot reveal, so the drag cannot offset it.
+  function dashPricePath(points) {
+    if (points.length < 2) return points.slice();
+    const out = [points[0]]; let from = points[0];
+    for (let i = 1; i < points.length - 1; i++) {
+      const c = points[i], next = points[i + 1], to = { x: (c.x + next.x) / 2, y: (c.y + next.y) / 2 };
+      for (let j = 1; j <= 12; j++) { const t = j / 12, u = 1 - t; out.push({ x: u * u * from.x + 2 * u * t * c.x + t * t * to.x, y: u * u * from.y + 2 * u * t * c.y + t * t * to.y }); }
+      from = to;
+    }
+    out.push(points[points.length - 1]); return out;
+  }
+  function dashPathAt(path, x) {
+    if (x <= path[0].x) return path[0].y;
+    for (let i = 1; i < path.length; i++) { const a = path[i - 1], b = path[i]; if (x <= b.x) return a.y + (b.y - a.y) * ((x - a.x) / (b.x - a.x || 1)); }
+    return path[path.length - 1].y;
   }
   // Price-only drivers, each from -100 (bear) to +100 (bull) as a share of today's range; Steady is
   // the share of the last 30 minutes' 2min candles that closed the session's way.
@@ -4889,7 +4930,9 @@
     if (!dash) return;
     dash.observer.disconnect();
     clearInterval(dash.timer);
+    clearInterval(dash.clockTimer);
     cancelAnimationFrame(dash.raf); cancelAnimationFrame(dash.pending);
+    cancelAnimationFrame(dash.particleRaf);
     dash.section.remove();
     dash = null;
     document.getElementById("dashPanel").hidden = true;
@@ -4916,7 +4959,7 @@
     section.innerHTML = `
       <div class="dash-head">
         <span class="dash-tag"><i></i>${sym} · Live dashboard</span>
-        <span class="dash-bell" data-el="bell"></span>
+        <span class="dash-bell" data-el="bell" role="timer" aria-label="Market countdown" aria-live="off"><b>—</b><small>TO THE BELL</small></span>
         <button type="button" class="t2-btn" data-tool="info" aria-label="What the ${sym} dashboard shows" aria-expanded="false" title="What this shows">i</button>
         <button type="button" class="t2-btn" data-tool="close" aria-label="Close ${sym} live dashboard" title="Close the dashboard">×</button>
       </div>
@@ -4981,17 +5024,28 @@
     host.replaceChildren(section);
     host.hidden = false;
     dash = {
-      sym, section, reveal: null, raf: 0, pending: 0,
+      sym, section, reveal: null, raf: 0, pending: 0, particleRaf: 0,
       dom: { bell: q("bell"), wrap: q("wrap"), canvas: q("canvas"), empty: q("empty"), call: q("call"), part: q("part"), word: q("word"), sub: q("sub"), move: q("move"), price: q("price"), count: q("count"), best: q("best"), drivers: q("drivers"), log: q("log"), scrub: q("scrub"), review: q("review"), trades: q("trades"), tradeCount: q("tradeCount") },
       observer: new ResizeObserver(() => redrawDash()),
       timer: setInterval(() => redrawDash(), 20000),
+      clockTimer: setInterval(() => updateDashClock(), 1000),
     };
     // The handle rests at the left; dragging right reveals net volume up to it and letting go springs back.
     const own = dash, canvas = q("canvas"), scrub = q("scrub");
     const queue = () => { if (own.pending) return; own.pending = requestAnimationFrame(() => { own.pending = 0; if (dash === own) redrawDash(); }); };
-    const hold = (ts) => { cancelAnimationFrame(own.raf); own.reveal = ts; queue(); };
+    const animateCloud = () => {
+      own.particleRaf = 0;
+      if (dash !== own || own.reveal === null) return;
+      redrawDash();
+      own.particleRaf = requestAnimationFrame(animateCloud);
+    };
+    const hold = (ts) => {
+      cancelAnimationFrame(own.raf); own.reveal = ts; queue();
+      if (!own.particleRaf && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) own.particleRaf = requestAnimationFrame(animateCloud);
+    };
     const release = () => {
       if (dash !== own || own.reveal === null) return;
+      cancelAnimationFrame(own.particleRaf); own.particleRaf = 0;
       const bars = own.plot ? own.plot.bars : [], from = own.reveal, to = bars.length ? bars[0].ts : from;
       cancelAnimationFrame(own.raf);
       if (from <= to || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { own.reveal = null; redrawDash(); return; }
@@ -5023,6 +5077,16 @@
     redrawDash();
     if (scroll) section.scrollIntoView({ block: "start", behavior: "smooth" });
   }
+  function updateDashClock() {
+    if (!dash || !dash.clock) return;
+    const now = Date.now() / 1000, c = dashCountdown(dash.clock.start - now, dash.clock.end - now);
+    dash.dom.bell.querySelector("b").textContent = c.time;
+    dash.dom.bell.querySelector("small").textContent = c.label;
+    const urgent = dashCloseUrgent(dash.clock.start - now, dash.clock.end - now);
+    dash.dom.bell.dataset.urgent = String(urgent);
+    dash.dom.part.dataset.urgent = String(urgent);
+    dash.dom.bell.title = `${c.time} ${c.label.toLowerCase()} · Eastern market hours`;
+  }
   function redrawDash() {
     if (!dash) return;
     const d = dash.dom, sym = dash.sym, t = state.tickers[sym], a = t && t.analysis;
@@ -5038,10 +5102,10 @@
     d.empty.hidden = allBars.length > 0;
     if (!allBars.length) { d.empty.textContent = a ? `No prices for ${sym} yet today.` : `Loading ${sym}…`; d.canvas.style.visibility = "hidden"; return; }
     d.canvas.style.visibility = "";
-    const lastBar = bars[bars.length - 1] || allBars[allBars.length - 1], price = lastBar.close;
+    const lastBar = bars[bars.length - 1] || allBars[allBars.length - 1], price = Number.isFinite(t.livePinPrice) ? t.livePinPrice : lastBar.close;
     const readTs = a.lastTs || lastBar.endTs;
     const timeline = dashCalls(a.lifecycles, bars, readTs);
-    const read = dashRead(timeline, price, readTs);
+    const read = a.sessionClosed ? { ...dashRead(timeline, price, readTs), pause: "" } : dashLiveRead(timeline, bars, price, readTs);
     const fullTimeline = { ...timeline, sides: allBars.map(b => dashSideOf(timeline.calls, b.ts)) };
     // Net volume from the open; a ticker without volume falls back to its move from the open.
     const flowRaw = dashFlow(allBars), hasVolume = flowRaw.some(n => n !== 0);
@@ -5061,8 +5125,8 @@
     const period = regularPeriodsOf(meta).find((p) => getEtParts(p.start).dateKey === a.todayDate);
     const regularStart = period ? period.start : (bars[0]?.ts || firstTs + (570 - allBars[0].minOfDay) * 60);
     const start = Math.min(firstTs, regularStart), end = period ? period.end : regularStart + 390 * 60;
-    const nowSec = Date.now() / 1000;
-    d.bell.textContent = dashBell(regularStart - nowSec, end - nowSec).toUpperCase();
+    dash.clock = { start: regularStart, end };
+    updateDashClock();
     const fmtSigned = (v, digits) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(digits)}`;
     const timeOf = (ts) => { const p = getEtParts(ts), h = Math.floor(p.minOfDay / 60), m = p.minOfDay % 60; return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")}${h < 12 ? "am" : "pm"}`; };
     const flowName = hasVolume ? "net volume" : "move from the open";
@@ -5070,15 +5134,18 @@
     d.scrub.setAttribute("aria-valuetext", revealing ? `${timeOf(reveal)}, ${flowName} ${flowText(flowAt(reveal))}` : "Price line");
     d.call.dataset.side = read.side || "ASIDE";
     d.part.textContent = a.sessionClosed ? "Close" : dashPart(lastBar.minOfDay);
+    d.part.dataset.power = String(d.part.textContent === "Power");
     d.word.textContent = read.side || "ASIDE";
     const liveCall = read.side ? timeline.calls[timeline.calls.length - 1] : null;
-    d.sub.textContent = read.side ? `held ${dashHeld(read.heldMin)} · from ${fmtPrice(read.from)} · why: ${timeOf(liveCall.ts)} ${dashWhy(liveCall)}` : timeline.calls.length ? "no break is holding and momentum is flat" : "no 15min break or momentum turn yet today";
+    d.sub.textContent = read.pause || (read.side ? `held ${dashHeld(read.heldMin)} · from ${fmtPrice(read.from)} · why: ${timeOf(liveCall.ts)} ${dashWhy(liveCall)}` : timeline.calls.length ? "no break is holding and momentum is flat" : "no 15min break or momentum turn yet today");
     d.move.textContent = read.move === null ? "" : fmtSigned(read.move, 2);
     d.move.title = read.move === null ? "" : `${sym} since the call began`;
     d.price.textContent = fmtPrice(price);
     d.count.textContent = String(read.count);
     d.best.textContent = read.best === null ? "—" : `+${read.best.toFixed(2)}%`;
-    const scoreNow = dashScores(bars).slice(-1)[0];
+    const liveBars = bars.slice();
+    if (liveBars.length && Number.isFinite(price)) liveBars[liveBars.length - 1] = { ...lastBar, close: price, high: Math.max(lastBar.high, price), low: Math.min(lastBar.low, price) };
+    const scoreNow = dashScores(liveBars).slice(-1)[0];
     // Show the same four components the turn uses, not the whole-day move in place of this session part.
     const driverRows = [{ key: "TURN", name: `Latest momentum, not the frozen switch reading. Two finished 2min closes at ±${DASH_TURN.on}, all four agreeing, flip the lean. A LONG ends at −${DASH_TURN.off}, a SHORT at +${DASH_TURN.off}, or a confirmed opposite turn. Power is a time label only.`, value: scoreNow ? scoreNow.score : 0 }, ...["PART", "30M", "10M", "VWAP"].map((key, i) => ({ key, name: ["Move since this part of the session began (Power starts at 3pm), not the whole-day move", "Last 30 minutes", "Last 10 minutes", "Price against VWAP"][i], value: scoreNow ? scoreNow.parts[i] : 0 })), ...dashDrivers(bars, NaN).filter(r => r.pct)];
     d.drivers.innerHTML = driverRows.map((r) => {
@@ -5090,6 +5157,7 @@
     d.log.innerHTML = timeline.calls.length ? timeline.calls.slice().reverse().map((c) =>
       `<div class="dash-log-row" title="${c.dir}: ${dashWhy(c)}"><span class="t">${timeOf(c.ts)}</span><span class="${c.dir}">${c.dir}</span><span>${fmtPrice(c.from)}</span><span class="t" title="Furthest the price ran this call's way">+${c.best.toFixed(2)}%</span><span class="n" title="${c.endTs === null ? "Still holding" : "When the call ended"}">${c.endTs === null ? (a.sessionClosed ? "to close" : "live") : `→ ${timeOf(c.endTs)}`}</span><span class="dash-log-why">Why: ${dashWhy(c)}${c.endTs === null ? "" : ` · ${dashEnded(c)}`}</span></div>`).join("")
       : `<div class="dash-log-empty">No call yet: no 15min candle has closed beyond a level and momentum has not turned today.</div>`;
+    if (read.pause) d.log.querySelector(".n").textContent = "paused";
 
     const day = new Date(lastBar.ts * 1000).toLocaleDateString("en-US", { weekday: "short", timeZone: "America/New_York" });
     const tradesHtml = timeline.calls.length ? timeline.calls.slice().reverse().map((c) => {
@@ -5170,35 +5238,42 @@
     ctx.beginPath(); ctx.moveTo(padL, Math.round(y(sessionOpen)) + 0.5); ctx.lineTo(padL + plotW, Math.round(y(sessionOpen)) + 0.5); ctx.stroke(); ctx.setLineDash([]);
     // the 2min line, smoothed through the midpoints
     const pts = [{ x: x(allBars[0].ts), y: y(allBars[0].open) }, ...allBars.map((b) => ({ x: x(b.ts) + slot, y: y(b.close) }))];
+    const pricePath = dashPricePath(pts);
     ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.strokeStyle = C.text; ctx.lineWidth = 2;
     ctx.shadowColor = C.text; ctx.shadowBlur = 5;
     ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length - 1; i++) ctx.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2);
+    for (let i = 1; i < pricePath.length; i++) ctx.lineTo(pricePath[i].x, pricePath[i].y);
     const end2 = pts[pts.length - 1];
     ctx.lineTo(end2.x, end2.y); ctx.stroke(); ctx.shadowBlur = 0;
     ctx.restore();
     let fy = null;
     if (revealing) {
       const minV = Math.min(0, ...flow), maxV = Math.max(0, ...flow), x0 = x(firstTs), open0 = allBars[0].open;
-      // drawn on the price scale from the open, so it meets the price line instead of sitting apart from it
+      // Reference interaction: replace the price line left of the handle with particles on that
+      // exact price path. Estimated net volume labels remain separate; never pretend it is option flow.
+      fy = ts => dashPathAt(pricePath, x(ts));
       const perUnit = dashFlowScale(flow, allBars.map(b => b.close - open0));
-      fy = (n) => Math.max(top + 2, Math.min(plotBottom - 2, y(open0 + n * perUnit)));
-      const evenY = Math.round(fy(0)) + 0.5, tsOf = (px) => start + ((px - padL) / plotW) * (end - start);
-      // the cloud: dots between even and the running total, densest along the total
+      const flowY = n => Math.max(top + 2, Math.min(plotBottom - 2, y(open0 + n * perUnit)));
+      const evenY = Math.round(y(open0)) + 0.5, tsOf = (px) => start + ((px - padL) / plotW) * (end - start);
+      d.canvas.dataset.revealPath = "price";
+      d.canvas.dataset.joinY = String(fy(reveal));
+      d.canvas.dataset.priceJoinY = String(dashPathAt(pricePath, cursorX));
+      ctx.save(); ctx.beginPath(); ctx.rect(padL, top, cursorX - padL, plotBottom - top); ctx.clip();
+      // Full animated cloud from even to the identical price curve, like the reference close-up.
+      const phase = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : performance.now() / 1200;
+      d.canvas.dataset.particlePhase = String(phase);
       let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-      let px0 = x0, py0 = fy(0);
       for (let px = x0; px <= cursorX; px += 1.5) {
-        const n = flowAt(tsOf(px)), yl = fy(n), hgt = Math.abs(yl - evenY), dots = Math.ceil(hgt / 5);
+        const n = flowAt(tsOf(px)), yl = dashPathAt(pricePath, px), dots = Math.max(6, Math.ceil(Math.abs(yl - evenY) / 3));
         ctx.fillStyle = n < 0 ? C.down : C.up;
         for (let k = 0; k < dots; k++) {
-          const u = Math.pow(rnd(), 1.7), jitter = rnd() * 1.5;
-          ctx.globalAlpha = 0.22 + 0.6 * (1 - u);
-          ctx.fillRect(px + jitter, yl + (evenY - yl) * u, 1.2, 1.2);
+          const u = rnd(), jitter = rnd() * 1.5, drift = Math.sin(phase + px * 0.04 + k) * 1.3;
+          ctx.globalAlpha = 0.25 + 0.45 * (1 - u);
+          ctx.fillRect(px + jitter, yl + (evenY - yl) * u + drift, 1, 1);
         }
-        ctx.globalAlpha = 1; ctx.strokeStyle = n < 0 ? C.down : C.up; ctx.lineWidth = 1.3;
-        ctx.beginPath(); ctx.moveTo(px0, py0); ctx.lineTo(px, yl); ctx.stroke();
-        px0 = px; py0 = yl;
+        ctx.globalAlpha = 0.8; ctx.fillRect(px, yl, 1.5, 1.5);
       }
+      ctx.restore();
       ctx.globalAlpha = 1;
       // even, and one round amount on the heavier side
       ctx.strokeStyle = C.muted; ctx.lineWidth = 1; ctx.globalAlpha = 0.7;
@@ -5210,7 +5285,7 @@
       const reach = perUnit > 0 ? (heavy < 0 ? open0 - lo : hi - open0) / perUnit : 0;
       const grid = dashNice(Math.min(Math.abs(heavy), reach) * 0.6) * Math.sign(heavy);
       if (grid && labelFits) {
-        const gy = Math.round(fy(grid)) + 0.5;
+        const gy = Math.round(flowY(grid)) + 0.5;
         ctx.globalAlpha = 0.3; ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(cursorX, gy); ctx.stroke();
         const gridText = flowText(grid, true);
         ctx.globalAlpha = 0.85; ctx.fillStyle = v("--card"); ctx.fillRect(padL + 1, gy - 17, ctx.measureText(gridText).width + 5, 14);
@@ -5237,7 +5312,7 @@
     // call marks: on the price line, or on net volume once the handle has passed them
     for (const c of fullTimeline.calls) {
       const passed = revealing && x(c.ts) < cursorX;
-      const cx = x(c.ts), cy = passed ? fy(flowAt(c.ts)) : y(c.from), up = c.dir === "LONG", off = up ? 10 : -10;
+      const cx = x(c.ts), cy = passed ? fy(c.ts) : y(c.from), up = c.dir === "LONG", off = up ? 10 : -10;
       if (!passed) {
         ctx.fillStyle = tone(c.dir); ctx.font = `600 10px ${mono}`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
         ctx.fillText(c.kind === "turn" ? "momentum" : c.level ? (plotW > 420 ? `${up ? "over" : "under"} ${c.level}` : c.level) : "", cx + 10, cy + off + (up ? -2 : 2));
