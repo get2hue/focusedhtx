@@ -30,6 +30,20 @@ const { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers, dashRevi
 const bar = (i: number, open: number, close: number): Bar => ({ ts: i * 120, open, high: Math.max(open, close), low: Math.min(open, close), close });
 
 describe("Focused live dashboard", () => {
+  it("offers only 5, 10, 15 and 30-minute display sizes, defaulting to 5", () => {
+    const {dashTimeframe,dashLineBars} = new Function(`${source};return {dashTimeframe,dashLineBars};`)() as {dashTimeframe:(n:unknown)=>number;dashLineBars:(b:Bar[],m:number)=>Bar[]};
+    expect([5,10,15,30].map(dashTimeframe)).toEqual([5,10,15,30]);
+    expect(dashTimeframe(undefined)).toBe(5);expect(dashTimeframe(2)).toBe(5);
+    const bars=Array.from({length:6},(_,i)=>({...bar(i,100+i,101+i),ts:i*300,minOfDay:570+i*5,session:"regular"}));
+    const before=structuredClone(bars);
+    for (const [minutes,count] of [[5,6],[10,3],[15,2],[30,1]]) {
+      const result=dashLineBars(bars,minutes!);
+      expect(result).toHaveLength(count!);
+      expect(result[result.length-1]?.close).toBe(106);
+    }
+    expect(bars).toEqual(before);
+  });
+
   it("pauses a confirmed momentum call when the newest price breaks its live alignment", () => {
     const liveRead = new Function(`${source};return dashLiveRead;`)() as (t: Timeline,b:Bar[],price:number,ts:number)=>{side:string|null;pause:string};
     const bars = Array.from({length:40},(_,i)=>bar(i,100+i,101+i));
@@ -61,18 +75,24 @@ describe("Focused live dashboard", () => {
     expect(dashPathAt(path,5)).toBeGreaterThan(10);
     expect(points).toEqual([{x:0,y:10},{x:10,y:30},{x:20,y:0},{x:30,y:20}]);
   });
-  it("builds the price line from closes that end on the newest one, every close at 120s", () => {
-    const { dashLinePoints } = new Function(`${source};return {dashLinePoints};`)() as { dashLinePoints: (b: {ts:number;open:number;close:number}[], step:number) => {ts:number;price:number}[] };
-    const bars = Array.from({ length: 8 }, (_, i) => ({ ts: 1000 + i * 120, open: 10 + i, close: 11 + i }));
-    const before = JSON.stringify(bars);
-    const pts = dashLinePoints(bars, 300);
-    expect(pts[0]).toEqual({ ts: 1000, price: 10 });
-    expect(pts.map(p => p.ts)).toEqual([1000, 1360, 1600, 1960]);
-    expect(dashLinePoints(bars, 120).map(p => p.price)).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18]);
-    expect(pts[pts.length - 1]).toEqual({ ts: 1960, price: 18 });
-    expect(pts.length).toBeLessThan(bars.length);
-    expect(JSON.stringify(bars)).toBe(before);
-    expect(dashLinePoints([], 300)).toEqual([]);
+  it("keeps the line on real five-minute closes and updates only the last price live", () => {
+    const line = new Function(`${source};return dashLinePoints;`)() as (b: Bar[], step: number, live?: number, now?: number) => {ts:number;price:number}[];
+    const bars = [0, 300, 600].map((ts, i) => ({...bar(i, 100+i, 101+i), ts}));
+    const before = structuredClone(bars);
+    expect(line(bars,300)).toEqual([{ts:0,price:100},{ts:300,price:101},{ts:600,price:102},{ts:900,price:103}]);
+    expect(line(bars,300,104,720)).toEqual([{ts:0,price:100},{ts:300,price:101},{ts:600,price:102},{ts:720,price:104}]);
+    expect(bars).toEqual(before);
+    expect(line([],300)).toEqual([]);
+  });
+  it("uses independent five-minute display data while calls retain two-minute candles", () => {
+    const history = new Function(`${source};return dashHistory;`)() as (s:object, pm?:boolean)=>{line:Bar[];regular:Bar[]};
+    const two = [bar(0,100,99),bar(1,99,98)], five=[{...bar(0,100,98),ts:0}];
+    const pm=[{...bar(0,102,100),ts:-300},...five];
+    const series={"2m":{candles:two},"5m":{candles:five},"5m+pm":{candles:pm}};
+    expect(history(series).line).toEqual(five);
+    expect(history(series,true).line).toEqual(pm);
+    expect(history(series,true).regular).toEqual(two);
+    expect(history({"2m":{candles:two}}).line).toEqual([]);
   });
   it("sums net volume into 5min bars and says whether the last 30 minutes back the call", () => {
     const { dashFlowBars, dashVolumeRead } = new Function(`${source};return {dashFlowBars,dashVolumeRead};`)() as { dashFlowBars: (b:{ts:number}[], f:number[], step:number)=>{ts:number;v:number}[]; dashVolumeRead: (f:number[], side:string|null)=>string };

@@ -655,3 +655,7 @@
 - [x] Match animation.mov: sharper price line, dense gradient particles, pale moving transition and smooth return; check drag, live read and reduced motion.
 - [x] Focused live dashboard: stop showing Power once the market has closed.
 - [x] Focused live dashboard: approved smooth 2min line weight for line and slider edge, settled particle cloud with line dissolve as in the recording, net-volume bars under the chart.
+
+## Live line timeframe
+- [x] Fix the extended line and slider to real five-minute prices, retaining call rules.
+- [x] Add 5, 10, 15 and 30-minute dropdown beside PM; verified all four sizes on desktop/tablet/phone, slider and unchanged calls.

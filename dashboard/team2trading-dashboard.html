@@ -952,7 +952,7 @@
   .t2-btn { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border: 1px solid var(--pill-border); border-radius: 999px; font-size: 11px; font-weight: 800; color: var(--text-muted); }
   .t2-btn[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
   .t2-btn[hidden], #t2Comparisons[hidden], .t2-comparison[hidden] { display: none; }
-  /* Live dashboard: the held 15min break as "the call", today's 2min line, call strip, net volume, drivers. */
+  /* Live dashboard: the held 15min break as "the call", today's 5min line, call strip, net volume, drivers. */
   .break-pill { display: none !important; }
   /* An open instrument-panel glyph, with breathing room above the timer. */
   .p-head, .view-grid .p-head { row-gap: 8px; }
@@ -990,7 +990,8 @@
   .dash-tag > i { flex: none; width: 6px; height: 6px; background: var(--accent); }
   .dash-pm { flex: none; margin-left: auto; padding: 3px 10px; border: 1px solid var(--pill-border); border-radius: 999px; font: inherit; font-size: 10px; font-weight: 700; letter-spacing: 0.12em; color: var(--text-muted); background: transparent; cursor: pointer; }
   .dash-pm[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
-  .dash-pm + em { margin-left: 10px; }
+  .dash-tf { flex: none; margin-left: 5px; max-width: 65px; padding: 2px 3px; border: 1px solid var(--pill-border); border-radius: 999px; color: var(--text-muted); background: var(--card); font: inherit; font-size: 10px; letter-spacing: 0; }
+  .dash-tf + em { margin-left: 10px; }
   .dash-tag em { margin-left: auto; font-style: normal; font-size: 10px; opacity: 0.8; }
   .dash-tag em b { font-weight: 600; }
   .dash-tag em .l { color: var(--up); } .dash-tag em .s { color: var(--down); }
@@ -4361,8 +4362,23 @@
   }
 
   /*DASH_START*/
+  function dashTimeframe(saved) { return [5, 10, 15, 30].includes(Number(saved)) ? Number(saved) : 5; }
+  // Aggregate display candles only, anchored to each session's open; never alters call inputs.
+  function dashLineBars(bars, minutes) {
+    const out = [];
+    for (const b of bars) {
+      const anchor = b.session === "premarket" ? 240 : 570;
+      const offset = Number.isFinite(b.minOfDay) ? (b.minOfDay - anchor) % minutes : (b.ts - bars[0].ts) % (minutes * 60) / 60;
+      const ts = b.ts - offset * 60, last = out[out.length - 1];
+      if (last && last.ts === ts && last.session === b.session) {
+        last.high = Math.max(last.high, b.high); last.low = Math.min(last.low, b.low);
+        last.close = b.close; last.endTs = ts + minutes * 60;
+      } else out.push({ ...b, ts, endTs: ts + minutes * 60 });
+    }
+    return out;
+  }
   function dashHistory(series, premarket) {
-    return { display: ((premarket ? series?.["2m+pm"] : null) || series?.["2m"])?.candles || [], regular: series?.["2m"]?.candles || [] };
+    return { display: ((premarket ? series?.["2m+pm"] : null) || series?.["2m"])?.candles || [], line: ((premarket ? series?.["5m+pm"] : null) || series?.["5m"])?.candles || [], regular: series?.["2m"]?.candles || [] };
   }
   // Live dashboard, display only. "The call" is the engine's held 15min break: the newest break still
   // holding at a moment gives the side, none holding is aside. It reads `lifecycles` and candles and decides nothing.
@@ -4576,17 +4592,17 @@
     return { time: `${h ? `${h}:` : ""}${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`, label: before ? "TO OPEN" : secToClose > 0 ? "TO THE BELL" : "MARKET CLOSED" };
   }
   function dashCloseUrgent(secToOpen, secToClose) { return secToOpen <= 0 && secToClose > 0 && secToClose <= 900; }
-  // Preserve every price turn from the recording; both reveal and line use this exact path.
-  // The price line's points: the open, then a 2min close about every `step` seconds (120 = every close), ending on the newest.
-  function dashLinePoints(bars, step) {
+  // Display only: real 5min candles, never sampled 2min candles. The forming point follows
+  // live price at its actual time, not at a future candle close. Calls still read 2min bars.
+  function dashLinePoints(bars, step = 300, livePrice, nowTs = Infinity) {
     if (!bars.length) return [];
-    const first = bars[0].ts, out = [{ ts: first, price: bars[0].open }];
-    let next = first + step;
+    const out = [{ ts: bars[0].ts, price: bars[0].open }];
     for (let i = 0; i < bars.length; i++) {
-      const endTs = bars[i].ts + 120;
-      if (endTs < next && i < bars.length - 1) continue;
-      out.push({ ts: endTs, price: bars[i].close });
-      next = first + (Math.floor((endTs - first) / step) + 1) * step;
+      const b = bars[i];
+      if (b.ts > nowTs) break;
+      const last = i === bars.length - 1;
+      const ts = Math.min(b.endTs || b.ts + step, nowTs);
+      out.push({ ts, price: last && Number.isFinite(livePrice) ? livePrice : b.close });
     }
     return out;
   }
@@ -5003,7 +5019,7 @@
       </div>
       <div class="dash-info" data-el="info" hidden>
         <h3>What it watches</h3>
-        <p>${sym}'s price today, one point every 2 minutes. The PM button above the chart adds the prices before 9:30 (off until you press it). Each mark is where the side changed; the shaded stretch is how long that break has held. The strip underneath shows the side every 2 minutes, and the bars show each regular-session 5 minutes with the day's move from the open.</p>
+        <p>${sym}'s price today, a 5, 10, 15 or 30-minute line selected beside PM (5 minutes by default), with the latest point updating live. The PM button above the chart adds the prices before 9:30 (off until you press it). Each mark is where the side changed; the shaded stretch is how long that break has held. The strip underneath shows the side every 2 minutes, and the bars show each regular-session 5 minutes with the day's move from the open.</p>
         <h3>How LONG / SHORT is chosen</h3>
         <p>LONG: a finished regular-session 15min candle closes above PDH or PMH. SHORT: it closes below PDL or PML. The newest confirmed break still holding chooses the side. It ends on a 15min close back through its level. The call also flips live when momentum turns: two finished 2min candles in a row with the TURN score at ${DASH_TURN.on} or more and price past VWAP, this part of the session and the last 30 and 10 minutes all pointing the same way. A turn leads until its score fades ${DASH_TURN.off} the other way, then the held break (if any) takes the call back; with neither, the read is ASIDE. Wicks and premarket moves never create a call, and the card's entries are unchanged.</p>
         <h3>Why each call was made</h3>
@@ -5015,9 +5031,9 @@
       </div>
       <div class="dash-grid">
         <div class="dash-box dash-chart">
-          <div class="dash-tag"><i></i>${sym} · Every call today<button type="button" class="dash-pm" data-tool="pm" aria-pressed="false" aria-label="Show ${sym} premarket prices on the chart" title="Premarket: show or hide the prices before 9:30">PM</button><em><b class="l">Long</b> · <b class="s">Short</b> · Aside</em></div>
-          <div class="dash-canvas" data-el="wrap"><canvas data-el="canvas" aria-label="${sym} 2 minute line for today with every call"></canvas><div class="dash-scrub"><input type="range" data-el="scrub" min="0" max="0" value="0" step="30" aria-label="${sym} net volume through the day" title="Drag right to see net volume, let go to return"></div><div class="dash-empty" data-el="empty">Loading ${sym}…</div></div>
-          <div class="dash-review"><span data-el="review">Live · 2min price · net volume bars</span></div>
+          <div class="dash-tag"><i></i>${sym} · Every call today<button type="button" class="dash-pm" data-tool="pm" aria-pressed="false" aria-label="Show ${sym} premarket prices on the chart" title="Premarket: show or hide the prices before 9:30">PM</button><select class="dash-tf" data-tool="timeframe" aria-label="${sym} line chart timeframe">${[5,10,15,30].map(n => `<option value="${n}">${n} min</option>`).join("")}</select><em><b class="l">Long</b> · <b class="s">Short</b> · Aside</em></div>
+          <div class="dash-canvas" data-el="wrap"><canvas data-el="canvas" aria-label="${sym} 5 minute line for today with every call"></canvas><div class="dash-scrub"><input type="range" data-el="scrub" min="0" max="0" value="0" step="30" aria-label="${sym} net volume through the day" title="Drag right to see net volume, let go to return"></div><div class="dash-empty" data-el="empty">Loading ${sym}…</div></div>
+          <div class="dash-review"><span data-el="review">Live · 5min price · net volume bars</span></div>
         </div>
         <div class="dash-side">
           <div class="dash-box dash-call" data-el="call">
@@ -5058,6 +5074,12 @@
       settings.dashPm = !settings.dashPm; saveJsonStorage(STORAGE_KEYS.settings, settings);
       pm.setAttribute("aria-pressed", String(settings.dashPm));
       dash.reveal = null; redrawDash();
+    });
+    const timeframe = section.querySelector('[data-tool="timeframe"]');
+    timeframe.value = String(dashTimeframe(settings.dashTf));
+    timeframe.addEventListener("change", () => {
+      settings.dashTf = dashTimeframe(timeframe.value); saveJsonStorage(STORAGE_KEYS.settings, settings);
+      dash.reveal = null; dash.cols = null; redrawDash();
     });
     host.replaceChildren(section);
     host.hidden = false;
@@ -5123,7 +5145,8 @@
     if (!dash) return;
     const d = dash.dom, sym = dash.sym, t = state.tickers[sym], a = t && t.analysis;
     const history = dashHistory(a && a.series, Boolean(settings.dashPm));
-    const allBars = history.display, bars = history.regular;
+    const allBars = history.display, bars = history.regular, lineTf = dashTimeframe(settings.dashTf);
+    d.canvas.setAttribute("aria-label", `${sym} ${lineTf} minute line for today with every call`);
     const firstTs = allBars.length ? allBars[0].ts : 0, lastTs = allBars.length ? allBars[allBars.length - 1].ts + 120 : 0;
     const reveal = dash.reveal === null || !allBars.length ? null : Math.max(firstTs, Math.min(lastTs, dash.reveal));
     const revealing = reveal !== null && reveal > firstTs;
@@ -5164,7 +5187,7 @@
     const fmtSigned = (v, digits) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(digits)}`;
     const timeOf = (ts) => { const p = getEtParts(ts), h = Math.floor(p.minOfDay / 60), m = p.minOfDay % 60; return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")}${h < 12 ? "am" : "pm"}`; };
     const flowName = hasVolume ? "net volume" : "move from the open";
-    d.review.textContent = revealing ? `${timeOf(reveal)} · ${flowName} ${flowText(flowAt(reveal))} · let go to return` : `Live · 2min price${firstTs < regularStart ? " + premarket" : ""} · ${hasVolume ? "net volume" : "move"} bars · drag the handle for ${flowName}`;
+    d.review.textContent = revealing ? `${timeOf(reveal)} · ${flowName} ${flowText(flowAt(reveal))} · let go to return` : `Live · ${lineTf}min price${firstTs < regularStart ? " + premarket" : ""} · ${hasVolume ? "net volume" : "move"} bars · drag the handle for ${flowName}`;
     d.scrub.setAttribute("aria-valuetext", revealing ? `${timeOf(reveal)}, ${flowName} ${flowText(flowAt(reveal))}` : "Price line");
     d.call.dataset.side = read.side || "ASIDE";
     dash.partInfo = { minOfDay: lastBar.minOfDay, closed: closedNow };
@@ -5208,7 +5231,7 @@
     if (dash.tradesHtml !== tradesHtml) { dash.tradesHtml = tradesHtml; d.trades.innerHTML = tradesHtml; }
     d.tradeCount.textContent = String(timeline.calls.length);
 
-    // ----- canvas: 2min line, calls, call strip, 5min net volume bars -----
+    // ----- canvas: 5min line, calls, call strip, 5min net volume bars -----
     const W = Math.floor(d.wrap.clientWidth), H = Math.floor(d.wrap.clientHeight);
     if (W < 80 || H < 120) return;
     const dpr = window.devicePixelRatio || 1;
@@ -5269,9 +5292,11 @@
     ctx.strokeStyle = C.rule; ctx.lineWidth = 1; ctx.setLineDash([2, 5]);
     const sessionOpen = bars[0]?.open ?? allBars[0].open;
     ctx.beginPath(); ctx.moveTo(padL, Math.round(y(sessionOpen)) + 0.5); ctx.lineTo(padL + plotW, Math.round(y(sessionOpen)) + 0.5); ctx.stroke(); ctx.setLineDash([]);
-    // the price line: every 2min close on one smooth curve, at the weight the user approved; the
+    // the price line: every 5min close on one smooth curve, at the weight the user approved; the
     // cloud's edge is this same curve, so line and slider never differ
-    const pricePath = dashPricePath(dashLinePoints(allBars, 120).map(p => ({ x: x(p.ts), y: y(p.price) })));
+    const linePoints = dashLinePoints(dashLineBars(history.line, lineTf), lineTf * 60, price, closedNow ? end : Math.min(Date.now() / 1000, end));
+    if (!linePoints.length) { ctx.restore(); return; }
+    const pricePath = dashPricePath(linePoints.map(p => ({ x: x(p.ts), y: y(p.price) })));
     const finePath = pricePath;
     ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.strokeStyle = C.text; ctx.lineWidth = 2.4;
     ctx.shadowColor = C.text; ctx.shadowBlur = 3;
@@ -5280,6 +5305,8 @@
     ctx.stroke(); ctx.shadowBlur = 0;
     const end2 = pricePath[pricePath.length - 1];
     d.canvas.dataset.lineWidth = "2.4";
+    d.canvas.dataset.lineTimeframe = `${lineTf}m`;
+    d.canvas.dataset.lineSamples = String(linePoints.length);
     d.canvas.dataset.linePoints = String(pricePath.length);
     ctx.restore();
     // Each chart column remembers how far it has turned into the cloud (0 line, 1 cloud): behind the
