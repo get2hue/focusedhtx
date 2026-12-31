@@ -554,3 +554,16 @@
 ## Potter supplied reference
 - [x] Replace the rejected cream/rounded design with the supplied dark, thin-frame trading-screen direction.
 - [x] Verify real-data summary panels, large chart and compact setup log on desktop and phone; selection, filters and ETF access passed, 89 Potter tests passed, build OK; entry rules unchanged.
+
+## Potter light and dark
+- [x] Restore whole-page light/dark colors and matching chart candles; verify switch and refresh persistence.
+
+## Potter original workspace
+- [x] Replace copied three-panel composition with a compact decision strip, dominant chart, integrated price plan and quick setups below; verify both themes.
+
+## Potter integrated navigation
+- [x] Make Weekly & 24H, All setups and Box map equally accessible page views; remove leftover drawers and verify navigation.
+
+## All setups and Box map rebuild
+- [x] Rebuild All setups with compact playbook filters, one selected plan and quick setup rows.
+- [x] Rebuild Box map with compact position tabs, a clear range bar per ticker and one selected plan; verify both views.
