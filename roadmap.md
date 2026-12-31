@@ -530,3 +530,6 @@
 ## Dec 30 Potter Weekly / 24H
 - [x] Board: timeframe chips count every state (Weekly 53, 24H 66 visible with Fired picked); empty state falls to one with setups.
 - [x] User chose one hour only: restored Fired expiry at the next hourly close on all boxes; keep all-state timeframe counts and Watch visibility.
+
+## T2 timeframe menus
+- [ ] Matching left/right dropdowns, stars and synced choices (left 2min / right 5min defaults); verify charts and favorites.

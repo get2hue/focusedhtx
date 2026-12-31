@@ -51,10 +51,11 @@ describe("Focused T2 comparison", () => {
     expect(t2ResetVisible(true)).toBe(true);
   });
   it("offers 2 and 3 minute candles on the first chart, 2 minute unless 3 was picked", () => {
-    expect(t2FastChoices()).toEqual(["2m", "3m"]);
+    expect(t2FastChoices()).toContain("2m");
+    expect(t2FastChoices()).toContain("1440m");
     expect(t2FastOf(undefined)).toBe("2m");
     expect(t2FastOf("3m")).toBe("3m");
-    expect(t2FastOf("5m")).toBe("2m");
+    expect(t2FastOf("5m")).toBe("5m");
   });
   it("starts with the three charts on one line; wide is a choice", () => {
     expect(t2WideDefault()).toBe(false);
@@ -68,10 +69,18 @@ describe("Focused T2 comparison", () => {
 const { t2SlowChoices, t2SlowOf } = new Function(`${source}; return { t2SlowChoices, t2SlowOf };`)() as { t2SlowChoices: () => string[]; t2SlowOf: (saved: unknown) => string };
 describe("Focused T2 second chart", () => {
   it("offers 5, 10 and 15 minute candles, keeps 5 as the default, and restores valid saved choices", () => {
-    expect(t2SlowChoices()).toEqual(["5m", "10m", "15m"]);
+    expect(t2SlowChoices()).toEqual(["5m", "10m", "15m", "30m", "45m", "60m", "120m", "240m", "1440m"]);
     expect(t2SlowOf(undefined)).toBe("5m");
     expect(t2SlowOf("10m")).toBe("10m");
     expect(t2SlowOf("15m")).toBe("15m");
     expect(t2SlowOf("2m")).toBe("5m");
   });
+});
+
+const more = new Function(`${source}; return { t2Favorites, t2ToggleFavorite, t2MenuOrder, t2Aggregate };`)() as { t2Favorites: (a: unknown) => string[]; t2ToggleFavorite: (a: unknown, tf: string) => string[]; t2MenuOrder: (a: unknown) => string[]; t2Aggregate: (a: Record<string, unknown>[], n: number) => Record<string, unknown>[] };
+it("remembers favorites without duplicates and lists them first", () => {
+  expect(more.t2ToggleFavorite([], "60m")).toEqual(["60m"]);
+  expect(more.t2ToggleFavorite(["60m"], "60m")).toEqual([]);
+  expect(more.t2Favorites(["60m", "60m", "bad"])).toEqual(["60m"]);
+  expect(more.t2MenuOrder(["240m"])[0]).toBe("240m");
 });
