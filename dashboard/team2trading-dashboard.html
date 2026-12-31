@@ -5136,8 +5136,15 @@
     d.canvas.style.visibility = "";
     const lastBar = bars[bars.length - 1] || allBars[allBars.length - 1], price = Number.isFinite(t.livePinPrice) ? t.livePinPrice : lastBar.close;
     const readTs = a.lastTs || lastBar.endTs;
+    // Session clock: the exchange's own hours for today, else the usual 6.5 hours from the first candle.
+    const meta = t.slim && t.slim.chart && t.slim.chart.result && t.slim.chart.result[0] && t.slim.chart.result[0].meta;
+    const period = regularPeriodsOf(meta).find((p) => getEtParts(p.start).dateKey === a.todayDate);
+    const regularStart = period ? period.start : (bars[0]?.ts || firstTs + (570 - allBars[0].minOfDay) * 60);
+    const start = Math.min(firstTs, regularStart), end = period ? period.end : regularStart + 390 * 60;
+    // After the bell nothing reads as live, even before the feed has caught up with the close.
+    const closedNow = Boolean(a.sessionClosed) || Date.now() / 1000 >= end;
     const timeline = dashCalls(a.lifecycles, bars, readTs);
-    const read = a.sessionClosed ? { ...dashRead(timeline, price, readTs), pause: "" } : dashLiveRead(timeline, bars, price, readTs);
+    const read = closedNow ? { ...dashRead(timeline, price, readTs), pause: "" } : dashLiveRead(timeline, bars, price, readTs);
     const fullTimeline = { ...timeline, sides: allBars.map(b => dashSideOf(timeline.calls, b.ts)) };
     // Net volume from the open; a ticker without volume falls back to its move from the open.
     const flowRaw = dashFlow(allBars), hasVolume = flowRaw.some(n => n !== 0);
@@ -5152,11 +5159,6 @@
       return flowPts[flowPts.length - 1].v;
     };
     const flowText = (n, short) => hasVolume ? (short ? dashMoney(n).replace(/\.0(?=[a-z]|$)/, "") : dashMoney(n)) : `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(2)}`;
-    // Session clock: the exchange's own hours for today, else the usual 6.5 hours from the first candle.
-    const meta = t.slim && t.slim.chart && t.slim.chart.result && t.slim.chart.result[0] && t.slim.chart.result[0].meta;
-    const period = regularPeriodsOf(meta).find((p) => getEtParts(p.start).dateKey === a.todayDate);
-    const regularStart = period ? period.start : (bars[0]?.ts || firstTs + (570 - allBars[0].minOfDay) * 60);
-    const start = Math.min(firstTs, regularStart), end = period ? period.end : regularStart + 390 * 60;
     dash.clock = { start: regularStart, end };
     updateDashClock();
     const fmtSigned = (v, digits) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(digits)}`;
@@ -5165,7 +5167,7 @@
     d.review.textContent = revealing ? `${timeOf(reveal)} · ${flowName} ${flowText(flowAt(reveal))} · let go to return` : `Live · 2min price${firstTs < regularStart ? " + premarket" : ""} · ${hasVolume ? "net volume" : "move"} bars · drag the handle for ${flowName}`;
     d.scrub.setAttribute("aria-valuetext", revealing ? `${timeOf(reveal)}, ${flowName} ${flowText(flowAt(reveal))}` : "Price line");
     d.call.dataset.side = read.side || "ASIDE";
-    dash.partInfo = { minOfDay: lastBar.minOfDay, closed: Boolean(a.sessionClosed) };
+    dash.partInfo = { minOfDay: lastBar.minOfDay, closed: closedNow };
     d.word.textContent = read.side || "ASIDE";
     const liveCall = read.side ? timeline.calls[timeline.calls.length - 1] : null;
     d.sub.textContent = read.pause || (read.side ? `held ${dashHeld(read.heldMin)} · from ${fmtPrice(read.from)} · why: ${timeOf(liveCall.ts)} ${dashWhy(liveCall)}` : timeline.calls.length ? "no break is holding and momentum is flat" : "no 15min break or momentum turn yet today");
@@ -5186,7 +5188,7 @@
       return `<div class="dash-driver ${tone}" title="${r.name}"><span>${r.key}</span><span class="dash-track ${r.pct ? "pct" : ""}"><i style="${bar}"></i></span><b>${r.pct ? `${r.value}%` : r.value > 0 ? `+${r.value}` : r.value < 0 ? `−${-r.value}` : "0"}</b></div>`;
     }).join("");
     d.log.innerHTML = timeline.calls.length ? timeline.calls.slice().reverse().map((c) =>
-      `<div class="dash-log-row" title="${c.dir}: ${dashWhy(c)}"><span class="t">${timeOf(c.ts)}</span><span class="${c.dir}">${c.dir}</span><span>${fmtPrice(c.from)}</span><span class="t" title="Furthest the price ran this call's way">+${c.best.toFixed(2)}%</span><span class="n" title="${c.endTs === null ? "Still holding" : "When the call ended"}">${c.endTs === null ? (a.sessionClosed ? "to close" : "live") : `→ ${timeOf(c.endTs)}`}</span><span class="dash-log-why">Why: ${dashWhy(c)}${c.endTs === null ? "" : ` · ${dashEnded(c)}`}</span></div>`).join("")
+      `<div class="dash-log-row" title="${c.dir}: ${dashWhy(c)}"><span class="t">${timeOf(c.ts)}</span><span class="${c.dir}">${c.dir}</span><span>${fmtPrice(c.from)}</span><span class="t" title="Furthest the price ran this call's way">+${c.best.toFixed(2)}%</span><span class="n" title="${c.endTs === null ? "Still holding" : "When the call ended"}">${c.endTs === null ? (closedNow ? "to close" : "live") : `→ ${timeOf(c.endTs)}`}</span><span class="dash-log-why">Why: ${dashWhy(c)}${c.endTs === null ? "" : ` · ${dashEnded(c)}`}</span></div>`).join("")
       : `<div class="dash-log-empty">No call yet: no 15min candle has closed beyond a level and momentum has not turned today.</div>`;
     if (read.pause) d.log.querySelector(".n").textContent = "paused";
 
@@ -5197,7 +5199,7 @@
       const line = tr.closes.map((v2, i) => `${((i / n) * 100).toFixed(1)},${py(v2)}`).join(" ");
       const tone2 = tr.result >= 0 ? "up" : "down";
       return `<div class="dash-trade ${tr.live ? "live" : ""}" title="Why: ${dashWhy(c)}${c.endTs === null ? "" : ` · ${dashEnded(c)}`}">
-        <div><span class="t">${day} ${timeOf(c.ts)}</span><span class="t tag">${tr.live ? (a.sessionClosed ? "to close" : "live") : dashHeld(tr.heldMin)}</span></div>
+        <div><span class="t">${day} ${timeOf(c.ts)}</span><span class="t tag">${tr.live ? (closedNow ? "to close" : "live") : dashHeld(tr.heldMin)}</span></div>
         <div><span class="${c.dir}">${c.dir === "LONG" ? "▲" : "▼"} ${c.dir}${c.kind === "turn" ? " · momentum" : c.level ? ` · ${c.level}` : ""}</span><span class="t">${fmtPrice(c.from)}</span></div>
         <svg viewBox="0 0 100 46" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="100" y1="${py(c.from)}" y2="${py(c.from)}" stroke="currentColor" stroke-opacity="0.35" stroke-dasharray="2 3" vector-effect="non-scaling-stroke"/><polyline class="${tone2}" points="${line}" fill="none" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
         <div><b class="res ${tone2}">${fmtSigned(tr.result, 2)}%</b><span class="t" title="Furthest the price ran this call's way">best +${c.best.toFixed(2)}%</span></div>
