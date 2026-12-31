@@ -957,8 +957,8 @@
   .dash-grid { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(320px, 1fr); gap: 12px; align-items: stretch; min-width: 0; }
   .dash-side { display: grid; gap: 12px; align-content: start; min-width: 0; }
   .dash-box { min-width: 0; padding: 14px 16px; background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; box-shadow: var(--card-shadow); }
-  .dash-chart { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; padding-bottom: 10px; }
-  .dash-canvas { position: relative; min-width: 0; height: 430px; }
+  .dash-chart { display: grid; grid-template-rows: auto minmax(430px, 1fr) auto; gap: 8px; padding-bottom: 10px; }
+  .dash-canvas { position: relative; min-width: 0; min-height: 430px; align-self: stretch; }
   .dash-canvas canvas { position: absolute; left: 0; top: 0; display: block; }
   .dash-empty { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: var(--text-muted); }
   .dash-word { margin-top: 14px; font-size: 30px; font-weight: 500; letter-spacing: 0.3em; line-height: 1.1; color: var(--text-muted); }
@@ -994,7 +994,8 @@
   @media (max-width: 899px) {
     .dash-grid { grid-template-columns: minmax(0, 1fr); }
     .dash-side { order: -1; }
-    .dash-canvas { height: 340px; }
+    .dash-chart { grid-template-rows: auto minmax(340px, 1fr) auto; }
+    .dash-canvas { min-height: 340px; }
   }
   @media (max-width: 640px) {
     .dash-bell { letter-spacing: 0.08em; font-size: 10px; }
