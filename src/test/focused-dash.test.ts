@@ -5,14 +5,15 @@ import { describe, expect, it } from "vitest";
 // The dashboard is one standalone HTML file, so the rule is read straight out of it.
 const html = readFileSync(resolve(process.cwd(), "dashboard/team2trading-dashboard.html"), "utf8");
 const source = html.split("/*DASH_START*/")[1]?.split("/*DASH_END*/")[0] ?? "";
-type Life = { dir: "LONG" | "SHORT"; armedTs: number; disarmedTs: number | null };
+type Life = { dir: "LONG" | "SHORT"; armedTs: number; disarmedTs: number | null; armedPrice?: number };
 type Bar = { ts: number; open: number; high: number; low: number; close: number };
 type Call = { dir: string; ts: number; idx: number; from: number; best: number; endTs: number | null };
 type Timeline = { calls: Call[]; sides: (string | null)[] };
-const { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers } = new Function(
-  `${source}; return { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers };`,
+const { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers, dashReviewIndex } = new Function(
+  `${source}; return { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers, dashReviewIndex };`,
 )() as {
-  dashCalls: (l: Life[], b: Bar[]) => Timeline;
+  dashCalls: (l: Life[], b: Bar[], now?: number) => Timeline;
+  dashReviewIndex: (value: number, count: number) => number;
   dashRead: (t: Timeline, price: number, now: number) => { side: string | null; heldMin: number; from: number | null; move: number | null; count: number; best: number | null };
   dashHeld: (m: number) => string;
   dashPart: (m: number) => string;
@@ -22,6 +23,25 @@ const { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers } = new F
 const bar = (i: number, open: number, close: number): Bar => ({ ts: i * 120, open, high: Math.max(open, close), low: Math.min(open, close), close });
 
 describe("Focused live dashboard", () => {
+  it("changes at the actual 15min confirmation, even inside a two-minute candle", () => {
+    const bars = [bar(0, 100, 100), bar(1, 100, 101)];
+    const life: Life[] = [{ dir: "LONG", armedTs: 180, armedPrice: 100.5, disarmedTs: 210 }];
+    const held = dashCalls(life, bars, 200);
+    expect(held.calls[0]).toMatchObject({ ts: 180, from: 100.5, endTs: null, best: 0 });
+    expect(dashRead(held, 101, 200).side).toBe("LONG");
+    const failed = dashCalls(life, bars, 220);
+    expect(failed.calls[0]?.endTs).toBe(210);
+    expect(dashRead(failed, 101, 220).side).toBeNull();
+  });
+  it("historical review never includes future calls and safely bounds the slider", () => {
+    const bars = [bar(0, 100, 100), bar(1, 100, 101), bar(2, 101, 102)];
+    const life: Life[] = [{ dir: "LONG", armedTs: 240, disarmedTs: null }];
+    expect(dashCalls(life, bars, 180).calls).toHaveLength(0);
+    expect(dashCalls(life, bars, 300).calls).toHaveLength(1);
+    expect(dashReviewIndex(-5, 3)).toBe(0);
+    expect(dashReviewIndex(99, 3)).toBe(2);
+    expect(dashReviewIndex(1, 0)).toBe(0);
+  });
   it("is aside until a 15min break holds, then calls that side from the next 2min candle", () => {
     const bars = [bar(0, 100, 100), bar(1, 100, 99), bar(2, 99, 98), bar(3, 98, 97)];
     const t = dashCalls([{ dir: "SHORT", armedTs: 240, disarmedTs: null }], bars);

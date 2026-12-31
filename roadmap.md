@@ -607,3 +607,8 @@
 - [x] Focused: replace the Long/Short break tag on each card with a dashboard icon opening a live call dashboard (call card, 2-minute line with calls, call strip, session bars, drivers, to the bell) — annotation 289
 - [x] Focused: when the top bar is folded, put the Focus / 3 / Mag 7 / All / ETFs tabs on the first line beside the page picker instead of their own row (annotation 290)
 - [x] Focused: dashboard icon on each card redrawn as a cockpit-style gauge, aligned with the ticker name row (annotation 291)
+
+## Live dashboard refinement
+- [x] Improve dashboard icon and separate it from the candle timer.
+- [x] Align live call transitions to confirmed breaks and explain direction versus entry.
+- [x] Explain the marked call/session strips and add the reference chart drag slider.

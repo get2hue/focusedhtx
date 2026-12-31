@@ -917,15 +917,21 @@
   .t2-btn[hidden], #t2Comparisons[hidden], .t2-comparison[hidden] { display: none; }
   /* Live dashboard: the held 15min break as "the call", today's 2min line, call strip, drivers. */
   .break-pill { display: none !important; }
-  /* The dashboard icon is a small cockpit gauge: dark face, light bezel, orange needle; it sits on the name row, right edge level with the 15m timer. */
+  /* An open instrument-panel glyph, with breathing room above the timer. */
+  .p-head, .view-grid .p-head { row-gap: 8px; }
   .p-badges, .view-grid .p-badges { justify-content: flex-end; justify-self: end; align-self: center; }
-  .dash-btn, .zoom-btn.dash-btn { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; flex: none; border-radius: 999px; color: #eef2f5; background: radial-gradient(circle at 50% 35%, #3a4856, #1c252e 70%); border: 1px solid #0f151b; box-shadow: 0 0 0 2px var(--pill-border), 0 2px 5px rgba(0,0,0,0.28); margin-right: 2px; }
-  .dash-btn svg { display: block; }
+  .dash-btn, .zoom-btn.dash-btn { width: 44px; height: 34px; padding: 4px 7px; display: grid; place-items: center; flex: none; border-radius: 8px; color: var(--text); background: var(--surface-2); border: 1px solid var(--pill-border); box-shadow: var(--shadow); margin: 0; }
+  .dash-btn svg { display: block; width: 28px; height: 24px; }
   .dash-btn .needle { stroke: var(--accent); }
-  .dash-btn .hub { fill: var(--accent); stroke: none; }
-  .dash-btn:hover { box-shadow: 0 0 0 2px var(--accent), 0 2px 5px rgba(0,0,0,0.28); }
-  .dash-btn[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent), 0 0 10px var(--accent); }
-  .view-mini .dash-btn { width: 24px; height: 24px; }
+  .dash-btn:hover, .dash-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  .view-mini .dash-btn { width: 34px; height: 28px; }
+  .dash-scrub { position: absolute; left: 8px; right: 62px; bottom: 105px; height: 20px; display: flex; align-items: center; }
+  .dash-scrub input { width: 100%; margin: 0; height: 3px; appearance: none; background: var(--pill-border); cursor: ew-resize; }
+  .dash-scrub input::-webkit-slider-thumb { appearance: none; width: 12px; height: 20px; border: 1px solid var(--text-muted); border-radius: 2px; background: var(--card); box-shadow: inset 3px 0 var(--card), inset 4px 0 var(--text-muted), inset -3px 0 var(--card), inset -4px 0 var(--text-muted); }
+  .dash-scrub input::-moz-range-thumb { width: 12px; height: 20px; border: 1px solid var(--text-muted); border-radius: 2px; background: var(--card); }
+  .dash-review { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--text-muted); }
+  .dash-review button { font: inherit; color: var(--accent); cursor: pointer; }
+  .dash-canvas canvas { touch-action: pan-y; }
   .dash-empty[hidden] { display: none; }
   #dashPanel { grid-column: 1 / -1; min-width: 0; scroll-margin-top: 70px; }
   #dashPanel[hidden] { display: none; }
@@ -2458,6 +2464,7 @@
           dir: chk.dir,
           armedBarTs: b.ts,
           armedTs: b.endTs,
+          armedPrice: b.close,
           armedLabel: closeLabel(b),
           disarmedTs: null,
           gen: lvl.gen,
@@ -4307,29 +4314,47 @@
   }
   // Walks today's 2min candles: the side at each candle and one call per change of side, with the
   // price it started from and the furthest the price ran its way while it held (percent of the price).
-  function dashCalls(lifecycles, bars) {
-    const calls = [], sides = [];
-    let cur = null;
-    for (let i = 0; i < bars.length; i++) {
-      const b = bars[i], side = dashSideAt(lifecycles, b.ts);
-      sides.push(side);
-      if (side !== (cur ? cur.dir : null)) {
-        if (cur) { cur.endTs = b.ts; cur.endIdx = i; }
-        cur = side ? { dir: side, ts: b.ts, idx: i, from: b.open, best: 0, endTs: null, endIdx: null } : null;
-        if (cur) calls.push(cur);
-      }
-      if (cur && cur.from > 0) {
-        const run = ((cur.dir === "LONG" ? b.high - cur.from : cur.from - b.low) / cur.from) * 100;
-        if (run > cur.best) cur.best = run;
+  function dashCalls(lifecycles, bars, nowTs) {
+    if (!bars.length) return { calls: [], sides: [] };
+    const now = Number.isFinite(nowTs) ? nowTs : bars[bars.length - 1].ts + 120;
+    const times = [...new Set((lifecycles || []).flatMap(lc => [lc.armedTs, lc.disarmedTs])
+      .filter(ts => Number.isFinite(ts) && ts >= bars[0].ts && ts <= now))].sort((a, b) => a - b);
+    const calls = []; let cur = null;
+    for (const ts of times) {
+      const side = dashSideAt(lifecycles, ts);
+      if (side === (cur ? cur.dir : null)) continue;
+      if (cur) { cur.endTs = ts; cur.endIdx = bars.findIndex(b => b.ts >= ts); }
+      cur = null;
+      if (side) {
+        const lc = (lifecycles || []).filter(lc => lc.dir === side && ts >= lc.armedTs &&
+          (lc.disarmedTs == null || ts < lc.disarmedTs)).sort((a, b) => b.armedTs - a.armedTs)[0];
+        const next = bars.findIndex(b => b.ts >= ts);
+        const idx = next < 0 ? bars.length - 1 : next;
+        const previous = bars.filter(b => b.ts + 120 <= ts).slice(-1)[0];
+        const from = lc && Number.isFinite(lc.armedPrice) && lc.armedTs === ts ? lc.armedPrice :
+          bars[idx].ts === ts ? bars[idx].open : previous ? previous.close : bars[idx].open;
+        cur = { dir: side, ts, idx, from, best: 0, endTs: null, endIdx: null, level: lc ? lc.levelName : null, levelPrice: lc ? lc.levelPrice : null };
+        calls.push(cur);
       }
     }
-    return { calls, sides };
+    for (const c of calls) for (const b of bars) {
+      // Never credit a call with the high/low of a candle that started before its confirmation.
+      if (b.ts < c.ts || b.ts >= (c.endTs == null ? now : c.endTs) || !(c.from > 0)) continue;
+      const run = ((c.dir === "LONG" ? b.high - c.from : c.from - b.low) / c.from) * 100;
+      c.best = Math.max(c.best, run);
+    }
+    return { calls, sides: bars.map(b => dashSideAt(lifecycles, b.ts)) };
+  }
+  function dashReviewIndex(value, count) {
+    return Math.max(0, Math.min(Math.max(0, count - 1), Math.round(Number(value) || 0)));
   }
   function dashRead(timeline, price, nowTs) {
     const calls = timeline.calls, last = calls[calls.length - 1];
     const live = last && last.endTs === null ? last : null;
     return {
       side: live ? live.dir : null,
+      level: live ? live.level : null,
+      levelPrice: live ? live.levelPrice : null,
       heldMin: live ? Math.max(0, Math.floor((nowTs - live.ts) / 60)) : 0,
       from: live ? live.from : null,
       move: live && Number.isFinite(price) ? price - live.from : null,
@@ -4718,13 +4743,16 @@
       <div class="dash-info" data-el="info" hidden>
         <h3>What it watches</h3>
         <p>${sym}'s price for today's session, one point every 2 minutes. Each mark is where a 15min candle closed beyond a level and the side changed; the shaded stretch is how long that break has held. The strip underneath shows the side every 2 minutes, and the bars show each 5 minutes with the day's move from the open.</p>
+        <h3>How LONG / SHORT is chosen</h3>
+        <p>LONG: a finished regular-session 15min candle closes above PDH or PMH. SHORT: it closes below PDL or PML. The newest confirmed break still holding chooses the side. It ends on a 15min close back through its level; if no break holds, the read is ASIDE. Wicks, premarket moves and drivers never create a call.</p>
         <h3>How to use it</h3>
-        <p>The newest mark is the live lean. Use it for direction; entries still come from the card (15min break, then the 13 EMA pullback). Best today is the furthest the price ran a call's way. Drivers read price only: the session, the last 30 and 10 minutes, price against VWAP, and how steadily the last 30 minutes moved the day's way.</p>
+        <p>The newest mark is the live lean. Use it for direction; entries still come from the card (15min break, then the 13 EMA pullback). Drag the slider or press and drag the chart to review earlier prices and calls; Back to live restores the latest read. This session uses stock-price changes, not dollar flow. Best today is the furthest the price ran a call's way. Drivers read price only: the session, the last 30 and 10 minutes, price against VWAP, and how steadily the last 30 minutes moved the day's way.</p>
       </div>
       <div class="dash-grid">
         <div class="dash-box dash-chart">
           <div class="dash-tag"><i></i>${sym} · Every call today<em><b class="l">Long</b> · <b class="s">Short</b> · Aside</em></div>
-          <div class="dash-canvas" data-el="wrap"><canvas data-el="canvas" aria-label="${sym} 2 minute line for today with every call"></canvas><div class="dash-empty" data-el="empty">Loading ${sym}…</div></div>
+          <div class="dash-canvas" data-el="wrap"><canvas data-el="canvas" aria-label="${sym} 2 minute line for today with every call"></canvas><div class="dash-scrub"><input type="range" data-el="scrub" min="0" max="0" value="0" step="1" aria-label="${sym} dashboard review time" title="Drag to review earlier calls"></div><div class="dash-empty" data-el="empty">Loading ${sym}…</div></div>
+          <div class="dash-review"><span data-el="review">Live · 2min price · 5min session bars</span><button type="button" data-tool="live">Back to live</button></div>
         </div>
         <div class="dash-side">
           <div class="dash-box dash-call" data-el="call">
@@ -4758,11 +4786,24 @@
     host.replaceChildren(section);
     host.hidden = false;
     dash = {
-      sym, section,
-      dom: { bell: q("bell"), wrap: q("wrap"), canvas: q("canvas"), empty: q("empty"), call: q("call"), part: q("part"), word: q("word"), sub: q("sub"), move: q("move"), price: q("price"), count: q("count"), best: q("best"), drivers: q("drivers"), log: q("log") },
+      sym, section, reviewIndex: null,
+      dom: { bell: q("bell"), wrap: q("wrap"), canvas: q("canvas"), empty: q("empty"), call: q("call"), part: q("part"), word: q("word"), sub: q("sub"), move: q("move"), price: q("price"), count: q("count"), best: q("best"), drivers: q("drivers"), log: q("log"), scrub: q("scrub"), review: q("review") },
       observer: new ResizeObserver(() => redrawDash()),
       timer: setInterval(() => redrawDash(), 20000),
     };
+    q("scrub").addEventListener("input", e => { dash.reviewIndex = Number(e.target.value); redrawDash(); });
+    section.querySelector('[data-tool="live"]').addEventListener("click", () => { dash.reviewIndex = null; redrawDash(); });
+    const canvas = q("canvas");
+    const scrubAt = e => {
+      if (!dash || !dash.plot) return;
+      const rect = canvas.getBoundingClientRect(), p = dash.plot;
+      const ts = p.start + Math.max(0, Math.min(1, (e.clientX - rect.left - 8) / p.width)) * (p.end - p.start);
+      let idx = 0; for (let i = 0; i < p.bars.length; i++) if (p.bars[i].ts <= ts) idx = i;
+      dash.reviewIndex = idx; redrawDash();
+    };
+    canvas.addEventListener("pointerdown", e => { canvas.setPointerCapture(e.pointerId); scrubAt(e); });
+    canvas.addEventListener("pointermove", e => { if (canvas.hasPointerCapture(e.pointerId)) scrubAt(e); });
+    canvas.addEventListener("pointerup", e => { if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId); });
     dash.observer.observe(dash.dom.wrap);
     syncDashButtons();
     redrawDash();
@@ -4771,13 +4812,19 @@
   function redrawDash() {
     if (!dash) return;
     const d = dash.dom, sym = dash.sym, t = state.tickers[sym], a = t && t.analysis;
-    const bars = a && a.series && a.series["2m"] ? a.series["2m"].candles : [];
+    const allBars = a && a.series && a.series["2m"] ? a.series["2m"].candles : [];
+    const reviewing = dash.reviewIndex !== null;
+    const reviewIdx = dashReviewIndex(dash.reviewIndex, allBars.length);
+    const bars = reviewing ? allBars.slice(0, reviewIdx + 1) : allBars;
+    d.scrub.max = String(Math.max(0, allBars.length - 1));
+    d.scrub.value = String(reviewing ? reviewIdx : Math.max(0, allBars.length - 1));
     d.empty.hidden = bars.length > 0;
     if (!bars.length) { d.empty.textContent = a ? `No regular-session prices for ${sym} yet.` : `Loading ${sym}…`; d.canvas.style.visibility = "hidden"; return; }
     d.canvas.style.visibility = "";
     const lastBar = bars[bars.length - 1], price = lastBar.close;
-    const timeline = dashCalls(a.lifecycles, bars);
-    const read = dashRead(timeline, price, a.lastTs || lastBar.endTs);
+    const readTs = reviewing ? Math.min(lastBar.ts + 120, a.lastTs || lastBar.endTs) : (a.lastTs || lastBar.endTs);
+    const timeline = dashCalls(a.lifecycles, bars, readTs);
+    const read = dashRead(timeline, price, readTs);
     // Session clock: the exchange's own hours for today, else the usual 6.5 hours from the first candle.
     const meta = t.slim && t.slim.chart && t.slim.chart.result && t.slim.chart.result[0] && t.slim.chart.result[0].meta;
     const period = regularPeriodsOf(meta).find((p) => getEtParts(p.start).dateKey === a.todayDate);
@@ -4786,20 +4833,22 @@
     d.bell.textContent = dashBell(start - nowSec, end - nowSec).toUpperCase();
     const fmtSigned = (v, digits) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(digits)}`;
     const timeOf = (ts) => { const p = getEtParts(ts), h = Math.floor(p.minOfDay / 60), m = p.minOfDay % 60; return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")}${h < 12 ? "am" : "pm"}`; };
+    d.review.textContent = reviewing ? `Review · ${timeOf(readTs)} · historical read, not live` : "Live · 2min price · 5min session bars";
+    d.scrub.setAttribute("aria-valuetext", reviewing ? `Review ${timeOf(readTs)}` : "Latest prices");
     d.call.dataset.side = read.side || "ASIDE";
     d.part.textContent = a.sessionClosed ? "Close" : dashPart(lastBar.minOfDay);
     d.word.textContent = read.side || "ASIDE";
-    d.sub.textContent = read.side ? `held ${dashHeld(read.heldMin)} · from ${fmtPrice(read.from)}` : timeline.calls.length ? "no 15min break is holding" : "no 15min break yet today";
+    d.sub.textContent = read.side ? `held ${dashHeld(read.heldMin)} · from ${fmtPrice(read.from)}${read.level ? ` · ${read.level} ${fmtPrice(read.levelPrice)}` : ""}` : timeline.calls.length ? "no 15min break is holding" : "no 15min break yet today";
     d.move.textContent = read.move === null ? "" : fmtSigned(read.move, 2);
     d.move.title = read.move === null ? "" : `${sym} since the call began`;
     d.price.textContent = fmtPrice(price);
     d.count.textContent = String(read.count);
     d.best.textContent = read.best === null ? "—" : `+${read.best.toFixed(2)}%`;
-    d.drivers.innerHTML = dashDrivers(bars, a.trendFacts ? a.trendFacts.vwap : NaN).map((r) => {
+    d.drivers.innerHTML = dashDrivers(bars, !reviewing && a.trendFacts ? a.trendFacts.vwap : NaN).map((r) => {
       const w = Math.min(100, Math.abs(r.value));
       const bar = r.pct ? `left:0;width:${w}%` : r.value >= 0 ? `left:50%;width:${w / 2}%` : `right:50%;width:${w / 2}%`;
       const tone = r.pct ? "pct" : r.value > 0 ? "up" : r.value < 0 ? "down" : "";
-      return `<div class="dash-driver ${tone}" title="${r.name}"><span>${r.key}</span><span class="dash-track ${r.pct ? "pct" : ""}"><i style="${bar}"></i></span><b>${r.pct ? `${r.value}%` : r.value > 0 ? `+${r.value}` : r.value < 0 ? `−${-r.value}` : "0"}</b></div>`;
+      return `<div class="dash-driver ${tone}" title="${r.name}"><span>${r.key}</span><span class="dash-track ${r.pct ? "pct" : ""}"><i style="${bar}"></i></span><b>${reviewing && r.key === "VWAP" ? "—" : r.pct ? `${r.value}%` : r.value > 0 ? `+${r.value}` : r.value < 0 ? `−${-r.value}` : "0"}</b></div>`;
     }).join("");
     d.log.innerHTML = timeline.calls.length ? timeline.calls.slice().reverse().map((c) =>
       `<div class="dash-log-row"><span class="t">${timeOf(c.ts)}</span><span class="${c.dir}">${c.dir}</span><span>${fmtPrice(c.from)}</span><span class="t" title="Furthest the price ran this call's way">+${c.best.toFixed(2)}%</span><span class="n" title="${c.endTs === null ? "Still holding" : "When the break failed"}">${c.endTs === null ? (a.sessionClosed ? "to close" : "live") : `→ ${timeOf(c.endTs)}`}</span></div>`).join("")
@@ -4820,6 +4869,7 @@
     const C = { up: v("--up"), down: v("--down"), text: v("--text"), muted: v("--text-muted"), rule: v("--card-border") };
     const mono = v("--font-mono") || "monospace";
     const padL = 8, padR = 62, top = 12, axisH = 16, sessH = 54, stripH = 9, gapA = 26, gapB = 16;
+    dash.plot = { start, end, width: W - padL - padR, bars: allBars };
     const plotW = W - padL - padR, plotBottom = H - axisH - sessH - gapB - stripH - gapA;
     const x = (ts) => padL + ((ts - start) / (end - start)) * plotW;
     const slot = (120 / (end - start)) * plotW;
@@ -4835,7 +4885,7 @@
       const x0 = x(c.ts), x1 = c.endTs === null ? lastX : x(c.endTs);
       ctx.globalAlpha = 0.08; ctx.fillStyle = tone(c.dir); ctx.fillRect(x0, top, Math.max(1, x1 - x0), plotBottom - top + gapA + stripH);
       ctx.globalAlpha = 0.55; ctx.strokeStyle = tone(c.dir); ctx.lineWidth = 1; ctx.setLineDash([2, 4]);
-      ctx.beginPath(); ctx.moveTo(Math.round(x0) + 0.5, y(bars[c.idx].close)); ctx.lineTo(Math.round(x0) + 0.5, plotBottom + gapA); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(Math.round(x0) + 0.5, y(c.from)); ctx.lineTo(Math.round(x0) + 0.5, plotBottom + gapA); ctx.stroke();
       ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
     // the open, as a dotted rule
@@ -4851,7 +4901,7 @@
     ctx.lineTo(end2.x, end2.y); ctx.stroke(); ctx.shadowBlur = 0;
     // call marks
     for (const c of timeline.calls) {
-      const cx = x(c.ts), cy = y(bars[c.idx].close), up = c.dir === "LONG", off = up ? 10 : -10;
+      const cx = x(c.ts), cy = y(c.from), up = c.dir === "LONG", off = up ? 10 : -10;
       ctx.fillStyle = tone(c.dir); ctx.beginPath();
       ctx.moveTo(cx, cy + off + (up ? -7 : 7)); ctx.lineTo(cx - 6, cy + off + (up ? 3 : -3)); ctx.lineTo(cx + 6, cy + off + (up ? 3 : -3)); ctx.closePath(); ctx.fill();
     }
@@ -4871,7 +4921,7 @@
     }
     ctx.globalAlpha = 1;
     // this session: 5min candles' moves as bars, the day's move from the open as the line
-    const five = a.series["5m"] ? a.series["5m"].candles : [];
+    const five = a.series["5m"] ? a.series["5m"].candles.filter(b => !reviewing || b.ts + 300 <= readTs) : [];
     const sessTop = stripY + stripH + gapB, mid = sessTop + sessH / 2;
     if (five.length) {
       const open = five[0].open;
@@ -4920,7 +4970,7 @@
           </div>
           <div class="p-badges">
             <span class="break-pill" data-el="breakPill">No break yet</span>
-            <button type="button" class="zoom-btn card-light dash-btn" data-el="dashBtn" aria-label="Open ${sym} live dashboard" aria-pressed="false" title="Live dashboard: the call, today's line and drivers"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15.5a8.5 8.5 0 1 1 16 0" stroke-width="1.8"/><path d="M12 4.8v1.8M5.9 8.6l1.5.9M18.1 8.6l-1.5.9M3.9 13.6h1.7M20.1 13.6h-1.7" stroke-width="1.5"/><path class="needle" d="m12 14 3.6-5" stroke-width="2.2"/><circle class="hub" cx="12" cy="14" r="1.7"/><path d="M8.5 19h7" stroke-width="1.8"/></svg></button>
+            <button type="button" class="zoom-btn card-light dash-btn" data-el="dashBtn" aria-label="Open ${sym} live dashboard" aria-pressed="false" title="Live dashboard: the call, today's line and drivers"><svg viewBox="0 0 28 24" width="28" height="24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="24" height="18" rx="3"/><path d="M5 14a7 7 0 0 1 14 0M12 7v2M6.5 9.5l1.5 1M17.5 9.5l-1.5 1"/><path class="needle" d="m12 14 3-4" stroke-width="1.8"/><path d="M9 17h6M22 7v3M22 14v3"/></svg></button>
             <span class="live-pin" data-el="livePin" style="display:none">Real-time</span>
             <span class="session-badge" data-el="sessionBadge" style="display:none">Market closed</span>
           </div>
