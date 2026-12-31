@@ -589,3 +589,4 @@
 - [x] Potter: light 1px outer line on every card.
 - [x] Potter: loading bar under the Scanning text, matching the percentage loaded (annotation 281)
 - [x] Potter: All setups filters redesigned into one aligned bar (annotation 282)
+- [x] Potter: loading bar ends at the percent sign (as wide as the scanning text).
