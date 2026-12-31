@@ -860,7 +860,7 @@ function BoxChart({ s, dark, bg: pickedBg, onBg, footer }: { s: Signal; dark: bo
       {priceTicks.map((v) => <text key={v} data-price-tick x={W - 4} y={y(v) + 3} textAnchor="end" stroke="none" className="fill-muted-foreground text-[9px] font-medium tabular-nums">{price(v)}</text>)}
       {labels.map((l) => <g key={l.label} data-level-tag={l.label}><rect x={W - padR + 1} y={l.at - 8} width={padR - 2} height={16} rx={2} stroke="none" className={l.cls} /><text x={W - padR / 2} y={l.at + 3} textAnchor="middle" stroke="none" className="fill-white text-[9.5px] font-bold tabular-nums">{l.label}</text></g>)}
       {lastBar && <g data-price-pill><rect x={W - padR - 5} y={tagY - 9} width={padR + 3} height={18} rx={9} stroke="none" className="fill-foreground" /><text x={W - padR / 2 - 3.5} y={tagY + 4} textAnchor="middle" stroke="none" className="fill-background text-[10px] font-bold tabular-nums">{price(lastBar.c)}</text></g>}
-      <rect data-frame x={0.5} y={0.5} width={W - 1} height={H - 1} rx={11.5} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-foreground/15" />
+      <rect data-frame x={0.5} y={0.5} width={W - 1} height={H - 1} rx={11.5} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />
     </svg>
     </div>
     <div className="flex min-w-0 items-center justify-between gap-3"><div className="min-w-0">{footer}</div><div className="flex shrink-0 items-center gap-1"><ChartBackgroundPicker value={bg} onChange={onBg} /><ChartInvertButton on={invert} onToggle={flipInvert} /></div></div>
