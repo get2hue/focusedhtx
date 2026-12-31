@@ -23,6 +23,7 @@ import { POTTER_CONFIG } from "@/lib/potter/config";
 import { liveBars, livePrice } from "@/lib/potter/live";
 import { cbSideOf, entriesFirst, entryRead, groupSameBox, hotTickers, INSIDE_SETUPS, insideConfig, insideOnly, isInsideSetup, matchesBoard, WALL_SETUPS, type CbSide, type EntryState, type SignalGroup } from "@/lib/potter/board";
 import { useLiveTicks, type Tick } from "@/lib/live-ticks";
+import { swingLadder, SWING_NEXT, SWING_STAGES, SWING_WORD, type SwingRow, type SwingStage } from "@/lib/potter/swing";
 
 const TITLE = "Potter — PotterBox scanner";
 const DESCRIPTION = "Scans your watchlist for PotterBox setups: boxes, cost basis, empty space, entry triggers, stops, targets and an options plan. Scanner only — it never places trades.";
@@ -103,9 +104,13 @@ function PotterPage() {
   const [mapRows, setMapRows] = useState(ROWS_STEP);
   const [mapPick, setMapPick] = useState<MapGroup | null>(null);
   const [mapOpen, setMapOpen] = useState("");
+  /** The swing board row whose chart is open (ticker and timeframe). */
+  const [swingOpen, setSwingOpen] = useState("");
   const [results, setResults] = useState<ScanResult[]>(() => lastScan?.results ?? []);
   const watchlist = useMemo(() => [...POTTER_ALL, ...extras], [extras]);
   const map = useMemo(() => boxMap(results, tf, TF_CHOICES), [results, tf]);
+  // The swing charts lead the page: every Weekly and 24H box and its end-of-day read, nearest its entry first.
+  const ladder = useMemo(() => swingLadder(results), [results]);
   // Session review: the fired entries this scan holds for today (whatever the filters show), so the first time each was on the page is kept.
   const firedToday = useMemo(() => results.flatMap((r) => r.signals.filter((x) => TF_CHOICES.includes(x.tf)).flatMap((x): Observed[] => { const f = potterFired(x); return f ? [{ ...f, day: etDayOf(f.firedAt) }] : []; })), [results]);
   useSessionLog("potter", firedToday);
@@ -287,13 +292,14 @@ function PotterPage() {
   // "All" lists the long setups first and the short ones under them, each best first.
   const sections: [string, SignalGroup[]][] = side === "ALL" ? [["Long", shownGroups.filter((g) => g.lead.dir === "Long")], ["Short", shownGroups.filter((g) => g.lead.dir === "Short")]] : [[side, shownGroups]];
   // Live candles: only tickers whose chart is on screen are asked for their newest price.
-  const liveSyms = useMemo(() => etfOpen ? [...POTTER_ETFS] : [...new Set([...sections.flatMap(([, list]) => list.slice(0, cardLimit).map((g) => g.lead.ticker)), ...(mapOpen ? [mapOpen] : [])])].slice(0, LIVE_MAX),
+  const liveSyms = useMemo(() => etfOpen ? [...POTTER_ETFS] : [...new Set([...sections.flatMap(([, list]) => list.slice(0, cardLimit).map((g) => g.lead.ticker)), ...(mapOpen ? [mapOpen] : []), ...(swingOpen ? [swingOpen.split("|")[0]!] : [])])].slice(0, LIVE_MAX),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [etfOpen, groups, status, side, cardLimit, mapOpen]);
+    [etfOpen, groups, status, side, cardLimit, mapOpen, swingOpen]);
   const [ticks, setTicks] = useState(NO_TICKS);
   useLiveTicks(liveSyms, (got) => setTicks((prev) => new Map([...prev, ...got])));
   // Faster than the full scan: right after each 15-minute close, the few tickers that can enter next are downloaded and read again, so a confirming close shows within seconds.
-  const hot = useMemo(() => hotTickers(pool, HOT_MAX, HOT_NEAR_PCT), [pool]);
+  // Swing boxes outside their wall today lead that re-read, so the end-of-day close is read on fresh prices.
+  const hot = useMemo(() => [...new Set([...ladder.filter((r) => r.stage === "CLOSING" || r.stage === "HOLDING").map((r) => r.s.ticker), ...hotTickers(pool, HOT_MAX, HOT_NEAR_PCT)])].slice(0, HOT_MAX), [ladder, pool]);
   const hotRef = useRef(hot);
   hotRef.current = etfOpen ? [...new Set([...POTTER_ETFS, ...hot])].slice(0, HOT_MAX) : hot;
   useEffect(() => {
@@ -345,6 +351,7 @@ function PotterPage() {
 
       <TickContext.Provider value={ticks}>
       <main className="mx-auto grid w-full min-w-0 max-w-[1200px] gap-5 px-3 py-4 sm:gap-7 sm:px-6 sm:py-6">
+        {!etfOpen && <SwingBoard rows={ladder} busy={Boolean(progress)} open={swingOpen} onOpen={setSwingOpen} dark={dark} bg={chartBg} onBg={changeChartBg} />}
         <section aria-label="Signals" className="grid min-w-0 gap-4">
           <div className="grid min-w-0 gap-4 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box sm:p-4">
             <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
@@ -581,6 +588,84 @@ function MapRow({ r, dark, bg, onBg, open, onToggle }: { r: BoxRead; dark: boole
   );
 }
 
+const STAGE_TONE: Record<SwingStage, string> = { FIRED: "bg-brand text-on-brand", CLOSING: "bg-brand text-on-brand", READY: "bg-ready text-background", HOLDING: "bg-ready text-background", CLOSED: "bg-foreground text-background", WATCH: "bg-muted text-muted-foreground" };
+/**
+ * The swing board: the playbook's home charts first. Every Weekly and 24H box facing untouched space, one row each, ordered by
+ * how close it is to an entry (the hourly close, then the 24H candle closing outside the wall at end of day). Display only.
+ */
+function SwingBoard({ rows, busy, open, onOpen, dark, bg, onBg }: { rows: SwingRow[]; busy: boolean; open: string; onOpen: (key: string) => void; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void }) {
+  const [stage, setStage] = useState<SwingStage | null>(null);
+  const [tf, setTf] = useState<Tf | null>(null);
+  const [limit, setLimit] = useState(ROWS_STEP);
+  const onTf = rows.filter((r) => !tf || r.s.tf === tf), list = onTf.filter((r) => !stage || r.stage === stage);
+  const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${on ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`;
+  const acting = rows.filter((r) => r.stage !== "WATCH").length;
+  return (
+    <section aria-label="Weekly and 24H swing board" data-testid="swing-board" className="grid min-w-0 gap-3 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box sm:p-4">
+      <div>
+        <h2 className="text-lg font-bold">Weekly &amp; 24H <span className="text-[13px] font-medium text-muted-foreground">· swing boxes, nearest an entry first</span></h2>
+        <p className="max-w-[90ch] text-[13px] text-muted-foreground" data-testid="swing-summary">{busy && !rows.length ? "Scanning…" : `${rows.length} boxes facing untouched empty space · ${acting} through their wall. The swing entry is the 24H candle closing outside the wall at end of day; the hourly close is the earlier one.`}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div role="group" aria-label="Swing timeframe" className="flex flex-wrap items-center gap-1.5">
+          {([null, "W", "24H"] as (Tf | null)[]).map((t) => (
+            <button key={t ?? "both"} type="button" aria-pressed={tf === t} onClick={() => { setTf(t); setLimit(ROWS_STEP); }} className={`inline-flex items-center gap-1.5 ${chip(tf === t)}`}>
+              {t && <span aria-hidden className={`size-2 rounded-full ${TF_TONE[t] ?? "bg-foreground"}`} />}{t ? TF_NAME[t] : "Both"} <span className="tabular-nums opacity-80">{rows.filter((r) => !t || r.s.tf === t).length}</span>
+            </button>
+          ))}
+        </div>
+        <div role="group" aria-label="Swing stage" className="flex flex-wrap items-center gap-1.5">
+          <button type="button" aria-pressed={stage == null} onClick={() => { setStage(null); setLimit(ROWS_STEP); }} className={chip(stage == null)}>All stages</button>
+          {SWING_STAGES.filter((v) => v === stage || onTf.some((r) => r.stage === v)).map((v) => (
+            <button key={v} type="button" aria-pressed={stage === v} title={SWING_NEXT[v]} onClick={() => { setStage(v); setLimit(ROWS_STEP); }} className={chip(stage === v)}>{SWING_WORD[v]} <span className="tabular-nums opacity-80">{onTf.filter((r) => r.stage === v).length}</span></button>
+          ))}
+        </div>
+      </div>
+      {list.length === 0
+        ? <p className="rounded-md bg-muted px-3 py-2.5 text-[13.5px] text-muted-foreground">{busy ? "Scanning…" : "No Weekly or 24H box here right now."}</p>
+        : <ul className="grid gap-2">
+            {list.slice(0, limit).map((r) => {
+              const s = r.s, long = s.dir === "Long", key = `${s.ticker}|${s.tf}`, isOpen = open === key, through = r.awayPct < 0;
+              // The price against the wall: left of the mark is short of it, right of it is through; the bar spans 3% either side.
+              const at = 50 + Math.max(-1, Math.min(1, -r.awayPct / 3)) * 46;
+              return (
+                <li key={key} data-testid="swing-row" data-stage={r.stage} data-tf={TF_NAME[s.tf]} className={`rounded-lg border-[1.5px] border-edge border-l-[5px] bg-background ${long ? "border-l-long" : "border-l-short"}`}>
+                  <button type="button" aria-expanded={isOpen} aria-label={`${s.ticker} ${TF_NAME[s.tf]}: ${SWING_WORD[r.stage]}. Show its chart`} onClick={() => onOpen(isOpen ? "" : key)}
+                    className="grid w-full grid-cols-1 items-center gap-x-4 gap-y-2 p-2.5 text-left sm:grid-cols-[minmax(0,1fr)_auto] sm:p-3 lg:grid-cols-[9.5rem_13.5rem_minmax(0,1fr)_minmax(0,1.1fr)]">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="flex min-w-0 items-center gap-1.5 text-[16px] font-bold"><TickerIcon symbol={s.ticker} /><span className="truncate">{s.ticker}</span></span>
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${TF_TONE[s.tf] ? `text-white ${TF_TONE[s.tf]}` : "bg-foreground text-background"}`}>{TF_NAME[s.tf]}</span>
+                    </span>
+                    <span className="flex items-center gap-1.5 sm:justify-end lg:justify-start">
+                      <SideTag long={long} word={long ? "Calls" : "Puts"} />
+                      <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-extrabold uppercase tracking-wide ${r.stage === "FIRED" ? (long ? "bg-long text-background" : "bg-short text-background") : STAGE_TONE[r.stage]}`}>{SWING_WORD[r.stage]}</span>
+                    </span>
+                    <span className="grid gap-1 sm:col-span-2 lg:col-span-1">
+                      <span className="flex flex-wrap items-baseline gap-x-2 text-[13.5px] tabular-nums">
+                        <span className="font-semibold text-muted-foreground">{long ? "Call level" : "Put level"}</span>
+                        <strong className={`text-[15px] ${long ? "text-long" : "text-short"}`}>{price(r.wall)}</strong>
+                        <span className="font-semibold">{Number.isFinite(r.awayPct) ? `${Math.abs(r.awayPct).toFixed(1)}% ${through ? "through" : "away"}` : "—"}</span>
+                      </span>
+                      <span aria-hidden className="relative block h-1.5 rounded-full bg-foreground/10">
+                        <span className="absolute top-1/2 h-3 w-0.5 -translate-x-1/2 -translate-y-1/2 bg-foreground/70" style={{ left: "50%" }} />
+                        <span className={`absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-background ${long ? "bg-long" : "bg-short"}`} style={{ left: `${at}%` }} />
+                      </span>
+                    </span>
+                    <span className="grid gap-0.5 text-[12.5px] sm:col-span-2 lg:col-span-1">
+                      <span className="font-semibold">{SWING_NEXT[r.stage]}</span>
+                      <span className="tabular-nums text-muted-foreground">Now {price(s.live)}{s.targets[0] ? ` · Target 1 ${price(s.targets[0].price)}` : ""}{s.targets[1] ? ` · Final ${price(s.targets[1].price)}` : ""}</span>
+                    </span>
+                  </button>
+                  {isOpen && <div className="border-t border-divider p-3 sm:p-4"><SignalCard s={s} dark={dark} bg={bg} onBg={onBg} colour /></div>}
+                </li>
+              );
+            })}
+          </ul>}
+      {list.length > limit && <button type="button" onClick={() => setLimit(limit + ROWS_STEP)} className="justify-self-center rounded-full border border-pill bg-card px-5 py-2 text-[13px] font-semibold shadow-box">Show more ({list.length - limit} left)</button>}
+    </section>
+  );
+}
+
 function BoardBrief({ status, label, hint, list, selected, onPick }: { status: Status; label: string; hint: string; list: Signal[]; selected: boolean; onPick: () => void }) {
   const lead = list[0];
   const long = list.filter((x) => x.dir === "Long").length;
@@ -673,6 +758,8 @@ function ReadyLight() {
 }
 
 const NO_ALSO: Signal[] = [];
+/** The status pill of an end-of-day read. */
+const SWING_PILL = { HOLDING: "Out", CLOSING: "EOD", CLOSED: "Closed" } as const;
 function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readinessLight = false }: { s: Signal; also?: Signal[]; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void; colour?: boolean; readinessLight?: boolean }) {
   const long = s.dir === "Long";
   const tone = long ? "text-long" : "text-short";
@@ -694,7 +781,7 @@ function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readine
     <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className={`flex min-w-0 flex-col gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4 border-l-[5px] ${long ? "border-l-long" : "border-l-short"} ${colour ? `border-t-[5px] ${TF_EDGE[s.tf] ?? ""}` : ""}`}>
       <div data-testid="setup-heading" data-setup={s.setup} data-cb-side={cbSideOf(s) ?? "ON"} className="grid min-w-0 grid-cols-[auto_auto_auto_minmax(0,1fr)_auto] items-center gap-1 pl-1 sm:gap-2">
         <h3 title={s.ticker} className="flex min-w-0 items-center gap-1 text-[17px] font-bold sm:gap-2 sm:text-xl"><TickerIcon symbol={s.ticker} /><span className="max-w-16 truncate sm:max-w-24">{s.ticker}</span></h3>
-        <span data-testid="setup-status" className={`inline-flex h-7 w-14 items-center justify-center rounded-full text-[11px] font-extrabold uppercase leading-none sm:w-16 sm:text-[12px] ${statusClass}`}>{STATUS_WORD[s.status]}</span>
+        <span data-testid="setup-status" className={`inline-flex h-7 w-14 items-center justify-center rounded-full text-[11px] font-extrabold uppercase leading-none sm:w-16 sm:text-[12px] ${statusClass}`}>{s.swing ? SWING_PILL[s.swing.phase] : STATUS_WORD[s.status]}</span>
         <span data-testid="setup-side" data-side={long ? "long" : "short"} className={`inline-flex h-7 w-14 items-center justify-center gap-1 rounded-full text-[11px] font-extrabold uppercase leading-none text-background sm:w-16 sm:text-[12px] ${long ? "bg-long" : "bg-short"}`}><span aria-hidden>{long ? "▲" : "▼"}</span>{calls(long)}</span>
         <span title={s.setup} className={`min-w-0 truncate text-[12px] font-bold sm:text-[15px] ${tone}`}>{s.setup}</span>
         <span data-testid="setup-timeframe" title={`${TF_NAME[s.tf]}${s.triggerTf !== s.tf ? ` (${s.status === "TRIGGERED" ? `fired on ${TF_NAME[s.triggerTf]}` : `${TF_NAME[s.triggerTf]} close needed`})` : ""}`} className={`inline-flex h-7 w-14 items-center justify-center whitespace-nowrap rounded-full text-[11px] font-extrabold leading-none sm:w-16 sm:text-[12px] ${colour && TF_TONE[s.tf] ? `text-white ${TF_TONE[s.tf]}` : "bg-foreground text-background"}`}>{TF_NAME[s.tf]}{readinessLight && etfAboutToActivate(s) && <span className="ml-1"><ReadyLight /></span>}</span>
@@ -703,7 +790,7 @@ function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readine
         {Math.min(s.topTouches, s.floorTouches) < POTTER_CONFIG.minContactsPerSide && <p className="text-[12px] font-bold text-muted-foreground">Early box · unproven walls</p>}
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {read && <span data-testid="entry-read" data-entry={read.state} className={`rounded-full px-2 py-0.5 text-[11.5px] font-extrabold uppercase tracking-wide ${ENTRY_TONE[read.state]}`}>{historical ? "Past entry" : read.word}</span>}
-          <span className={`text-[15px] font-extrabold ${tone}`}>{historical ? "Last session · " : ""}{s.status === "TRIGGERED" ? `${calls(long)} confirmed${s.firedAt != null ? ` ${clockET(s.firedAt * 1000)} ET` : ""}` : s.status === "READY" ? `Wait for the ${TF_NAME[s.triggerTf]} close` : `Watch ${price(s.trigger)}`}</span>
+          <span className={`text-[15px] font-extrabold ${tone}`}>{historical ? "Last session · " : ""}{s.swing ? (s.swing.phase === "CLOSED" ? `24H candle closed ${long ? "above" : "below"} ${price(s.stop)}` : s.swing.phase === "CLOSING" ? "Enter at today's close" : "Outside the wall · decide at the close") : s.status === "TRIGGERED" ? `${calls(long)} confirmed${s.firedAt != null ? ` ${clockET(s.firedAt * 1000)} ET` : ""}` : s.status === "READY" ? `Wait for the ${TF_NAME[s.triggerTf]} close` : `Watch ${price(s.trigger)}`}</span>
         </p>
         {read && <p data-testid="entry-room" className="text-[12.5px] font-semibold tabular-nums">Now {price(now)} · {historical ? "past confirmation, not a new entry" : read.state === "STOPPED" ? `back through ${price(s.stop)}: no entry` : read.toT1Pct == null ? "no target ahead" : read.toT1Pct <= 0 ? "Target 1 reached" : `${read.toT1Pct.toFixed(1)}% left to Target 1${read.progress != null ? ` (${Math.round(read.progress * 100)}% done)` : ""}`}</p>}
         <p className="text-[12.5px] font-semibold text-muted-foreground">{s.status === "TRIGGERED" ? `Exit on a ${TF_NAME[s.triggerTf]} close ${long ? "below" : "above"} ${price(s.stop)}` : `${calls(long)} only after a ${TF_NAME[s.triggerTf]} close ${long ? "above" : "below"} ${price(s.trigger)}`}</p>

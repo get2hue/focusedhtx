@@ -52,6 +52,16 @@ export const POTTER_CONFIG = {
   minSpaceHeights: 0.5,
   /** A consolidation spans at least this many candles from its first bounce to its last. */
   minBoxBars: 6,
+  /** ...except on the swing charts, where the playbook names the length: "on the 24H he likes 3-4 days of consolidation", "a weekly box can take 3-4 weeks to form". */
+  minBoxBarsByTf: { W: 3, "24H": 3 } as Readonly<Record<string, number>>,
+  /** The playbook's home charts for a swing ("swings charted on 24H / Weekly"; Potter: "weekly, then 24H, then down"). They lead the page and carry the end-of-day read. */
+  swingTfs: ["W", "24H"] as readonly string[],
+  /**
+   * The playbook's swing entry: "a 24-hour candle body closure, which will be at the end of the day" (Put Brothers), "the 24-hour candle
+   * serves as the signal" (Potter). A swing box whose 24H candle is outside the wall facing the untouched space is listed apart from
+   * Fired / Ready / Watch (`ScanResult.swing`), so Fired stays the user's one-hour rule.
+   */
+  dailyCloseEntries: true,
   /** Off: that span runs from the first bounce to the last. On: from the end of the impulse to the last candle inside the box before it broke, so a tight consolidation with few waves still counts (the Potter page and Combined's Potter chart share it). */
   spanFromImpulse: true as boolean,
   /** ...and ending within this many candles before the first bounce. */
@@ -116,7 +126,9 @@ export const POTTER_CONFIG = {
    * line by more than `strongCloseAtr` reached Target 1 far more often than one that barely closed through
    * it; reward:risk counts a little (a far target is hit less often); same box elsewhere barely mattered.
    */
-  score: { strongCloseAtr: 0.25, strongClose: 2, standard: 1.5, clean: 1, rr: 0.5, rrCap: 3, sameBox: 0.5, sameBoxCap: 2, exhausted: 1, speculative: 2, space: 1, away: 1 },
+  score: { strongCloseAtr: 0.25, strongClose: 2, standard: 1.5, clean: 1, rr: 0.5, rrCap: 3, sameBox: 0.5, sameBoxCap: 2, exhausted: 1, speculative: 2, space: 1, away: 1,
+    /** Ordering only: Weekly and 24H lead ("higher-timeframe boxes govern; lower timeframes only refine"), and a lower-timeframe setup counts more with the swing setup's direction, less against it. */
+    swingTf: 2, withSwing: 1, againstSwing: 1 },
   /** Display only (`entryRead`): share of the way from a fired entry to Target 1 below which it is still an entry, and above which most of the move is done. */
   entryRead: { early: 1 / 3, late: 2 / 3 },
   /** Minutes after midnight ET when the 24H candle may be read as closing (15:30). */
