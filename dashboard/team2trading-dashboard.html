@@ -838,6 +838,15 @@
     .topbar-tools .rate-select { padding-right: 28px; }
     .topbar .status-line { min-height: 0; }
   }
+  /* Tablet widths: the group tabs sit on the first line, between the page picker and the buttons, menu open or not. */
+  @media (min-width: 700px) and (max-width: 1024px) {
+    .topbar { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .topbar .topbar-actions, .topbar.folded .topbar-actions { display: flex; grid-column: 2; grid-row: 1; align-self: center; min-width: 0; padding-top: 0; border-top: 0; }
+    .topbar .topbar-btns { grid-column: 3; }
+    .topbar .seg-main .seg-btn { padding: 8px 14px; }
+    .topbar .topbar-tools { grid-row: 2; }
+    .topbar .status { grid-row: 3; }
+  }
   /* Icon controls, and on desktop one slim row: page, group tabs, status, tools, fold. */
   .seg-btn svg { display: block; }
   .refresh-btn { display: inline-flex; align-items: center; gap: 2px; }
@@ -906,6 +915,75 @@
   .t2-btn { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border: 1px solid var(--pill-border); border-radius: 999px; font-size: 11px; font-weight: 800; color: var(--text-muted); }
   .t2-btn[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
   .t2-btn[hidden], #t2Comparisons[hidden], .t2-comparison[hidden] { display: none; }
+  /* Live dashboard: the held 15min break as "the call", today's 2min line, call strip, drivers. */
+  .break-pill { display: none !important; }
+  /* The dashboard icon is a small cockpit gauge: dark face, light bezel, orange needle; it sits on the name row, right edge level with the 15m timer. */
+  .p-badges, .view-grid .p-badges { justify-content: flex-end; justify-self: end; align-self: center; }
+  .dash-btn, .zoom-btn.dash-btn { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; flex: none; border-radius: 999px; color: #eef2f5; background: radial-gradient(circle at 50% 35%, #3a4856, #1c252e 70%); border: 1px solid #0f151b; box-shadow: 0 0 0 2px var(--pill-border), 0 2px 5px rgba(0,0,0,0.28); margin-right: 2px; }
+  .dash-btn svg { display: block; }
+  .dash-btn .needle { stroke: var(--accent); }
+  .dash-btn .hub { fill: var(--accent); stroke: none; }
+  .dash-btn:hover { box-shadow: 0 0 0 2px var(--accent), 0 2px 5px rgba(0,0,0,0.28); }
+  .dash-btn[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent), 0 0 10px var(--accent); }
+  .view-mini .dash-btn { width: 24px; height: 24px; }
+  .dash-empty[hidden] { display: none; }
+  #dashPanel { grid-column: 1 / -1; min-width: 0; scroll-margin-top: 70px; }
+  #dashPanel[hidden] { display: none; }
+  .dash { display: grid; gap: 12px; min-width: 0; font-family: var(--font-mono); }
+  .dash-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .dash-head .dash-tag { flex: 1; min-width: 0; }
+  .dash-tag { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dash-tag > i { flex: none; width: 6px; height: 6px; background: var(--accent); }
+  .dash-tag em { margin-left: auto; font-style: normal; font-size: 10px; opacity: 0.8; }
+  .dash-tag em b { font-weight: 600; }
+  .dash-tag em .l { color: var(--up); } .dash-tag em .s { color: var(--down); }
+  .dash-bell { flex: none; font-size: 11px; letter-spacing: 0.18em; color: var(--text-muted); white-space: nowrap; }
+  .dash-grid { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(320px, 1fr); gap: 12px; align-items: stretch; min-width: 0; }
+  .dash-side { display: grid; gap: 12px; align-content: start; min-width: 0; }
+  .dash-box { min-width: 0; padding: 14px 16px; background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; box-shadow: var(--card-shadow); }
+  .dash-chart { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; padding-bottom: 10px; }
+  .dash-canvas { position: relative; min-width: 0; height: 430px; }
+  .dash-canvas canvas { position: absolute; left: 0; top: 0; display: block; }
+  .dash-empty { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: var(--text-muted); }
+  .dash-word { margin-top: 14px; font-size: 30px; font-weight: 500; letter-spacing: 0.3em; line-height: 1.1; color: var(--text-muted); }
+  .dash-call[data-side="LONG"] .dash-word, .dash-call[data-side="LONG"] .dash-move b { color: var(--up); }
+  .dash-call[data-side="SHORT"] .dash-word, .dash-call[data-side="SHORT"] .dash-move b { color: var(--down); }
+  .dash-sub { margin-top: 6px; font-size: 13px; color: var(--text-muted); min-height: 18px; }
+  .dash-move { display: flex; align-items: center; gap: 10px; margin-top: 12px; min-height: 20px; }
+  .dash-move span { flex: 1; height: 0; border-top: 2px dotted var(--card-border); }
+  .dash-move b { font-size: 15px; font-weight: 600; }
+  .dash-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
+  .dash-stats span { display: block; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dash-stats b { display: block; margin-top: 4px; font-size: 24px; font-weight: 500; color: var(--text); white-space: nowrap; }
+  .dash-drivers { display: grid; gap: 7px; margin-top: 12px; }
+  .dash-driver { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 8px; font-size: 10.5px; letter-spacing: 0.08em; color: var(--text-muted); }
+  .dash-driver b { text-align: right; font-size: 12px; font-weight: 600; letter-spacing: 0; }
+  .dash-track { position: relative; height: 7px; background-image: radial-gradient(circle, var(--card-border) 1px, transparent 1.2px); background-size: 6px 7px; }
+  .dash-track::before { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; border-left: 1px solid var(--card-border); }
+  .dash-track.pct::before { display: none; }
+  .dash-track i { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 6px); }
+  .dash-driver.up { --tone: var(--up); } .dash-driver.down { --tone: var(--down); } .dash-driver.pct { --tone: var(--accent); }
+  .dash-driver b, .dash-track i { color: var(--tone, var(--text-muted)); }
+  .dash-log { display: grid; gap: 6px; margin-top: 10px; font-size: 12.5px; }
+  .dash-log-row { display: grid; grid-template-columns: 54px 48px minmax(0, 1fr) auto auto; gap: 8px; white-space: nowrap; align-items: baseline; color: var(--text); }
+  .dash-log-row .t, .dash-log-row .n { color: var(--text-muted); }
+  .dash-log-row .n { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; text-align: right; white-space: nowrap; }
+  .dash-log-row .LONG { color: var(--up); letter-spacing: 0.14em; } .dash-log-row .SHORT { color: var(--down); letter-spacing: 0.14em; }
+  .dash-log-empty { font-size: 12px; color: var(--text-muted); }
+  .dash-info { padding: 14px 16px; font-size: 12.5px; line-height: 1.7; color: var(--text); background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; }
+  .dash-info[hidden] { display: none; }
+  .dash-info h3 { margin: 0 0 2px; font-size: 10px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--text-muted); }
+  .dash-info p { margin: 0 0 10px; } .dash-info p:last-child { margin-bottom: 0; }
+  @media (max-width: 899px) {
+    .dash-grid { grid-template-columns: minmax(0, 1fr); }
+    .dash-side { order: -1; }
+    .dash-canvas { height: 340px; }
+  }
+  @media (max-width: 640px) {
+    .dash-bell { letter-spacing: 0.08em; font-size: 10px; }
+    .dash-stats b { font-size: 19px; }
+    .dash-word { font-size: 26px; }
+  }
   #t2Comparisons { grid-column: 1 / -1; min-width: 0; display: grid; gap: 20px; }
   .t2-comparison { min-width: 0; display: grid; gap: 12px; scroll-margin-top: 70px; }
   .t2-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -1162,6 +1240,8 @@
       <p id="watchAddMessage" class="watch-message" role="status"></p>
       <div id="watchList"></div>
     </aside>
+
+    <section id="dashPanel" aria-label="Live dashboard" hidden></section>
 
     <section id="t2Comparisons" aria-label="T2 timeframe comparisons" hidden></section>
 
@@ -2590,6 +2670,8 @@
       nextTargetAbove: getNextTargetAbove(lastPrice),
       nextTargetBelow: getNextTargetBelow(lastPrice),
       levels,
+      // Every 15min break of the day with when it armed and failed: what the live dashboard reads (display only).
+      lifecycles: armedLifecycles,
       markers,
       entries: uniqueEntries,
       events: uniqueEvents,
@@ -4212,6 +4294,80 @@
     redrawPanel(sym);
   }
 
+  /*DASH_START*/
+  // Live dashboard, display only. "The call" is the engine's held 15min break: the newest break still
+  // holding at a moment gives the side, none holding is aside. It reads `lifecycles` and candles and decides nothing.
+  function dashSideAt(lifecycles, ts) {
+    let best = null;
+    for (const lc of lifecycles || []) {
+      const held = ts >= lc.armedTs && (lc.disarmedTs === null || lc.disarmedTs === undefined || ts < lc.disarmedTs);
+      if (held && (!best || lc.armedTs > best.armedTs)) best = lc;
+    }
+    return best ? best.dir : null;
+  }
+  // Walks today's 2min candles: the side at each candle and one call per change of side, with the
+  // price it started from and the furthest the price ran its way while it held (percent of the price).
+  function dashCalls(lifecycles, bars) {
+    const calls = [], sides = [];
+    let cur = null;
+    for (let i = 0; i < bars.length; i++) {
+      const b = bars[i], side = dashSideAt(lifecycles, b.ts);
+      sides.push(side);
+      if (side !== (cur ? cur.dir : null)) {
+        if (cur) { cur.endTs = b.ts; cur.endIdx = i; }
+        cur = side ? { dir: side, ts: b.ts, idx: i, from: b.open, best: 0, endTs: null, endIdx: null } : null;
+        if (cur) calls.push(cur);
+      }
+      if (cur && cur.from > 0) {
+        const run = ((cur.dir === "LONG" ? b.high - cur.from : cur.from - b.low) / cur.from) * 100;
+        if (run > cur.best) cur.best = run;
+      }
+    }
+    return { calls, sides };
+  }
+  function dashRead(timeline, price, nowTs) {
+    const calls = timeline.calls, last = calls[calls.length - 1];
+    const live = last && last.endTs === null ? last : null;
+    return {
+      side: live ? live.dir : null,
+      heldMin: live ? Math.max(0, Math.floor((nowTs - live.ts) / 60)) : 0,
+      from: live ? live.from : null,
+      move: live && Number.isFinite(price) ? price - live.from : null,
+      count: calls.length,
+      best: calls.length ? calls.reduce((m, c) => Math.max(m, c.best), 0) : null,
+    };
+  }
+  function dashHeld(min) { return min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min}m`; }
+  function dashPart(minOfDay) { return minOfDay < 690 ? "Morning" : minOfDay < 840 ? "Midday" : "Afternoon"; }
+  function dashBell(secToOpen, secToClose) {
+    if (secToClose <= 0) return "After the bell";
+    if (secToOpen > 0) return "Before the bell";
+    const min = Math.ceil(secToClose / 60);
+    return `${min >= 60 ? `${Math.floor(min / 60)}h ` : ""}${min % 60}m to the bell`;
+  }
+  // Price-only drivers, each from -100 (bear) to +100 (bull) as a share of today's range; Steady is
+  // the share of the last 30 minutes' 2min candles that closed the session's way.
+  function dashDrivers(bars, vwap) {
+    if (!bars.length) return [];
+    const last = bars[bars.length - 1].close, open = bars[0].open;
+    let hi = -Infinity, lo = Infinity;
+    for (const b of bars) { if (b.high > hi) hi = b.high; if (b.low < lo) lo = b.low; }
+    const range = hi - lo;
+    const score = (d) => (range > 0 ? Math.max(-100, Math.min(100, Math.round((d / range) * 100))) : 0);
+    const back = (n) => bars[Math.max(0, bars.length - 1 - n)].close;
+    const dayDir = Math.sign(last - open), tail = bars.slice(-15);
+    let same = 0;
+    for (const b of tail) if (dayDir && Math.sign(b.close - b.open) === dayDir) same++;
+    return [
+      { key: "SES", name: "Today's move from the open", value: score(last - open) },
+      { key: "30M", name: "Last 30 minutes", value: score(last - back(15)) },
+      { key: "10M", name: "Last 10 minutes", value: score(last - back(5)) },
+      { key: "VWAP", name: "Price against VWAP", value: Number.isFinite(vwap) ? score((last - vwap) * 2) : 0 },
+      { key: "STDY", name: "Steady: 2min candles of the last 30 minutes that closed the day's way", value: Math.round((same / tail.length) * 100), pct: true },
+    ];
+  }
+  /*DASH_END*/
+
   /*T2_SCOPE_START*/
   function t2Allowed(view) { return view === "focus" || view === "grid" || view === "mag7"; }
   function t2ComparisonVisible(view, symbols, sym) { return t2Allowed(view) && symbols.includes(sym); }
@@ -4516,6 +4672,236 @@
     }
   }
 
+  // ---------- Live dashboard (one ticker at a time, opened from the icon on each card) ----------
+  let dash = null;
+  function syncDashButtons() {
+    for (const [sym, t] of Object.entries(state.tickers)) if (t.dom && t.dom.dashBtn) {
+      const on = Boolean(dash && dash.sym === sym);
+      t.dom.dashBtn.setAttribute("aria-pressed", String(on));
+      t.dom.dashBtn.setAttribute("aria-label", `${on ? "Close" : "Open"} ${sym} live dashboard`);
+    }
+  }
+  function closeDash() {
+    if (!dash) return;
+    dash.observer.disconnect();
+    clearInterval(dash.timer);
+    dash.section.remove();
+    dash = null;
+    document.getElementById("dashPanel").hidden = true;
+    syncDashButtons();
+  }
+  function toggleDash(sym) {
+    const same = dash && dash.sym === sym;
+    closeDash();
+    settings.dash = same ? "" : sym;
+    saveJsonStorage(STORAGE_KEYS.settings, settings);
+    if (!same) openDash(sym, true);
+  }
+  // The tab changed: a dashboard for a ticker outside the tab closes, the remembered one opens again.
+  function syncDash() {
+    const shown = viewSymbols();
+    if (dash && !shown.includes(dash.sym)) closeDash();
+    if (!dash && settings.dash && shown.includes(settings.dash) && state.tickers[settings.dash]) openDash(settings.dash, false);
+  }
+  function openDash(sym, scroll) {
+    const host = document.getElementById("dashPanel");
+    const section = document.createElement("section");
+    section.className = "dash";
+    section.setAttribute("aria-label", `${sym} live dashboard`);
+    section.innerHTML = `
+      <div class="dash-head">
+        <span class="dash-tag"><i></i>${sym} · Live dashboard</span>
+        <span class="dash-bell" data-el="bell"></span>
+        <button type="button" class="t2-btn" data-tool="info" aria-label="What the ${sym} dashboard shows" aria-expanded="false" title="What this shows">i</button>
+        <button type="button" class="t2-btn" data-tool="close" aria-label="Close ${sym} live dashboard" title="Close the dashboard">×</button>
+      </div>
+      <div class="dash-info" data-el="info" hidden>
+        <h3>What it watches</h3>
+        <p>${sym}'s price for today's session, one point every 2 minutes. Each mark is where a 15min candle closed beyond a level and the side changed; the shaded stretch is how long that break has held. The strip underneath shows the side every 2 minutes, and the bars show each 5 minutes with the day's move from the open.</p>
+        <h3>How to use it</h3>
+        <p>The newest mark is the live lean. Use it for direction; entries still come from the card (15min break, then the 13 EMA pullback). Best today is the furthest the price ran a call's way. Drivers read price only: the session, the last 30 and 10 minutes, price against VWAP, and how steadily the last 30 minutes moved the day's way.</p>
+      </div>
+      <div class="dash-grid">
+        <div class="dash-box dash-chart">
+          <div class="dash-tag"><i></i>${sym} · Every call today<em><b class="l">Long</b> · <b class="s">Short</b> · Aside</em></div>
+          <div class="dash-canvas" data-el="wrap"><canvas data-el="canvas" aria-label="${sym} 2 minute line for today with every call"></canvas><div class="dash-empty" data-el="empty">Loading ${sym}…</div></div>
+        </div>
+        <div class="dash-side">
+          <div class="dash-box dash-call" data-el="call">
+            <div class="dash-tag"><i></i>Call · <span data-el="part">—</span></div>
+            <div class="dash-word" data-el="word">—</div>
+            <div class="dash-sub" data-el="sub"></div>
+            <div class="dash-move"><span></span><b data-el="move"></b></div>
+            <div class="dash-stats">
+              <div><span>${sym}</span><b data-el="price">—</b></div>
+              <div><span>Calls today</span><b data-el="count">—</b></div>
+              <div title="The furthest the price ran a call's way today"><span>Best today</span><b data-el="best">—</b></div>
+            </div>
+          </div>
+          <div class="dash-box">
+            <div class="dash-tag"><i></i>Drivers<em>Bear · 0 · Bull</em></div>
+            <div class="dash-drivers" data-el="drivers"></div>
+          </div>
+          <div class="dash-box">
+            <div class="dash-tag"><i></i>Call log</div>
+            <div class="dash-log" data-el="log"></div>
+          </div>
+        </div>
+      </div>`;
+    const q = (name) => section.querySelector(`[data-el="${name}"]`);
+    const info = section.querySelector('[data-tool="info"]');
+    info.addEventListener("click", () => {
+      const el = q("info"); el.hidden = !el.hidden;
+      info.setAttribute("aria-expanded", String(!el.hidden)); info.setAttribute("aria-pressed", String(!el.hidden));
+    });
+    section.querySelector('[data-tool="close"]').addEventListener("click", () => toggleDash(sym));
+    host.replaceChildren(section);
+    host.hidden = false;
+    dash = {
+      sym, section,
+      dom: { bell: q("bell"), wrap: q("wrap"), canvas: q("canvas"), empty: q("empty"), call: q("call"), part: q("part"), word: q("word"), sub: q("sub"), move: q("move"), price: q("price"), count: q("count"), best: q("best"), drivers: q("drivers"), log: q("log") },
+      observer: new ResizeObserver(() => redrawDash()),
+      timer: setInterval(() => redrawDash(), 20000),
+    };
+    dash.observer.observe(dash.dom.wrap);
+    syncDashButtons();
+    redrawDash();
+    if (scroll) section.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+  function redrawDash() {
+    if (!dash) return;
+    const d = dash.dom, sym = dash.sym, t = state.tickers[sym], a = t && t.analysis;
+    const bars = a && a.series && a.series["2m"] ? a.series["2m"].candles : [];
+    d.empty.hidden = bars.length > 0;
+    if (!bars.length) { d.empty.textContent = a ? `No regular-session prices for ${sym} yet.` : `Loading ${sym}…`; d.canvas.style.visibility = "hidden"; return; }
+    d.canvas.style.visibility = "";
+    const lastBar = bars[bars.length - 1], price = lastBar.close;
+    const timeline = dashCalls(a.lifecycles, bars);
+    const read = dashRead(timeline, price, a.lastTs || lastBar.endTs);
+    // Session clock: the exchange's own hours for today, else the usual 6.5 hours from the first candle.
+    const meta = t.slim && t.slim.chart && t.slim.chart.result && t.slim.chart.result[0] && t.slim.chart.result[0].meta;
+    const period = regularPeriodsOf(meta).find((p) => getEtParts(p.start).dateKey === a.todayDate);
+    const start = period ? period.start : bars[0].ts, end = period ? period.end : bars[0].ts + 390 * 60;
+    const nowSec = Date.now() / 1000;
+    d.bell.textContent = dashBell(start - nowSec, end - nowSec).toUpperCase();
+    const fmtSigned = (v, digits) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(digits)}`;
+    const timeOf = (ts) => { const p = getEtParts(ts), h = Math.floor(p.minOfDay / 60), m = p.minOfDay % 60; return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")}${h < 12 ? "am" : "pm"}`; };
+    d.call.dataset.side = read.side || "ASIDE";
+    d.part.textContent = a.sessionClosed ? "Close" : dashPart(lastBar.minOfDay);
+    d.word.textContent = read.side || "ASIDE";
+    d.sub.textContent = read.side ? `held ${dashHeld(read.heldMin)} · from ${fmtPrice(read.from)}` : timeline.calls.length ? "no 15min break is holding" : "no 15min break yet today";
+    d.move.textContent = read.move === null ? "" : fmtSigned(read.move, 2);
+    d.move.title = read.move === null ? "" : `${sym} since the call began`;
+    d.price.textContent = fmtPrice(price);
+    d.count.textContent = String(read.count);
+    d.best.textContent = read.best === null ? "—" : `+${read.best.toFixed(2)}%`;
+    d.drivers.innerHTML = dashDrivers(bars, a.trendFacts ? a.trendFacts.vwap : NaN).map((r) => {
+      const w = Math.min(100, Math.abs(r.value));
+      const bar = r.pct ? `left:0;width:${w}%` : r.value >= 0 ? `left:50%;width:${w / 2}%` : `right:50%;width:${w / 2}%`;
+      const tone = r.pct ? "pct" : r.value > 0 ? "up" : r.value < 0 ? "down" : "";
+      return `<div class="dash-driver ${tone}" title="${r.name}"><span>${r.key}</span><span class="dash-track ${r.pct ? "pct" : ""}"><i style="${bar}"></i></span><b>${r.pct ? `${r.value}%` : r.value > 0 ? `+${r.value}` : r.value < 0 ? `−${-r.value}` : "0"}</b></div>`;
+    }).join("");
+    d.log.innerHTML = timeline.calls.length ? timeline.calls.slice().reverse().map((c) =>
+      `<div class="dash-log-row"><span class="t">${timeOf(c.ts)}</span><span class="${c.dir}">${c.dir}</span><span>${fmtPrice(c.from)}</span><span class="t" title="Furthest the price ran this call's way">+${c.best.toFixed(2)}%</span><span class="n" title="${c.endTs === null ? "Still holding" : "When the break failed"}">${c.endTs === null ? (a.sessionClosed ? "to close" : "live") : `→ ${timeOf(c.endTs)}`}</span></div>`).join("")
+      : `<div class="dash-log-empty">No call yet: no 15min candle has closed beyond a level today.</div>`;
+
+    // ----- canvas: 2min line, calls, call strip, 5min session bars -----
+    const W = Math.floor(d.wrap.clientWidth), H = Math.floor(d.wrap.clientHeight);
+    if (W < 80 || H < 120) return;
+    const dpr = window.devicePixelRatio || 1;
+    if (d.canvas.width !== Math.round(W * dpr) || d.canvas.height !== Math.round(H * dpr)) {
+      d.canvas.width = Math.round(W * dpr); d.canvas.height = Math.round(H * dpr);
+      d.canvas.style.width = `${W}px`; d.canvas.style.height = `${H}px`;
+    }
+    const ctx = d.canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const css = getComputedStyle(dash.section), v = (n) => css.getPropertyValue(n).trim();
+    const C = { up: v("--up"), down: v("--down"), text: v("--text"), muted: v("--text-muted"), rule: v("--card-border") };
+    const mono = v("--font-mono") || "monospace";
+    const padL = 8, padR = 62, top = 12, axisH = 16, sessH = 54, stripH = 9, gapA = 26, gapB = 16;
+    const plotW = W - padL - padR, plotBottom = H - axisH - sessH - gapB - stripH - gapA;
+    const x = (ts) => padL + ((ts - start) / (end - start)) * plotW;
+    const slot = (120 / (end - start)) * plotW;
+    let hi = -Infinity, lo = Infinity;
+    for (const b of bars) { if (b.close > hi) hi = b.close; if (b.close < lo) lo = b.close; }
+    const room = Math.max((hi - lo) * 0.12, hi * 0.0004);
+    hi += room; lo -= room;
+    const y = (p) => top + ((hi - p) / (hi - lo)) * (plotBottom - top);
+    const tone = (dir) => (dir === "LONG" ? C.up : dir === "SHORT" ? C.down : C.muted);
+    const lastX = x(lastBar.ts) + slot;
+    // held stretches
+    for (const c of timeline.calls) {
+      const x0 = x(c.ts), x1 = c.endTs === null ? lastX : x(c.endTs);
+      ctx.globalAlpha = 0.08; ctx.fillStyle = tone(c.dir); ctx.fillRect(x0, top, Math.max(1, x1 - x0), plotBottom - top + gapA + stripH);
+      ctx.globalAlpha = 0.55; ctx.strokeStyle = tone(c.dir); ctx.lineWidth = 1; ctx.setLineDash([2, 4]);
+      ctx.beginPath(); ctx.moveTo(Math.round(x0) + 0.5, y(bars[c.idx].close)); ctx.lineTo(Math.round(x0) + 0.5, plotBottom + gapA); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
+    // the open, as a dotted rule
+    ctx.strokeStyle = C.rule; ctx.lineWidth = 1; ctx.setLineDash([2, 5]);
+    ctx.beginPath(); ctx.moveTo(padL, Math.round(y(bars[0].open)) + 0.5); ctx.lineTo(padL + plotW, Math.round(y(bars[0].open)) + 0.5); ctx.stroke(); ctx.setLineDash([]);
+    // the 2min line, smoothed through the midpoints
+    const pts = [{ x: x(bars[0].ts), y: y(bars[0].open) }, ...bars.map((b) => ({ x: x(b.ts) + slot, y: y(b.close) }))];
+    ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.strokeStyle = C.text; ctx.lineWidth = 2;
+    ctx.shadowColor = C.text; ctx.shadowBlur = 5;
+    ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length - 1; i++) ctx.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2);
+    const end2 = pts[pts.length - 1];
+    ctx.lineTo(end2.x, end2.y); ctx.stroke(); ctx.shadowBlur = 0;
+    // call marks
+    for (const c of timeline.calls) {
+      const cx = x(c.ts), cy = y(bars[c.idx].close), up = c.dir === "LONG", off = up ? 10 : -10;
+      ctx.fillStyle = tone(c.dir); ctx.beginPath();
+      ctx.moveTo(cx, cy + off + (up ? -7 : 7)); ctx.lineTo(cx - 6, cy + off + (up ? 3 : -3)); ctx.lineTo(cx + 6, cy + off + (up ? 3 : -3)); ctx.closePath(); ctx.fill();
+    }
+    // newest price
+    ctx.globalAlpha = 0.18; ctx.fillStyle = C.text; ctx.beginPath(); ctx.arc(end2.x, end2.y, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(end2.x, end2.y, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.font = `600 12px ${mono}`; ctx.textBaseline = "middle"; ctx.textAlign = "right";
+    ctx.fillText(fmtPrice(price), W - 2, Math.max(top + 8, Math.min(plotBottom - 8, end2.y)));
+    // the call strip: one tick per 2 minutes, coloured by side
+    const stripY = plotBottom + gapA;
+    ctx.textAlign = "left"; ctx.font = `10px ${mono}`; ctx.fillStyle = C.muted; ctx.textBaseline = "alphabetic";
+    ctx.fillText("T H E   C A L L", padL, stripY - 6);
+    const tickW = Math.max(1, Math.min(4, slot * 0.6));
+    for (let i = 0; i < bars.length; i++) {
+      ctx.globalAlpha = timeline.sides[i] ? 0.9 : 0.35; ctx.fillStyle = tone(timeline.sides[i]);
+      ctx.fillRect(Math.round(x(bars[i].ts) + (slot - tickW) / 2), stripY, tickW, stripH);
+    }
+    ctx.globalAlpha = 1;
+    // this session: 5min candles' moves as bars, the day's move from the open as the line
+    const five = a.series["5m"] ? a.series["5m"].candles : [];
+    const sessTop = stripY + stripH + gapB, mid = sessTop + sessH / 2;
+    if (five.length) {
+      const open = five[0].open;
+      let maxBar = 0, maxLine = 0;
+      for (const b of five) { maxBar = Math.max(maxBar, Math.abs(b.close - b.open)); maxLine = Math.max(maxLine, Math.abs(b.close - open)); }
+      const w5 = (300 / (end - start)) * plotW;
+      for (const b of five) {
+        const hgt = maxBar > 0 ? (Math.abs(b.close - b.open) / maxBar) * (sessH / 2 - 2) : 0, upBar = b.close >= b.open;
+        ctx.globalAlpha = 0.32; ctx.fillStyle = upBar ? C.up : C.down;
+        ctx.fillRect(x(b.ts) + 1, upBar ? mid - hgt : mid, Math.max(1, w5 - 2), hgt);
+      }
+      ctx.globalAlpha = 1;
+      const dayMove = five[five.length - 1].close - open, lineTone2 = dayMove >= 0 ? C.up : C.down;
+      const ly = (p) => mid - (maxLine > 0 ? ((p - open) / maxLine) * (sessH / 2 - 3) : 0);
+      ctx.strokeStyle = lineTone2; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x(five[0].ts), mid);
+      for (const b of five) ctx.lineTo(x(b.ts) + w5, ly(b.close));
+      ctx.stroke();
+      ctx.fillStyle = lineTone2; ctx.font = `600 11px ${mono}`; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+      ctx.fillText(fmtSigned(dayMove, 2), W - 2, ly(five[five.length - 1].close));
+    }
+    ctx.fillStyle = C.muted; ctx.font = `10px ${mono}`; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    ctx.fillText("T H I S   S E S S I O N", padL, sessTop + sessH - 2);
+    // hours
+    ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+    for (let ts = Math.ceil(start / 3600) * 3600; ts < end; ts += 3600) {
+      const hNow = Math.floor(getEtParts(ts).minOfDay / 60);
+      if (x(ts) - padL > 14) ctx.fillText(`${((hNow + 11) % 12) + 1}${hNow < 12 ? "A" : "P"}`, x(ts), H - 1);
+    }
+  }
+
   function buildPanel(sym) {
     const grid = document.getElementById("chartsGrid");
     const watchList = document.getElementById("watchList");
@@ -4534,6 +4920,7 @@
           </div>
           <div class="p-badges">
             <span class="break-pill" data-el="breakPill">No break yet</span>
+            <button type="button" class="zoom-btn card-light dash-btn" data-el="dashBtn" aria-label="Open ${sym} live dashboard" aria-pressed="false" title="Live dashboard: the call, today's line and drivers"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15.5a8.5 8.5 0 1 1 16 0" stroke-width="1.8"/><path d="M12 4.8v1.8M5.9 8.6l1.5.9M18.1 8.6l-1.5.9M3.9 13.6h1.7M20.1 13.6h-1.7" stroke-width="1.5"/><path class="needle" d="m12 14 3.6-5" stroke-width="2.2"/><circle class="hub" cx="12" cy="14" r="1.7"/><path d="M8.5 19h7" stroke-width="1.8"/></svg></button>
             <span class="live-pin" data-el="livePin" style="display:none">Real-time</span>
             <span class="session-badge" data-el="sessionBadge" style="display:none">Market closed</span>
           </div>
@@ -4617,6 +5004,7 @@
         ipadWatch: q("ipadWatch"),
         dBreak: q("dBreak"),
         breakPill: q("breakPill"),
+        dashBtn: q("dashBtn"),
         name: q("name"),
         dText: q("dText"),
         dStats: q("dStats"),
@@ -4635,6 +5023,8 @@
       tState.dom.t2Btn.hidden = !t2Allowed(settings.view);
       loadWatchLogo(sym, q("tickerLogo"));
       tState.dom.t2Btn.addEventListener("click", () => toggleT2(sym));
+      tState.dom.dashBtn.addEventListener("click", () => toggleDash(sym));
+      syncDashButtons();
       q("focusStar").addEventListener("click", () => {
         settings.watchlist = toggleFocusWatchlist(settings.watchlist, sym);
         if (!settings.watchlist.includes(settings.focus)) settings.focus = settings.watchlist[0] || "";
@@ -4842,6 +5232,7 @@
     const t = state.tickers[sym];
     if (!t || !t.dom) return;
     redrawT2(sym);
+    if (dash && dash.sym === sym) redrawDash();
     updateLevelLights(t.dom.panel, t.analysis);
     if (!t.analysis) {
       t.dom.empty.classList.remove("hidden");
@@ -5553,6 +5944,7 @@
     allShown = ALL_PAGE; allPageIdx = 0;
     layoutAll();
     syncT2();
+    syncDash();
     // An alert for a ticker outside the open tab does not stay on screen.
     const banner = document.getElementById("alertBanner");
     if (banner.dataset.ticker && !viewSymbols().includes(banner.dataset.ticker)) banner.classList.remove("visible", "flashing");

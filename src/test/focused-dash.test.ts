@@ -1,0 +1,70 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+// The dashboard is one standalone HTML file, so the rule is read straight out of it.
+const html = readFileSync(resolve(process.cwd(), "dashboard/team2trading-dashboard.html"), "utf8");
+const source = html.split("/*DASH_START*/")[1]?.split("/*DASH_END*/")[0] ?? "";
+type Life = { dir: "LONG" | "SHORT"; armedTs: number; disarmedTs: number | null };
+type Bar = { ts: number; open: number; high: number; low: number; close: number };
+type Call = { dir: string; ts: number; idx: number; from: number; best: number; endTs: number | null };
+type Timeline = { calls: Call[]; sides: (string | null)[] };
+const { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers } = new Function(
+  `${source}; return { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers };`,
+)() as {
+  dashCalls: (l: Life[], b: Bar[]) => Timeline;
+  dashRead: (t: Timeline, price: number, now: number) => { side: string | null; heldMin: number; from: number | null; move: number | null; count: number; best: number | null };
+  dashHeld: (m: number) => string;
+  dashPart: (m: number) => string;
+  dashBell: (toOpen: number, toClose: number) => string;
+  dashDrivers: (b: Bar[], vwap: number) => { key: string; value: number; pct?: boolean }[];
+};
+const bar = (i: number, open: number, close: number): Bar => ({ ts: i * 120, open, high: Math.max(open, close), low: Math.min(open, close), close });
+
+describe("Focused live dashboard", () => {
+  it("is aside until a 15min break holds, then calls that side from the next 2min candle", () => {
+    const bars = [bar(0, 100, 100), bar(1, 100, 99), bar(2, 99, 98), bar(3, 98, 97)];
+    const t = dashCalls([{ dir: "SHORT", armedTs: 240, disarmedTs: null }], bars);
+    expect(t.sides).toEqual([null, null, "SHORT", "SHORT"]);
+    expect(t.calls).toHaveLength(1);
+    expect(t.calls[0]).toMatchObject({ dir: "SHORT", from: 99, endTs: null });
+    expect(t.calls[0]!.best).toBeCloseTo(((99 - 97) / 99) * 100, 6);
+    const r = dashRead(t, 97, 480);
+    expect(r).toMatchObject({ side: "SHORT", heldMin: 4, from: 99, count: 1 });
+    expect(r.move).toBeCloseTo(-2, 6);
+  });
+  it("ends a call when its break fails and takes the newest held break when sides conflict", () => {
+    const bars = [bar(0, 100, 101), bar(1, 101, 102), bar(2, 102, 100), bar(3, 100, 99)];
+    const t = dashCalls([
+      { dir: "LONG", armedTs: 0, disarmedTs: 240 },
+      { dir: "SHORT", armedTs: 360, disarmedTs: null },
+    ], bars);
+    expect(t.sides).toEqual(["LONG", "LONG", null, "SHORT"]);
+    expect(t.calls.map((c) => [c.dir, c.endTs])).toEqual([["LONG", 240], ["SHORT", null]]);
+    expect(dashRead(t, 99, 480).count).toBe(2);
+    const both = dashCalls([{ dir: "LONG", armedTs: 0, disarmedTs: null }, { dir: "SHORT", armedTs: 120, disarmedTs: null }], bars);
+    expect(both.sides).toEqual(["LONG", "SHORT", "SHORT", "SHORT"]);
+  });
+  it("reads aside with no call", () => {
+    expect(dashRead(dashCalls([], [bar(0, 1, 1)]), 1, 0)).toMatchObject({ side: null, count: 0, best: null, move: null });
+  });
+  it("words the held time, the part of the day and the bell", () => {
+    expect(dashHeld(31)).toBe("31m");
+    expect(dashHeld(193)).toBe("3h 13m");
+    expect([dashPart(600), dashPart(690), dashPart(840)]).toEqual(["Morning", "Midday", "Afternoon"]);
+    expect(dashBell(-100, 142 * 60)).toBe("2h 22m to the bell");
+    expect(dashBell(-100, 14 * 60)).toBe("14m to the bell");
+    expect(dashBell(-100, 0)).toBe("After the bell");
+    expect(dashBell(60, 9000)).toBe("Before the bell");
+  });
+  it("scores drivers from price only, as a share of today's range", () => {
+    const bars = Array.from({ length: 20 }, (_, i) => bar(i, 100 - i, 99 - i));
+    const d = Object.fromEntries(dashDrivers(bars, 95).map((r) => [r.key, r.value]));
+    expect(d["SES"]).toBe(-100);
+    expect(d["30M"]).toBe(-75);
+    expect(d["10M"]).toBe(-25);
+    expect(d["VWAP"]).toBe(-100);
+    expect(d["STDY"]).toBe(100);
+    expect(dashDrivers([], NaN)).toEqual([]);
+  });
+});
