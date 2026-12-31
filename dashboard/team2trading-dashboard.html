@@ -853,6 +853,27 @@
     .topbar .topbar-tools { grid-row: 2; }
     .topbar .status { grid-row: 3; }
   }
+  @media (max-width: 599px) {
+    .topbar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; padding: 8px; }
+    .topbar .brand-mark { display: none; }
+    .topbar .brand .page-select-wrap { padding: 2px; }
+    .topbar .brand .page-select { width: 78px; padding: 8px 16px 8px 5px; font-size: 11px; }
+    .topbar .brand .page-select-wrap::after { right: 8px; width: 4px; height: 4px; }
+    .topbar .topbar-actions, .topbar.folded .topbar-actions { grid-column: 2; grid-row: 1; }
+    .topbar .seg-main { justify-content: space-around; gap: 0; }
+    .topbar .seg-main .seg-btn { padding: 8px 4px; font-size: 11px; white-space: nowrap; }
+    .topbar .topbar-btns { grid-column: 3; gap: 4px; }
+    .topbar .hb-slot-small { width: 20px; height: 20px; }
+    .topbar .menu-btn { width: 28px; height: 32px; padding: 4px; }
+    .topbar .topbar-tools { grid-row: 2; }
+    .topbar .status { grid-row: 3; }
+  }
+  @media (max-width: 359px) {
+    .topbar { gap: 3px; padding: 6px; }
+    .topbar .brand .page-select { width: 68px; font-size: 10px; }
+    .topbar .seg-main .seg-btn { padding: 8px 3px; font-size: 10px; }
+    .topbar .topbar-btns { gap: 2px; }
+  }
   @media (min-width: 700px) and (max-width: 1024px) {
     .topbar { grid-template-columns: auto minmax(0, 1fr) auto; }
     .topbar .topbar-actions, .topbar.folded .topbar-actions { display: flex; grid-column: 2; grid-row: 1; align-self: center; min-width: 0; padding-top: 0; border-top: 0; }
