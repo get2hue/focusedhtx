@@ -550,3 +550,7 @@
 ## Potter chart-first refinement
 - [x] Lead with one large selected chart and place compact setup rows below it; fold secondary filters and put the decision above the chart.
 - [x] Verify desktop, user width, phone, filtering and selection without changing trading rules; 89 Potter tests and build check passed.
+
+## Potter supplied reference
+- [x] Replace the rejected cream/rounded design with the supplied dark, thin-frame trading-screen direction.
+- [x] Verify real-data summary panels, large chart and compact setup log on desktop and phone; selection, filters and ETF access passed, 89 Potter tests passed, build OK; entry rules unchanged.
