@@ -1,8 +1,8 @@
-import { feedNotice, staleSymbols } from "@/lib/no-source";
+import { feedNotice, knownNoSource, reportableFailures, staleSymbols } from "@/lib/no-source";
 import { IconHint } from "@/components/trio/IconHint";
 import { createFileRoute } from "@tanstack/react-router";
 import { TickerIcon } from "@/components/TickerIcon";
-import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { dataDate, type DataDate } from "@/lib/data-date";
 import { computePriceTicks } from "@/lib/chart-math";
@@ -99,6 +99,7 @@ function PotterPage() {
   const [dark, toggleTheme] = usePageTheme();
   const [chartBg, setChartBg] = useState<ChartBgId>(DEFAULT_CHART_BG);
   const [cardLimit, setCardLimit] = useState(CARDS_STEP);
+  const [scanPick, setScanPick] = useState("");
   const [mapRows, setMapRows] = useState(ROWS_STEP);
   const [mapPick, setMapPick] = useState<MapGroup | null>(null);
   const [mapOpen, setMapOpen] = useState("");
@@ -113,6 +114,7 @@ function PotterPage() {
   const firedToday = useMemo(() => results.flatMap((r) => r.signals.filter((x) => TF_CHOICES.includes(x.tf)).flatMap((x): Observed[] => { const f = potterFired(x); return f ? [{ ...f, day: etDayOf(f.firedAt) }] : []; })), [results]);
   useSessionLog("potter", firedToday);
   const [failed, setFailed] = useState<string[]>(() => lastScan?.failed ?? []);
+  const visibleFailures = reportableFailures(failed);
   // Tickers whose newest price is from an earlier day than the rest; named in the top bar until a scan finds them current.
   const [stale, setStale] = useState<string[]>(() => lastScan?.stale ?? []);
   const [regime, setRegime] = useState<Regime | null>(() => lastScan?.regime ?? null);
@@ -181,7 +183,7 @@ function PotterPage() {
           const { hourly, fine, monthly } = await loadStockInputs(sym);
           found.push(scanTicker(sym, hourly, fine, now, reg, undefined, SCAN_TFS, monthly));
           stamps.push(hourly[hourly.length - 1]?.t ?? 0); newest.push([sym, hourly[hourly.length - 1]?.t ?? 0]);
-        } catch { bad.push(sym); }
+        } catch { if (!knownNoSource(sym)) bad.push(sym); }
         done += 1;
         if (id === runId.current) {
           setProgress({ done, total: list.length });
@@ -290,12 +292,12 @@ function PotterPage() {
   // Charts are drawn timeframe by timeframe, longest first, calls before puts, each best first.
   const ordered = TF_CHOICES.flatMap((t) => { const of = shownGroups.filter((g) => g.lead.tf === t); return [...of.filter((g) => g.lead.dir === "Long"), ...of.filter((g) => g.lead.dir === "Short")]; });
   const drawn = ordered.slice(0, cardLimit);
-  const tfSections = TF_CHOICES.map((t) => [t, drawn.filter((g) => g.lead.tf === t), shownGroups.filter((g) => g.lead.tf === t).length] as const).filter(([, list]) => list.length);
+  const scanSelected = shownGroups.find((g) => `${g.lead.ticker}|${g.lead.tf}` === scanPick) ?? shownGroups[0];
   const tfChip = (on: boolean) => `inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-bold transition-colors ${on ? "bg-brand text-on-brand" : "bg-card text-foreground hover:bg-muted"}`;
   // Live candles: only tickers whose chart is on screen are asked for their newest price.
-  const liveSyms = useMemo(() => etfOpen ? [...POTTER_ETFS] : [...new Set([...drawn.map((g) => g.lead.ticker), ...(mapOpen ? [mapOpen] : []), ...(swingOpen ? [swingOpen.split("|")[0]!] : [])])].slice(0, LIVE_MAX),
+  const liveSyms = useMemo(() => etfOpen ? [...POTTER_ETFS] : [...new Set([...drawn.map((g) => g.lead.ticker), ...(scanSelected ? [scanSelected.lead.ticker] : []), ...(mapOpen ? [mapOpen] : []), ...(swingOpen ? [swingOpen.split("|")[0]!] : [])])].slice(0, LIVE_MAX),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [etfOpen, groups, status, side, cardLimit, mapOpen, swingOpen]);
+    [etfOpen, groups, status, side, cardLimit, mapOpen, swingOpen, scanSelected]);
   const [ticks, setTicks] = useState(NO_TICKS);
   useLiveTicks(liveSyms, (got) => setTicks((prev) => new Map([...prev, ...got])));
   // Faster than the full scan: right after each 15-minute close, the few tickers that can enter next are downloaded and read again, so a confirming close shows within seconds.
@@ -460,17 +462,20 @@ function PotterPage() {
             </details>
           </div>
           <EtfSetups open={etfOpen} refreshed={`${scannedAt}|${hotAt}`} regime={regime ?? "Range"} dark={dark} bg={chartBg} onBg={changeChartBg} />
-          {/* Every setup as its own chart, grouped by timeframe, longest first; calls lead puts inside a timeframe. */}
-          {!etfOpen && tfSections.map(([t, list, total]) => (
-            <section key={t} aria-label={`${TF_NAME[t]} setups`} data-testid="tf-section" data-tf={TF_NAME[t]} className="grid min-w-0 gap-3">
-              <h3 className="flex items-center gap-2 text-base font-bold"><span aria-hidden className={`size-2.5 rounded-full ${TF_TONE[t] ?? "bg-foreground"}`} />{TF_NAME[t]}<span className="text-[13px] font-semibold text-muted-foreground">{list.length < total ? `${list.length} of ${total}` : total} {stateWord.toLowerCase()}</span></h3>
-              <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
-                {list.map((g) => <div key={`${g.lead.ticker}-${g.lead.tf}`} className="min-w-0"><MemoSignalCard s={g.lead} also={g.also} dark={dark} bg={chartBg} onBg={changeChartBg} colour /></div>)}
-              </div>
-            </section>
-          ))}
-          {!etfOpen && !shownGroups.length && <p className="rounded-2xl bg-card p-5 text-[15px] shadow-box">{progress ? "Scanning…" : "No setups match these filters."}</p>}
-          {!etfOpen && shownGroups.length > cardLimit && <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full bg-card px-5 py-2 text-[13px] font-semibold shadow-box">Show more charts ({shownGroups.length - cardLimit} left)</button>}
+          {!etfOpen && <div className="grid min-w-0 gap-4">
+            {scanSelected && <div data-testid="selected-scanner-plan"><SignalCard key={`${scanSelected.lead.ticker}|${scanSelected.lead.tf}`} s={scanSelected.lead} also={scanSelected.also} dark={dark} bg={chartBg} onBg={changeChartBg} focused /></div>}
+            <div className="min-w-0 rounded-2xl bg-card p-3 shadow-box sm:p-4">
+              <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-base font-bold">Choose a setup</h3><span className="text-[12px] text-muted-foreground">{shownGroups.length} {stateWord.toLowerCase()} · quality ranked</span></div>
+              <ul className="grid divide-y divide-divider">{shownGroups.slice(0, cardLimit).map((g) => {
+                const x = g.lead, key = `${x.ticker}|${x.tf}`;
+                return <li key={key} data-testid="scanner-row"><button type="button" aria-pressed={scanSelected === g} onClick={() => setScanPick(key)} className={`grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-2 py-3 text-left sm:grid-cols-[100px_80px_90px_minmax(0,1fr)_100px] ${scanSelected === g ? "bg-muted" : "hover:bg-muted/40"}`}>
+                  <strong className="flex items-center gap-2"><TickerIcon symbol={x.ticker} />{x.ticker}</strong><span className="text-xs text-muted-foreground">{TF_NAME[x.tf]}</span><span className={`text-xs font-semibold ${x.dir === "Long" ? "text-long" : "text-short"}`}>{x.dir === "Long" ? "▲ Calls" : "▼ Puts"}</span><span className="truncate text-xs text-muted-foreground">{x.setup} · {entryRead(x, x.live)?.word ?? STATUS_WORD[x.status]}</span><span className="text-right text-xs tabular-nums">Level {price(x.trigger)}</span>
+                </button></li>;
+              })}</ul>
+              {!shownGroups.length && <p className="py-4 text-sm text-muted-foreground">{progress ? "Scanning…" : "No setups match these filters."}</p>}
+              {shownGroups.length > cardLimit && <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="mt-3 w-full rounded-full bg-muted py-2 text-xs font-semibold">Show more setups ({shownGroups.length - cardLimit} left)</button>}
+            </div>
+          </div>}
         </section>}
 
 
@@ -478,6 +483,7 @@ function PotterPage() {
           // The first group with tickers leads until the user picks one.
           const on = mapPick ?? MAP_GROUPS.find(([g]) => map[g].length)?.[0] ?? "LINE";
           const rows = map[on];
+          const selectedMap = rows.find((r) => r.ticker === mapOpen);
           return (
             <section aria-label="Box map" data-testid="box-map-drawer" className="grid min-w-0 gap-4">
               <div>
@@ -506,18 +512,13 @@ function PotterPage() {
                   </div>
                 </div>
               </div>
-              <h3 className="text-base font-bold">{MAP_GROUPS.find(([g]) => g === on)?.[1]} <span className="text-[13px] font-semibold text-muted-foreground">· {MAP_GROUPS.find(([g]) => g === on)?.[2]}</span></h3>
-              {rows.length === 0
-                ? <p className="rounded-2xl bg-card p-5 text-[15px] shadow-box">{progress ? "Scanning…" : "No tickers here on this timeframe."}</p>
-                : <ul className="grid grid-flow-dense gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {rows.slice(0, mapRows).flatMap((r) => {
-                      const open = mapOpen === r.ticker;
-                      return [
-                        <MapTile key={r.ticker} r={r} open={open} onToggle={() => setMapOpen(open ? "" : r.ticker)} />,
-                        ...(open && r.signal ? [<li key={`${r.ticker}-chart`} data-testid="map-chart" className="col-span-full min-w-0"><SignalCard s={r.signal} dark={dark} bg={chartBg} onBg={changeChartBg} colour /></li>] : []),
-                      ];
-                    })}
-                  </ul>}
+              {selectedMap?.signal && <div data-testid="map-chart"><SignalCard key={`${selectedMap.ticker}|${tf}`} s={selectedMap.signal} dark={dark} bg={chartBg} onBg={changeChartBg} focused /></div>}
+              <div className="min-w-0 rounded-2xl bg-card p-3 shadow-box sm:p-4">
+                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-base font-bold">{MAP_GROUPS.find(([g]) => g === on)?.[1]}</h3><span className="text-[12px] text-muted-foreground">Floor → cost basis → top · tap a setup for its chart</span></div>
+                {rows.length === 0
+                  ? <p className="py-4 text-sm text-muted-foreground">{progress ? "Scanning…" : "No tickers here on this timeframe."}</p>
+                  : <ul className="grid divide-y divide-divider">{rows.slice(0, mapRows).map((r) => <MapRow key={r.ticker} r={r} open={mapOpen === r.ticker} onToggle={() => setMapOpen(mapOpen === r.ticker ? "" : r.ticker)} />)}</ul>}
+              </div>
               {rows.length > mapRows && (
                 <button type="button" onClick={() => setMapRows(mapRows + ROWS_STEP)} className="justify-self-center rounded-full bg-card px-5 py-2 text-[13px] font-semibold shadow-box">
                   Show more ({rows.length - mapRows} left)
@@ -532,23 +533,23 @@ function PotterPage() {
         </p>
       </main>
       </TickContext.Provider>
-      <BriefNotice text={note || (failed.length ? `No prices for ${failed.slice(0, 3).join(", ")}${failed.length > 3 ? ` +${failed.length - 3}` : ""} — skipped` : "")} />
+      <BriefNotice text={note || (visibleFailures.length ? `No prices for ${visibleFailures.slice(0, 3).join(", ")}${visibleFailures.length > 3 ? ` +${visibleFailures.length - 3}` : ""} — skipped` : "")} />
       <BackToTop />
     </div>
   );
 }
 
 /** One ticker on the box map: where price sits between floor, cost basis and top, and what the playbook waits for. */
-function MapTile({ r, open, onToggle }: { r: BoxRead; open: boolean; onToggle: () => void }) {
+function MapRow({ r, open, onToggle }: { r: BoxRead; open: boolean; onToggle: () => void }) {
   const up = r.cb != null && r.price >= r.cb;
   // The bar keeps a margin either side so a price outside the box still shows.
   const spot = (v: number) => `${10 + Math.min(1.1, Math.max(-0.1, v)) * 80}%`;
   const cbAt = r.top != null && r.floor != null && r.cb != null && r.top > r.floor ? (r.cb - r.floor) / (r.top - r.floor) : 0.5;
   return (
-    <li data-testid="map-tile" className={`min-w-0 overflow-hidden rounded-2xl bg-card shadow-box ${open ? "ring-2 ring-brand" : ""}`}>
+    <li data-testid="map-row" className={`min-w-0 rounded-lg ${open ? "bg-muted" : ""}`}>
       <button type="button" onClick={onToggle} aria-expanded={open} disabled={!r.signal} aria-label={`${r.ticker}${r.signal ? " — show its chart" : ""}`}
-        className="grid h-full w-full content-start gap-2.5 p-3 text-left enabled:hover:bg-muted/40 sm:p-4">
-        <span className="flex min-w-0 items-center justify-between gap-2">
+        className="grid w-full items-center gap-x-5 gap-y-2 rounded-lg p-3 text-left enabled:hover:bg-muted/40 sm:grid-cols-[150px_minmax(0,1fr)_minmax(0,1fr)]">
+        <span className="grid min-w-0 gap-1">
           <span className="flex min-w-0 items-center gap-2 text-[17px] font-bold"><TickerIcon symbol={r.ticker} /><span className="truncate">{r.ticker}</span></span>
           <span className="text-[15px] font-semibold tabular-nums">{Number.isFinite(r.price) ? price(r.price) : "—"}</span>
         </span>
@@ -662,7 +663,7 @@ function EtfSetups({ open, refreshed, regime, dark, bg, onBg }: { open: boolean;
       }));
       if (!active) return;
       setRows(next.filter((r): r is EtfResult => r !== null));
-      setFailed(POTTER_ETFS.filter((_, i) => !next[i]));
+      setFailed(reportableFailures(POTTER_ETFS.filter((_, i) => !next[i])));
       setBusy(false);
     };
     void run();
@@ -774,7 +775,6 @@ function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readine
   );
 }
 
-const MemoSignalCard = memo(SignalCard);
 
 /** The box, cost basis, trigger, stop and targets drawn over the candles. */
 function BoxChart({ s, dark, bg: pickedBg, onBg, footer }: { s: Signal; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void; footer?: ReactNode }) {

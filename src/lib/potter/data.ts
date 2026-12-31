@@ -59,11 +59,11 @@ export async function preload(symbols: readonly string[], ranges: readonly Range
 const isFresh = (key: string) => { const hit = cache.get(key); return Boolean(hit && Date.now() - hit.at < marketHistoryTtl()); };
 
 async function load(symbol: string, range: "potter-h" | "potter-30" | "potter-m" | "potter-mo"): Promise<Bar[]> {
+  // Confirmed missing recent candles also override an older cached chart.
+  guardNoSource(symbol);
   const key = `${symbol}:${range}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < marketHistoryTtl()) return hit.bars;
-  // A ticker the source no longer trades is not asked for again on every scan.
-  guardNoSource(symbol);
   let json = takePreloaded(symbol, range);
   if (json === undefined) {
     const resp = await fetch(`/api/public/yahoo?symbol=${encodeURIComponent(symbol)}&range=${range}&custom=1`, { signal: AbortSignal.timeout(TIMEOUT_MS) });

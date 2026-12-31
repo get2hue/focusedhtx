@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { feedNotice, guardNoSource, knownNoSource, markNoSource, NoSourceError, readNoSource, staleSymbols } from "@/lib/no-source";
+import { describe, expect, it, vi } from "vitest";
+import { feedNotice, guardNoSource, knownNoSource, markNoSource, NoSourceError, readNoSource, reportableFailures, staleSymbols } from "@/lib/no-source";
 import { auditYahooCandles, dropSnapshotRow } from "@/lib/market-data-check";
 
 const at = (d: string) => Date.parse(d) / 1000;
@@ -16,9 +16,33 @@ describe("tickers without a price source", () => {
     markNoSource("GONE2", null, 0);
     expect(knownNoSource("GONE2", 7 * 3600 * 1000)).toBeNull();
   });
-  it("names what is gone, what failed just now and what is older, in one line", () => {
+  it("does not pull a chart or batch again after confirmed missing recent candles", async () => {
+    const { loadHourly, preloadStockInputs } = await import("@/lib/potter/data");
+    const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ noSource: true, lastTrade: at("2026-11-06T21:00:00Z") }), { status: 404 }));
+    try {
+      await expect(loadHourly("QUIET1")).rejects.toBeInstanceOf(NoSourceError);
+      await expect(loadHourly("QUIET1")).rejects.toBeInstanceOf(NoSourceError);
+      await preloadStockInputs(["QUIET1"]);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(reportableFailures(["QUIET1"])).toEqual([]);
+    } finally { fetcher.mockRestore(); }
+  });
+  it("does not reuse a cached chart once its source is known to lack recent candles", async () => {
+    const { loadMonthly } = await import("@/lib/potter/data");
+    const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ chart: { result: [{ timestamp: [at("2026-12-01T05:00:00Z")], indicators: { quote: [{ open: [100], high: [102], low: [99], close: [101] }] } }] } }));
+    try {
+      await expect(loadMonthly("QUIET_CACHE")).resolves.toHaveLength(1);
+      markNoSource("QUIET_CACHE", at("2026-11-06T21:00:00Z"));
+      await expect(loadMonthly("QUIET_CACHE")).rejects.toBeInstanceOf(NoSourceError);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    } finally { fetcher.mockRestore(); }
+  });
+  it("skips confirmed missing candles quietly while retaining temporary failures", () => {
     markNoSource("ROKU", at("2026-11-06T21:00:00Z"));
-    expect(feedNotice(["ROKU", "AI"], ["XYZ (Dec 24)"])).toBe("No recent Yahoo candles: ROKU (source price Nov 6) · Prices unavailable right now: AI · Older prices: XYZ (Dec 24)");
+    expect(reportableFailures(["ROKU", "AI"])).toEqual(["AI"]);
+    expect(reportableFailures(["ROKU"])).toEqual([]);
+    expect(feedNotice(["ROKU"], [])).toBe("");
+    expect(feedNotice(["ROKU", "AI"], ["XYZ (Dec 24)"])).toBe("Prices unavailable right now: AI · Older prices: XYZ (Dec 24)");
     expect(feedNotice([], [])).toBe("");
   });
   it("lists tickers whose newest price is from an earlier day than the rest", () => {

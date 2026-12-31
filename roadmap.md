@@ -581,4 +581,6 @@
 
 ## Current Potter requests
 - [x] Verified both Yahoo replies: ROKU/WBD/PSKY have empty recent candles and old source prices; restored status, corrected wording, made transient empty/old history retryable; browser and 128 tests passed.
-- [ ] Restore previous All setups and Box map designs — waiting for the user to choose chart wall/tiles, selected chart/rows, or original layouts.
+- [x] Restore All setups and Box map to selected chart and quick rows; current colours, chart frame and trading rules preserved; desktop/phone, filters and themes verified.
+
+- [x] Potter: confirmed missing-candle charts skip quietly; no repeated scan pulls, valid charts and price status preserved; browser and regression tests passed.
