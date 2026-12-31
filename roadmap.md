@@ -624,3 +624,9 @@
 ## Dashboard follow-ups (annotation 294/295)
 - [x] Revealed curve lines up with the price line; each call states its reason live.
 - [x] Trades row (stock moves, no option prices) and a new round dashboard icon.
+
+## Privacy and extended chart
+- [x] Block search indexing site-wide and verify signed-out / waiting / approved access.
+- [x] Include today’s premarket in the extended chart, preserving regular-session calls, drivers, trades and slider.
+
+- [x] Keep Focus / 3 / Mag 7 / All / ETFs visible in the collapsed phone header, using available room without clipping.

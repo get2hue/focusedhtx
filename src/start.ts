@@ -2,6 +2,12 @@ import { createStart, createCsrfMiddleware, createMiddleware } from "@tanstack/r
 
 import { renderErrorPage } from "./lib/error-page";
 import { attachSupabaseAuth } from "@/integrations/supabase/auth-attacher";
+import { setResponseHeader } from "@tanstack/react-start/server";
+
+const noIndexMiddleware = createMiddleware().server(async ({ next }) => {
+  setResponseHeader("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet, noimageindex");
+  return next();
+});
 
 const errorMiddleware = createMiddleware().server(async ({ next }) => {
   try {
@@ -33,5 +39,5 @@ const csrfMiddleware = createCsrfMiddleware({
 // project did not intentionally replace it.
 export const startInstance = createStart(() => ({
   functionMiddleware: [attachSupabaseAuth],
-  requestMiddleware: [errorMiddleware, csrfMiddleware],
+  requestMiddleware: [errorMiddleware, csrfMiddleware, noIndexMiddleware],
 }));

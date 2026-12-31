@@ -68,3 +68,5 @@ use the editor.
 - Potter's playbook filters (`matchesBoard`, `insideConfig`, `insideOnly` in `board.ts`): inside-box setups are read by a second pass only while their filter is picked and never join the normal list. Why: the user wants every setup filterable while the list stays wall breaks only.
 
 - Whole Potter consolidations supersede nested boxes only through `canReplaceNested` when they meet the existing box and untouched-space gates. Why: developing ranges erased valid Weekly/24H candidates.
+
+- Site-wide search exclusion is layered: root and dashboard robots meta, request middleware X-Robots-Tag, and public/robots.txt disallow. Preserve Google account approval independently; indexing directives are not authorization. Why: this is a private-use website.

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex" />
 <title>Focused Live Dashboard — SPY · QQQ · IWM</title>
 <style>
   :root {
@@ -839,6 +840,19 @@
     .topbar .status-line { min-height: 0; }
   }
   /* Tablet widths: the group tabs sit on the first line, between the page picker and the buttons, menu open or not. */
+  @media (max-width: 699px) {
+    .topbar .topbar-actions, .topbar.folded .topbar-actions { display: flex; min-width: 0; padding-top: 0; border-top: 0; }
+    .topbar .seg-main { width: 100%; justify-content: space-between; gap: 2px; }
+    .topbar .seg-main .seg-btn { padding: 8px 12px; min-height: 36px; font-size: 12px; }
+  }
+  @media (min-width: 600px) and (max-width: 699px) {
+    .topbar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
+    .topbar .topbar-actions { grid-column: 2; grid-row: 1; }
+    .topbar .topbar-btns { grid-column: 3; }
+    .topbar .seg-main .seg-btn { padding: 8px 6px; }
+    .topbar .topbar-tools { grid-row: 2; }
+    .topbar .status { grid-row: 3; }
+  }
   @media (min-width: 700px) and (max-width: 1024px) {
     .topbar { grid-template-columns: auto minmax(0, 1fr) auto; }
     .topbar .topbar-actions, .topbar.folded .topbar-actions { display: flex; grid-column: 2; grid-row: 1; align-self: center; min-width: 0; padding-top: 0; border-top: 0; }
@@ -4314,6 +4328,9 @@
   }
 
   /*DASH_START*/
+  function dashHistory(series) {
+    return { display: (series?.["2m+pm"] || series?.["2m"])?.candles || [], regular: series?.["2m"]?.candles || [] };
+  }
   // Live dashboard, display only. "The call" is the engine's held 15min break: the newest break still
   // holding at a moment gives the side, none holding is aside. It reads `lifecycles` and candles and decides nothing.
   function dashSideAt(lifecycles, ts) {
@@ -4811,7 +4828,7 @@
       </div>
       <div class="dash-info" data-el="info" hidden>
         <h3>What it watches</h3>
-        <p>${sym}'s price for today's session, one point every 2 minutes. Each mark is where a 15min candle closed beyond a level and the side changed; the shaded stretch is how long that break has held. The strip underneath shows the side every 2 minutes, and the bars show each 5 minutes with the day's move from the open.</p>
+        <p>${sym}'s price today including premarket, one point every 2 minutes. The 9:30 boundary separates premarket context from regular trading. Each mark is where a regular-session 15min candle closed beyond a level and the side changed; the shaded stretch is how long that break has held. The strip underneath shows the side every 2 minutes, and the bars show each regular-session 5 minutes with the day's move from the open.</p>
         <h3>How LONG / SHORT is chosen</h3>
         <p>LONG: a finished regular-session 15min candle closes above PDH or PMH. SHORT: it closes below PDL or PML. The newest confirmed break still holding chooses the side. It ends on a 15min close back through its level; if no break holds, the read is ASIDE. Wicks, premarket moves and drivers never create a call.</p>
         <h3>Why each call was made</h3>
@@ -4908,8 +4925,8 @@
   function redrawDash() {
     if (!dash) return;
     const d = dash.dom, sym = dash.sym, t = state.tickers[sym], a = t && t.analysis;
-    const allBars = a && a.series && a.series["2m"] ? a.series["2m"].candles : [];
-    const bars = allBars;
+    const history = dashHistory(a && a.series);
+    const allBars = history.display, bars = history.regular;
     const firstTs = allBars.length ? allBars[0].ts : 0, lastTs = allBars.length ? allBars[allBars.length - 1].ts + 120 : 0;
     const reveal = dash.reveal === null || !allBars.length ? null : Math.max(firstTs, Math.min(lastTs, dash.reveal));
     const revealing = reveal !== null && reveal > firstTs;
@@ -4917,14 +4934,14 @@
     d.scrub.max = String(lastTs);
     if (!revealing || Math.abs(Number(d.scrub.value) - reveal) > 30) d.scrub.value = String(revealing ? reveal : firstTs);
     d.scrub.style.setProperty("--fill", `${revealing && lastTs > firstTs ? ((reveal - firstTs) / (lastTs - firstTs)) * 100 : 0}%`);
-    d.empty.hidden = bars.length > 0;
-    if (!bars.length) { d.empty.textContent = a ? `No regular-session prices for ${sym} yet.` : `Loading ${sym}…`; d.canvas.style.visibility = "hidden"; return; }
+    d.empty.hidden = allBars.length > 0;
+    if (!allBars.length) { d.empty.textContent = a ? `No prices for ${sym} yet today.` : `Loading ${sym}…`; d.canvas.style.visibility = "hidden"; return; }
     d.canvas.style.visibility = "";
-    const lastBar = bars[bars.length - 1], price = lastBar.close;
+    const lastBar = bars[bars.length - 1] || allBars[allBars.length - 1], price = lastBar.close;
     const readTs = a.lastTs || lastBar.endTs;
     const timeline = dashCalls(a.lifecycles, bars, readTs);
     const read = dashRead(timeline, price, readTs);
-    const fullTimeline = timeline;
+    const fullTimeline = { ...timeline, sides: allBars.map(b => dashSideAt(a.lifecycles, b.ts)) };
     // Net volume from the open; a ticker without volume falls back to its move from the open.
     const flowRaw = dashFlow(allBars), hasVolume = flowRaw.some(n => n !== 0);
     const flow = hasVolume ? flowRaw : allBars.map(b => b.close - allBars[0].open);
@@ -4941,13 +4958,14 @@
     // Session clock: the exchange's own hours for today, else the usual 6.5 hours from the first candle.
     const meta = t.slim && t.slim.chart && t.slim.chart.result && t.slim.chart.result[0] && t.slim.chart.result[0].meta;
     const period = regularPeriodsOf(meta).find((p) => getEtParts(p.start).dateKey === a.todayDate);
-    const start = period ? period.start : bars[0].ts, end = period ? period.end : bars[0].ts + 390 * 60;
+    const regularStart = period ? period.start : (bars[0]?.ts || firstTs + (570 - allBars[0].minOfDay) * 60);
+    const start = Math.min(firstTs, regularStart), end = period ? period.end : regularStart + 390 * 60;
     const nowSec = Date.now() / 1000;
-    d.bell.textContent = dashBell(start - nowSec, end - nowSec).toUpperCase();
+    d.bell.textContent = dashBell(regularStart - nowSec, end - nowSec).toUpperCase();
     const fmtSigned = (v, digits) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(digits)}`;
     const timeOf = (ts) => { const p = getEtParts(ts), h = Math.floor(p.minOfDay / 60), m = p.minOfDay % 60; return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")}${h < 12 ? "am" : "pm"}`; };
     const flowName = hasVolume ? "net volume" : "move from the open";
-    d.review.textContent = revealing ? `${timeOf(reveal)} · ${flowName} ${flowText(flowAt(reveal))} · let go to return` : `Live · 2min price · 5min session bars · drag the handle for ${flowName}`;
+    d.review.textContent = revealing ? `${timeOf(reveal)} · ${flowName} ${flowText(flowAt(reveal))} · let go to return` : `Live · 2min price + premarket · 5min session bars · drag the handle for ${flowName}`;
     d.scrub.setAttribute("aria-valuetext", revealing ? `${timeOf(reveal)}, ${flowName} ${flowText(flowAt(reveal))}` : "Price line");
     d.call.dataset.side = read.side || "ASIDE";
     d.part.textContent = a.sessionClosed ? "Close" : dashPart(lastBar.minOfDay);
@@ -5003,6 +5021,9 @@
     dash.plot = { start, end, width: W - padL - padR, bars: allBars };
     const plotW = W - padL - padR, plotBottom = H - axisH - sessH - gapB - stripH - gapA;
     const x = (ts) => padL + ((ts - start) / (end - start)) * plotW;
+    d.canvas.dataset.historyStart = String(firstTs);
+    d.canvas.dataset.regularStart = String(regularStart);
+    d.canvas.dataset.regularPoints = String(bars.length);
     const slot = (120 / (end - start)) * plotW;
     let hi = -Infinity, lo = Infinity;
     for (const b of allBars) { if (b.close > hi) hi = b.close; if (b.close < lo) lo = b.close; }
@@ -5011,6 +5032,14 @@
     const y = (p) => top + ((hi - p) / (hi - lo)) * (plotBottom - top);
     const tone = (dir) => (dir === "LONG" ? C.up : dir === "SHORT" ? C.down : C.muted);
     const lastX = x(allBars[allBars.length - 1].ts) + slot;
+    if (firstTs < regularStart) {
+      const boundary = x(regularStart);
+      ctx.globalAlpha = 0.04; ctx.fillStyle = C.muted; ctx.fillRect(padL, top, boundary - padL, plotBottom - top);
+      ctx.globalAlpha = 0.6; ctx.strokeStyle = C.muted; ctx.setLineDash([3, 5]);
+      ctx.beginPath(); ctx.moveTo(boundary, top); ctx.lineTo(boundary, H - axisH); ctx.stroke(); ctx.setLineDash([]);
+      ctx.globalAlpha = 1; ctx.fillStyle = C.muted; ctx.font = `10px ${mono}`; ctx.textAlign = "left";
+      ctx.fillText("PREMARKET", padL + 3, top + 10); ctx.fillText("9:30", boundary + 4, top + 10);
+    }
     const rail = d.scrub.parentElement;
     rail.style.left = `${x(firstTs) - 6}px`;
     rail.style.right = "auto";
@@ -5033,9 +5062,10 @@
     }
     // the open, as a dotted rule
     ctx.strokeStyle = C.rule; ctx.lineWidth = 1; ctx.setLineDash([2, 5]);
-    ctx.beginPath(); ctx.moveTo(padL, Math.round(y(bars[0].open)) + 0.5); ctx.lineTo(padL + plotW, Math.round(y(bars[0].open)) + 0.5); ctx.stroke(); ctx.setLineDash([]);
+    const sessionOpen = bars[0]?.open ?? allBars[0].open;
+    ctx.beginPath(); ctx.moveTo(padL, Math.round(y(sessionOpen)) + 0.5); ctx.lineTo(padL + plotW, Math.round(y(sessionOpen)) + 0.5); ctx.stroke(); ctx.setLineDash([]);
     // the 2min line, smoothed through the midpoints
-    const pts = [{ x: x(bars[0].ts), y: y(bars[0].open) }, ...allBars.map((b) => ({ x: x(b.ts) + slot, y: y(b.close) }))];
+    const pts = [{ x: x(allBars[0].ts), y: y(allBars[0].open) }, ...allBars.map((b) => ({ x: x(b.ts) + slot, y: y(b.close) }))];
     ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.strokeStyle = C.text; ctx.lineWidth = 2;
     ctx.shadowColor = C.text; ctx.shadowBlur = 5;
     ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);

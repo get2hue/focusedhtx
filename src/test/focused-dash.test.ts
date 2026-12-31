@@ -30,6 +30,19 @@ const { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers, dashRevi
 const bar = (i: number, open: number, close: number): Bar => ({ ts: i * 120, open, high: Math.max(open, close), low: Math.min(open, close), close });
 
 describe("Focused live dashboard", () => {
+  it("adds premarket only to display history, leaving regular-session calls unchanged", () => {
+    const dashHistory = new Function(`${source}; return dashHistory;`)() as (series: object) => { display: Bar[]; regular: Bar[] };
+    const regular = [bar(10, 100, 100), bar(11, 100, 99), bar(12, 99, 98)];
+    const premarket = [bar(0, 500, 600), bar(1, 600, 1)];
+    const life: Life[] = [{ dir: "SHORT", armedTs: 1320, armedPrice: 100, disarmedTs: null }];
+    const history = dashHistory({ "2m": { candles: regular }, "2m+pm": { candles: [...premarket, ...regular] } });
+    expect(history.display).toEqual([...premarket, ...regular]);
+    expect(history.regular).toEqual(regular);
+    expect(dashCalls(life, history.regular, 1560)).toEqual(dashCalls(life, regular, 1560));
+    expect(dashRead(dashCalls(life, history.regular, 1560), 98, 1560)).toMatchObject({ side: "SHORT", count: 1, from: 100 });
+    expect(dashHistory({ "2m+pm": { candles: premarket } }).regular).toEqual([]);
+    expect(dashCalls(life, [], 120)).toEqual({ calls: [], sides: [] });
+  });
   it("changes at the actual 15min confirmation, even inside a two-minute candle", () => {
     const bars = [bar(0, 100, 100), bar(1, 100, 101)];
     const life: Life[] = [{ dir: "LONG", armedTs: 180, armedPrice: 100.5, disarmedTs: 210 }];
