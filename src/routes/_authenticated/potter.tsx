@@ -780,9 +780,9 @@ function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readine
         </div>
         {focused && <div className="shrink-0 text-right"><p className="text-[12px] text-muted-foreground">Price</p><p className="text-2xl font-semibold tabular-nums sm:text-3xl">{price(now)}</p></div>}
       </div>
-      <dl aria-label="Entry and exit prices" className="grid grid-cols-4 gap-x-3">
+      <dl aria-label="Entry and exit prices" className="grid grid-cols-4 gap-x-3 gap-y-1">
         {stats.map(([label, value], i) => (
-          <div key={label} className="min-w-0">
+          <div key={label} className="grid min-w-0 gap-0.5">
             <dt className="text-[11.5px] text-muted-foreground">{label}</dt>
             <dd className={`font-bold tabular-nums ${focused ? "text-lg sm:text-xl" : "text-[15px] sm:text-[16px]"} ${i === 1 ? "text-short" : i > 1 ? "text-long" : "text-foreground"}`}>{value}</dd>
           </div>
@@ -837,7 +837,7 @@ function BoxChart({ s, dark, bg: pickedBg, onBg, footer }: { s: Signal; dark: bo
   const priceTicks = computePriceTicks({ min: lo, max: hi, span: hi - lo }, Math.floor((H - 2 * padY) / 32))
     .filter((v) => y(v) > 8 && y(v) < H - 6 && Math.abs(y(v) - tagY) > 16 && labels.every((l) => Math.abs(y(v) - l.at) > 14));
   return (
-    <div className="grid min-w-0 gap-1.5">
+    <div className="grid min-w-0 gap-2">
     <div ref={holder} className="min-w-0">
       <svg data-live-close={bars.at(-1)?.c} data-inverted={invert || undefined} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface, ...(invert ? INVERT_LINES : null) }} className={`block rounded-xl bg-chart-surface ${toneCls}`} role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with ${s.topTouches} bounces on the top and ${s.floorTouches} on the floor, cost basis, trigger, stop and targets${s.spaceEnd != null ? `; untouched empty space ${s.spaceSide} the box to ${price(s.spaceEnd)}` : ""}`}>
       {/* The untouched empty space beyond the wall: the destination, shaded from the wall to where the move began. */}
@@ -882,7 +882,7 @@ function BoxChart({ s, dark, bg: pickedBg, onBg, footer }: { s: Signal; dark: bo
       <rect data-frame x={0.5} y={0.5} width={W - 1} height={H - 1} rx={11.5} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />
     </svg>
     </div>
-    <div className="flex min-w-0 items-center justify-between gap-3"><div className="min-w-0">{footer}</div><div className="flex shrink-0 items-center gap-1"><ChartBackgroundPicker value={bg} onChange={onBg} /><ChartInvertButton on={invert} onToggle={flipInvert} /></div></div>
+    <div className="flex min-w-0 items-start justify-between gap-3 pt-1"><div className="min-w-0">{footer}</div><div className="flex shrink-0 items-center gap-1"><ChartBackgroundPicker value={bg} onChange={onBg} /><ChartInvertButton on={invert} onToggle={flipInvert} /></div></div>
     </div>
   );
 }

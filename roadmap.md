@@ -592,3 +592,7 @@
 - [x] Potter: loading bar ends at the percent sign (as wide as the scanning text).
 
 - [x] Potter: align every paired setup card, decisions, prices, charts and bottom edges across all views (annotation 284); desktop, phone, dark and representative ETF cards checked.
+
+- [x] Potter: polish card spacing and consistency without changing layout; both themes, desktop and phone alignment checks passed.
+- [x] Verify website approval gating: all nine published and preview pages block signed-out visitors, simulated waiting account blocked, approved dashboard and sign-out pass; reviewed server authorization and live policies. Direct-call server testing not completed.
+- [ ] Security review follow-up outside this request: public Yahoo lookup usage; Sketch scores/totals and parent-scan integrity; role lookup information. Requires a separate hardening decision; no permissions or records changed.
