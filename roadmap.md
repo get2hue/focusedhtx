@@ -584,3 +584,8 @@
 - [x] Restore All setups and Box map to selected chart and quick rows; current colours, chart frame and trading rules preserved; desktop/phone, filters and themes verified.
 
 - [x] Potter: confirmed missing-candle charts skip quietly; no repeated scan pulls, valid charts and price status preserved; browser and regression tests passed.
+- [x] Potter: 1px line around the outer setup card the user marked (annotation 280)
+- [x] Potter rebuild: All setups lists every chart by timeframe (Weekly and 24H first), Box map opens charts in place; verified desktop, 1044px, phone and dark.
+- [x] Potter: light 1px outer line on every card.
+- [x] Potter: loading bar under the Scanning text, matching the percentage loaded (annotation 281)
+- [x] Potter: All setups filters redesigned into one aligned bar (annotation 282)
