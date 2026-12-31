@@ -31,12 +31,14 @@ const bar = (i: number, open: number, close: number): Bar => ({ ts: i * 120, ope
 
 describe("Focused live dashboard", () => {
   it("adds premarket only to display history, leaving regular-session calls unchanged", () => {
-    const dashHistory = new Function(`${source}; return dashHistory;`)() as (series: object) => { display: Bar[]; regular: Bar[] };
+    const dashHistory = new Function(`${source}; return dashHistory;`)() as (series: object, premarket?: boolean) => { display: Bar[]; regular: Bar[] };
     const regular = [bar(10, 100, 100), bar(11, 100, 99), bar(12, 99, 98)];
     const premarket = [bar(0, 500, 600), bar(1, 600, 1)];
     const life: Life[] = [{ dir: "SHORT", armedTs: 1320, armedPrice: 100, disarmedTs: null }];
-    const history = dashHistory({ "2m": { candles: regular }, "2m+pm": { candles: [...premarket, ...regular] } });
+    const history = dashHistory({ "2m": { candles: regular }, "2m+pm": { candles: [...premarket, ...regular] } }, true);
     expect(history.display).toEqual([...premarket, ...regular]);
+    // Premarket is off until the PM button is pressed.
+    expect(dashHistory({ "2m": { candles: regular }, "2m+pm": { candles: [...premarket, ...regular] } }).display).toEqual(regular);
     expect(history.regular).toEqual(regular);
     expect(dashCalls(life, history.regular, 1560)).toEqual(dashCalls(life, regular, 1560));
     expect(dashRead(dashCalls(life, history.regular, 1560), 98, 1560)).toMatchObject({ side: "SHORT", count: 1, from: 100 });
@@ -134,10 +136,44 @@ describe("Focused live dashboard", () => {
   it("reads aside with no call", () => {
     expect(dashRead(dashCalls([], [bar(0, 1, 1)]), 1, 0)).toMatchObject({ side: null, count: 0, best: null, move: null });
   });
+  // A day that falls for an hour, bases, then climbs back through its average price.
+  const turnDay = (): Bar[] => {
+    const px = [...Array.from({ length: 30 }, (_, i) => 100 - i * 0.1), ...Array.from({ length: 30 }, () => 97), ...Array.from({ length: 30 }, (_, i) => 97.1 + i * 0.1)];
+    return px.map((c, i) => ({ ...bar(i, i ? px[i - 1]! : 100, c), minOfDay: 570 + i * 2 }));
+  };
+  it("flips the call live when momentum turns against the held break, and says why", () => {
+    const bars = turnDay(), life: Life[] = [{ dir: "SHORT", armedTs: 15 * 120, armedPrice: 98.6, disarmedTs: null }];
+    const t = dashCalls(life, bars) as unknown as { calls: (Call & { kind: string; endBy: string | null; score?: number })[]; sides: (string | null)[] };
+    expect(t.calls.map((c) => [c.dir, c.kind])).toEqual([["SHORT", "break"], ["LONG", "turn"]]);
+    const [brk, turn] = [t.calls[0]!, t.calls[1]!];
+    expect(brk.endTs).toBe(turn.ts);
+    expect(dashEnded(brk)).toBe("ended: momentum turned up");
+    expect(turn.from).toBe(bars[turn.idx - 1]!.close);
+    expect(turn.score).toBeGreaterThanOrEqual(12);
+    expect(dashWhy(turn)).toContain("momentum turned up for two 2min closes");
+    expect(dashRead(t, 100, 90 * 120)).toMatchObject({ side: "LONG", count: 2 });
+    // Nothing before the turn's own candle knows about it: the same day cut short still reads SHORT.
+    const cut = bars.slice(0, turn.idx - 1);
+    expect(dashRead(dashCalls(life, cut), 97, cut.length * 120).side).toBe("SHORT");
+    // The candle still forming never flips the call.
+    expect(dashRead(dashCalls(life, bars.slice(0, turn.idx), turn.ts - 60), 97, turn.ts - 60).side).toBe("SHORT");
+  });
+  it("hands the call back to the held break when the turn fades, and stays aside without one", () => {
+    const up = turnDay(), n = up.length;
+    const fade = Array.from({ length: 25 }, (_, i) => ({ ...bar(n + i, 100 - i * 0.12, 100 - (i + 1) * 0.12), minOfDay: 570 + (n + i) * 2 }));
+    const bars = [...up, ...fade], life: Life[] = [{ dir: "SHORT", armedTs: 15 * 120, armedPrice: 98.6, disarmedTs: null }];
+    const held = dashCalls(life, bars) as unknown as { calls: (Call & { kind: string; resumed?: boolean })[] };
+    expect(held.calls.map((c) => [c.dir, c.kind])).toEqual([["SHORT", "break"], ["LONG", "turn"], ["SHORT", "break"]]);
+    expect(dashEnded(held.calls[1]!)).toBe("ended: momentum faded, back to the SHORT break");
+    expect(dashWhy({ ...held.calls[2]!, level: "PDL", levelPrice: 99.5 })).toBe("momentum faded and the 15min break below PDL 99.50 still holds");
+    const alone = dashCalls([], bars) as unknown as { calls: (Call & { kind: string })[] };
+    expect(alone.calls.every((c) => c.kind === "turn")).toBe(true);
+    expect(dashEnded(alone.calls.find((c) => c.dir === "LONG")!)).toMatch(/^ended: momentum (faded|turned down)$/);
+  });
   it("words the held time, the part of the day and the bell", () => {
     expect(dashHeld(31)).toBe("31m");
     expect(dashHeld(193)).toBe("3h 13m");
-    expect([dashPart(600), dashPart(690), dashPart(840)]).toEqual(["Morning", "Midday", "Afternoon"]);
+    expect([dashPart(600), dashPart(690), dashPart(840), dashPart(899), dashPart(900)]).toEqual(["Morning", "Midday", "Afternoon", "Afternoon", "Power"]);
     expect(dashBell(-100, 142 * 60)).toBe("2h 22m to the bell");
     expect(dashBell(-100, 14 * 60)).toBe("14m to the bell");
     expect(dashBell(-100, 0)).toBe("After the bell");

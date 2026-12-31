@@ -634,3 +634,8 @@
 ## EllyD live chart and iPad lanes
 - [x] EllyD chart: tickers no longer freeze on a self-contradicting forming daily row; full pulls don't step the forming candle back.
 - [x] iPad width: Enter now, Get ready and Trend starting sit in one row.
+
+## Dashboard live flip and premarket button
+- [x] Call flips live when momentum turns against the held break; session label says Power from 3pm.
+- [x] Button in the dashboard's top circles to show / hide premarket on the chart, off by default.
+- [x] Align the marked controls (annotation 303) and give the icon the same size as its neighbours.
