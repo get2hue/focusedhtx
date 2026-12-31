@@ -659,3 +659,6 @@
 ## Live line timeframe
 - [x] Fix the extended line and slider to real five-minute prices, retaining call rules.
 - [x] Add 5, 10, 15 and 30-minute dropdown beside PM; verified all four sizes on desktop/tablet/phone, slider and unchanged calls.
+
+## Entry-point reference comparison
+- [ ] Compare image 98 with Focused call times or marker placement; awaiting clarification of which mismatch the image targets. Do not invent PRZM private triggers.
