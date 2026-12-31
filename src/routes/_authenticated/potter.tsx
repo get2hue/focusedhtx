@@ -370,13 +370,13 @@ function PotterPage() {
             <h1 className="text-2xl font-bold tracking-tight">Potter</h1>
             <p className="text-[13px] text-muted-foreground">Big move → box → untouched space → confirming close</p>
           </div>
-          <nav aria-label="Potter workspace" className="flex min-w-0 max-w-full items-center gap-0.5 rounded-full bg-card p-1 shadow-box">
+          <nav aria-label="Potter workspace" className="flex min-w-0 max-w-full items-center gap-0.5 rounded-full border border-foreground/30 bg-card p-1 shadow-box">
             {([["swing", "Weekly & 24H", ladder.length], ["scanner", "All setups", groupsAll], ["map", "Box map", null]] as const).map(([key, label, n]) => <button key={key} type="button" aria-pressed={workspace === key} onClick={() => { setWorkspace(key); setEtfOpen(false); }} className={`whitespace-nowrap rounded-full px-3 py-2 text-[13px] font-bold transition-colors sm:px-4 sm:text-[14px] ${workspace === key ? "bg-brand text-on-brand" : "text-muted-foreground hover:text-foreground"}`}>{label}{n ? <span className="ml-1.5 tabular-nums opacity-70">{n}</span> : null}</button>)}
           </nav>
         </div>
         {workspace === "swing" && !etfOpen && <SwingBoard rows={ladder} busy={Boolean(progress)} open={swingOpen} onOpen={setSwingOpen} dark={dark} bg={chartBg} onBg={changeChartBg} />}
         {workspace === "scanner" && <section aria-label="Signals" data-testid="full-scanner" className="grid min-w-0 gap-4">
-          <div data-testid="scanner-filters" className="grid min-w-0 gap-3 rounded-2xl border border-edge bg-card p-3 shadow-box sm:p-4">
+          <div data-testid="scanner-filters" className="grid min-w-0 gap-3 rounded-2xl border border-foreground/30 bg-card p-3 shadow-box sm:p-4">
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2">
               <h2 className="sr-only">All setups</h2>
               <p className="text-[15px] font-bold text-foreground" data-testid="board-summary">
@@ -486,14 +486,14 @@ function PotterPage() {
                     <span className="text-[13px] text-muted-foreground">{list.length} {stateWord.toLowerCase()} · <span className="text-long">{list.filter((g) => g.lead.dir === "Long").length} calls</span> · <span className="text-short">{list.filter((g) => g.lead.dir === "Short").length} puts</span></span>
                     {sections.length > 1 && <button type="button" onClick={() => { setTfsOn([t]); resetPaging(); }} className="ml-auto text-[13px] font-semibold text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">Only {TF_NAME[t]}</button>}
                   </div>
-                  <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
-                    {list.slice(0, limit).map((g) => <MemoSignalCard key={`${g.lead.ticker}|${g.lead.tf}|${g.lead.dir}`} s={g.lead} also={g.also} dark={dark} bg={chartBg} onBg={changeChartBg} />)}
+                  <div className="grid min-w-0 gap-x-4 gap-y-3 lg:grid-cols-2">
+                    {list.slice(0, limit).map((g) => <MemoSignalCard key={`${g.lead.ticker}|${g.lead.tf}|${g.lead.dir}`} s={g.lead} also={g.also} dark={dark} bg={chartBg} onBg={changeChartBg} aligned />)}
                   </div>
-                  {left > 0 && <button type="button" onClick={() => setMore({ ...more, [t]: limit + SECTION_MORE })} className="justify-self-center rounded-full bg-card px-5 py-2 text-[13px] font-semibold shadow-box">Show {Math.min(SECTION_MORE, left)} more {TF_NAME[t]} charts ({left} left)</button>}
+                  {left > 0 && <button type="button" onClick={() => setMore({ ...more, [t]: limit + SECTION_MORE })} className="justify-self-center rounded-full border border-foreground/30 bg-card px-5 py-2 text-[13px] font-semibold shadow-box">Show {Math.min(SECTION_MORE, left)} more {TF_NAME[t]} charts ({left} left)</button>}
                 </section>
               );
             })}
-            {!sections.length && <p className="rounded-2xl border border-edge bg-card p-5 text-[14px] text-muted-foreground shadow-box">{progress ? "Scanning…" : "No setups match these filters."}</p>}
+            {!sections.length && <p className="rounded-2xl border border-foreground/30 bg-card p-5 text-[14px] text-muted-foreground shadow-box">{progress ? "Scanning…" : "No setups match these filters."}</p>}
           </div>}
         </section>}
 
@@ -530,14 +530,14 @@ function PotterPage() {
                   </div>
                 </div>
               </div>
-              <div className="min-w-0 rounded-2xl border border-edge bg-card p-3 shadow-box sm:p-4">
+              <div className="min-w-0 rounded-2xl border border-foreground/30 bg-card p-3 shadow-box sm:p-4">
                 <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-base font-bold">{MAP_GROUPS.find(([g]) => g === on)?.[1]}</h3><span className="text-[12px] text-muted-foreground">Floor → cost basis → top · tap a setup to open its chart in place</span></div>
                 {rows.length === 0
                   ? <p className="py-4 text-sm text-muted-foreground">{progress ? "Scanning…" : "No tickers here on this timeframe."}</p>
                   : <ul className="grid divide-y divide-divider">{rows.slice(0, mapRows).map((r) => <MapRow key={r.ticker} r={r} open={mapOpen === r.ticker} onToggle={() => setMapOpen(mapOpen === r.ticker ? "" : r.ticker)} dark={dark} bg={chartBg} onBg={changeChartBg} />)}</ul>}
               </div>
               {rows.length > mapRows && (
-                <button type="button" onClick={() => setMapRows(mapRows + ROWS_STEP)} className="justify-self-center rounded-full bg-card px-5 py-2 text-[13px] font-semibold shadow-box">
+                <button type="button" onClick={() => setMapRows(mapRows + ROWS_STEP)} className="justify-self-center rounded-full border border-foreground/30 bg-card px-5 py-2 text-[13px] font-semibold shadow-box">
                   Show more ({rows.length - mapRows} left)
                 </button>
               )}
@@ -621,7 +621,7 @@ function SwingBoard({ rows, busy, open, onOpen, dark, bg, onBg }: { rows: SwingR
         <p data-testid="swing-summary" className="text-[14px] font-semibold text-foreground">{busy && !rows.length ? "Scanning…" : `${fired} fired · ${waiting} awaiting a close · ${rows.length} setups · an hourly close confirms the entry`}</p>
       </div>
       <div data-testid="selected-swing-plan" className="min-w-0">
-        {picked ? <SignalCard key={selectedKey} s={picked.s} dark={dark} bg={bg} onBg={onBg} focused /> : <div className="grid min-h-72 content-center gap-2 rounded-2xl border border-edge bg-card p-6 text-center shadow-box"><h2 className="text-lg font-bold">{busy ? "Scanning…" : "Wait for a qualifying setup"}</h2><p className="text-[13px] text-muted-foreground">{busy ? "Setups appear here when the scan finishes." : "A close through the wall confirms the entry. Nothing to chase here."}</p></div>}
+        {picked ? <SignalCard key={selectedKey} s={picked.s} dark={dark} bg={bg} onBg={onBg} focused /> : <div className="grid min-h-72 content-center gap-2 rounded-2xl border border-foreground/30 bg-card p-6 text-center shadow-box"><h2 className="text-lg font-bold">{busy ? "Scanning…" : "Wait for a qualifying setup"}</h2><p className="text-[13px] text-muted-foreground">{busy ? "Setups appear here when the scan finishes." : "A close through the wall confirms the entry. Nothing to chase here."}</p></div>}
       </div>
       <div aria-label="Ranked swing watchlist" role="region" className="grid min-w-0 gap-3">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
@@ -639,7 +639,7 @@ function SwingBoard({ rows, busy, open, onOpen, dark, bg, onBg }: { rows: SwingR
             </div>
           </div>
         </div>
-        {list.length ? <ul className="divide-y divide-divider overflow-hidden rounded-2xl border border-edge bg-card shadow-box">
+        {list.length ? <ul className="divide-y divide-divider overflow-hidden rounded-2xl border border-foreground/30 bg-card shadow-box">
           {list.slice(0, limit).map((r, index) => {
             const s = r.s, key = `${s.ticker}|${s.tf}`, selected = key === selectedKey, long = s.dir === "Long";
             const read = entryRead(s, s.live);
@@ -654,8 +654,8 @@ function SwingBoard({ rows, busy, open, onOpen, dark, bg, onBg }: { rows: SwingR
               </button>
             </li>;
           })}
-        </ul> : <p className="rounded-2xl border border-edge bg-card p-5 text-[14px] text-muted-foreground shadow-box">{busy ? "Scanning…" : "No setups match. Try All or Both."}</p>}
-        {list.length > limit && <button type="button" onClick={() => setLimit(limit + 6)} className="justify-self-center rounded-full bg-card px-5 py-2 text-[13px] font-semibold shadow-box">Show 6 more</button>}
+        </ul> : <p className="rounded-2xl border border-foreground/30 bg-card p-5 text-[14px] text-muted-foreground shadow-box">{busy ? "Scanning…" : "No setups match. Try All or Both."}</p>}
+        {list.length > limit && <button type="button" onClick={() => setLimit(limit + 6)} className="justify-self-center rounded-full border border-foreground/30 bg-card px-5 py-2 text-[13px] font-semibold shadow-box">Show 6 more</button>}
         <p className="text-[12px] text-muted-foreground">Tap a setup to see its chart above. Waiting setups are not entries.</p>
       </div>
     </section>
@@ -701,7 +701,7 @@ function EtfSetups({ open, refreshed, regime, dark, bg, onBg }: { open: boolean;
         const box = read?.box ?? null, live = ticks.get(ticker)?.p ?? read?.live ?? NaN;
         const at = box ? Math.min(100, Math.max(0, ((live - box.floor) / box.height) * 100)) : 0;
         const move = result?.dayMove ?? null;
-        return <article key={ticker} className="grid min-w-0 content-start gap-3 rounded-2xl border border-edge bg-card p-4 shadow-box">
+        return <article key={ticker} className="grid min-w-0 content-start gap-3 rounded-2xl border border-foreground/30 bg-card p-4 shadow-box">
           <div className="flex items-baseline justify-between gap-2">
             <h3 className="text-[18px] font-bold leading-none tracking-tight">{ticker}</h3>
             {move != null && <span className={`text-[13px] font-semibold tabular-nums ${move >= 0 ? "text-long" : "text-short"}`}>{move >= 0 ? "+" : ""}{move.toFixed(2)}%</span>}
@@ -718,8 +718,8 @@ function EtfSetups({ open, refreshed, regime, dark, bg, onBg }: { open: boolean;
       })}
     </div>
     {anyReady && <button type="button" onClick={() => setLightsPaused(!lightsPaused)} className="justify-self-end text-[11px] text-muted-foreground underline-offset-2 hover:underline">{lightsPaused ? "Resume lights" : "Pause lights"}</button>}
-    {open && <div role="region" aria-label="All ETF setup cards" className="grid items-start gap-4 md:grid-cols-2">
-      {groupSameBox(entriesFirst(leaders.flatMap(({ result }) => rankSignals(result.signals)))).map((g) => <div key={`${g.lead.ticker}-${g.lead.tf}`} className="min-w-0"><SignalCard s={g.lead} also={g.also} dark={dark} bg={bg} onBg={onBg} colour readinessLight /></div>)}
+    {open && <div role="region" aria-label="All ETF setup cards" className="grid gap-x-4 gap-y-3 md:grid-cols-2">
+      {groupSameBox(entriesFirst(leaders.flatMap(({ result }) => rankSignals(result.signals)))).map((g) => <SignalCard key={`${g.lead.ticker}-${g.lead.tf}`} s={g.lead} also={g.also} dark={dark} bg={bg} onBg={onBg} colour readinessLight aligned />)}
       {!busy && !signals.length && <p className="text-[13px] text-muted-foreground">No qualifying ETF setups right now.</p>}
     </div>}
   </section>;
@@ -730,7 +730,7 @@ function ReadyLight() {
 }
 
 const NO_ALSO: Signal[] = [];
-function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readinessLight = false, focused = false, plain = false }: { s: Signal; also?: Signal[]; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void; colour?: boolean; readinessLight?: boolean; focused?: boolean; plain?: boolean }) {
+function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readinessLight = false, focused = false, plain = false, aligned = false }: { s: Signal; also?: Signal[]; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void; colour?: boolean; readinessLight?: boolean; focused?: boolean; plain?: boolean; aligned?: boolean }) {
   const long = s.dir === "Long";
   const tone = long ? "text-long" : "text-short";
   const statusClass = s.status === "TRIGGERED" ? (long ? "bg-long text-background" : "bg-short text-background") : s.status === "READY" ? "bg-ready text-background" : "bg-muted text-muted-foreground";
@@ -758,7 +758,7 @@ function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readine
     </dl>
   );
   return (
-    <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className={`flex min-w-0 flex-col ${plain ? "gap-3" : `rounded-2xl border border-edge bg-card shadow-box ${focused ? "gap-4 p-4 sm:p-6" : "gap-3 p-4"}`}`}>
+    <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className={`${aligned ? "row-span-4 grid grid-rows-subgrid" : "flex flex-col"} min-w-0 ${plain ? "gap-3" : `rounded-2xl border border-foreground/30 bg-card shadow-box ${focused ? "gap-4 p-4 sm:p-6" : "gap-3 p-4"}`}`}>
       <div data-testid="setup-heading" data-setup={s.setup} data-cb-side={cbSideOf(s) ?? "ON"} className="grid min-w-0 grid-cols-[auto_auto_auto_minmax(0,1fr)_auto] items-center gap-1.5 sm:gap-2">
         <h3 title={s.ticker} className={`flex min-w-0 items-center gap-2 font-bold ${focused ? "text-xl sm:text-2xl" : "text-[17px] sm:text-xl"}`}><TickerIcon symbol={s.ticker} /><span className="max-w-16 truncate sm:max-w-24">{s.ticker}</span></h3>
         <span data-testid="setup-status" className={`${pill} uppercase ${statusClass}`}>{historical ? "Past" : STATUS_WORD[s.status]}</span>
@@ -766,7 +766,7 @@ function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readine
         <span title={s.setup} className="min-w-0 truncate text-[12.5px] font-semibold text-muted-foreground sm:text-[14px]">{s.setup}</span>
         <span data-testid="setup-timeframe" title={`${TF_NAME[s.tf]}${s.triggerTf !== s.tf ? ` (${s.status === "TRIGGERED" ? `fired on ${TF_NAME[s.triggerTf]}` : `${TF_NAME[s.triggerTf]} close needed`})` : ""}`} className={`${pill} ${tinted ? `text-white ${TF_TONE[s.tf]}` : "bg-foreground text-background"}`}>{TF_NAME[s.tf]}{readinessLight && etfAboutToActivate(s) && <span className="ml-1"><ReadyLight /></span>}</span>
       </div>
-      <div className="flex min-w-0 items-end justify-between gap-4">
+      <div className="flex min-w-0 items-start justify-between gap-4">
         <div data-testid="setup-action" className="grid min-w-0 gap-0.5">
           <p className={`font-bold tracking-tight ${tone} ${focused ? "text-2xl sm:text-[28px]" : "text-[17px]"}`}>
             {historical ? "Past entry — not a new trade" : s.status === "TRIGGERED" ? (read ? <span data-testid="entry-read" data-entry={read.state}>{read.word}</span> : "Entry confirmed") : s.status === "READY" ? `Wait for the ${TF_NAME[s.triggerTf]} close` : `Arm ${price(s.trigger)} and wait`}
@@ -788,7 +788,7 @@ function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readine
           </div>
         ))}
       </dl>
-      {s.bars.length > 1 ? <div className="mt-auto min-w-0"><BoxChart s={s} dark={dark} bg={bg} onBg={onBg} footer={glance} /></div> : glance}
+      {s.bars.length > 1 ? <div className={`${aligned ? "" : "mt-auto"} min-w-0`}><BoxChart s={s} dark={dark} bg={bg} onBg={onBg} footer={glance} /></div> : glance}
     </article>
   );
 }

@@ -590,3 +590,5 @@
 - [x] Potter: loading bar under the Scanning text, matching the percentage loaded (annotation 281)
 - [x] Potter: All setups filters redesigned into one aligned bar (annotation 282)
 - [x] Potter: loading bar ends at the percent sign (as wide as the scanning text).
+
+- [x] Potter: align every paired setup card, decisions, prices, charts and bottom edges across all views (annotation 284); desktop, phone, dark and representative ETF cards checked.
