@@ -602,3 +602,5 @@
 - [x] EllyD annotation 287: prevent Calls from being crowded out of chart confirmation and restore the earlier watchlist controls.
 
 - [x] EllyD ETFs: SPY, QQQ and IWM lead their Calls/Puts side, strongest direction first, before other funds.
+
+- [x] Exact one-to-one rebuild prompt pack (master prompt + 15 MD parts + unpack script) saved to Files; rebuilt copy matched every file and passed all 774 tests.
