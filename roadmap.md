@@ -575,3 +575,6 @@
 
 ## Potter de-boxing
 - [x] Weekly & 24H, All setups and Box map: frameless soft cards, borderless pill filters, no nested panels; checked desktop, user width, dark and phone.
+
+## Potter clean-up marks
+- [x] Remove the top-bar status text the user circled on Potter (both screenshots mark the same line).
