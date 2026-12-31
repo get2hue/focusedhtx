@@ -84,6 +84,8 @@ function sessionMinute(): number | null {
   for (const part of new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date())) p[part.type] = part.value;
   return p["weekday"] === "Sat" || p["weekday"] === "Sun" ? null : Number(p["hour"]) * 60 + Number(p["minute"]);
 }
+const STATE_WORD_OF = (v: Status) => STATES.find(([s]) => s === v)?.[1] ?? v;
+const dayClockET = (ms: number) => `${new Date(ms).toLocaleDateString("en-US", { weekday: "short", timeZone: "America/New_York" })} ${clockET(ms)}`;
 const clockET = (ms: number) => new Date(ms).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York" });
 /** How a fired card's entry read is coloured. */
 const ENTRY_TONE: Record<EntryState, string> = { HERE: "bg-brand text-on-brand", MOVING: "bg-ready text-background", LATE: "bg-foreground text-background", STOPPED: "bg-short text-background" };
@@ -115,7 +117,7 @@ function PotterPage() {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [scannedAt, setScannedAt] = useState<string>(() => lastScan?.scannedAt ?? "");
   const [dated, setDated] = useState<DataDate | null>(() => lastScan?.dated ?? null);
-  const [status, setStatus] = useState<Status>("TRIGGERED");
+  const [pickedStatus, setStatus] = useState<Status>("TRIGGERED");
   /** The timeframes picked on the board; none picked = every timeframe. */
   const [tfsOn, setTfsOn] = useState<Tf[]>([]);
   const [side, setSide] = useState<Side>("ALL");
@@ -274,11 +276,12 @@ function PotterPage() {
   const pool = useMemo(() => unfiltered.filter((x) => matchesBoard(x, { setup: setupOn, cb: cbOn })), [unfiltered, setupOn, cbOn]);
   const sided = useMemo(() => pool.filter((x) => side === "ALL" || x.dir === side), [pool, side]);
   const scoped = sided.filter((x) => !tfsOn.length || tfsOn.includes(x.tf));
-  const shown = scoped.filter((x) => x.status === status);
   // One card per box: the same box on several timeframes, in the same state and direction, is one plan.
   const groups = useMemo(() => groupSameBox(pool.filter((x) => (side === "ALL" || x.dir === side) && (!tfsOn.length || tfsOn.includes(x.tf)))), [pool, side, tfsOn]);
+  // The picked state, or the first state that has setups on the picked timeframes: a timeframe with setups never opens on an empty list.
+  const status: Status = groups.some((g) => g.lead.status === pickedStatus) ? pickedStatus : STATES.find(([v]) => groups.some((g) => g.lead.status === v))?.[0] ?? pickedStatus;
+  const shown = scoped.filter((x) => x.status === status);
   const shownGroups = groups.filter((g) => g.lead.status === status);
-  const inState = sided.filter((x) => x.status === status);
   const stateWord = STATES.find(([v]) => v === status)?.[1] ?? "";
   const scopeWord = !tfsOn.length ? "all timeframes" : `the ${TF_CHOICES.filter((t) => tfsOn.includes(t)).map((t) => TF_NAME[t]).join(", ")}`;
   const toggleTf = (t: Tf) => { setTfsOn(tfsOn.includes(t) ? tfsOn.filter((x) => x !== t) : [...tfsOn, t]); setCardLimit(CARDS_STEP); };
@@ -352,6 +355,7 @@ function PotterPage() {
                   {etfOpen ? "SPY · QQQ · IWM — ETF setups only" : progress && !pool.length ? "Scanning…" : boardOpen
                     ? <>{groups.length} setups on {scopeWord} · choose a state below</>
                     : <>{groups.length} setups on {scopeWord} · <span className="text-long">{groups.filter((g) => g.lead.dir === "Long").length} long</span> · <span className="text-short">{groups.filter((g) => g.lead.dir === "Short").length} short</span></>}
+                  {!etfOpen && status !== pickedStatus && <span data-testid="state-fallback" className="font-semibold text-foreground"> · none {STATE_WORD_OF(pickedStatus)} now, showing {STATE_WORD_OF(status)}</span>}
                 </p>
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -394,10 +398,11 @@ function PotterPage() {
               <div role="group" aria-label="Timeframes" className="flex flex-wrap items-center gap-1.5">
                 <button type="button" aria-pressed={!tfsOn.length} onClick={() => { setTfsOn([]); setCardLimit(CARDS_STEP); }}
                   className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${!tfsOn.length ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>
-                  All <span className="tabular-nums opacity-80">{inState.length}</span>
+                  All <span className="tabular-nums opacity-80">{sided.length}</span>
                 </button>
-                {TF_CHOICES.filter((t) => inState.some((x) => x.tf === t)).map((t) => {
-                  const n = inState.filter((x) => x.tf === t).length, on = tfsOn.includes(t);
+                {/* Every timeframe with a setup in any state, counted across all three states: Weekly waiting at its wall is not hidden while Fired is picked. */}
+                {TF_CHOICES.filter((t) => tfsOn.includes(t) || sided.some((x) => x.tf === t)).map((t) => {
+                  const n = sided.filter((x) => x.tf === t).length, on = tfsOn.includes(t);
                   return (
                     <button key={t} type="button" aria-pressed={on} onClick={() => toggleTf(t)}
                       className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${on ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"} ${n || on ? "" : "opacity-60"}`}>
@@ -682,7 +687,7 @@ function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readine
   const calls = (isLong: boolean) => (isLong ? "Calls" : "Puts");
   const flipLong = s.flip.dir === "Long";
   // "Last session" follows the candle that confirmed the entry, never the box's own (possibly day-old) candle.
-  const historical = s.status === "TRIGGERED" && s.firedAt != null && etDayOf(s.firedAt) !== etDayOf(Date.now() / 1000);
+  const historical = s.status === "TRIGGERED" && s.firedAt != null && !s.held && etDayOf(s.firedAt) !== etDayOf(Date.now() / 1000);
   // Is a fired entry still an entry? Read from the newest price against its own entry, stop and Target 1 (display only).
   const now = livePrice(s.live, useContext(TickContext).get(s.ticker));
   const read = entryRead(s, now);
@@ -699,7 +704,7 @@ function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readine
         {Math.min(s.topTouches, s.floorTouches) < POTTER_CONFIG.minContactsPerSide && <p className="text-[12px] font-bold text-muted-foreground">Early box · unproven walls</p>}
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {read && <span data-testid="entry-read" data-entry={read.state} className={`rounded-full px-2 py-0.5 text-[11.5px] font-extrabold uppercase tracking-wide ${ENTRY_TONE[read.state]}`}>{historical ? "Past entry" : read.word}</span>}
-          <span className={`text-[15px] font-extrabold ${tone}`}>{historical ? "Last session · " : ""}{s.status === "TRIGGERED" ? `${calls(long)} confirmed${s.firedAt != null ? ` ${clockET(s.firedAt * 1000)} ET` : ""}` : s.status === "READY" ? `Wait for the ${TF_NAME[s.triggerTf]} close` : `Watch ${price(s.trigger)}`}</span>
+          <span className={`text-[15px] font-extrabold ${tone}`}>{historical ? "Last session · " : ""}{s.status === "TRIGGERED" ? `${calls(long)} confirmed${s.firedAt != null ? ` ${(s.held ? dayClockET : clockET)(s.firedAt * 1000)} ET` : ""}` : s.status === "READY" ? `Wait for the ${TF_NAME[s.triggerTf]} close` : `Watch ${price(s.trigger)}`}</span>
         </p>
         {read && <p data-testid="entry-room" className="text-[12.5px] font-semibold tabular-nums">Now {price(now)} · {historical ? "past confirmation, not a new entry" : read.state === "STOPPED" ? `back through ${price(s.stop)}: no entry` : read.toT1Pct == null ? "no target ahead" : read.toT1Pct <= 0 ? "Target 1 reached" : `${read.toT1Pct.toFixed(1)}% left to Target 1${read.progress != null ? ` (${Math.round(read.progress * 100)}% done)` : ""}`}</p>}
         <p className="text-[12.5px] font-semibold text-muted-foreground">{s.status === "TRIGGERED" ? `Exit on a ${TF_NAME[s.triggerTf]} close ${long ? "below" : "above"} ${price(s.stop)}` : `${calls(long)} only after a ${TF_NAME[s.triggerTf]} close ${long ? "above" : "below"} ${price(s.trigger)}`}</p>

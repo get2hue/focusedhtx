@@ -526,3 +526,7 @@
 - [x] Price feeds: fewer failures, and a clear unavailable / stale notice.
 - [x] Focused: the marked pill is too big; make it the size of the timeframe switch on its left.
 - [ ] EllyD trend tags and Focused "Focus on longs / shorts" not yet watched in market hours (market closed during the build).
+
+## Dec 30 Potter Weekly / 24H
+- [x] Board: timeframe chips count every state (Weekly 53, 24H 66 visible with Fired picked); empty state falls to one with setups.
+- [x] Fired on Monthly / Weekly / 3 Day / 24H boxes kept while price is still at the entry; real prices: Weekly 0 to 2, 24H 1 to 4, 0 failed checks. Waiting on the user's answer (keep, or back to one hour).
