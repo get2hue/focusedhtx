@@ -538,5 +538,6 @@
 - [x] Replace the levels icon with an eye/slashed-eye hide/show icon.
 - [x] Add an independent moving-average hide/show icon on every T2 chart; verified both charts, inverse and refresh.
 - [x] Potter: audit against the combined Put Brothers + PotterStocks playbook; Weekly & 24H swing board first, end-of-day 24H close entries, playbook box length on the swing charts.
-- [ ] Potter: apply the user's answers on end-of-day closes (own list vs Fired) and unproven Weekly / 24H ranges — waiting on the two questions.
+- [x] Potter: removed end-of-day entries; hourly-only confirmation and Weekly/24H board verified in tests and signed-in browser.
+- [x] Potter: Weekly/24H playbook ranges labelled and verified; nested-box protection and entry gates tested; desktop/phone checked (174 setups, Weekly 71 / 24H 103).
 

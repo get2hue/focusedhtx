@@ -558,14 +558,7 @@ export type Signal = {
   structuresInPath: number; bars: TfBar[]; box: Structure;
   /** The candle still open at the scan (display only: nothing is read from it). */
   forming?: TfBar;
-  /** Set only on the end-of-day reads in `ScanResult.swing`: where the 24H candle stands against the wall. */
-  swing?: SwingClose;
 };
-/**
- * HOLDING = today's 24H candle is outside the wall, before the end-of-day window; CLOSING = it is outside from 15:30 ET
- * (`eodStartMin`), the playbook's entry window; CLOSED = the newest finished 24H candle closed outside.
- */
-export type SwingClose = { phase: "HOLDING" | "CLOSING" | "CLOSED"; /** When that 24H candle closes or closed (epoch seconds). */ closeAt: number };
 export type TfState = "BOX" | "RANGE" | "VOID" | "UNBOXABLE";
 export type TfAnalysis = { tf: Tf; state: TfState; box: Structure | null; structures: Structure[]; signal: Signal | null; bars: TfBar[]; live: number };
 
@@ -616,8 +609,9 @@ function pathLevels(dir: 1 | -1, entry: number, box: Structure, all: Structure[]
 }
 
 /** Only a proven whole box with qualifying untouched space supersedes nested boxes. A developing range is context, not a reason to discard a valid setup. */
-export function canReplaceNested(box: Structure, cfg: PotterConfig = POTTER_CONFIG): boolean {
-  return box.kind === "BOX" && !box.isVoid && (!cfg.requireUntouchedSpace || Boolean(box.impulse && box.impulse.filled <= cfg.spaceFilledPct))
+export function canReplaceNested(box: Structure, cfg: PotterConfig = POTTER_CONFIG, tf?: Tf): boolean {
+  return (tf == null || !cfg.swingTfs.includes(tf) || Math.min(box.topTouches, box.floorTouches) >= cfg.minContactsPerSide)
+    && box.kind === "BOX" && !box.isVoid && (!cfg.requireUntouchedSpace || Boolean(box.impulse && box.impulse.filled <= cfg.spaceFilledPct))
     && (!cfg.wallEntriesOnly || (box.impulse?.atrs ?? 0) >= cfg.setupImpulseAtr);
 }
 
@@ -636,7 +630,7 @@ export function analyzeTf(ticker: string, tf: Tf, bars: TfBar[], live: number, c
     if (whole && !whole.isVoid && reach(whole)) {
       // A developing range or already-filled space must not erase proven boxes inside it.
       // Keep the whole-consolidation drawing, but only a qualifying whole box can replace its nested candidates.
-      if (canReplaceNested(whole, cfg)) {
+      if (canReplaceNested(whole, cfg, tf)) {
         const eps = cfg.breakAtr * whole.atr;
         for (let i = structures.length - 1; i >= 0; i--) {
           const s = structures[i]!;
@@ -769,7 +763,7 @@ function draftSignal(ticker: string, tf: Tf, box: Structure, structures: Structu
   if (box.impulse && box.impulse.dir === -d.dir && box.impulse.filled <= cfg.spaceFilledPct) flags.push(`Empty space ${d.dir > 0 ? "above" : "below"} to fill`);
   else if (box.impulse && box.impulse.dir === -d.dir) flags.push(`Space ${d.dir > 0 ? "above" : "below"} already traded into`);
   else if (box.impulse) flags.push("Away from the empty space");
-  if (Math.min(box.topTouches, box.floorTouches) < cfg.minContactsPerSide) flags.push(`Early box — unproven walls (${box.topTouches} top / ${box.floorTouches} floor bounces)`);
+  if (Math.min(box.topTouches, box.floorTouches) < cfg.minContactsPerSide) flags.push(`${cfg.swingTfs.includes(tf) ? "Range" : "Early box"} — unproven walls (${box.topTouches} top / ${box.floorTouches} floor bounces)`);
   else if (Math.min(box.topTouches, box.floorTouches) < cfg.standardContacts) flags.push(`Early box — ${box.topTouches} top / ${box.floorTouches} floor bounces`);
   return {
     ticker, tf, setup: d.setup, status: d.status, dir: d.dir > 0 ? "Long" : "Short",
@@ -934,9 +928,7 @@ export function optionsPlan(s: Signal, regime: Regime, nowSec: number, cfg: Pott
 }
 
 export type Summary = { ticker: string; state: string; position: string; nearest: string; price: number; top: number | null; cb: number | null; floor: number | null };
-export type ScanResult = { signals: Signal[]; summary: Summary; byTf: TfAnalysis[];
-  /** End-of-day reads on the swing boxes (`dailyCloseEntries`): never part of `signals`, so Fired / Ready / Watch, the session log and the box map do not count them. */
-  swing?: Signal[] };
+export type ScanResult = { signals: Signal[]; summary: Summary; byTf: TfAnalysis[] };
 
 const sameBox = (a: Structure, b: Structure, cfg: PotterConfig) => {
   const tol = cfg.sameBoxPct * Math.max(a.height, b.height);
@@ -969,65 +961,15 @@ export function retestReach(boxAtr: number, confirm: readonly Bar[], cfg: Potter
   const own = atrSeries(confirm.slice(-(cfg.atrPeriod * 3)), cfg.atrPeriod).at(-1);
   return cfg.readyAtr * Math.min(boxAtr, own != null && own > 0 ? own : boxAtr);
 }
-/**
- * The playbook's swing entry: the 24H candle's body closing outside the box, decided at the end of the day ("no body
- * close, no trade"; a wick through the wall that closes back inside is nothing). For each swing-timeframe box (`swingTfs`)
- * still standing, the newest 24H candle is read against the wall that faces the untouched empty space: outside it today
- * (HOLDING), outside it in the end-of-day window from `eodStartMin` (CLOSING), or closed outside it (CLOSED, kept
- * until the next regular session opens). It must be that candle's own break (the day before closed inside), price must
- * still be outside, and every gate of a wall break applies (`draftSignal`). `days` are all 24H candles, the open one
- * included; `cands` each timeframe's boxes, the shown one first.
- */
-export function dailyCloseEntries(ticker: string, cands: { tf: Tf; list: TfAnalysis[] }[], days: TfBar[], nowSec: number, live: number, cfg: PotterConfig = POTTER_CONFIG): Signal[] {
-  const out: Signal[] = [];
-  if (!cfg.dailyCloseEntries || days.length < 3 || !Number.isFinite(live)) return out;
-  const n = days.length, nowMin = etMinuteOfDay(nowSec);
-  // Before the regular session opens, the newest finished day is still the one to read.
-  const k = days[n - 1]!.end > nowSec && nowMin < 570 ? n - 2 : n - 1;
-  const day = days[k]!, prev = days[k - 1];
-  if (!prev) return out;
-  const phase: SwingClose["phase"] = day.end <= nowSec ? "CLOSED" : nowMin >= cfg.eodStartMin ? "CLOSING" : "HOLDING";
-  const when = ET_CLOSE.format(new Date(day.end * 1000)).split(/[ ,]/)[0];
-  for (const { tf, list } of cands) {
-    if (!cfg.swingTfs.includes(tf)) continue;
-    const seen = new Set<Structure>();
-    for (const an of list) {
-      const box = an.box;
-      if (!box || seen.has(box) || box.kind !== "BOX" || box.isVoid) continue;
-      seen.add(box);
-      const buf = cfg.breakAtr * box.atr, side = (c: number) => (c > box.top + buf ? 1 : c < box.floor - buf ? -1 : 0);
-      const dir = side(day.c);
-      // This candle's own break, with price still out there: a day that was already outside is a past entry.
-      if (!dir || side(prev.c) === dir || side(live) !== dir) continue;
-      // The box's own candles may have closed out only on their newest candle (the 24H candle read near the close); an older break has passed.
-      if (box.phase === "out" && (box.brokeDir !== dir || box.breakI < an.bars.length - 1)) continue;
-      const up = dir > 0, wall = up ? box.top : box.floor, name = TF_NAME[tf], word = up ? "above" : "below";
-      const d: Draft = phase === "CLOSED"
-        ? { setup: up ? "Breakout" : "Breakdown", status: "TRIGGERED", dir, trigger: day.c, stop: wall, reason: `The 24H candle closed ${word} the ${name} box ${up ? "top" : "floor"} at ${fmt(wall)} on ${when}: the playbook's end-of-day swing entry.` }
-        : { setup: up ? "Breakout" : "Breakdown", status: "READY", dir, trigger: wall, stop: wall, reason: phase === "CLOSING"
-          ? `Today's 24H candle is ${word} the ${name} box ${up ? "top" : "floor"} at ${fmt(wall)} into the close: the end-of-day swing entry if it closes there.`
-          : `Today's 24H candle is ${word} the ${name} box ${up ? "top" : "floor"} at ${fmt(wall)}; the swing entry is decided at the close (from 15:30 ET).` };
-      const s = draftSignal(ticker, tf, box, an.structures, an.bars, d, "24H", live, cfg);
-      if (!s) continue;
-      s.swing = { phase, closeAt: day.end };
-      if (phase === "CLOSED") s.firedAt = day.end;
-      out.push(s);
-      break;
-    }
-  }
-  return out;
-}
 export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: number, regime: Regime, cfg: PotterConfig = POTTER_CONFIG, tfs: readonly Tf[] = TFS, monthly: Bar[] = []): ScanResult {
   const live = (m5[m5.length - 1] ?? hourly[hourly.length - 1])?.c ?? NaN;
-  const nowMin = etMinuteOfDay(nowSec);
   const byTf: TfAnalysis[] = [];
   const alts = new Map<Tf, TfAnalysis[]>();
   const closedOf: Partial<Record<Tf, TfBar[]>> = {}, formingOf: Partial<Record<Tf, TfBar>> = {};
   for (const tf of tfs) {
     const all = aggregate(tf === "M" ? monthly : HOURLY_TFS.includes(tf) ? hourly : m5, tf);
-    // No lookahead: only candles that have fully closed. The one exception the strategy names is the
-    // 24H candle read near the close (15:30 ET onwards), its default end-of-day entry.
-    const closed = all.filter((b) => b.end <= nowSec || (tf === "24H" && b === all[all.length - 1] && nowMin >= cfg.eodStartMin && b.end > nowSec && b.end - nowSec < 5 * 3600));
+    // No lookahead or end-of-day exception: only fully closed candles build structures.
+    const closed = all.filter((b) => b.end <= nowSec);
     closedOf[tf] = closed;
     const open = all.find((b) => b.end > nowSec && !closed.includes(b));
     if (open) formingOf[tf] = open;
@@ -1098,17 +1040,15 @@ export function scanTicker(ticker: string, hourly: Bar[], m5: Bar[], nowSec: num
     if (open) s.forming = open;
     signals.push(s);
   });
-  const swing = dailyCloseEntries(ticker, byTf.map((an) => ({ tf: an.tf, list: [an, ...(alts.get(an.tf) ?? [])] })), aggregate(hourly, "24H"), nowSec, live, cfg);
-  for (const s of swing) { const open = formingOf[s.tf]; if (open) s.forming = open; }
-  // Higher-timeframe boxes govern and lower timeframes only refine: a setup under the 24H is read against the swing setups.
-  const lead = [...signals, ...swing].filter((x) => cfg.swingTfs.includes(x.tf));
+  // Higher-timeframe setups govern; only ordinary confirmed/waiting signals supply alignment.
+  const lead = signals.filter((x) => cfg.swingTfs.includes(x.tf));
   for (const s of signals) {
     if (TFS.indexOf(s.tf) <= TFS.indexOf("24H")) continue;
     const same = lead.find((x) => x.dir === s.dir), other = lead.find((x) => x.dir !== s.dir);
     if (same) s.flags.push(`With the ${TF_NAME[same.tf]} setup`);
     else if (other) s.flags.push(`Against the ${TF_NAME[other.tf]} setup`);
   }
-  return { signals, byTf, swing, summary: summarize(ticker, byTf.find((x) => x.tf === "24H"), live) };
+  return { signals, byTf, summary: summarize(ticker, byTf.find((x) => x.tf === "24H"), live) };
 }
 
 const STATUS_RANK: Record<Status, number> = { TRIGGERED: 0, READY: 1, WATCH: 2 };

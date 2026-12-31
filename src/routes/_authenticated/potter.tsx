@@ -109,7 +109,7 @@ function PotterPage() {
   const [results, setResults] = useState<ScanResult[]>(() => lastScan?.results ?? []);
   const watchlist = useMemo(() => [...POTTER_ALL, ...extras], [extras]);
   const map = useMemo(() => boxMap(results, tf, TF_CHOICES), [results, tf]);
-  // The swing charts lead the page: every Weekly and 24H box and its end-of-day read, nearest its entry first.
+  // The swing charts lead the page: every Weekly and 24H box or qualifying range, nearest its entry first.
   const ladder = useMemo(() => swingLadder(results), [results]);
   // Session review: the fired entries this scan holds for today (whatever the filters show), so the first time each was on the page is kept.
   const firedToday = useMemo(() => results.flatMap((r) => r.signals.filter((x) => TF_CHOICES.includes(x.tf)).flatMap((x): Observed[] => { const f = potterFired(x); return f ? [{ ...f, day: etDayOf(f.firedAt) }] : []; })), [results]);
@@ -298,8 +298,8 @@ function PotterPage() {
   const [ticks, setTicks] = useState(NO_TICKS);
   useLiveTicks(liveSyms, (got) => setTicks((prev) => new Map([...prev, ...got])));
   // Faster than the full scan: right after each 15-minute close, the few tickers that can enter next are downloaded and read again, so a confirming close shows within seconds.
-  // Swing boxes outside their wall today lead that re-read, so the end-of-day close is read on fresh prices.
-  const hot = useMemo(() => [...new Set([...ladder.filter((r) => r.stage === "CLOSING" || r.stage === "HOLDING").map((r) => r.s.ticker), ...hotTickers(pool, HOT_MAX, HOT_NEAR_PCT)])].slice(0, HOT_MAX), [ladder, pool]);
+  // Weekly and 24H setups through their wall lead the re-read for the hourly confirmation.
+  const hot = useMemo(() => [...new Set([...ladder.filter((r) => r.stage === "READY").map((r) => r.s.ticker), ...hotTickers(pool, HOT_MAX, HOT_NEAR_PCT)])].slice(0, HOT_MAX), [ladder, pool]);
   const hotRef = useRef(hot);
   hotRef.current = etfOpen ? [...new Set([...POTTER_ETFS, ...hot])].slice(0, HOT_MAX) : hot;
   useEffect(() => {
@@ -588,10 +588,10 @@ function MapRow({ r, dark, bg, onBg, open, onToggle }: { r: BoxRead; dark: boole
   );
 }
 
-const STAGE_TONE: Record<SwingStage, string> = { FIRED: "bg-brand text-on-brand", CLOSING: "bg-brand text-on-brand", READY: "bg-ready text-background", HOLDING: "bg-ready text-background", CLOSED: "bg-foreground text-background", WATCH: "bg-muted text-muted-foreground" };
+const STAGE_TONE: Record<SwingStage, string> = { FIRED: "bg-brand text-on-brand", READY: "bg-ready text-background", WATCH: "bg-muted text-muted-foreground" };
 /**
  * The swing board: the playbook's home charts first. Every Weekly and 24H box facing untouched space, one row each, ordered by
- * how close it is to an entry (the hourly close, then the 24H candle closing outside the wall at end of day). Display only.
+ * how close it is to an hourly-close entry. Qualifying ranges are labelled separately. Display only.
  */
 function SwingBoard({ rows, busy, open, onOpen, dark, bg, onBg }: { rows: SwingRow[]; busy: boolean; open: string; onOpen: (key: string) => void; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void }) {
   const [stage, setStage] = useState<SwingStage | null>(null);
@@ -603,8 +603,8 @@ function SwingBoard({ rows, busy, open, onOpen, dark, bg, onBg }: { rows: SwingR
   return (
     <section aria-label="Weekly and 24H swing board" data-testid="swing-board" className="grid min-w-0 gap-3 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box sm:p-4">
       <div>
-        <h2 className="text-lg font-bold">Weekly &amp; 24H <span className="text-[13px] font-medium text-muted-foreground">· swing boxes, nearest an entry first</span></h2>
-        <p className="max-w-[90ch] text-[13px] text-muted-foreground" data-testid="swing-summary">{busy && !rows.length ? "Scanning…" : `${rows.length} boxes facing untouched empty space · ${acting} through their wall. The swing entry is the 24H candle closing outside the wall at end of day; the hourly close is the earlier one.`}</p>
+        <h2 className="text-lg font-bold">Weekly &amp; 24H <span className="text-[13px] font-medium text-muted-foreground">· boxes / ranges, nearest an entry first</span></h2>
+        <p className="max-w-[90ch] text-[13px] text-muted-foreground" data-testid="swing-summary">{busy && !rows.length ? "Scanning…" : `${rows.length} boxes / ranges facing untouched empty space · ${acting} through their wall. Entries require an hourly close; Fired lasts one hour only.`}</p>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div role="group" aria-label="Swing timeframe" className="flex flex-wrap items-center gap-1.5">
@@ -652,7 +652,7 @@ function SwingBoard({ rows, busy, open, onOpen, dark, bg, onBg }: { rows: SwingR
                       </span>
                     </span>
                     <span className="grid gap-0.5 text-[12.5px] sm:col-span-2 lg:col-span-1">
-                      <span className="font-semibold">{SWING_NEXT[r.stage]}</span>
+                      <span className="font-semibold">{SWING_NEXT[r.stage]}{Math.min(s.topTouches, s.floorTouches) < POTTER_CONFIG.minContactsPerSide ? " · Range" : ""}</span>
                       <span className="tabular-nums text-muted-foreground">Now {price(s.live)}{s.targets[0] ? ` · Target 1 ${price(s.targets[0].price)}` : ""}{s.targets[1] ? ` · Final ${price(s.targets[1].price)}` : ""}</span>
                     </span>
                   </button>
@@ -758,8 +758,6 @@ function ReadyLight() {
 }
 
 const NO_ALSO: Signal[] = [];
-/** The status pill of an end-of-day read. */
-const SWING_PILL = { HOLDING: "Out", CLOSING: "EOD", CLOSED: "Closed" } as const;
 function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readinessLight = false }: { s: Signal; also?: Signal[]; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void; colour?: boolean; readinessLight?: boolean }) {
   const long = s.dir === "Long";
   const tone = long ? "text-long" : "text-short";
@@ -781,16 +779,16 @@ function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readine
     <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className={`flex min-w-0 flex-col gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4 border-l-[5px] ${long ? "border-l-long" : "border-l-short"} ${colour ? `border-t-[5px] ${TF_EDGE[s.tf] ?? ""}` : ""}`}>
       <div data-testid="setup-heading" data-setup={s.setup} data-cb-side={cbSideOf(s) ?? "ON"} className="grid min-w-0 grid-cols-[auto_auto_auto_minmax(0,1fr)_auto] items-center gap-1 pl-1 sm:gap-2">
         <h3 title={s.ticker} className="flex min-w-0 items-center gap-1 text-[17px] font-bold sm:gap-2 sm:text-xl"><TickerIcon symbol={s.ticker} /><span className="max-w-16 truncate sm:max-w-24">{s.ticker}</span></h3>
-        <span data-testid="setup-status" className={`inline-flex h-7 w-14 items-center justify-center rounded-full text-[11px] font-extrabold uppercase leading-none sm:w-16 sm:text-[12px] ${statusClass}`}>{s.swing ? SWING_PILL[s.swing.phase] : STATUS_WORD[s.status]}</span>
+        <span data-testid="setup-status" className={`inline-flex h-7 w-14 items-center justify-center rounded-full text-[11px] font-extrabold uppercase leading-none sm:w-16 sm:text-[12px] ${statusClass}`}>{STATUS_WORD[s.status]}</span>
         <span data-testid="setup-side" data-side={long ? "long" : "short"} className={`inline-flex h-7 w-14 items-center justify-center gap-1 rounded-full text-[11px] font-extrabold uppercase leading-none text-background sm:w-16 sm:text-[12px] ${long ? "bg-long" : "bg-short"}`}><span aria-hidden>{long ? "▲" : "▼"}</span>{calls(long)}</span>
         <span title={s.setup} className={`min-w-0 truncate text-[12px] font-bold sm:text-[15px] ${tone}`}>{s.setup}</span>
         <span data-testid="setup-timeframe" title={`${TF_NAME[s.tf]}${s.triggerTf !== s.tf ? ` (${s.status === "TRIGGERED" ? `fired on ${TF_NAME[s.triggerTf]}` : `${TF_NAME[s.triggerTf]} close needed`})` : ""}`} className={`inline-flex h-7 w-14 items-center justify-center whitespace-nowrap rounded-full text-[11px] font-extrabold leading-none sm:w-16 sm:text-[12px] ${colour && TF_TONE[s.tf] ? `text-white ${TF_TONE[s.tf]}` : "bg-foreground text-background"}`}>{TF_NAME[s.tf]}{readinessLight && etfAboutToActivate(s) && <span className="ml-1"><ReadyLight /></span>}</span>
       </div>
       <div data-testid="setup-action" className="rounded-md bg-muted px-2.5 py-2">
-        {Math.min(s.topTouches, s.floorTouches) < POTTER_CONFIG.minContactsPerSide && <p className="text-[12px] font-bold text-muted-foreground">Early box · unproven walls</p>}
+        {Math.min(s.topTouches, s.floorTouches) < POTTER_CONFIG.minContactsPerSide && <p className="text-[12px] font-bold text-muted-foreground">{POTTER_CONFIG.swingTfs.includes(s.tf) ? "Range · unproven walls" : "Early box · unproven walls"}</p>}
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {read && <span data-testid="entry-read" data-entry={read.state} className={`rounded-full px-2 py-0.5 text-[11.5px] font-extrabold uppercase tracking-wide ${ENTRY_TONE[read.state]}`}>{historical ? "Past entry" : read.word}</span>}
-          <span className={`text-[15px] font-extrabold ${tone}`}>{historical ? "Last session · " : ""}{s.swing ? (s.swing.phase === "CLOSED" ? `24H candle closed ${long ? "above" : "below"} ${price(s.stop)}` : s.swing.phase === "CLOSING" ? "Enter at today's close" : "Outside the wall · decide at the close") : s.status === "TRIGGERED" ? `${calls(long)} confirmed${s.firedAt != null ? ` ${clockET(s.firedAt * 1000)} ET` : ""}` : s.status === "READY" ? `Wait for the ${TF_NAME[s.triggerTf]} close` : `Watch ${price(s.trigger)}`}</span>
+          <span className={`text-[15px] font-extrabold ${tone}`}>{historical ? "Last session · " : ""}{s.status === "TRIGGERED" ? `${calls(long)} confirmed${s.firedAt != null ? ` ${clockET(s.firedAt * 1000)} ET` : ""}` : s.status === "READY" ? `Wait for the ${TF_NAME[s.triggerTf]} close` : `Watch ${price(s.trigger)}`}</span>
         </p>
         {read && <p data-testid="entry-room" className="text-[12.5px] font-semibold tabular-nums">Now {price(now)} · {historical ? "past confirmation, not a new entry" : read.state === "STOPPED" ? `back through ${price(s.stop)}: no entry` : read.toT1Pct == null ? "no target ahead" : read.toT1Pct <= 0 ? "Target 1 reached" : `${read.toT1Pct.toFixed(1)}% left to Target 1${read.progress != null ? ` (${Math.round(read.progress * 100)}% done)` : ""}`}</p>}
         <p className="text-[12.5px] font-semibold text-muted-foreground">{s.status === "TRIGGERED" ? `Exit on a ${TF_NAME[s.triggerTf]} close ${long ? "below" : "above"} ${price(s.stop)}` : `${calls(long)} only after a ${TF_NAME[s.triggerTf]} close ${long ? "above" : "below"} ${price(s.trigger)}`}</p>

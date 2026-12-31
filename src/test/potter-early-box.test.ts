@@ -21,7 +21,7 @@ describe("Potter early short-timeframe boxes", () => {
     expect(a.signal?.flags).toContain("Early box — unproven walls (1 top / 3 floor bounces)");
     expect(a.signal?.firedAt).toBeNull();
   });
-  it.each(["1H", "2H", "4H", "24H", "W", "M"] as const)("keeps two bounces per wall on %s", (tf) => {
+  it.each(["1H", "2H", "4H", "M"] as const)("keeps two bounces per wall on %s", (tf) => {
     expect(latestConsolidation(fresh(), POTTER_CONFIG, tf)?.kind).toBe("RANGE");
   });
   it("still requires the consolidation duration after the clear move", () => {

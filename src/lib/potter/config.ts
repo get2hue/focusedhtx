@@ -28,8 +28,8 @@ export const POTTER_CONFIG = {
   everyStart: true,
   /** Bounces needed at BOTH boundaries before a structure is a box rather than a range (playbook: two-to-three per side passes; three is "standard issue", see `standardContacts`). */
   minContactsPerSide: 2,
-  /** Dec 22 user choice: fresh post-impulse consolidations may list before two bounces on these sizes only. Duration, space and entry confirmation still apply. */
-  earlyBoxTfs: ["15m", "30m", "45m"] as readonly string[],
+  /** Post-impulse ranges trade like boxes on Weekly/24H (playbook) and the user's short sizes. Duration, untouched space and confirming-close gates still apply. */
+  earlyBoxTfs: ["W", "24H", "15m", "30m", "45m"] as readonly string[],
   /** A wick that reaches the line counts as a bounce even when the candle body stops short of it. */
   wickContacts: true,
   /** Waves in a row that turn in mid-box, short of a line, that a box may sit through before the next bounce; more ends it. */
@@ -54,14 +54,8 @@ export const POTTER_CONFIG = {
   minBoxBars: 6,
   /** ...except on the swing charts, where the playbook names the length: "on the 24H he likes 3-4 days of consolidation", "a weekly box can take 3-4 weeks to form". */
   minBoxBarsByTf: { W: 3, "24H": 3 } as Readonly<Record<string, number>>,
-  /** The playbook's home charts for a swing ("swings charted on 24H / Weekly"; Potter: "weekly, then 24H, then down"). They lead the page and carry the end-of-day read. */
+  /** The playbook's home charts for a swing ("swings charted on 24H / Weekly"; Potter: "weekly, then 24H, then down"). They lead the page; entries still require the hourly close. */
   swingTfs: ["W", "24H"] as readonly string[],
-  /**
-   * The playbook's swing entry: "a 24-hour candle body closure, which will be at the end of the day" (Put Brothers), "the 24-hour candle
-   * serves as the signal" (Potter). A swing box whose 24H candle is outside the wall facing the untouched space is listed apart from
-   * Fired / Ready / Watch (`ScanResult.swing`), so Fired stays the user's one-hour rule.
-   */
-  dailyCloseEntries: true,
   /** Off: that span runs from the first bounce to the last. On: from the end of the impulse to the last candle inside the box before it broke, so a tight consolidation with few waves still counts (the Potter page and Combined's Potter chart share it). */
   spanFromImpulse: true as boolean,
   /** ...and ending within this many candles before the first bounce. */
@@ -131,7 +125,5 @@ export const POTTER_CONFIG = {
     swingTf: 2, withSwing: 1, againstSwing: 1 },
   /** Display only (`entryRead`): share of the way from a fired entry to Target 1 below which it is still an entry, and above which most of the move is done. */
   entryRead: { early: 1 / 3, late: 2 / 3 },
-  /** Minutes after midnight ET when the 24H candle may be read as closing (15:30). */
-  eodStartMin: 15 * 60 + 30,
 };
 export type PotterConfig = typeof POTTER_CONFIG;

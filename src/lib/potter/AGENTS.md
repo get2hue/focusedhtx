@@ -1,7 +1,7 @@
 # src/lib/potter
 
 - `engine.ts` holds the PotterBox rules; every threshold is a named value in `config.ts` (tested by `src/test/potter.test.ts`). Why: the strategy must stay tunable in one place.
-- Signals read closed candles only; the single exception is the 24H candle from 15:30 ET (`eodStartMin`). Why: no lookahead.
+- Signals and structure analysis read fully closed candles only, with no end-of-day exception. Why: the user chose hourly-only entries on Weekly and 24H.
 - Scanner only: never add order placement, position sizing or a loss limit. Why: the user's strategy sheet forbids them.
 - The watchlist is `POTTER_ALL` (`watchlist.ts`, a copy of the dashboard's stocks-only `ALL_SYMBOLS`, kept equal by a test) plus the user's manual tickers. Why: the user wants Potter to scan the All list.
 - A box needs `minContactsPerSide` (2) bounces on each line; three on both is "standard issue" (`standardContacts`): it ranks first (`score.standard`) and thinner boxes carry an "Early box" flag; `Structure.contacts` carries the bounces and `BoxChart` numbers each one. Why: the user's Potter playbook passes two-to-three per side, and the three-only rule left 19 boxes on 50 stocks.
@@ -41,6 +41,7 @@ Potter page rules (board, colours) moved to `src/routes/_authenticated/AGENTS.md
 - A fired Retest needs the confirming candle within `retestReach` of the wall: `readyAtr` of the confirming candles' own ATR, never more than the box's. Why: with the Weekly box's ATR a 1H candle 14% under the wall fired a Retest (MRVL Weekly, Dec 29; OXY too). Watch still uses the box's ATR.
 
 - Dec 31 playbook (Put Brothers + PotterStocks, one file): the swing charts are `swingTfs` (Weekly, 24H). `minBoxBarsByTf` gives them the playbook's own consolidation length (3 candles; `analyzeTf` applies it), `setupScore` ranks them first (`score.swingTf`) and a setup under the 24H is flagged "With / Against the Weekly|24H setup" (`score.withSwing` / `againstSwing`): ordering only. Why: "higher-timeframe boxes govern; lower timeframes only refine", and the user asked for the focus on Weekly and 24H; real prices, 298 stocks: Weekly 51 to 61 setups, 24H 63 to 72.
-- `dailyCloseEntries` reads the playbook's swing entry, the 24H candle closing outside the wall at end of day (HOLDING, CLOSING from `eodStartMin`, CLOSED until the next regular open), into `ScanResult.swing`, never into `signals`. Why: Fired stays the user's one-hour rule; a days-old or already-outside daily close is never listed.
 - `swing.ts` (`swingLadder`, tested by `src/test/potter-swing.test.ts`) is display only: one row per ticker and swing timeframe at its most advanced stage, nearest its wall first.
 
+
+- Weekly/24H post-impulse ranges qualify through `earlyBoxTfs` with the same duration, space and hourly-confirmation gates, labelled Range/unproven; they do not supersede proven nested boxes until both walls meet the normal bounce minimum. Why: the playbook trades ranges too, without redefining a proven box.

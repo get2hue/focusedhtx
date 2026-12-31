@@ -1,102 +1,75 @@
 import { describe, expect, it } from "vitest";
-import { analyzeTf, dailyCloseEntries, rankSignals, type Signal, type TfBar } from "@/lib/potter/engine";
+import { aggregate, analyzeTf, canReplaceNested, applyHourlyEntries, rankSignals, scanTicker, type Signal, type TfBar } from "@/lib/potter/engine";
 import { POTTER_CONFIG } from "@/lib/potter/config";
-import { swingLadder, swingStage } from "@/lib/potter/swing";
+import { swingLadder, swingStage, SWING_STAGES } from "@/lib/potter/swing";
 
-// A clear move down from 160 to 100, then a box bouncing between 100 and 102: untouched empty space above it.
-const CLOSES = [150, 140, 130, 120, 110, 100, 102, 100, 102, 100, 102, 100, 102, 101];
-const boxBars = (): TfBar[] => CLOSES.map((c, i) => { const o = CLOSES[i - 1] ?? 160; return { t: i * 3600, end: (i + 1) * 3600, o, c, h: Math.max(o, c) + 0.05, l: Math.min(o, c) - 0.05 }; });
-// Wednesday June 10 2026 (daylight time): the 24H candle ends at 20:00 ET = June 11 00:00 UTC.
-const DAY_END = Date.UTC(2026, 5, 11, 0, 0) / 1000, at = (h: number, m = 0) => DAY_END - (20 - h) * 3600 + m * 60;
-const day = (end: number, o: number, c: number): TfBar => ({ t: end - 16 * 3600, end, o, c, h: Math.max(o, c) + 0.1, l: Math.min(o, c) - 0.1 });
-const days = (prevClose: number, close: number) => [day(DAY_END - 2 * 86400, 101, 101), day(DAY_END - 86400, 101, prevClose), day(DAY_END, prevClose, close)];
-const cands = (live: number) => [{ tf: "W" as const, list: [analyzeTf("TEST", "W", boxBars(), live)] }];
-const read = (nowSec: number, prevClose: number, close: number, live = close) => dailyCloseEntries("TEST", cands(live), days(prevClose, close), nowSec, live);
+// Clear down move, then a consolidation with only one top bounce.
+const fresh = (): TfBar[] => {
+  const prices = [...Array<number>(30).fill(120), 119, 114, 109, 104, 100, 100.4, 100.8, 100.2, 100.6, 100.1, 100.3, 100.5];
+  return prices.map((c, i) => { const o = prices[i - 1] ?? c; return { t: i * 3600, end: (i + 1) * 3600, o, c, h: Math.max(o, c) + 0.05, l: Math.min(o, c) - 0.05 }; });
+};
+const base = (): Signal => analyzeTf("TEST", "W", fresh(), 103.8).signal!;
 
-describe("Potter end-of-day swing entry (24H candle body close)", () => {
-  it("has a Weekly box with untouched space above to read", () => {
-    const an = analyzeTf("TEST", "W", boxBars(), 101);
-    expect(an.box?.kind).toBe("BOX");
-    expect(an.box?.top).toBe(102);
-    expect(an.box?.impulse?.dir).toBe(-1);
+describe("Potter Weekly and 24H playbook ranges", () => {
+  it.each(["W", "24H"] as const)("lists a qualifying %s range without requiring two bounces, but only fires on the hourly close", (tf) => {
+    const a = analyzeTf("TEST", tf, fresh(), 103.8);
+    expect(a.box).not.toBeNull();
+    expect(Math.min(a.box!.topTouches, a.box!.floorTouches)).toBeLessThan(2);
+    expect(a.signal?.flags.some((f) => f.startsWith("Range — unproven walls"))).toBe(true);
+    expect(a.signal?.status).toBe("WATCH");
+    expect(canReplaceNested(a.box!, POTTER_CONFIG, tf)).toBe(false);
+    const wall = a.box!.top;
+    const hours = (cs: number[]): TfBar[] => cs.map((c, i) => ({ t: i * 3600, end: (i + 1) * 3600, o: c, c, h: c + 0.02, l: c - 0.02 }));
+    applyHourlyEntries("TEST", [a], hours([wall - 0.2, wall + 0.2]), wall + 0.2);
+    expect(a.signal).toMatchObject({ status: "TRIGGERED", triggerTf: "1H", firedAt: 7200 });
+    applyHourlyEntries("TEST", [a], hours([wall - 0.2, wall + 0.2, wall + 0.3]), wall + 0.3);
+    expect(a.signal?.status).not.toBe("TRIGGERED");
   });
-  it("is Holding before 15:30 ET, Closing from 15:30, and Closed once the 24H candle has closed outside the wall", () => {
-    expect(read(at(11), 101, 104)[0]?.swing?.phase).toBe("HOLDING");
-    expect(read(at(15, 29), 101, 104)[0]?.swing?.phase).toBe("HOLDING");
-    expect(read(at(15, 30), 101, 104)[0]?.swing?.phase).toBe("CLOSING");
-    const closed = read(at(21), 101, 104)[0]!;
-    expect(closed.swing).toEqual({ phase: "CLOSED", closeAt: DAY_END });
-    expect(closed).toMatchObject({ dir: "Long", setup: "Breakout", status: "TRIGGERED", trigger: 104, stop: 102, triggerTf: "24H", tf: "W" });
+  it.each(["W", "24H"] as const)("still requires a clear move and untouched space on %s", (tf) => {
+    const flat = fresh().map((b) => ({ ...b, o: 100, c: 100, h: 100.1, l: 99.9 }));
+    expect(analyzeTf("TEST", tf, flat, 100).signal).toBeNull();
+    const a = analyzeTf("TEST", tf, fresh(), 103.8), box = a.box!;
+    box.impulse = { ...box.impulse!, filled: 1 };
+    expect(analyzeTf("TEST", tf, fresh(), 103.8, POTTER_CONFIG, { box, structures: [box] }).signal).toBeNull();
   });
-  it("waits at the wall, with the wall as the stop, while the candle is still open", () => {
-    expect(read(at(15, 45), 101, 104)[0]).toMatchObject({ status: "READY", trigger: 102, stop: 102 });
-  });
-  it("needs the close outside: a candle back inside the box is no entry", () => {
-    expect(read(at(21), 101, 101.5)).toEqual([]);
-  });
-  it("is that day's own break: a day that was already outside is a past entry", () => {
-    expect(read(at(21), 104, 105)).toEqual([]);
-  });
-  it("drops out once price is back inside the box", () => {
-    expect(read(at(21), 101, 104, 101)).toEqual([]);
-  });
-  it("only trades toward the untouched empty space: a close under the floor here is not listed", () => {
-    expect(read(at(21), 101, 98)).toEqual([]);
-  });
-  it("keeps the finished day until the next regular session opens, then reads the new day", () => {
-    const next = [...days(101, 104), day(DAY_END + 86400, 104, 103.8)];
-    const pre = dailyCloseEntries("TEST", cands(103.8), next, DAY_END + 12 * 3600, 103.8); // 08:00 ET
-    expect(pre[0]?.swing).toEqual({ phase: "CLOSED", closeAt: DAY_END });
-    expect(dailyCloseEntries("TEST", cands(103.8), next, DAY_END + 14 * 3600, 103.8)).toEqual([]); // 10:00 ET: yesterday already closed outside
-  });
-  it("reads only the swing timeframes and can be switched off", () => {
-    expect(dailyCloseEntries("TEST", [{ tf: "4H", list: cands(104)[0]!.list }], days(101, 104), at(21), 104)).toEqual([]);
-    expect(dailyCloseEntries("TEST", cands(104), days(101, 104), at(21), 104, { ...POTTER_CONFIG, dailyCloseEntries: false })).toEqual([]);
-  });
-});
-
-describe("Potter swing rules from the playbook", () => {
-  it("reads a Weekly or 24H consolidation from three candles after the move (six elsewhere), still needing two bounces per wall to be a box", () => {
+  it("keeps the three-candle swing consolidation minimum and six on other sizes", () => {
     expect(POTTER_CONFIG.minBoxBarsByTf).toEqual({ W: 3, "24H": 3 });
     expect(POTTER_CONFIG.minBoxBars).toBe(6);
-    const after = (n: number): TfBar[] => {
-      const closes = [150, 140, 130, 120, 110, 100];
-      for (let i = 0; i < n; i++) closes.push(i % 2 ? 100 : 102);
-      return closes.map((c, i) => { const o = closes[i - 1] ?? 160; return { t: i * 3600, end: (i + 1) * 3600, o, c, h: Math.max(o, c) + 0.05, l: Math.min(o, c) - 0.05 }; });
-    };
-    // Three candles in: the swing charts already draw the consolidation (one bounce a side, so a range); the 1H has nothing yet.
-    expect(analyzeTf("TEST", "1H", after(3), 101).state).toBe("UNBOXABLE");
-    for (const tf of ["W", "24H"] as const) expect(analyzeTf("TEST", tf, after(3), 101)).toMatchObject({ state: "RANGE", signal: null });
-    expect(analyzeTf("TEST", "24H", after(5), 101).state).toBe("BOX");
+    for (const tf of ["W", "24H"] as const) expect(analyzeTf("TEST", tf, fresh().slice(0, 36), 100).signal).toBeNull();
   });
-  it("ranks a Weekly setup ahead of the same setup on a short timeframe", () => {
-    const base = read(at(21), 101, 104)[0]!;
-    const w: Signal = { ...base, status: "WATCH", flags: [] }, h: Signal = { ...w, tf: "2H", ticker: "B" };
+  it("ranks Weekly above shorter setups and with-swing above against-swing", () => {
+    const w = { ...base(), flags: [] }, h: Signal = { ...w, tf: "2H", ticker: "B" };
     expect(rankSignals([h, w]).map((s) => s.tf)).toEqual(["W", "2H"]);
-    const withSwing: Signal = { ...h, ticker: "C", flags: ["With the Weekly setup"] }, against: Signal = { ...h, ticker: "D", flags: ["Against the Weekly setup"] };
-    expect(rankSignals([against, h, withSwing]).map((s) => s.ticker)).toEqual(["C", "B", "D"]);
+    expect(rankSignals([{ ...h, ticker: "D", flags: ["Against the Weekly setup"] }, h, { ...h, ticker: "C", flags: ["With the Weekly setup"] }]).map((s) => s.ticker)).toEqual(["C", "B", "D"]);
   });
 });
 
-describe("Potter swing board order", () => {
-  const base = read(at(21), 101, 104)[0]!;
-  const mk = (ticker: string, over: Partial<Signal>): Signal => ({ ...base, ticker, ...over });
-  const { swing: _s, ...plain } = base;
-  const sig = (ticker: string, over: Partial<Signal>): Signal => ({ ...plain, ticker, firedAt: null, ...over });
-  it("names each stage from the signal", () => {
-    expect(swingStage(base)).toBe("CLOSED");
-    expect(swingStage(sig("A", { status: "TRIGGERED" }))).toBe("FIRED");
-    expect(swingStage(sig("A", { status: "WATCH" }))).toBe("WATCH");
+describe("Potter hourly-only swing board", () => {
+  it("has only Fired, Ready and Watch, and never lists end-of-day reads", () => {
+    expect(SWING_STAGES).toEqual(["FIRED", "READY", "WATCH"]);
+    const s = base();
+    expect(swingStage(s)).toBe("WATCH");
+    const legacy = { signals: [], byTf: [], summary: {} as never, swing: [{ ...s, swing: { phase: "CLOSED", closeAt: 123 } }] };
+    expect(swingLadder([legacy])).toEqual([]);
   });
-  it("lists Fired, Closing, Ready, Holding, Closed, then Watch nearest the wall first, one row per ticker and timeframe", () => {
-    const res = [{ byTf: [], summary: {} as never, signals: [
-      sig("FAR", { status: "WATCH", trigger: 102, live: 99 }), sig("NEAR", { status: "WATCH", trigger: 102, live: 101.8 }),
+  it("orders fresh hourly entries first, then Ready, then Watch nearest the wall, one row per ticker/timeframe", () => {
+    const sig = (ticker: string, over: Partial<Signal>): Signal => ({ ...base(), ticker, ...over });
+    const rows = swingLadder([{ byTf: [], summary: {} as never, signals: [
+      sig("FAR", { trigger: 102, live: 99 }), sig("NEAR", { trigger: 102, live: 101.8 }),
       sig("RDY", { status: "READY", trigger: 102, live: 102.5 }), sig("FIRE", { status: "TRIGGERED", stop: 102, live: 103 }),
-      sig("SHORT", { tf: "4H", status: "TRIGGERED" }), sig("BOTH", { status: "WATCH", trigger: 102, live: 101.9 }),
-    ], swing: [mk("EOD", { swing: { phase: "CLOSING", closeAt: DAY_END } }), mk("HOLD", { swing: { phase: "HOLDING", closeAt: DAY_END } }), mk("DONE", {}), mk("BOTH", {})] }];
-    const rows = swingLadder(res);
-    expect(rows.map((r) => r.s.ticker)).toEqual(["FIRE", "EOD", "RDY", "HOLD", "BOTH", "DONE", "NEAR", "FAR"]);
+      sig("SHORT", { tf: "4H", status: "TRIGGERED" }), sig("FIRE", { status: "WATCH" }),
+    ] }]);
+    expect(rows.map((r) => r.s.ticker)).toEqual(["FIRE", "RDY", "NEAR", "FAR"]);
     expect(rows.find((r) => r.s.ticker === "NEAR")!.awayPct).toBeCloseTo(0.196, 2);
-    expect(rows.find((r) => r.s.ticker === "RDY")!.awayPct).toBeLessThan(0);
+  });
+  it("does not treat a still-open 24H candle as closed at 15:30 or create a separate daily entry list", () => {
+    const start = Date.UTC(2026, 5, 10, 8) / 1000;
+    const hourly = Array.from({ length: 13 }, (_, i) => ({ t: start + i * 3600, o: 100, c: 101, h: 102, l: 99 }));
+    const now = Date.UTC(2026, 5, 10, 19, 30) / 1000;
+    const result = scanTicker("TEST", hourly, [], now, "Range", POTTER_CONFIG, ["24H"]);
+    expect(aggregate(hourly, "24H").some((b) => b.end > now)).toBe(true);
+    expect(result.byTf[0]!.bars).toEqual([]);
+    expect(result).not.toHaveProperty("swing");
+    expect(result.signals).toEqual([]);
   });
 });
