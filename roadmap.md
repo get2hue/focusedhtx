@@ -541,3 +541,8 @@
 - [x] Potter: removed end-of-day entries; hourly-only confirmation and Weekly/24H board verified in tests and signed-in browser.
 - [x] Potter: Weekly/24H playbook ranges labelled and verified; nested-box protection and entry gates tested; desktop/phone checked (174 setups, Weekly 71 / 24H 103).
 
+
+## Potter simple redesign
+- [x] Replace the stacked swing board with a compact best-setup shortlist beside one selected chart and plan.
+- [x] Fold full-scanner controls and Box map; preserve all filters and ETF access.
+- [x] Verify selection, filters, existing ranking, ETF access, desktop/user-width and phone layouts; all 761 tests and build check passed.
