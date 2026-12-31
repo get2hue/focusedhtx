@@ -71,6 +71,13 @@
       "when": 1797654661303,
       "tag": "0009_combined_chart_background",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798695959624,
+      "tag": "0010_harden_sketch_records_and_role_lookup",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardSession, belongsToBoard, isNewDay, lastOpen } from '@/lib/elly/session';
+import { boardSession, belongsToBoard, isNewDay, lanesOpen, lastOpen } from '@/lib/elly/session';
 const time = (value: string) => Date.parse(value) / 1000;
 describe('EllyD session board', () => {
   it("keeps the day's tickers after the 16:00 ET close", () => {
@@ -35,5 +35,18 @@ describe('EllyD session board', () => {
     // Cleared on Friday evening: empty all weekend, back on Monday at 04:00 ET.
     expect(isNewDay(time('2026-12-11T23:00:00Z'), time('2026-12-13T15:00:00Z'))).toBe(true);
     expect(isNewDay(time('2026-12-11T23:00:00Z'), time('2026-12-14T09:00:00Z'))).toBe(false);
+  });
+  it("keeps the finished day's setups on the lanes overnight until the next premarket's prices arrive", () => {
+    const wedClose = time('2026-12-30T20:55:00Z');
+    // 00:46 ET on Thursday, the board still holding Wednesday: the day's setups, not premarket picks.
+    expect(lanesOpen(time('2026-12-31T05:46:00Z'), wedClose)).toBe(true);
+    // Thursday 04:30 ET with Thursday's first premarket price in: premarket picks again.
+    expect(lanesOpen(time('2026-12-31T09:30:00Z'), time('2026-12-31T09:25:00Z'))).toBe(false);
+    // Session lanes from 09:40 ET, not before; nothing scanned yet is not a session.
+    expect(lanesOpen(time('2026-12-31T14:39:00Z'), time('2026-12-31T14:35:00Z'))).toBe(false);
+    expect(lanesOpen(time('2026-12-31T14:40:00Z'), time('2026-12-31T14:35:00Z'))).toBe(true);
+    expect(lanesOpen(time('2026-12-31T05:46:00Z'), 0)).toBe(false);
+    // Saturday morning still shows Friday.
+    expect(lanesOpen(time('2026-12-12T12:00:00Z'), time('2026-12-11T20:55:00Z'))).toBe(true);
   });
 });

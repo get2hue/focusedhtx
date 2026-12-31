@@ -28,3 +28,12 @@ export const lastOpen = (now: number) => lastStart(now, ELLY_CONFIG.open);
 export function isNewDay(clearedAt: number, now: number): boolean {
   return clearedAt > 0 && clearedAt <= now && lastStart(now, ELLY_CONFIG.pmStart) <= clearedAt;
 }
+/**
+ * Whether the lanes read the session (entries, pullbacks, results) rather than premarket picks: from ten minutes after
+ * the open for the rest of that day, and for as long as the board still holds an earlier day's finished session
+ * (overnight and over a weekend), until the next premarket's prices replace it.
+ */
+export function lanesOpen(now: number, scanAt: number): boolean {
+  const local = et(now);
+  return local.min >= ELLY_CONFIG.open + 10 || (scanAt > 0 && scanAt <= now && et(scanAt).day < local.day);
+}

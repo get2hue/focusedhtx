@@ -7,6 +7,8 @@ import { rangeBefore, type DailyChart, type HighLow } from "@/lib/elly/dayrange"
 // the edge for the rest of that day and shared by everyone. Public prices only.
 const MAX_SYMBOLS = 20;
 const KEEP_SEC = 12 * 3600;
+/** The day asked about is the newest session: at most this far back (a long weekend) or ahead (time zones). */
+const DAY_BACK = 8, DAY_AHEAD = 2;
 const HEADERS = {
   "User-Agent":
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -44,7 +46,9 @@ export const Route = createFileRoute("/api/public/dayranges")({
         const params = new URL(request.url).searchParams;
         const day = params.get("day") ?? "";
         const symbols = [...new Set((params.get("symbols") ?? "").toUpperCase().split(",").map((s) => s.trim()).filter(Boolean))];
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !symbols.length || symbols.length > MAX_SYMBOLS || !symbols.every((s) => customMarketSymbol.safeParse(s).success)) {
+        // Only a recent day is answered: an arbitrary date would get past the kept copies and reach the price source every time.
+        const age = (Date.now() - Date.parse(`${day}T12:00:00Z`)) / 86400000;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !(age > -DAY_AHEAD && age < DAY_BACK) || !symbols.length || symbols.length > MAX_SYMBOLS || !symbols.every((s) => customMarketSymbol.safeParse(s).success)) {
           return Response.json({ error: "Invalid request." }, { status: 400, headers: CORS_HEADERS });
         }
         const edge = (globalThis as { caches?: { default?: Cache } }).caches?.default;

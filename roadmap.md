@@ -595,4 +595,6 @@
 
 - [x] Potter: polish card spacing and consistency without changing layout; both themes, desktop and phone alignment checks passed.
 - [x] Verify website approval gating: all nine published and preview pages block signed-out visitors, simulated waiting account blocked, approved dashboard and sign-out pass; reviewed server authorization and live policies. Direct-call server testing not completed.
-- [ ] Security review follow-up outside this request: public Yahoo lookup usage; Sketch scores/totals and parent-scan integrity; role lookup information. Requires a separate hardening decision; no permissions or records changed.
+- [x] Security review follow-up: Sketch results tied to own searches, finished searches locked, scores and totals bounded; access check answers only about the caller; day-range lookup limited to recent days. Typed-in ticker lookups stay open by design.
+- [x] EllyD: watchlist panel tidied (annotation 285): grouped switches, one counts line, plain state words, one left edge; light, dark and phone checked.
+- [x] EllyD: lanes dropped the finished day's setups at midnight ET (annotation 286); they now stay until the next premarket; tested and checked live overnight.
