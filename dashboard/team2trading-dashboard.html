@@ -5251,7 +5251,7 @@
     dash.partInfo = { minOfDay: lastBar.minOfDay, closed: closedNow };
     d.word.textContent = read.side || "ASIDE";
     const liveCall = read.side ? timeline.calls[timeline.calls.length - 1] : null;
-    d.sub.textContent = read.pause || (read.side ? `held ${dashHeld(read.heldMin)} · from ${fmtPrice(read.from)} · why: ${timeOf(liveCall.ts)} ${dashWhy(liveCall)}` : timeline.calls.length ? "no break is holding and momentum is flat" : "no 15min break or momentum turn yet today");
+    d.sub.textContent = read.pause || (read.side ? `held ${dashHeld(read.heldMin)} · from ${fmtPrice(read.from)} · why: ${timeOf(liveCall.ts)} ${dashWhy(liveCall)}` : timeline.calls.length ? "no break is holding and momentum is flat" : "no level break or momentum turn yet today");
     d.move.textContent = read.move === null ? "" : fmtSigned(read.move, 2);
     d.move.title = read.move === null ? "" : `${sym} since the call began`;
     d.price.textContent = fmtPrice(price);
