@@ -39,8 +39,8 @@ export function screenRanks(gaps: readonly Gap[], exact: Record<string, DayRange
 /** The board's places, in order: the stocks already in a lane (so a called setup never drops off), the pre-check's
  *  picks (entry, then pullback, then waiting; nearest their pullback first), every other stock past its levels by its
  *  distance from the pullback, then whatever `rest` adds (the morning picks and the scan's own order). */
-export function boardPlan({ sticky, ranks, live, early, rest, count = C.boardCount }: {
-  sticky: readonly string[]; ranks: ReadonlyMap<string, ScreenRank>; live: readonly Live[]; early: readonly EarlyScan[]; rest: readonly string[]; count?: number;
+export function boardPlan({ sticky, ranks, live, early, rest, count = C.boardCount, directions }: {
+  sticky: readonly string[]; ranks: ReadonlyMap<string, ScreenRank>; live: readonly Live[]; early: readonly EarlyScan[]; rest: readonly string[]; count?: number; directions?: ReadonlyMap<string, "LONG" | "SHORT">;
 }): string[] {
   const away = new Map<string, number>();
   for (const l of live) if (l.outsideDay && l.outOfMiddle) away.set(l.symbol, Math.abs(l.fromPct));
@@ -48,5 +48,27 @@ export function boardPlan({ sticky, ranks, live, early, rest, count = C.boardCou
   const d = (s: string) => away.get(s) ?? Infinity;
   const hot = [...ranks].sort((a, b) => a[1] - b[1] || d(a[0]) - d(b[0]) || a[0].localeCompare(b[0])).map((x) => x[0]);
   const near = [...away].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])).map((x) => x[0]);
-  return [...new Set([...sticky, ...hot, ...near, ...rest])].slice(0, count);
+  const ordered = [...new Set([...sticky, ...hot, ...near, ...rest])];
+  const selected = [...new Set(sticky)].slice(0, count);
+  const sides = new Map<string, "LONG" | "SHORT">(directions);
+  for (const l of live) if (l.dir) sides.set(l.symbol, l.dir);
+  for (const e of early) if (e.dir && !sides.has(e.symbol)) sides.set(e.symbol, e.dir);
+  // Chart confirmation must cover both sides: a selloff can otherwise consume every place
+  // before any bullish candidate gets its candles. Keep ranking within each side, then fill
+  // unused places from the original order; never manufacture a setup or discard a called one.
+  const perSide = Math.floor(count / 2);
+  for (const side of ["LONG", "SHORT"] as const) {
+    let held = selected.filter((s) => sides.get(s) === side).length;
+    for (const symbol of ordered) {
+      if (held >= perSide || selected.length >= count) break;
+      if (sides.get(symbol) !== side || selected.includes(symbol)) continue;
+      selected.push(symbol); held++;
+    }
+  }
+  for (const symbol of ordered) {
+    if (selected.length >= count) break;
+    if (!selected.includes(symbol)) selected.push(symbol);
+  }
+  const included = new Set(selected);
+  return ordered.filter((s) => included.has(s));
 }

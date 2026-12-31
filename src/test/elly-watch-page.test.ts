@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { readinessOf, steadyOrder, watchPage, type Slot } from "@/lib/elly/watch-page";
+import { etfWatchOrder, readinessOf, steadyOrder, watchPage, type Slot } from "@/lib/elly/watch-page";
+
+it("ETF sides put SPY, QQQ and IWM before other funds, with the directional leader first", () => {
+  const rows = [{ symbol: "TQQQ", dayPct: 8 }, { symbol: "SPY", dayPct: 1 }, { symbol: "QQQ", dayPct: 2 }, { symbol: "IWM", dayPct: 3 }, { symbol: "SQQQ", dayPct: -8 }];
+  expect(etfWatchOrder(rows, "LONG").map((r) => r.symbol)).toEqual(["IWM", "QQQ", "SPY", "TQQQ"]);
+  expect(etfWatchOrder(rows.map((r) => ({ ...r, dayPct: -r.dayPct })), "SHORT").map((r) => r.symbol)).toEqual(["IWM", "QQQ", "SPY", "TQQQ"]);
+});
+it("ETF leaders stay on their actual side and zero-change funds are on the Calls side", () => {
+  expect(etfWatchOrder([{ symbol: "SPY", dayPct: -1 }, { symbol: "QQQ", dayPct: 0 }, { symbol: "IWM", dayPct: 2 }, { symbol: "VXX", dayPct: 4 }], "LONG").map((r) => r.symbol)).toEqual(["IWM", "QQQ", "VXX"]);
+});
 
 it("shows six watchlist tickers at a time without losing later matches", () => {
   const tickers = Array.from({ length: 13 }, (_, i) => `T${i}`);

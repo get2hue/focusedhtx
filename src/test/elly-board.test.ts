@@ -19,6 +19,24 @@ describe("boardPlan: the live charts go to the stocks closest to an entry", () =
   it("never drops a ticker already called in a lane", () => {
     expect(boardPlan({ sticky: ["A", "B"], ranks, live: [], early: [], rest: [], count: 2 })).toEqual(["A", "B"]);
   });
+  it("checks Calls too when bearish candidates would fill every chart place", () => {
+    const sided = (symbol: string, dir: "LONG" | "SHORT", away: number) => ({ ...live(symbol, away), dir });
+    expect(boardPlan({ sticky: [], ranks: new Map(), live: [sided("S1", "SHORT", 0.01), sided("S2", "SHORT", 0.02), sided("S3", "SHORT", 0.03), sided("L1", "LONG", 0.1), sided("L2", "LONG", 0.2)], early: [], rest: [], count: 4 }))
+      .toEqual(["S1", "S2", "L1", "L2"]);
+  });
+  it("keeps called tickers and fills unused side capacity without exceeding the chart budget", () => {
+    const candidates = ["S1", "S2", "S3"].map((s, i) => ({ ...live(s, i), dir: "SHORT" as const }));
+    expect(boardPlan({ sticky: ["CALLED"], ranks: new Map(), live: candidates, early: [], rest: [], count: 4 }))
+      .toEqual(["CALLED", "S1", "S2", "S3"]);
+  });
+  it("keeps both directions in morning and fast-refresh queues using their existing reads", () => {
+    const rest = ["PUT1", "PUT2", "PUT3", "CALL1", "CALL2"];
+    const directions = new Map(rest.map((s): [string, "LONG" | "SHORT"] => [s, s.startsWith("CALL") ? "LONG" : "SHORT"]));
+    expect(boardPlan({ sticky: [], ranks: new Map(), live: [], early: [], rest, directions, count: 4 }))
+      .toEqual(["PUT1", "PUT2", "CALL1", "CALL2"]);
+    expect(boardPlan({ sticky: ["SPY"], ranks: new Map(), live: [], early: [], rest, directions, count: 5 }))
+      .toEqual(["SPY", "PUT1", "PUT2", "CALL1", "CALL2"]);
+  });
 });
 
 describe("screenOf: the pre-check needs the exchange's range", () => {

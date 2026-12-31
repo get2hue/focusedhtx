@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { customMarketSymbol } from "@/lib/market-symbol";
 import { onPriceHeal } from "@/lib/data-heartbeat";
-import { readinessOf, steadyOrder, WATCH_PAGE_SIZE, watchPage, type Readiness, type Slot } from "@/lib/elly/watch-page";
+import { etfWatchOrder, readinessOf, steadyOrder, WATCH_PAGE_SIZE, watchPage, type Readiness, type Slot } from "@/lib/elly/watch-page";
 import { alignedDir, knownMoverHistory, liftAligned, loadMoverHistory, MOVER_HISTORY, lineRange, moverLineScale, moverLineValues, trendsOf, withLive, type Trend, type Trends } from "@/lib/elly/mover-timeframes";
 import { filterMovers, type MoverStage, type MoverSort } from "@/lib/elly/mover-filters";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -86,7 +86,6 @@ function useCardCols(): number {
 /** The open chart's own prices: pulled this often while the market trades (the feed is kept ten seconds upstream). */
 const CHART_MS = 10_000;
 /** In the ETFs view the three index funds lead their list, whatever their move. */
-const ETF_LEAD = ["SPY", "QQQ", "IWM"];
 const FAST_MS = 15_000, FULL_EVERY = 4, FULL_EVERY_CLOSED = 20, FAST_MAX = 40;
 const isMarketLive = () => { const n = et(Date.now() / 1000); return n.dow >= 1 && n.dow <= 5 && n.min >= ELLY_CONFIG.pmStart && n.min < ELLY_CONFIG.close; };
 const MAX_EXTRA = 30;
@@ -306,7 +305,7 @@ function EllyPage() {
   const inLanes = useRef<string[]>([]);
   const pickKey = useMemo(() => {
     const rest = [...new Set([...candidates.map((r) => r.symbol), ...ripe.map((r) => r.symbol), ...boardOf(trade, live, ELLY_CONFIG.boardCount)])];
-    if (!sessionOpen) return rest.slice(0, ELLY_CONFIG.boardCount).join(",");
+    if (!sessionOpen) return boardPlan({ sticky: [], ranks: new Map(), live: [], early: [], rest, directions: new Map(ripe.map((r) => [r.symbol, r.dir])) }).join(",");
     const now = Date.now() / 1000, exact = knownDayRanges(gaps.map((g) => g.symbol), et(scanAt).day);
     const early = gaps.flatMap((g) => { const e = earlyScan(g, now, exact[g.symbol]); return e ? [e] : []; });
     return boardPlan({ sticky: inLanes.current, ranks: screenRanks(gaps, exact, now), live, early, rest }).join(",");
@@ -762,7 +761,11 @@ function EllyPage() {
   // The tickers in view are the ones refreshed every few seconds.
   const everyView = bestView === "EVERY";
   inLanes.current = [...new Set([...enterNow.map(([symbol]) => symbol), ...getReady.map(([symbol]) => symbol), ...starting.filter(([, r]) => r.stage === "ENTER" || r.stage === "READY").map(([symbol]) => symbol)])];
-  onScreen.current = [...new Set([...enterNow.map(([symbol]) => symbol), ...getReady.map(([symbol]) => symbol), ...starting.map(([symbol]) => symbol), ...best.map((r) => r.symbol), ...(everyView ? listed.slice(0, FAST_MAX) : []).map((r) => r.symbol), ...PINNED, ...(topPick ? [topPick.symbol] : [])])];
+  onScreen.current = boardPlan({
+    sticky: [...PINNED, ...(topPick ? [topPick.symbol] : [])], ranks: new Map(), live: [], early: [], count: FAST_MAX,
+    rest: [...enterNow.map(([symbol]) => symbol), ...getReady.map(([symbol]) => symbol), ...starting.map(([symbol]) => symbol), ...best.map((r) => r.symbol), ...(everyView ? listed : []).map((r) => r.symbol)],
+    directions: new Map([...table.values()].flatMap((r): [string, Dir][] => r.dir ? [[r.symbol, r.dir]] : [])),
+  });
   pickedRef.current = selected?.symbol ?? "";
   // The newest entry is announced while it is fresh (its 5-minute bar plus the freshness window).
   const nowSec = Date.now() / 1000;
@@ -1002,18 +1005,18 @@ function EllyPage() {
               </div>
               {chartError && <p role="alert" className="text-xs text-short">{chartError}</p>}
               {/* One tap per choice: no dropdown to open before deciding. */}
-              <div role="group" aria-label="Show which tickers" className="grid grid-cols-3 gap-0.5 rounded-lg bg-muted p-0.5">
+              <div role="group" aria-label="Show which tickers" className="grid grid-cols-3 gap-1">
                 {VIEW_CHIPS.map(([value, label, tone]) => { const on = bestView === value; return (
                   <button key={value} type="button" aria-pressed={on} onClick={() => {
                     setBestView(value);
                     if (value === "MAG7" || value === "ETF") setBestSide("ALL"); else if (value !== "EVERY") setBestSide(value);
                     setBestPage(0); setWatchAt({});
-                  }} className={`h-7 rounded-md px-1 text-xs font-bold ${on ? "bg-brand text-on-brand shadow-sm" : `hover:bg-card ${tone}`}`}>{label}</button>
+                  }} className={`h-8 rounded-md border px-1 text-xs font-bold ${on ? "border-brand bg-brand text-on-brand" : `border-pill bg-card hover:bg-muted ${tone}`}`}>{label}</button>
                 ); })}
               </div>
-              <div className="grid grid-cols-2 items-center gap-2">
-                <div role="group" aria-label="Company size" className="grid h-8 grid-cols-3 gap-0.5 rounded-lg bg-muted p-0.5">
-                  {CAPS.map(([value, label]) => <button key={value} type="button" aria-pressed={bestCap === value} title={label} onClick={() => { setBestCap(value); setBestPage(0); setWatchAt({}); }} className={`rounded-md px-1 text-xs font-bold ${bestCap === value ? "bg-brand text-on-brand shadow-sm" : "text-muted-foreground hover:bg-card"}`}>{value === "ALL" ? "All" : value === "LARGE" ? "Large" : "Small"}</button>)}
+              <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2">
+                <div role="group" aria-label="Company size" className="flex rounded-md border border-pill p-0.5">
+                  {CAPS.map(([value, label]) => <button key={value} type="button" aria-pressed={bestCap === value} title={label} onClick={() => { setBestCap(value); setBestPage(0); setWatchAt({}); }} className={`rounded px-2 py-1 text-[11px] font-semibold ${bestCap === value ? "bg-foreground text-background" : "text-muted-foreground hover:bg-muted"}`}>{value === "ALL" ? "All" : value === "LARGE" ? "Large" : "Small"}</button>)}
                 </div>
                 <Select value={bestSort} onValueChange={(value) => {
                   const option = BEST_SORTS.find(([key]) => key === value);
@@ -1021,7 +1024,7 @@ function EllyPage() {
                   setBestSort(option[0]);
                   setBestPage(0); setWatchAt({});
                 }}>
-                  <SelectTrigger aria-label="Sort qualifying tickers" className="h-8 w-full min-w-0 rounded-lg border-0 bg-muted px-2.5 text-xs font-bold shadow-none">
+                  <SelectTrigger aria-label="Sort qualifying tickers" className="h-8 w-full min-w-0 rounded-md border-pill bg-card text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>{BEST_SORTS.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
@@ -1040,24 +1043,22 @@ function EllyPage() {
                 return readinessOf(setupOf.get(symbol)?.status, bySymbol.get(symbol)?.state);
               };
               const count = (k: Readiness) => all.filter((x) => stateOf(x)?.key === k).length;
-              const shown = all.filter((x) => watchShow === "ALL" || stateOf(x)?.key === watchShow);
               const sideOf = (symbol: string) => etf ? ((etfOf.get(symbol)?.dayPct ?? 0) >= 0 ? "LONG" : "SHORT") : (everyView ? table.get(symbol)?.dir : undefined) ?? setupOf.get(symbol)?.dir ?? bySymbol.get(symbol)?.dir ?? "SAVED";
+              const shown = all.filter((x) => (etf || watchShow === "ALL" || stateOf(x)?.key === watchShow) &&
+                (etf || bestSide === "ALL" || sideOf(x) === bestSide || sideOf(x) === "SAVED"));
               const groupOf = (direction: string) => {
-                const list = shown.filter((x) => sideOf(x) === direction);
-                if (!etf) return list;
-                // Funds: biggest gain (or drop) first, with SPY, QQQ and IWM always leading their list.
-                const moved = direction === "SHORT" ? list.reverse() : list;
-                return [...ETF_LEAD.filter((x) => moved.includes(x)), ...moved.filter((x) => !ETF_LEAD.includes(x))];
+                if (etf) return direction === "LONG" || direction === "SHORT" ? etfWatchOrder(etfRows, direction).map((r) => r.symbol) : [];
+                return shown.filter((x) => sideOf(x) === direction);
               };
               return <>
-                <div role="group" aria-label="Show which setups" className="border-b border-divider px-3 py-2"><div className="grid grid-cols-3 gap-0.5 rounded-lg bg-muted p-0.5">
+                {!etf && <div role="group" aria-label="Show which setups" className="grid grid-cols-3 gap-1 border-b border-divider p-2">
                   {([["ALL", "All", all.length], ["NOW", "Act now", count("NOW")], ["WAIT", "Waiting", count("WAIT")]] as const).map(([key, label, n]) =>
-                    <button key={key} type="button" aria-pressed={watchShow === key} onClick={() => { setWatchShow(key); setWatchAt({}); }} className={`flex h-7 min-w-0 items-baseline justify-center gap-1 rounded-md px-1 leading-7 ${watchShow === key ? "bg-brand text-on-brand shadow-sm" : "text-foreground hover:bg-card"}`}>
-                      <span className="text-sm font-extrabold tabular-nums">{n}</span><span className={`truncate text-[11px] font-semibold ${watchShow === key ? "text-on-brand" : "text-muted-foreground"}`}>{label}</span>
+                    <button key={key} type="button" aria-pressed={watchShow === key} onClick={() => { setWatchShow(key); setWatchAt({}); }} className={`grid rounded-md border px-1 py-1.5 text-center leading-tight ${watchShow === key ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-foreground hover:bg-muted"}`}>
+                      <span className="text-base font-extrabold tabular-nums">{n}</span><span className={`text-[11px] font-semibold ${watchShow === key ? "text-on-brand" : "text-muted-foreground"}`}>{label}</span>
                     </button>)}
-                </div></div>
+                </div>}
                 <div className="relative min-h-[28rem] flex-1">
-                <div data-testid="watch-scroll" className="absolute inset-0 overflow-y-auto px-1 pb-2">
+                <div data-testid="watch-scroll" className="absolute inset-0 overflow-y-auto px-2 pb-2">
               {([ ["LONG", etf ? "Bullish ETFs" : "Calls"], ["SHORT", etf ? "Bearish ETFs" : "Puts"], ["SAVED", everyView ? "No side yet" : "Saved tickers"] ] as ["LONG" | "SHORT" | "SAVED", string][]).map(([direction, label]) => {
                 const symbols = groupOf(direction);
                 if (!symbols.length && direction === "SAVED") return null;
@@ -1065,27 +1066,27 @@ function EllyPage() {
                 const pages = Math.max(1, Math.ceil(symbols.length / WATCH_PAGE_SIZE)), at = Math.min(watchAt[direction] ?? 0, pages - 1);
                 const turn = (to: number) => setWatchAt((was) => ({ ...was, [direction]: to }));
                 return <section key={direction} aria-label={`${label} watchlist`}>
-                  <h3 className={`sticky top-0 z-10 mb-1 flex items-center justify-between border-b border-divider bg-card px-2 py-2 text-xs font-bold ${direction === "LONG" ? "text-long" : direction === "SHORT" ? "text-short" : "text-muted-foreground"}`}>{direction === "SAVED" ? <><span>{label}</span><span className="tabular-nums">{symbols.length}</span></> : <button type="button" aria-expanded={!shut} aria-label={`${shut ? "Show" : "Fold"} ${label} list`} onClick={() => setWatchFolded(shut ? null : direction)} className="-mx-2 -my-2 flex flex-1 items-center justify-between gap-2 rounded-md px-2 py-2 hover:bg-muted"><span>{direction === "LONG" ? "▲ " : "▼ "}{label}</span><span className="flex items-center gap-1 tabular-nums">{symbols.length}{shut ? <ChevronDown aria-hidden className="size-3.5" /> : <ChevronUp aria-hidden className="size-3.5" />}</span></button>}</h3>
-                  {/* Six rows' room per list, filled or not: the list below never moves as rows come and go. */}
-                  {!shut && <div className={direction === "SAVED" ? "" : "min-h-[19.5rem]"}>{!symbols.length && <p className="px-2 py-2 text-xs text-muted-foreground">{etf ? "None right now." : watchShow === "ALL" ? `No ${everyView ? "" : "ripe "}${label.toLowerCase()}.` : `No ${label.toLowerCase()} here right now.`}</p>}{watchPage(symbols, at).map((symbol) => {
+                  <h3 className={`sticky top-0 z-10 mb-1 flex items-center justify-between border-b border-divider bg-card px-3 py-2 text-xs font-bold ${direction === "LONG" ? "text-long" : direction === "SHORT" ? "text-short" : "text-muted-foreground"}`}>{direction === "SAVED" ? <><span>{label}</span><span className="tabular-nums">{symbols.length}</span></> : <button type="button" aria-expanded={!shut} aria-label={`${shut ? "Show" : "Fold"} ${label} list`} onClick={() => setWatchFolded(shut ? null : direction)} className="-mx-3 -my-2 flex flex-1 items-center justify-between gap-2 rounded-md px-3 py-2 hover:bg-muted"><span>{direction === "LONG" ? "▲ " : "▼ "}{label}</span><span className="flex items-center gap-1 tabular-nums">{symbols.length}{shut ? <ChevronDown aria-hidden className="size-3.5" /> : <ChevronUp aria-hidden className="size-3.5" />}</span></button>}</h3>
+                  {/* Populated lists keep six rows' room; an empty side is one quiet line, not a blank panel. */}
+                  {!shut && <div className={direction === "SAVED" || !symbols.length ? "" : "min-h-[19.5rem]"}>{!symbols.length && <p className="px-3 py-2 text-xs text-muted-foreground">{etf ? "None right now." : watchShow === "ALL" ? `No ${everyView ? "" : "ripe "}${label.toLowerCase()}.` : `No ${label.toLowerCase()} here right now.`}</p>}{watchPage(symbols, at).map((symbol) => {
                 const row = bySymbol.get(symbol);
                 const fund = etf ? etfOf.get(symbol) : undefined;
                 const change = fund?.dayPct ?? dayPct.get(symbol) ?? (everyView ? table.get(symbol)?.changePct ?? undefined : undefined);
                 const setup = setupOf.get(symbol);
                 const on = (picked || selected?.symbol) === symbol;
                 const gates = setup ? whyOf(setup, tone).gates : [];
-                const st = stateOf(symbol);
+                const st = etf ? null : stateOf(symbol);
                 const long = etf ? direction === "LONG" : (setup?.dir ?? row?.dir) === "LONG";
                 const levels = barLevels(row, gapBy.get(symbol), dayRanges[symbol]), barPrice = row?.price ?? fund?.price ?? gapBy.get(symbol)?.price ?? null;
                 const away = setup?.status === "WAIT" && setup.live ? `${Math.abs(setup.live.fromPct).toFixed(1)}% extended` : "";
-                return <Button key={symbol} variant="ghost" aria-pressed={on} data-testid="watch-row" onClick={() => openChart(symbol)} className={`mb-0.5 grid h-[3.125rem] w-full grid-cols-[24px_minmax(0,1fr)_auto] content-center gap-x-2 gap-y-0.5 overflow-hidden rounded-md px-2 py-1.5 text-left ${on ? "bg-brand text-on-brand hover:bg-brand hover:text-on-brand" : "bg-transparent"}`}>
+                return <Button key={symbol} variant="ghost" aria-pressed={on} data-testid="watch-row" onClick={() => openChart(symbol)} className={`mb-0.5 grid h-[3.125rem] w-full grid-cols-[24px_minmax(0,1fr)_auto] content-center gap-x-2 gap-y-0.5 overflow-hidden rounded-md px-3 py-1.5 text-left ${on ? "bg-brand text-on-brand hover:bg-brand hover:text-on-brand" : "bg-transparent"}`}>
                   <span className="row-span-2 self-center"><TickerIcon symbol={symbol} /></span>
-                  <span className="flex min-w-0 items-center gap-2"><span className="font-bold">{symbol}</span>{st ? <span data-state={st.key} className={`truncate text-[11px] font-bold ${on ? "text-on-brand" : st.key === "NOW" ? `rounded-full px-2 py-px text-background ${long ? "bg-long" : "bg-short"}` : "text-muted-foreground"}`}>{st.word}</span> : <span className={`truncate text-[11px] ${on ? "text-on-brand" : "text-muted-foreground"}`}>{etf ? "" : extras.includes(symbol) ? "Saved" : "Open chart"}</span>}</span>
+                  <span className="flex min-w-0 items-center gap-2"><span className="font-bold">{symbol}</span>{st ? <span data-state={st.key} className={`truncate rounded-full px-2 py-px text-[11px] font-bold ${on ? "border border-on-brand text-on-brand" : st.key === "NOW" ? `text-background ${long ? "bg-long" : "bg-short"}` : "border border-pill text-muted-foreground"}`}>{st.word}</span> : <span className={`truncate text-[11px] ${on ? "text-on-brand" : "text-muted-foreground"}`}>{etf ? "" : extras.includes(symbol) ? "Saved" : "Open chart"}</span>}</span>
                   <span className="flex items-baseline gap-1.5 text-right font-semibold tabular-nums">{money(row?.price ?? fund?.price ?? (everyView ? table.get(symbol)?.price : undefined))}<span className={`text-[11px] font-semibold tabular-nums ${on ? "text-on-brand" : change == null ? "" : change >= 0 ? "text-long" : "text-short"}`}>{change != null ? `${change >= 0 ? "+" : ""}${change.toFixed(2)}%` : ""}</span></span>
                   <span data-testid="watch-bars" title={[gates.map((g) => `${g.ok ? "✓" : "–"} ${g.label}`).join(" · "), away, fund?.name].filter(Boolean).join(" · ")} className="col-span-2 flex h-3 min-w-0 items-center">{levels && barPrice != null && <LevelPill price={barPrice} levels={levels} dir={etf ? (direction === "SHORT" ? "SHORT" : "LONG") : setup?.dir ?? row?.dir ?? null} plain={on} />}</span>
                 </Button>;
                   })}</div>}
-                  {!shut && (pages > 1 || direction !== "SAVED") && <nav aria-label={`${label} pages`} aria-hidden={pages < 2} className={`flex items-center justify-center gap-3 py-2 ${pages > 1 ? "" : "invisible"}`}>
+                  {!shut && symbols.length > 0 && (pages > 1 || direction !== "SAVED") && <nav aria-label={`${label} pages`} aria-hidden={pages < 2} className={`flex items-center justify-center gap-3 py-2 ${pages > 1 ? "" : "invisible"}`}>
                     <IconHint word="Previous page"><Button variant="ghost" size="icon" aria-label={`Previous ${label} page`} disabled={at === 0} onClick={() => turn(at - 1)} className={ARROW}><ChevronLeft className="size-4" /></Button></IconHint>
                     <span className="text-xs tabular-nums text-muted-foreground">{at + 1} / {pages}</span>
                     <IconHint word="Next page"><Button variant="ghost" size="icon" aria-label={`Next ${label} page`} disabled={at === pages - 1} onClick={() => turn(at + 1)} className={ARROW}><ChevronRight className="size-4" /></Button></IconHint>

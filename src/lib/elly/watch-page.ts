@@ -1,5 +1,13 @@
 /** Rows per page in each watchlist section (the user's number). */
 export const WATCH_PAGE_SIZE = 6;
+export const ETF_LEAD = ["SPY", "QQQ", "IWM"] as const;
+/** Index funds lead each side by its day move; other funds follow by the same order. */
+export function etfWatchOrder<T extends { symbol: string; dayPct: number }>(rows: readonly T[], dir: "LONG" | "SHORT"): T[] {
+  const lead = new Set<string>(ETF_LEAD);
+  const sign = dir === "LONG" ? 1 : -1;
+  return rows.filter((r) => (r.dayPct >= 0 ? "LONG" : "SHORT") === dir)
+    .sort((a, b) => Number(lead.has(b.symbol)) - Number(lead.has(a.symbol)) || sign * (b.dayPct - a.dayPct) || a.symbol.localeCompare(b.symbol));
+}
 export function watchPage<T>(rows: readonly T[], page: number): T[] {
   return rows.slice(page * WATCH_PAGE_SIZE, (page + 1) * WATCH_PAGE_SIZE);
 }
