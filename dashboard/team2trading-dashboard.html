@@ -2610,7 +2610,8 @@
             if (parseInt(tf, 10) <= 15) continue;
             const bars = t2Aggregate(bars5m, parseInt(tf, 10)), c = bars.map(b => b.close);
             const emas = { ema13: calculateEma(c, 13), ema48: calculateEma(c, 48), ema200: calculateEma(c, 200) };
-            extra[tf] = pmSeries(bars, emas, [], false); extra[`${tf}+pm`] = pmSeries(bars, emas, []);
+            extra[tf] = parseInt(tf, 10) >= 60 ? t2HistorySeries(bars, emas, todayDate, false) : pmSeries(bars, emas, [], false);
+            extra[`${tf}+pm`] = parseInt(tf, 10) >= 60 ? t2HistorySeries(bars, emas, todayDate, true) : pmSeries(bars, emas, []);
           }
           return extra;
         })(),
@@ -2760,12 +2761,14 @@
 
     const timeStep = Math.max(1, Math.ceil(96 / Math.max(slotWidth, 1)));
     const timeTicks = [];
+    const multiDay = t2Style && parseInt(tf, 10) >= 60;
     for (let i = startIdx; i <= endIdx; i++) {
       const c = candles[i];
       if (!c) continue;
-      if (c.label === "09:30" || i % timeStep === 0) {
+      const firstOfDay = i === 0 || candles[i - 1]?.dateKey !== c.dateKey;
+      if (multiDay ? firstOfDay : c.label === "09:30" || i % timeStep === 0) {
         const x = Math.round(indexToX(i, vp, m)) + 0.5;
-        timeTicks.push({ label: c.label, x });
+        timeTicks.push({ label: multiDay ? c.dateKey.slice(5).replace('-', '/') : c.label, x: multiDay && x >= plotLeft && x <= plotRight ? Math.max(22, Math.min(plotRight - 22, x)) : x });
       }
     }
 
@@ -3109,7 +3112,7 @@
     ctx.textBaseline = "middle";
     let lastX = -100;
     for (const tt of timeTicks) {
-      if (tt.x - lastX < 80 || tt.x < 22 || tt.x > plotRight - 22) continue;
+      if (tt.x - lastX < (multiDay ? 44 : 80) || tt.x < 22 || tt.x > plotRight - 22) continue;
       ctx.fillText(tt.label, tt.x, plotBottom + timeAxisHeight / 2 + 1);
       lastX = tt.x;
     }
@@ -4239,6 +4242,18 @@
     return out;
   }
   function t2SlowOf(saved) { return t2SlowChoices().includes(saved) ? saved : "5m"; }
+  // Show the latest five trading sessions on hourly-and-higher T2 charts, preserving aligned EMA values.
+  function t2HistorySeries(bars, emas, todayDate, withPre) {
+    const days = [...new Set(bars.filter(b => b.dateKey <= todayDate && b.session === "regular").map(b => b.dateKey))].sort().slice(-5);
+    const candles = [], kept = { ema13: [], ema48: [], ema200: [] };
+    for (let i = 0; i < bars.length; i++) {
+      const b = bars[i];
+      if (!(b.session === "regular" && days.includes(b.dateKey)) && !(withPre && b.session === "premarket" && b.dateKey === todayDate)) continue;
+      candles.push(b);
+      for (const key of Object.keys(kept)) kept[key].push(emas[key][i]);
+    }
+    return { candles, emas: kept, flags: [], defaultStart: 0, defaultEnd: Math.max(0, candles.length - 1) };
+  }
   // Wide: the first chart takes a full row on top, 5 and 15 minute share the row under it.
   function t2WideDefault() { return false; }
   // The 15 minute chart is already on the card above, so it joins the comparison only in wide.

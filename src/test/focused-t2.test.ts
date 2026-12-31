@@ -96,3 +96,29 @@ it("builds long candles per session, with no premarket OHLC leaking into regular
     expect(out[1]?.["volume"]).toBe(2);
   }
 });
+
+it("shows the latest five trading days on hourly-and-higher T2 charts with aligned EMAs and no after-hours", () => {
+  type Bar = { dateKey: string; session: string; minOfDay: number; ts: number; open: number; high: number; low: number; close: number; volume: number; closed: boolean };
+  type Emas = { ema13: number[]; ema48: number[]; ema200: number[] };
+  const { t2Aggregate, t2HistorySeries } = new Function(`const formatMinOfDay = n => String(n); ${source}; return { t2Aggregate, t2HistorySeries };`)() as {
+    t2Aggregate: (bars: Bar[], n: number) => Bar[];
+    t2HistorySeries: (bars: Bar[], emas: Emas, day: string, pre: boolean) => { candles: Bar[]; emas: Emas; defaultStart: number; defaultEnd: number };
+  };
+  const dates = ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-28", "2026-12-29", "2026-12-30"];
+  const bars = dates.flatMap((dateKey, day) => ["premarket", "regular", "afterhours"].map((session, i) => ({ dateKey, session, minOfDay: [540, 570, 960][i] ?? 570, ts: day * 86400 + i * 3600, open: 10, high: 12, low: 9, close: 11, volume: 1, closed: true })));
+  for (const minutes of [60, 120, 240, 1440]) {
+    const candles = t2Aggregate(bars, minutes);
+    const values = candles.map((_, i) => i);
+    const emas = { ema13: values, ema48: values, ema200: values };
+    const result = t2HistorySeries(candles, emas, "2026-12-30", false);
+    expect(result.candles.map(b => b.dateKey)).toEqual(dates.slice(-5));
+    expect(result.candles.every(b => b.session === "regular")).toBe(true);
+    expect(result.emas.ema13).toEqual([7, 10, 13, 16, 19]);
+    expect(result.defaultStart).toBe(0);
+    expect(result.defaultEnd).toBe(4);
+    const pm = t2HistorySeries(candles, emas, "2026-12-30", true);
+    expect(pm.candles.filter(b => b.session === "premarket").map(b => b.dateKey)).toEqual(["2026-12-30"]);
+    expect(pm.candles.some(b => b.session === "afterhours")).toBe(false);
+  }
+  expect(html).toContain('parseInt(tf, 10) >= 60 ? t2HistorySeries');
+});
