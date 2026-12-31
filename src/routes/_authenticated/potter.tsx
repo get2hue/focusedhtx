@@ -2,7 +2,7 @@ import { feedNotice, staleSymbols } from "@/lib/no-source";
 import { IconHint } from "@/components/trio/IconHint";
 import { createFileRoute } from "@tanstack/react-router";
 import { TickerIcon } from "@/components/TickerIcon";
-import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { dataDate, type DataDate } from "@/lib/data-date";
 import { computePriceTicks } from "@/lib/chart-math";
@@ -21,7 +21,7 @@ import { ETF_TFS, POTTER_ETFS, leadingEtfs, scanEtf, activeEtfSignals, etfAboutT
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 import { POTTER_CONFIG } from "@/lib/potter/config";
 import { liveBars, livePrice } from "@/lib/potter/live";
-import { cbSideOf, entriesFirst, entryRead, groupSameBox, hotTickers, INSIDE_SETUPS, insideConfig, insideOnly, isInsideSetup, matchesBoard, WALL_SETUPS, type CbSide, type EntryState } from "@/lib/potter/board";
+import { cbSideOf, entriesFirst, entryRead, groupSameBox, hotTickers, INSIDE_SETUPS, insideConfig, insideOnly, isInsideSetup, matchesBoard, WALL_SETUPS, type CbSide } from "@/lib/potter/board";
 import { useLiveTicks, type Tick } from "@/lib/live-ticks";
 import { swingLadder, SWING_STAGES, type SwingRow, type SwingStage } from "@/lib/potter/swing";
 
@@ -55,7 +55,6 @@ const TF_CHOICES: Tf[] = ["M", "W", "3D", "24H", "12H", "8H", "4H", "2H", "1H", 
 const SCAN_TFS: Tf[] = ["M", ...HOURLY_TFS, "45m", "30m", "15m"];
 /** Each timeframe has its own colour wherever fired signals are listed. */
 const TF_TONE: Partial<Record<Tf, string>> = { M: "bg-tf-m", W: "bg-tf-w", "3D": "bg-tf-3d", "8H": "bg-tf-8", "1H": "bg-tf-1", "24H": "bg-tf-24", "12H": "bg-tf-12", "4H": "bg-tf-4", "2H": "bg-tf-2", "45m": "bg-tf-45", "30m": "bg-tf-30", "15m": "bg-tf-15" };
-const TF_EDGE: Partial<Record<Tf, string>> = { M: "border-t-tf-m", W: "border-t-tf-w", "3D": "border-t-tf-3d", "8H": "border-t-tf-8", "1H": "border-t-tf-1", "24H": "border-t-tf-24", "12H": "border-t-tf-12", "4H": "border-t-tf-4", "2H": "border-t-tf-2", "45m": "border-t-tf-45", "30m": "border-t-tf-30", "15m": "border-t-tf-15" };
 const ALL_SET = new Set(POTTER_ALL);
 /** Price downloads running at once. */
 const SCAN_WORKERS = 6;
@@ -87,8 +86,6 @@ function sessionMinute(): number | null {
 }
 const STATE_WORD_OF = (v: Status) => STATES.find(([s]) => s === v)?.[1] ?? v;
 const clockET = (ms: number) => new Date(ms).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York" });
-/** How a fired card's entry read is coloured. */
-const ENTRY_TONE: Record<EntryState, string> = { HERE: "bg-brand text-on-brand", MOVING: "bg-ready text-background", LATE: "bg-foreground text-background", STOPPED: "bg-short text-background" };
 /** The word shown for each signal state. */
 const STATUS_WORD: Record<Status, string> = { TRIGGERED: "Fired", READY: "Ready", WATCH: "Watch" };
 
@@ -294,7 +291,7 @@ function PotterPage() {
   const ordered = TF_CHOICES.flatMap((t) => { const of = shownGroups.filter((g) => g.lead.tf === t); return [...of.filter((g) => g.lead.dir === "Long"), ...of.filter((g) => g.lead.dir === "Short")]; });
   const drawn = ordered.slice(0, cardLimit);
   const tfSections = TF_CHOICES.map((t) => [t, drawn.filter((g) => g.lead.tf === t), shownGroups.filter((g) => g.lead.tf === t).length] as const).filter(([, list]) => list.length);
-  const tfChip = (on: boolean) => `inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-bold sm:px-3.5 sm:py-2 sm:text-[13.5px] ${on ? "border-brand bg-brand text-on-brand" : "border-pill bg-background text-foreground hover:border-brand"}`;
+  const tfChip = (on: boolean) => `inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-bold transition-colors ${on ? "bg-brand text-on-brand" : "bg-card text-foreground hover:bg-muted"}`;
   // Live candles: only tickers whose chart is on screen are asked for their newest price.
   const liveSyms = useMemo(() => etfOpen ? [...POTTER_ETFS] : [...new Set([...drawn.map((g) => g.lead.ticker), ...(mapOpen ? [mapOpen] : []), ...(swingOpen ? [swingOpen.split("|")[0]!] : [])])].slice(0, LIVE_MAX),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -337,10 +334,7 @@ function PotterPage() {
   const regimeTone = regime === "Uptrend" ? "text-long" : regime === "Downtrend" ? "text-short" : "text-muted-foreground";
 
   return (
-    <div data-theme={dark ? "dark" : "light"} className="potter-terminal min-h-dvh bg-background text-foreground">
-      <style>{`
-        .potter-terminal .terminal-label { font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--muted-foreground); }
-      `}</style>
+    <div className="min-h-dvh bg-background text-foreground">
       <header className="page-topbar relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 sm:px-6 sm:py-3">
         <PageSelect page="potter" />
         <p className="order-last min-w-0 basis-full text-[12px] text-muted-foreground sm:text-[12.5px] lg:order-none lg:flex-1 lg:basis-0" role="status">
@@ -357,9 +351,9 @@ function PotterPage() {
       </header>
 
       <TickContext.Provider value={ticks}>
-      <main className="mx-auto grid w-full min-w-0 max-w-[1200px] gap-4 px-3 py-4 sm:gap-5 sm:px-6 sm:py-5">
-        <nav aria-label="Potter workspace" className="flex min-w-0 flex-wrap items-center gap-1 border-b border-divider pb-2">
-          {([["swing", "Weekly & 24H"], ["scanner", "All setups"], ["map", "Box map"]] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={workspace === key} onClick={() => { setWorkspace(key); setEtfOpen(false); }} className={`border-b-2 px-4 py-2.5 text-[13px] font-semibold transition-colors ${workspace === key ? "border-brand text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{label}</button>)}
+      <main className="mx-auto grid w-full min-w-0 max-w-[1200px] gap-5 px-3 py-4 sm:gap-6 sm:px-6 sm:py-5">
+        <nav aria-label="Potter workspace" className="flex min-w-0 flex-wrap items-center gap-1">
+          {([["swing", "Weekly & 24H"], ["scanner", "All setups"], ["map", "Box map"]] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={workspace === key} onClick={() => { setWorkspace(key); setEtfOpen(false); }} className={`rounded-full px-4 py-2 text-[14px] font-bold transition-colors ${workspace === key ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"}`}>{label}</button>)}
           <span className="ml-auto hidden text-[11px] text-muted-foreground sm:block">Move → box → untouched space → confirming close</span>
         </nav>
         {workspace === "swing" && !etfOpen && <SwingBoard rows={ladder} busy={Boolean(progress)} open={swingOpen} onOpen={setSwingOpen} dark={dark} bg={chartBg} onBg={changeChartBg} />}
@@ -374,7 +368,7 @@ function PotterPage() {
               </p>
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <div role="group" aria-label="Direction" hidden={etfOpen} className="flex rounded-full border border-pill bg-card p-0.5">
+              <div role="group" aria-label="Direction" hidden={etfOpen} className="flex rounded-full bg-card p-0.5">
                 {(["ALL", "Long", "Short"] as const).map((v) => (
                   <button key={v} type="button" aria-pressed={side === v} onClick={() => { setSide(v); setCardLimit(CARDS_STEP); }}
                     className={`rounded-full px-4 py-1.5 text-[13.5px] font-bold ${side === v ? (v === "Long" ? "bg-long text-background" : v === "Short" ? "bg-short text-background" : "bg-brand text-on-brand") : v === "Long" ? "text-long" : v === "Short" ? "text-short" : "text-muted-foreground"}`}>
@@ -382,12 +376,12 @@ function PotterPage() {
                   </button>
                 ))}
               </div>
-              <button type="button" aria-pressed={etfOpen} aria-expanded={etfOpen} aria-controls="etf-results" onClick={() => setEtfOpen(!etfOpen)} className={`inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-pill px-4 text-[13px] font-bold ${etfOpen ? "bg-brand text-on-brand" : "bg-card text-foreground"}`}>ETF</button>
+              <button type="button" aria-pressed={etfOpen} aria-expanded={etfOpen} aria-controls="etf-results" onClick={() => setEtfOpen(!etfOpen)} className={`inline-flex h-9 shrink-0 items-center justify-center rounded-full px-4 text-[13px] font-bold ${etfOpen ? "bg-brand text-on-brand" : "bg-card text-foreground"}`}>ETF</button>
             </div>
           </div>
-          <div id="potter-board-controls" hidden={etfOpen} className="grid gap-3 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box sm:p-4">
+          <div id="potter-board-controls" hidden={etfOpen} className="grid gap-2.5">
             <div className="grid items-start gap-x-3 gap-y-1.5 sm:grid-cols-[84px_minmax(0,1fr)]">
-              <span className="pt-2 text-[12.5px] font-bold text-muted-foreground">Timeframe</span>
+              <span className="pt-1.5 text-[12.5px] font-bold text-muted-foreground">Timeframe</span>
               <div role="group" aria-label="Timeframes" className="flex flex-wrap items-center gap-1.5">
                 <button type="button" aria-pressed={!tfsOn.length} onClick={() => { setTfsOn([]); setCardLimit(CARDS_STEP); }} className={tfChip(!tfsOn.length)}>
                   All <span className="tabular-nums opacity-80">{sided.length}</span>
@@ -403,13 +397,13 @@ function PotterPage() {
                 })}
               </div>
             </div>
-            <div className="grid items-start gap-x-3 gap-y-1.5 border-t border-divider pt-3 sm:grid-cols-[84px_minmax(0,1fr)]">
-              <span className="pt-2 text-[12.5px] font-bold text-muted-foreground">State</span>
+            <div className="grid items-start gap-x-3 gap-y-1.5 sm:grid-cols-[84px_minmax(0,1fr)]">
+              <span className="pt-1.5 text-[12.5px] font-bold text-muted-foreground">State</span>
               <div role="group" aria-label="Setup state" className="flex flex-wrap gap-1.5">
                 {STATES.map(([v, label, hint]) => <button key={v} type="button" title={hint} aria-pressed={status === v} onClick={() => { setStatus(v); setCardLimit(CARDS_STEP); }} className={tfChip(status === v)}>{label} <span className="tabular-nums opacity-80">{groups.filter((g) => g.lead.status === v).length}</span></button>)}
               </div>
             </div>
-            <details className="group border-t border-divider pt-3">
+            <details className="group">
               <summary className="flex cursor-pointer list-none items-center gap-2 text-[12.5px] font-bold text-muted-foreground"><SlidersHorizontal className="size-3.5" />Playbook filters{setupOn ? ` · ${setupOn}` : ""}{cbOn ? ` · price ${cbOn.toLowerCase()} cost basis` : ""}{minTouches ? ` · ${minTouches}+ touches` : ""}<ChevronDown className="size-3.5 group-open:rotate-180" /></summary>
               <div className="mt-3 grid gap-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -422,7 +416,7 @@ function PotterPage() {
                   const n = from?.filter((x) => (side === "ALL" || x.dir === side) && (!tfsOn.length || tfsOn.includes(x.tf)) && x.status === status && matchesBoard(x, { setup: v, cb: cbOn })).length;
                   return (
                     <button key={v ?? "all"} type="button" aria-pressed={on} data-inside={insideChip || undefined} title={insideChip ? "Inside-box entry: listed only while this filter is picked" : undefined}
-                      onClick={() => { setSetupOn(v); setCardLimit(CARDS_STEP); }} className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${on ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>
+                      onClick={() => { setSetupOn(v); setCardLimit(CARDS_STEP); }} className={`rounded-full px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${on ? "bg-brand text-on-brand" : "bg-card text-muted-foreground"}`}>
                       {v ?? "All"}{n != null && <span className="tabular-nums opacity-80"> {n}</span>}
                     </button>
                   );
@@ -435,7 +429,7 @@ function PotterPage() {
               <div role="group" aria-label="Side of cost basis" className="flex flex-wrap items-center gap-1.5">
                 {([[null, "Either side"], ["ABOVE", "Price above"], ["BELOW", "Price below"]] as [CbSide | null, string][]).map(([v, word]) => {
                   const on = cbOn === v;
-                  return <button key={word} type="button" aria-pressed={on} onClick={() => { setCbOn(v); setCardLimit(CARDS_STEP); }} className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${on ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>{word}</button>;
+                  return <button key={word} type="button" aria-pressed={on} onClick={() => { setCbOn(v); setCardLimit(CARDS_STEP); }} className={`rounded-full px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${on ? "bg-brand text-on-brand" : "bg-card text-muted-foreground"}`}>{word}</button>;
                 })}
               </div>
             </div>
@@ -444,12 +438,12 @@ function PotterPage() {
               <div role="group" aria-label="Minimum touches per wall" className="flex items-center gap-1.5">
                 {[0, 2, 3].map((n) => (
                   <button key={n} type="button" aria-pressed={minTouches === n} onClick={() => { setMinTouches(n); setCardLimit(CARDS_STEP); }}
-                    className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${minTouches === n ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`}>{n === 0 ? "All boxes" : `${n}+`}</button>
+                    className={`rounded-full px-3 py-1.5 text-[13px] font-semibold sm:py-1 ${minTouches === n ? "bg-brand text-on-brand" : "bg-card text-muted-foreground"}`}>{n === 0 ? "All boxes" : `${n}+`}</button>
                 ))}
               </div>
               <span className="text-[12px] text-muted-foreground">Your setting: the playbook states no minimum.</span>
             </div>
-            <div className="flex flex-wrap items-center gap-2 border-t border-divider pt-3 text-[13px] text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
               <span>Scanning <strong className="text-foreground">{watchlist.length} stocks</strong></span>
               {extras.map((sym) => (
                 <span key={sym} className="inline-flex items-center gap-1 rounded-full border border-pill bg-background py-0.5 pl-2.5 pr-1 font-semibold text-foreground">
@@ -469,14 +463,14 @@ function PotterPage() {
           {/* Every setup as its own chart, grouped by timeframe, longest first; calls lead puts inside a timeframe. */}
           {!etfOpen && tfSections.map(([t, list, total]) => (
             <section key={t} aria-label={`${TF_NAME[t]} setups`} data-testid="tf-section" data-tf={TF_NAME[t]} className="grid min-w-0 gap-3">
-              <h3 className="flex items-center gap-2 border-b border-divider pb-2 text-base font-bold"><span aria-hidden className={`size-2.5 rounded-full ${TF_TONE[t] ?? "bg-foreground"}`} />{TF_NAME[t]}<span className="text-[13px] font-semibold text-muted-foreground">{list.length < total ? `${list.length} of ${total}` : total} {stateWord.toLowerCase()}</span></h3>
+              <h3 className="flex items-center gap-2 text-base font-bold"><span aria-hidden className={`size-2.5 rounded-full ${TF_TONE[t] ?? "bg-foreground"}`} />{TF_NAME[t]}<span className="text-[13px] font-semibold text-muted-foreground">{list.length < total ? `${list.length} of ${total}` : total} {stateWord.toLowerCase()}</span></h3>
               <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
                 {list.map((g) => <div key={`${g.lead.ticker}-${g.lead.tf}`} className="min-w-0"><MemoSignalCard s={g.lead} also={g.also} dark={dark} bg={chartBg} onBg={changeChartBg} colour /></div>)}
               </div>
             </section>
           ))}
-          {!etfOpen && !shownGroups.length && <p className="rounded-lg border-[1.5px] border-edge bg-card p-5 text-[15px] shadow-box">{progress ? "Scanning…" : "No setups match these filters."}</p>}
-          {!etfOpen && shownGroups.length > cardLimit && <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full border border-pill bg-card px-5 py-2 text-[13px] font-semibold shadow-box">Show more charts ({shownGroups.length - cardLimit} left)</button>}
+          {!etfOpen && !shownGroups.length && <p className="rounded-2xl bg-card p-5 text-[15px] shadow-box">{progress ? "Scanning…" : "No setups match these filters."}</p>}
+          {!etfOpen && shownGroups.length > cardLimit && <button type="button" onClick={() => setCardLimit(cardLimit + CARDS_STEP)} className="justify-self-center rounded-full bg-card px-5 py-2 text-[13px] font-semibold shadow-box">Show more charts ({shownGroups.length - cardLimit} left)</button>}
         </section>}
 
 
@@ -490,25 +484,31 @@ function PotterPage() {
                 <h2 className="text-xl font-bold tracking-tight">Box map</h2>
                 <p className="text-[13.5px] text-muted-foreground">Where every stock sits in its {TF_NAME[tf]} box. Price at a wall acts next; tap a stock with a setup for its chart.</p>
               </div>
-              <div role="group" aria-label="Box map timeframe" className="flex flex-wrap items-center gap-1.5 rounded-lg border-[1.5px] border-edge bg-card p-2 shadow-box">
-                {TF_CHOICES.map((t) => (
-                  <button key={t} type="button" aria-pressed={tf === t} onClick={() => { pickTf(t); setMapRows(ROWS_STEP); setMapOpen(""); }} className={tfChip(tf === t)}>
-                    <span aria-hidden className={`size-2 rounded-full ${TF_TONE[t] ?? "bg-foreground"}`} />{TF_NAME[t]}
-                  </button>
-                ))}
+              <div className="grid gap-2.5">
+                <div className="grid items-start gap-x-3 gap-y-1.5 sm:grid-cols-[84px_minmax(0,1fr)]">
+                  <span className="pt-1.5 text-[12.5px] font-bold text-muted-foreground">Timeframe</span>
+                  <div role="group" aria-label="Box map timeframe" className="flex flex-wrap items-center gap-1.5">
+                    {TF_CHOICES.map((t) => (
+                      <button key={t} type="button" aria-pressed={tf === t} onClick={() => { pickTf(t); setMapRows(ROWS_STEP); setMapOpen(""); }} className={tfChip(tf === t)}>
+                        <span aria-hidden className={`size-2 rounded-full ${TF_TONE[t] ?? "bg-foreground"}`} />{TF_NAME[t]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid items-start gap-x-3 gap-y-1.5 sm:grid-cols-[84px_minmax(0,1fr)]">
+                  <span className="pt-1.5 text-[12.5px] font-bold text-muted-foreground">Position</span>
+                  <div role="group" aria-label="Box map groups" className="flex flex-wrap items-center gap-1.5">
+                    {MAP_GROUPS.map(([g, label, hint]) => (
+                      <button key={g} type="button" title={hint} aria-pressed={on === g} onClick={() => { setMapPick(g); setMapRows(ROWS_STEP); setMapOpen(""); }} className={tfChip(on === g)}>
+                        {label} <span className="tabular-nums opacity-80">{map[g].length}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
-              <div role="group" aria-label="Box map groups" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                {MAP_GROUPS.map(([g, label, hint]) => (
-                  <button key={g} type="button" title={hint} aria-pressed={on === g} onClick={() => { setMapPick(g); setMapRows(ROWS_STEP); setMapOpen(""); }}
-                    className={`grid min-w-0 gap-0.5 rounded-lg border-[1.5px] p-3 text-left shadow-box ${on === g ? "border-brand bg-brand text-on-brand" : "border-edge bg-card hover:border-brand"}`}>
-                    <strong className="text-2xl font-bold leading-none tabular-nums">{map[g].length}</strong>
-                    <span className="text-[13px] font-bold leading-tight">{label}</span>
-                    <span className={`hidden text-[11.5px] leading-tight sm:block ${on === g ? "opacity-85" : "text-muted-foreground"}`}>{hint}</span>
-                  </button>
-                ))}
-              </div>
+              <h3 className="text-base font-bold">{MAP_GROUPS.find(([g]) => g === on)?.[1]} <span className="text-[13px] font-semibold text-muted-foreground">· {MAP_GROUPS.find(([g]) => g === on)?.[2]}</span></h3>
               {rows.length === 0
-                ? <p className="rounded-lg border-[1.5px] border-edge bg-card p-5 text-[15px] shadow-box">{progress ? "Scanning…" : "No tickers here on this timeframe."}</p>
+                ? <p className="rounded-2xl bg-card p-5 text-[15px] shadow-box">{progress ? "Scanning…" : "No tickers here on this timeframe."}</p>
                 : <ul className="grid grid-flow-dense gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {rows.slice(0, mapRows).flatMap((r) => {
                       const open = mapOpen === r.ticker;
@@ -519,7 +519,7 @@ function PotterPage() {
                     })}
                   </ul>}
               {rows.length > mapRows && (
-                <button type="button" onClick={() => setMapRows(mapRows + ROWS_STEP)} className="justify-self-center rounded-full border border-pill bg-card px-5 py-2 text-[13px] font-semibold shadow-box">
+                <button type="button" onClick={() => setMapRows(mapRows + ROWS_STEP)} className="justify-self-center rounded-full bg-card px-5 py-2 text-[13px] font-semibold shadow-box">
                   Show more ({rows.length - mapRows} left)
                 </button>
               )}
@@ -541,13 +541,11 @@ function PotterPage() {
 /** One ticker on the box map: where price sits between floor, cost basis and top, and what the playbook waits for. */
 function MapTile({ r, open, onToggle }: { r: BoxRead; open: boolean; onToggle: () => void }) {
   const up = r.cb != null && r.price >= r.cb;
-  // The edge shows the setup's direction; with no setup, the side of cost basis price holds.
-  const edge = r.signal ? (r.signal.dir === "Long" ? "border-l-long" : "border-l-short") : r.cb == null ? "" : up ? "border-l-long" : "border-l-short";
   // The bar keeps a margin either side so a price outside the box still shows.
   const spot = (v: number) => `${10 + Math.min(1.1, Math.max(-0.1, v)) * 80}%`;
   const cbAt = r.top != null && r.floor != null && r.cb != null && r.top > r.floor ? (r.cb - r.floor) / (r.top - r.floor) : 0.5;
   return (
-    <li data-testid="map-tile" className={`min-w-0 rounded-lg border-[1.5px] border-l-[5px] border-edge bg-card shadow-box ${edge} ${open ? "ring-2 ring-brand" : ""}`}>
+    <li data-testid="map-tile" className={`min-w-0 overflow-hidden rounded-2xl bg-card shadow-box ${open ? "ring-2 ring-brand" : ""}`}>
       <button type="button" onClick={onToggle} aria-expanded={open} disabled={!r.signal} aria-label={`${r.ticker}${r.signal ? " — show its chart" : ""}`}
         className="grid h-full w-full content-start gap-2.5 p-3 text-left enabled:hover:bg-muted/40 sm:p-4">
         <span className="flex min-w-0 items-center justify-between gap-2">
@@ -577,7 +575,7 @@ function MapTile({ r, open, onToggle }: { r: BoxRead; open: boolean; onToggle: (
   );
 }
 
-/** One focused workspace: existing quality ranking, a short list, and one selected plan. */
+/** Weekly and 24H: the best setup's chart and plan, then the next ones as quick rows, in the scanner's own quality order. */
 function SwingBoard({ rows, busy, open, onOpen, dark, bg, onBg }: { rows: SwingRow[]; busy: boolean; open: string; onOpen: (key: string) => void; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void }) {
   const [stage, setStage] = useState<SwingStage | null>(null);
   const [tf, setTf] = useState<Tf | null>(null);
@@ -593,57 +591,53 @@ function SwingBoard({ rows, busy, open, onOpen, dark, bg, onBg }: { rows: SwingR
   const picked = list.find((r) => `${r.s.ticker}|${r.s.tf}` === open) ?? list[0];
   const selectedKey = picked ? `${picked.s.ticker}|${picked.s.tf}` : "";
   useEffect(() => { if (open !== selectedKey) onOpen(selectedKey); }, [open, selectedKey, onOpen]);
-  const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-colors ${on ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground hover:border-brand"}`;
+  const chip = (on: boolean) => `rounded-full px-3 py-1.5 text-[13px] font-bold transition-colors ${on ? "bg-brand text-on-brand" : "bg-card text-foreground hover:bg-muted"}`;
   const words: Record<SwingStage, string> = { FIRED: "Fired", READY: "Awaiting close", WATCH: "Watch" };
   const fired = rows.filter((r) => r.stage === "FIRED").length;
   const waiting = rows.filter((r) => r.stage === "READY").length;
   return (
-    <section aria-label="Weekly and 24H swing board" data-testid="swing-board" className="grid min-w-0 gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-divider pb-4">
-        <div className="flex items-center gap-3"><h1 className="text-xl font-semibold tracking-tight">Potter</h1><span className="terminal-label">Weekly / 24H</span></div>
-        <p data-testid="swing-summary" className="text-[12px] text-muted-foreground">{busy && !rows.length ? "SCANNING…" : `${fired} FIRED · ${waiting} AWAITING CLOSE · ${rows.length} SETUPS`}</p>
+    <section aria-label="Weekly and 24H swing board" data-testid="swing-board" className="grid min-w-0 gap-5">
+      <div>
+        <h1 className="text-xl font-bold tracking-tight">Weekly &amp; 24H</h1>
+        <p data-testid="swing-summary" className="text-[13.5px] text-muted-foreground">{busy && !rows.length ? "Scanning…" : `${fired} fired · ${waiting} awaiting a close · ${rows.length} setups · an hourly close confirms the entry`}</p>
       </div>
-      <div className="grid min-w-0 items-start gap-4">
-        <aside className="order-last grid min-w-0 gap-3 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box sm:p-4" aria-label="Ranked swing watchlist">
-          <div className="flex items-center justify-between px-1"><h2 className="text-base font-semibold">Next setups</h2><span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Quality ranked</span></div>
-          <div role="group" aria-label="Swing timeframe" className="grid w-full max-w-xs grid-cols-3 gap-1 border border-pill bg-card p-1">
-            {([null, "W", "24H"] as (Tf | null)[]).map((t) => <button key={t ?? "both"} type="button" aria-pressed={tf === t} onClick={() => { setTf(t); setLimit(6); }} className={`py-1.5 text-[11px] font-mono uppercase ${tf === t ? "bg-brand text-on-brand" : "text-muted-foreground"}`}>{t ? TF_NAME[t] : "Both"}</button>)}
-          </div>
-          <details className="group border border-pill bg-card" data-testid="swing-filters">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-[12px] font-semibold"><span className="flex items-center gap-2"><SlidersHorizontal className="size-3.5" />{stage ? words[stage] : "All states"} · {direction ? direction === "Long" ? "Calls" : "Puts" : "Both sides"}</span><ChevronDown className="size-3.5 group-open:rotate-180" /></summary>
-            <div className="grid gap-3 border-t border-divider p-2">
-              <div role="group" aria-label="Swing stage" className="flex flex-wrap gap-1">
-                <button type="button" aria-pressed={stage == null} onClick={() => { setStage(null); setLimit(6); }} className={chip(stage == null)}>All</button>
-                {SWING_STAGES.map((v) => <button key={v} type="button" aria-pressed={stage === v} onClick={() => { setStage(v); setLimit(6); }} className={chip(stage === v)}>{words[v]} <span className="ml-1 opacity-70">{scoped.filter((r) => r.stage === v).length}</span></button>)}
-              </div>
-              <div role="group" aria-label="Swing direction" className="flex flex-wrap gap-1">
-                {([null, "Long", "Short"] as const).map((d) => <button key={d ?? "all"} type="button" aria-pressed={direction === d} onClick={() => { setDirection(d); setLimit(6); }} className={chip(direction === d)}>{d === "Long" ? "Calls" : d === "Short" ? "Puts" : "Both sides"}</button>)}
-              </div>
+      <div data-testid="selected-swing-plan" className="min-w-0">
+        {picked ? <SignalCard key={selectedKey} s={picked.s} dark={dark} bg={bg} onBg={onBg} focused /> : <div className="grid min-h-72 content-center gap-2 rounded-2xl bg-card p-6 text-center shadow-box"><h2 className="text-lg font-bold">Wait for a qualifying setup</h2><p className="text-[13px] text-muted-foreground">A close through the wall confirms the entry. Nothing to chase here.</p></div>}
+      </div>
+      <div aria-label="Ranked swing watchlist" role="region" className="grid min-w-0 gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <h2 className="text-base font-bold">Next setups</h2>
+          <div data-testid="swing-filters" className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+            <div role="group" aria-label="Swing timeframe" className="flex flex-wrap gap-1.5">
+              {([null, "W", "24H"] as (Tf | null)[]).map((t) => <button key={t ?? "both"} type="button" aria-pressed={tf === t} onClick={() => { setTf(t); setLimit(6); }} className={chip(tf === t)}>{t ? TF_NAME[t] : "Both"}</button>)}
             </div>
-          </details>
-          <div className="flex justify-between px-1 text-[11px] text-muted-foreground"><span>Ticker / setup</span><span>Distance to level</span></div>
-          {list.length ? <ul className="grid gap-1">
-            {list.slice(0, limit).map((r, index) => {
-              const s = r.s, key = `${s.ticker}|${s.tf}`, selected = key === selectedKey, long = s.dir === "Long";
-              const read = entryRead(s, s.live);
-              const range = Math.min(s.topTouches, s.floorTouches) < POTTER_CONFIG.minContactsPerSide;
-              return <li key={key} data-testid="swing-row" data-stage={r.stage} data-tf={TF_NAME[s.tf]}>
-                <button type="button" aria-pressed={selected} aria-label={`${s.ticker} ${TF_NAME[s.tf]}: ${words[r.stage]}. Show its chart`} onClick={() => onOpen(key)} className={`grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border border-l-2 px-3 py-2.5 text-left transition-colors sm:grid-cols-[140px_90px_minmax(0,1fr)_100px_100px] ${selected ? "border-edge bg-muted/50" : "border-transparent hover:bg-muted/30"} ${long ? "border-l-long" : "border-l-short"}`}>
-                  <span className="flex min-w-0 items-center gap-2"><span className="w-4 text-[11px] tabular-nums text-muted-foreground">{index + 1}</span><strong className="text-[15px]">{s.ticker}</strong><span className="px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground">{TF_NAME[s.tf]}</span></span>
-                  <span className={`text-[12px] font-bold ${long ? "text-long" : "text-short"}`}>{long ? "▲ Calls" : "▼ Puts"}</span>
-                  <span className="min-w-0 truncate text-[12px] text-muted-foreground">{read?.word ?? words[r.stage]}{range ? " · Range" : ""}</span>
-                  <span className="text-right text-[12px] tabular-nums"><span className="text-muted-foreground sm:hidden">Trigger </span>{price(r.wall)}</span>
-                  <span className="col-span-2 text-right text-[11px] tabular-nums text-muted-foreground sm:col-span-1">{Number.isFinite(r.awayPct) ? `${Math.abs(r.awayPct).toFixed(1)}% ${r.awayPct < 0 ? "through" : "away"}` : "—"}</span>
-                </button>
-              </li>;
-            })}
-          </ul> : <p className="px-2 py-5 text-[13px] text-muted-foreground">{busy ? "Scanning…" : "No setups match. Try All or Both."}</p>}
-          {list.length > limit && <button type="button" onClick={() => setLimit(limit + 6)} className="border border-pill px-3 py-2 font-mono text-[11px] uppercase tracking-wide">Show 6 more</button>}
-          <p className="px-1 text-[11px] leading-relaxed text-muted-foreground">Tap a setup to replace the chart above. Waiting setups are not entries.</p>
-        </aside>
-        <div data-testid="selected-swing-plan" className="order-first min-w-0">
-          {picked ? <SignalCard key={selectedKey} s={picked.s} dark={dark} bg={bg} onBg={onBg} focused /> : <div className="grid min-h-72 content-center gap-2 rounded-lg border border-edge bg-card p-6 text-center shadow-box"><h2 className="text-lg font-bold">Wait for a qualifying setup</h2><p className="text-[13px] text-muted-foreground">A close through the wall confirms the entry. Nothing to chase here.</p></div>}
+            <div role="group" aria-label="Swing stage" className="flex flex-wrap gap-1.5">
+              <button type="button" aria-pressed={stage == null} onClick={() => { setStage(null); setLimit(6); }} className={chip(stage == null)}>All</button>
+              {SWING_STAGES.map((v) => <button key={v} type="button" aria-pressed={stage === v} onClick={() => { setStage(v); setLimit(6); }} className={chip(stage === v)}>{words[v]} <span className="tabular-nums opacity-80">{scoped.filter((r) => r.stage === v).length}</span></button>)}
+            </div>
+            <div role="group" aria-label="Swing direction" className="flex flex-wrap gap-1.5">
+              {([null, "Long", "Short"] as const).map((d) => <button key={d ?? "all"} type="button" aria-pressed={direction === d} onClick={() => { setDirection(d); setLimit(6); }} className={chip(direction === d)}>{d === "Long" ? "▲ Calls" : d === "Short" ? "▼ Puts" : "Both sides"}</button>)}
+            </div>
+          </div>
         </div>
+        {list.length ? <ul className="divide-y divide-divider overflow-hidden rounded-2xl bg-card shadow-box">
+          {list.slice(0, limit).map((r, index) => {
+            const s = r.s, key = `${s.ticker}|${s.tf}`, selected = key === selectedKey, long = s.dir === "Long";
+            const read = entryRead(s, s.live);
+            const range = Math.min(s.topTouches, s.floorTouches) < POTTER_CONFIG.minContactsPerSide;
+            return <li key={key} data-testid="swing-row" data-stage={r.stage} data-tf={TF_NAME[s.tf]}>
+              <button type="button" aria-pressed={selected} aria-label={`${s.ticker} ${TF_NAME[s.tf]}: ${words[r.stage]}. Show its chart`} onClick={() => onOpen(key)} className={`grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 text-left transition-colors sm:grid-cols-[200px_90px_minmax(0,1fr)_100px_110px] ${selected ? "bg-muted" : "hover:bg-muted/50"}`}>
+                <span className="flex min-w-0 items-center gap-2.5"><span className="w-4 text-[12px] tabular-nums text-muted-foreground">{index + 1}</span><TickerIcon symbol={s.ticker} /><strong className="truncate text-[15px]">{s.ticker}</strong><span className="text-[12px] font-semibold text-muted-foreground">{TF_NAME[s.tf]}</span></span>
+                <span className={`text-[13px] font-bold ${long ? "text-long" : "text-short"}`}>{long ? "▲ Calls" : "▼ Puts"}</span>
+                <span className="min-w-0 truncate text-[13px] text-muted-foreground">{read?.word ?? words[r.stage]}{range ? " · Range" : ""}</span>
+                <span className="text-right text-[13px] font-semibold tabular-nums"><span className="font-normal text-muted-foreground sm:hidden">Level </span>{price(r.wall)}</span>
+                <span className="col-span-2 text-right text-[12px] tabular-nums text-muted-foreground sm:col-span-1">{Number.isFinite(r.awayPct) ? `${Math.abs(r.awayPct).toFixed(1)}% ${r.awayPct < 0 ? "through" : "away"}` : "—"}</span>
+              </button>
+            </li>;
+          })}
+        </ul> : <p className="rounded-2xl bg-card p-5 text-[14px] text-muted-foreground shadow-box">{busy ? "Scanning…" : "No setups match. Try All or Both."}</p>}
+        {list.length > limit && <button type="button" onClick={() => setLimit(limit + 6)} className="justify-self-center rounded-full bg-card px-5 py-2 text-[13px] font-semibold shadow-box">Show 6 more</button>}
+        <p className="text-[12px] text-muted-foreground">Tap a setup to see its chart above. Waiting setups are not entries.</p>
       </div>
     </section>
   );
@@ -688,7 +682,7 @@ function EtfSetups({ open, refreshed, regime, dark, bg, onBg }: { open: boolean;
         const box = read?.box ?? null, live = ticks.get(ticker)?.p ?? read?.live ?? NaN;
         const at = box ? Math.min(100, Math.max(0, ((live - box.floor) / box.height) * 100)) : 0;
         const move = result?.dayMove ?? null;
-        return <article key={ticker} className="grid min-w-0 content-start gap-3 rounded-lg border-[1.5px] border-edge bg-card p-4 shadow-box">
+        return <article key={ticker} className="grid min-w-0 content-start gap-3 rounded-2xl bg-card p-4 shadow-box">
           <div className="flex items-baseline justify-between gap-2">
             <h3 className="text-[18px] font-bold leading-none tracking-tight">{ticker}</h3>
             {move != null && <span className={`text-[13px] font-semibold tabular-nums ${move >= 0 ? "text-long" : "text-short"}`}>{move >= 0 ? "+" : ""}{move.toFixed(2)}%</span>}
@@ -734,74 +728,48 @@ function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readine
   // Is a fired entry still an entry? Read from the newest price against its own entry, stop and Target 1 (display only).
   const now = livePrice(s.live, useContext(TickContext).get(s.ticker));
   const read = entryRead(s, now);
-  if (focused) return (
-    <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className="grid min-w-0 gap-4">
-      <div data-testid="setup-heading" data-setup={s.setup} data-cb-side={cbSideOf(s) ?? "ON"} className="flex min-w-0 items-center gap-3 font-mono text-[11px]">
-        <h3 className="text-sm font-bold tracking-widest">{s.ticker}</h3>
-        <span data-testid="setup-timeframe" className="text-muted-foreground">{TF_NAME[s.tf]}</span>
-        <span data-testid="setup-side" data-side={long ? "long" : "short"} className={tone}>{long ? "▲" : "▼"} {calls(long)}</span>
-        <span data-testid="setup-status" className="ml-auto uppercase tracking-widest text-muted-foreground">{historical ? "Past entry" : STATUS_WORD[s.status]}</span>
-      </div>
-      <div data-testid="setup-action" className={`grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-lg border-[1.5px] border-edge border-l-[5px] bg-card p-4 shadow-box sm:p-5 ${long ? "border-l-long" : "border-l-short"}`}>
-        <div className="min-w-0">
-          <p className="terminal-label">Your next move</p>
-          <p className={`mt-2 text-xl font-semibold tracking-tight sm:text-2xl ${tone}`}>{historical ? "Past entry — not a new trade" : s.status === "TRIGGERED" ? read?.word ?? "Entry confirmed" : s.status === "READY" ? "Wait for confirmation" : "Arm the level. Wait."}</p>
-          <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">{historical ? "Last session’s confirmation." : s.status === "TRIGGERED" ? `${calls(long)} confirmed${s.firedAt != null ? ` at ${clockET(s.firedAt * 1000)} ET` : ""} · exit on a ${TF_NAME[s.triggerTf]} close ${long ? "below" : "above"} ${price(s.stop)}` : `${calls(long)} only after a ${TF_NAME[s.triggerTf]} close ${long ? "above" : "below"} ${price(s.trigger)}`}</p>
-          {read && <p data-testid="entry-room" className="mt-1 text-[11px] text-muted-foreground">{historical ? "Past confirmation" : read.state === "STOPPED" ? "Back through stop: no entry" : read.toT1Pct == null ? "No target ahead" : read.toT1Pct <= 0 ? "Target 1 reached" : `${read.toT1Pct.toFixed(1)}% left to Target 1`}</p>}
-        </div>
-        <div className="text-right"><p className="terminal-label">Price</p><p className="mt-2 text-2xl font-light tabular-nums sm:text-3xl">{price(now)}</p><p className="mt-1 text-[10px] text-muted-foreground">{Math.min(s.topTouches, s.floorTouches) < POTTER_CONFIG.minContactsPerSide ? "Range · unproven" : "Proven box"}</p></div>
-      </div>
-      <div className="grid min-w-0 gap-3 rounded-lg border-[1.5px] border-edge bg-card p-3 shadow-box sm:p-4">
-        <div className="flex items-center justify-between gap-2"><p className="terminal-label">{s.ticker} · {TF_NAME[s.tf]} price action</p><span className={`font-mono text-[10px] uppercase tracking-widest ${tone}`}>{calls(long)} · {s.setup}</span></div>
-        {s.bars.length > 1 && <BoxChart s={s} dark={dark} bg={bg} onBg={onBg} />}
-        <dl aria-label="Entry and exit prices" className="grid grid-cols-4 divide-x divide-divider border-y border-divider py-3">
-          {stats.map(([label, value], i) => <div key={label} className="min-w-0 px-2 sm:px-4"><dt className="text-[10px] text-muted-foreground sm:text-[11px]">{label}</dt><dd className={`mt-1 text-base font-semibold tabular-nums sm:text-xl ${i === 1 ? "text-short" : i > 1 ? "text-long" : "text-foreground"}`}>{value}</dd></div>)}
-        </dl>
-        <dl data-testid="setup-glance" aria-label="Trade plan at a glance" className="flex flex-wrap justify-between gap-x-5 gap-y-2 border-t border-divider pt-3 text-[11px]">
-          <div><dt className="inline text-muted-foreground">At Target 1 </dt><dd className="inline">Trim 60% · stop to entry</dd></div>
-          <div><dt className={`inline ${flipLong ? "text-long" : "text-short"}`}>Flip · {calls(flipLong)} </dt><dd className="inline">{TF_NAME[s.triggerTf]} close {flipLong ? "above" : "below"} {price(s.flip.trigger)}</dd></div>
-        </dl>
-      </div>
-    </article>
+  const unproven = Math.min(s.topTouches, s.floorTouches) < POTTER_CONFIG.minContactsPerSide;
+  const pill = "inline-flex h-6 w-16 items-center justify-center whitespace-nowrap rounded-full text-[11px] font-bold leading-none";
+  const tinted = (colour || focused) && TF_TONE[s.tf];
+  // One card, no inner frames: heading, the decision in words, the four prices, then the chart with the plan under it.
+  const glance = (
+    <dl data-testid="setup-glance" aria-label="Trade plan at a glance" className="flex min-w-0 flex-wrap gap-x-5 gap-y-1 text-[12px]">
+      <div><dt className="inline text-muted-foreground">At Target 1 </dt><dd className="inline font-semibold">Trim 60% · stop to entry</dd></div>
+      <div><dt className={`inline font-semibold ${flipLong ? "text-long" : "text-short"}`}>Flip · {calls(flipLong)} </dt><dd className="inline font-semibold tabular-nums">{TF_NAME[s.triggerTf]} close {flipLong ? "above" : "below"} {price(s.flip.trigger)}</dd></div>
+    </dl>
   );
   return (
-    <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className={`flex min-w-0 flex-col gap-3 rounded-lg border-[1.5px] border-edge bg-card shadow-box p-3 sm:p-4 border-l-[5px] ${long ? "border-l-long" : "border-l-short"} ${colour ? `border-t-[5px] ${TF_EDGE[s.tf] ?? ""}` : ""}`}>
-      <div data-testid="setup-heading" data-setup={s.setup} data-cb-side={cbSideOf(s) ?? "ON"} className="grid min-w-0 grid-cols-[auto_auto_auto_minmax(0,1fr)_auto] items-center gap-1 pl-1 sm:gap-2">
-        <h3 title={s.ticker} className="flex min-w-0 items-center gap-1 text-[17px] font-bold sm:gap-2 sm:text-xl"><TickerIcon symbol={s.ticker} /><span className="max-w-16 truncate sm:max-w-24">{s.ticker}</span></h3>
-        <span data-testid="setup-status" className={`inline-flex h-7 w-14 items-center justify-center rounded-full text-[11px] font-extrabold uppercase leading-none sm:w-16 sm:text-[12px] ${statusClass}`}>{STATUS_WORD[s.status]}</span>
-        <span data-testid="setup-side" data-side={long ? "long" : "short"} className={`inline-flex h-7 w-14 items-center justify-center gap-1 rounded-full text-[11px] font-extrabold uppercase leading-none text-background sm:w-16 sm:text-[12px] ${long ? "bg-long" : "bg-short"}`}><span aria-hidden>{long ? "▲" : "▼"}</span>{calls(long)}</span>
-        <span title={s.setup} className={`min-w-0 truncate text-[12px] font-bold sm:text-[15px] ${tone}`}>{s.setup}</span>
-        <span data-testid="setup-timeframe" title={`${TF_NAME[s.tf]}${s.triggerTf !== s.tf ? ` (${s.status === "TRIGGERED" ? `fired on ${TF_NAME[s.triggerTf]}` : `${TF_NAME[s.triggerTf]} close needed`})` : ""}`} className={`inline-flex h-7 w-14 items-center justify-center whitespace-nowrap rounded-full text-[11px] font-extrabold leading-none sm:w-16 sm:text-[12px] ${colour && TF_TONE[s.tf] ? `text-white ${TF_TONE[s.tf]}` : "bg-foreground text-background"}`}>{TF_NAME[s.tf]}{readinessLight && etfAboutToActivate(s) && <span className="ml-1"><ReadyLight /></span>}</span>
+    <article data-status={STATUS_WORD[s.status]} data-tf={TF_NAME[s.tf]} className={`flex min-w-0 flex-col rounded-2xl bg-card shadow-box ${focused ? "gap-4 p-4 sm:p-6" : "gap-3 p-4"}`}>
+      <div data-testid="setup-heading" data-setup={s.setup} data-cb-side={cbSideOf(s) ?? "ON"} className="grid min-w-0 grid-cols-[auto_auto_auto_minmax(0,1fr)_auto] items-center gap-1.5 sm:gap-2">
+        <h3 title={s.ticker} className={`flex min-w-0 items-center gap-2 font-bold ${focused ? "text-xl sm:text-2xl" : "text-[17px] sm:text-xl"}`}><TickerIcon symbol={s.ticker} /><span className="max-w-16 truncate sm:max-w-24">{s.ticker}</span></h3>
+        <span data-testid="setup-status" className={`${pill} uppercase ${statusClass}`}>{historical ? "Past" : STATUS_WORD[s.status]}</span>
+        <span data-testid="setup-side" data-side={long ? "long" : "short"} className={`${pill} gap-1 uppercase text-background ${long ? "bg-long" : "bg-short"}`}><span aria-hidden>{long ? "▲" : "▼"}</span>{calls(long)}</span>
+        <span title={s.setup} className="min-w-0 truncate text-[12.5px] font-semibold text-muted-foreground sm:text-[14px]">{s.setup}</span>
+        <span data-testid="setup-timeframe" title={`${TF_NAME[s.tf]}${s.triggerTf !== s.tf ? ` (${s.status === "TRIGGERED" ? `fired on ${TF_NAME[s.triggerTf]}` : `${TF_NAME[s.triggerTf]} close needed`})` : ""}`} className={`${pill} ${tinted ? `text-white ${TF_TONE[s.tf]}` : "bg-foreground text-background"}`}>{TF_NAME[s.tf]}{readinessLight && etfAboutToActivate(s) && <span className="ml-1"><ReadyLight /></span>}</span>
       </div>
-      <div data-testid="setup-action" className="rounded-md bg-muted px-2.5 py-2">
-        {Math.min(s.topTouches, s.floorTouches) < POTTER_CONFIG.minContactsPerSide && <p className="text-[12px] font-bold text-muted-foreground">{POTTER_CONFIG.swingTfs.includes(s.tf) ? "Range · unproven walls" : "Early box · unproven walls"}</p>}
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {read && <span data-testid="entry-read" data-entry={read.state} className={`rounded-full px-2 py-0.5 text-[11.5px] font-extrabold uppercase tracking-wide ${ENTRY_TONE[read.state]}`}>{historical ? "Past entry" : read.word}</span>}
-          <span className={`text-[15px] font-extrabold ${tone}`}>{historical ? "Last session · " : ""}{s.status === "TRIGGERED" ? `${calls(long)} confirmed${s.firedAt != null ? ` ${clockET(s.firedAt * 1000)} ET` : ""}` : s.status === "READY" ? `Wait for the ${TF_NAME[s.triggerTf]} close` : `Watch ${price(s.trigger)}`}</span>
-        </p>
-        {read && <p data-testid="entry-room" className="text-[12.5px] font-semibold tabular-nums">Now {price(now)} · {historical ? "past confirmation, not a new entry" : read.state === "STOPPED" ? `back through ${price(s.stop)}: no entry` : read.toT1Pct == null ? "no target ahead" : read.toT1Pct <= 0 ? "Target 1 reached" : `${read.toT1Pct.toFixed(1)}% left to Target 1${read.progress != null ? ` (${Math.round(read.progress * 100)}% done)` : ""}`}</p>}
-        <p className="text-[12.5px] font-semibold text-muted-foreground">{s.status === "TRIGGERED" ? `Exit on a ${TF_NAME[s.triggerTf]} close ${long ? "below" : "above"} ${price(s.stop)}` : `${calls(long)} only after a ${TF_NAME[s.triggerTf]} close ${long ? "above" : "below"} ${price(s.trigger)}`}</p>
-        {also.length > 0 && <p data-testid="setup-also" className="mt-1 flex flex-wrap items-center gap-1 text-[12px] font-semibold text-muted-foreground">Same box, one plan · also on {also.map((a) => <span key={a.tf} className={`rounded-full px-1.5 py-px text-[11px] font-bold ${TF_TONE[a.tf] ? `text-white ${TF_TONE[a.tf]}` : "bg-foreground text-background"}`}>{TF_NAME[a.tf]}</span>)}</p>}
+      <div className="flex min-w-0 items-end justify-between gap-4">
+        <div data-testid="setup-action" className="grid min-w-0 gap-0.5">
+          <p className={`font-bold tracking-tight ${tone} ${focused ? "text-2xl sm:text-[28px]" : "text-[17px]"}`}>
+            {historical ? "Past entry — not a new trade" : s.status === "TRIGGERED" ? (read ? <span data-testid="entry-read" data-entry={read.state}>{read.word}</span> : "Entry confirmed") : s.status === "READY" ? `Wait for the ${TF_NAME[s.triggerTf]} close` : `Arm ${price(s.trigger)} and wait`}
+          </p>
+          <p className="text-[13px] text-muted-foreground">{historical ? "Last session’s confirmation." : s.status === "TRIGGERED" ? `${calls(long)} confirmed${s.firedAt != null ? ` ${clockET(s.firedAt * 1000)} ET` : ""} · exit on a ${TF_NAME[s.triggerTf]} close ${long ? "below" : "above"} ${price(s.stop)}` : `${calls(long)} only after a ${TF_NAME[s.triggerTf]} close ${long ? "above" : "below"} ${price(s.trigger)}`}</p>
+          {read && <p data-testid="entry-room" className="text-[12.5px] tabular-nums text-muted-foreground">{focused ? "" : `Now ${price(now)} · `}{historical ? "past confirmation, not a new entry" : read.state === "STOPPED" ? `back through ${price(s.stop)}: no entry` : read.toT1Pct == null ? "no target ahead" : read.toT1Pct <= 0 ? "Target 1 reached" : `${read.toT1Pct.toFixed(1)}% left to Target 1${read.progress != null ? ` (${Math.round(read.progress * 100)}% done)` : ""}`}</p>}
+          {(unproven || also.length > 0) && <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted-foreground">
+            {unproven && <span>{POTTER_CONFIG.swingTfs.includes(s.tf) ? "Range · unproven walls" : "Early box · unproven walls"}</span>}
+            {also.length > 0 && <span data-testid="setup-also" className="flex flex-wrap items-center gap-1">Same box, one plan · also on {also.map((a) => <span key={a.tf} className={`rounded-full px-1.5 py-px text-[11px] font-bold ${TF_TONE[a.tf] ? `text-white ${TF_TONE[a.tf]}` : "bg-foreground text-background"}`}>{TF_NAME[a.tf]}</span>)}</span>}
+          </p>}
+        </div>
+        {focused && <div className="shrink-0 text-right"><p className="text-[12px] text-muted-foreground">Price</p><p className="text-2xl font-semibold tabular-nums sm:text-3xl">{price(now)}</p></div>}
       </div>
-      <dl className="grid grid-cols-4 gap-x-2 gap-y-2">
-        {stats.map(([label, value]) => (
-          <div key={label}>
-            <dt className="text-[11.5px] font-semibold text-muted-foreground">{label}</dt>
-            <dd className={`text-[16px] font-bold tabular-nums ${tone}`}>{value}</dd>
+      <dl aria-label="Entry and exit prices" className="grid grid-cols-4 gap-x-3">
+        {stats.map(([label, value], i) => (
+          <div key={label} className="min-w-0">
+            <dt className="text-[11.5px] text-muted-foreground">{label}</dt>
+            <dd className={`font-bold tabular-nums ${focused ? "text-lg sm:text-xl" : "text-[15px] sm:text-[16px]"} ${i === 1 ? "text-short" : i > 1 ? "text-long" : "text-foreground"}`}>{value}</dd>
           </div>
         ))}
       </dl>
-      {s.bars.length > 1 && <div className="mt-auto min-w-0"><BoxChart s={s} dark={dark} bg={bg} onBg={onBg} /></div>}
-      <dl data-testid="setup-glance" aria-label="Trade plan at a glance" className="grid gap-2 border-t border-divider pt-2 text-[12px] sm:text-[13px]">
-        <div className="grid grid-cols-[5rem_minmax(0,1fr)] items-baseline gap-2">
-          <dt className="font-semibold text-muted-foreground">At Target 1</dt>
-          <dd className="font-semibold">Trim 60% · stop to entry</dd>
-        </div>
-        <div className="grid grid-cols-[5rem_minmax(0,1fr)] items-baseline gap-2">
-          <dt className={`font-bold ${flipLong ? "text-long" : "text-short"}`}>Flip · {calls(flipLong)}</dt>
-          <dd className="font-semibold tabular-nums">{TF_NAME[s.triggerTf]} close {flipLong ? "above" : "below"} {price(s.flip.trigger)}</dd>
-        </div>
-      </dl>
+      {s.bars.length > 1 ? <div className="mt-auto min-w-0"><BoxChart s={s} dark={dark} bg={bg} onBg={onBg} footer={glance} /></div> : glance}
     </article>
   );
 }
@@ -809,7 +777,7 @@ function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readine
 const MemoSignalCard = memo(SignalCard);
 
 /** The box, cost basis, trigger, stop and targets drawn over the candles. */
-function BoxChart({ s, dark, bg: pickedBg, onBg }: { s: Signal; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void }) {
+function BoxChart({ s, dark, bg: pickedBg, onBg, footer }: { s: Signal; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void; footer?: ReactNode }) {
   const [holder, W, snap] = useCrispBox<HTMLDivElement>(600);
   // The invert icon: every Potter chart upside down on black, candle colours swapped (the same switch as Combined).
   const [invert, flipInvert] = useChartInvert("potter.invert");
@@ -852,7 +820,7 @@ function BoxChart({ s, dark, bg: pickedBg, onBg }: { s: Signal; dark: boolean; b
   return (
     <div className="grid min-w-0 gap-1.5">
     <div ref={holder} className="min-w-0">
-      <svg data-live-close={bars.at(-1)?.c} data-inverted={invert || undefined} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface, ...(invert ? INVERT_LINES : null) }} className={`block rounded-md bg-chart-surface ${toneCls}`} role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with ${s.topTouches} bounces on the top and ${s.floorTouches} on the floor, cost basis, trigger, stop and targets${s.spaceEnd != null ? `; untouched empty space ${s.spaceSide} the box to ${price(s.spaceEnd)}` : ""}`}>
+      <svg data-live-close={bars.at(-1)?.c} data-inverted={invert || undefined} width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ ...snap, ...surface, ...(invert ? INVERT_LINES : null) }} className={`block rounded-xl bg-chart-surface ${toneCls}`} role="img" aria-label={`${s.ticker} ${TF_NAME[s.tf]} box with ${s.topTouches} bounces on the top and ${s.floorTouches} on the floor, cost basis, trigger, stop and targets${s.spaceEnd != null ? `; untouched empty space ${s.spaceSide} the box to ${price(s.spaceEnd)}` : ""}`}>
       {/* The untouched empty space beyond the wall: the destination, shaded from the wall to where the move began. */}
       {s.spaceEnd != null && (
         <rect x={0} width={W - padR} y={Math.round(Math.min(y(s.spaceEnd), y(s.spaceSide === "above" ? s.top : s.floor)))} height={Math.max(1, Math.round(Math.abs(y(s.spaceEnd) - y(s.spaceSide === "above" ? s.top : s.floor))))} className="fill-brand/10" />
@@ -892,10 +860,10 @@ function BoxChart({ s, dark, bg: pickedBg, onBg }: { s: Signal; dark: boolean; b
       {priceTicks.map((v) => <text key={v} data-price-tick x={W - 4} y={y(v) + 3} textAnchor="end" stroke="none" className="fill-muted-foreground text-[9px] font-medium tabular-nums">{price(v)}</text>)}
       {labels.map((l) => <g key={l.label} data-level-tag={l.label}><rect x={W - padR + 1} y={l.at - 8} width={padR - 2} height={16} rx={2} stroke="none" className={l.cls} /><text x={W - padR / 2} y={l.at + 3} textAnchor="middle" stroke="none" className="fill-white text-[9.5px] font-bold tabular-nums">{l.label}</text></g>)}
       {lastBar && <g data-price-pill><rect x={W - padR - 5} y={tagY - 9} width={padR + 3} height={18} rx={9} stroke="none" className="fill-foreground" /><text x={W - padR / 2 - 3.5} y={tagY + 4} textAnchor="middle" stroke="none" className="fill-background text-[10px] font-bold tabular-nums">{price(lastBar.c)}</text></g>}
-      <rect data-frame x={0.5} y={0.5} width={W - 1} height={H - 1} rx={4} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-chart-frame" />
+      <rect data-frame x={0.5} y={0.5} width={W - 1} height={H - 1} rx={11.5} fill="none" strokeWidth={1} pointerEvents="none" className="stroke-foreground/15" />
     </svg>
     </div>
-    <div className="flex items-center justify-end gap-1"><ChartBackgroundPicker value={bg} onChange={onBg} /><ChartInvertButton on={invert} onToggle={flipInvert} /></div>
+    <div className="flex min-w-0 items-center justify-between gap-3"><div className="min-w-0">{footer}</div><div className="flex shrink-0 items-center gap-1"><ChartBackgroundPicker value={bg} onChange={onBg} /><ChartInvertButton on={invert} onToggle={flipInvert} /></div></div>
     </div>
   );
 }

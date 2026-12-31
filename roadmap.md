@@ -572,3 +572,6 @@
 - [x] Restore the site's own colours and nav bar on Potter in light and dark.
 - [x] All setups: a chart per setup grouped by timeframe, timeframe and state chips on top.
 - [x] Box map: position count tiles, a tile per stock, chart opens under the tapped tile; checked desktop, user width, dark and phone.
+
+## Potter de-boxing
+- [x] Weekly & 24H, All setups and Box map: frameless soft cards, borderless pill filters, no nested panels; checked desktop, user width, dark and phone.
