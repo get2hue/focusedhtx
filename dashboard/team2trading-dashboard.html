@@ -2720,7 +2720,7 @@
     ctx.restore();
   }
 
-  function renderChart(ctx, analysis, tf, vp, width, height, crosshair, livePinPrice, zonesOn, symbol, t2Style = false) {
+  function renderChart(ctx, analysis, tf, vp, width, height, crosshair, livePinPrice, zonesOn, symbol, t2Style = false, levelsOn = true) {
     const series = chartSeries(analysis, tf);
     const candles = series.candles;
     const m = computeMetrics(candles, vp, width, height, t2Style ? T2_ROOM : VIEW_ROOM);
@@ -2850,7 +2850,7 @@
     ];
     const brokenNames = new Set(analysis.markers.filter((mk) => mk.kind === "brk").map((mk) => mk.label.slice(4)));
     const lines = quiet && brokenNames.size ? allLines.filter((lv) => brokenNames.has(lv.name)) : allLines;
-    for (const lv of lines) {
+    for (const lv of levelsOn ? lines : []) {
       if (lv.price == null) continue;
       const rawY = priceToY(lv.price, range, plotTop, plotHeight);
       // A level outside the chart's range has no line and no scale tag.
@@ -4369,6 +4369,16 @@
             applyT2Layout();
           }
         });
+        const levelKey = `${sym}:${baseTf}:${inverse}`;
+        const levels = document.createElement("button");
+        levels.type = "button"; levels.className = "zoom-btn card-light"; levels.dataset.tool = "levels";
+        levels.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><path d="M17 4v4M7 10v4M14 16v4"/></svg>';
+        card.querySelector('.t2-controls').appendChild(levels);
+        slot.levelKey = levelKey;
+        levels.addEventListener("click", () => {
+          settings.t2Levels = { ...settings.t2Levels, [levelKey]: settings.t2Levels?.[levelKey] === false };
+          saveJsonStorage(STORAGE_KEYS.settings, settings); redrawT2(sym);
+        });
         const follow = card.querySelector('[data-tool="follow"]');
         const stopFollow = () => { slot.followOn = false; if (follow) follow.setAttribute("aria-pressed", "false"); };
         if (follow) follow.addEventListener("click", () => {
@@ -4457,6 +4467,12 @@
     for (const slot of row.slots) {
       if (slot.inverse && !row.inverseOn) continue;
       if (!t2SlotShown(slot.baseTf, settings.t2Wide)) continue;
+      const levelsOn = settings.t2Levels?.[slot.levelKey] !== false;
+      const levels = slot.card.querySelector('[data-tool="levels"]');
+      levels.setAttribute("aria-pressed", String(levelsOn));
+      levels.setAttribute("aria-label", `${levelsOn ? 'Hide' : 'Show'} ${sym} T2 ${slot.tf}${slot.inverse ? ' inverse' : ''} PDH PDL PMH PML`);
+      levels.title = `${levelsOn ? 'Hide' : 'Show'} PDH, PDL, PMH and PML`;
+      slot.dom.canvas.dataset.levelsVisible = String(levelsOn);
       const series = t.analysis && chartSeries(t.analysis, slot.tf);
       if (!series || !series.candles.length) { slot.dom.empty.innerHTML = `<strong>${sym}: no session candles yet</strong>`; slot.dom.empty.classList.remove("hidden"); continue; }
       slot.dom.empty.classList.add("hidden");
@@ -4476,7 +4492,7 @@
         CHART_INVERT = slot.inverse;
         const palette = chartPalette(settings.theme, slot.inverse ? INVERT_LOOK.bg : settings.chartBg, LIGHT_CHART_COLORS, DARK_CHART_COLORS);
         Object.assign(CHART_COLORS, palette.colors, slot.inverse ? INVERT_LOOK.colors : {});
-        slot.metrics = renderChart(ctx, t.analysis, slot.tf, slot.viewport, w, h, null, t.livePinPrice, zonesShown(sym), sym, true);
+        slot.metrics = renderChart(ctx, t.analysis, slot.tf, slot.viewport, w, h, null, t.livePinPrice, zonesShown(sym), sym, true, levelsOn);
       } finally { CHART_INVERT = savedInvert; Object.assign(CHART_COLORS, savedColors); }
       slot.card.querySelector('[data-tool="zones"]').setAttribute("aria-pressed", String(zonesShown(sym)));
       slot.card.querySelector('[data-tool="zones"]').setAttribute("aria-label", `${zonesShown(sym) ? 'Hide' : 'Show'} ${sym} T2 ${slot.tf}${slot.inverse ? ' inverse' : ''} zones`);
