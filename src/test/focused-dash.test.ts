@@ -30,6 +30,24 @@ const { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers, dashRevi
 const bar = (i: number, open: number, close: number): Bar => ({ ts: i * 120, open, high: Math.max(open, close), low: Math.min(open, close), close });
 
 describe("Focused live dashboard", () => {
+  const dashCardTrend = new Function(`${source}; return dashCardTrend;`)() as (series: object, price: number) => string;
+  const trendBars = (direction: number): Bar[] => Array.from({ length: 40 }, (_, i) => bar(i, 100 + direction * i, 100 + direction * (i + 1)));
+  it("colors bearish momentum red and bullish momentum green, independent of an older break", () => {
+    expect(dashCardTrend({ "2m": { candles: trendBars(-1) } }, 60)).toBe("red");
+    expect(dashCardTrend({ "2m": { candles: trendBars(1) } }, 140)).toBe("green");
+  });
+  it("colors mixed or reversing momentum amber and responds to the live price without changing candles", () => {
+    const candles = trendBars(-1), before = structuredClone(candles);
+    expect(dashCardTrend({ "2m": { candles } }, 96)).toBe("amber");
+    expect(dashCardTrend({ "2m": { candles } }, 150)).toBe("green");
+    expect(candles).toEqual(before);
+    expect(dashCardTrend({ "2m": { candles: trendBars(0) } }, 100)).toBe("amber");
+    expect(dashCardTrend({}, 100)).toBe("amber");
+  });
+  it("never uses premarket to choose the card edge color", () => {
+    const regular = trendBars(-1);
+    expect(dashCardTrend({ "2m": { candles: regular }, "2m+pm": { candles: trendBars(1) } }, 60)).toBe("red");
+  });
   it("adds premarket only to display history, leaving regular-session calls unchanged", () => {
     const dashHistory = new Function(`${source}; return dashHistory;`)() as (series: object, premarket?: boolean) => { display: Bar[]; regular: Bar[] };
     const regular = [bar(10, 100, 100), bar(11, 100, 99), bar(12, 99, 98)];
@@ -151,6 +169,9 @@ describe("Focused live dashboard", () => {
     expect(turn.from).toBe(bars[turn.idx - 1]!.close);
     expect(turn.score).toBeGreaterThanOrEqual(12);
     expect(dashWhy(turn)).toContain("momentum turned up for two 2min closes");
+    expect(dashWhy(turn)).toContain("at the switch: PART +");
+    expect(dashWhy(turn)).toContain("two scores +");
+    expect(dashWhy(turn)).toContain("momentum lean, not a pullback entry");
     expect(dashRead(t, 100, 90 * 120)).toMatchObject({ side: "LONG", count: 2 });
     // Nothing before the turn's own candle knows about it: the same day cut short still reads SHORT.
     const cut = bars.slice(0, turn.idx - 1);

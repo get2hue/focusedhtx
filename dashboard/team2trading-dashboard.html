@@ -642,16 +642,18 @@
   :root:not([data-theme="dark"]) .decision.long { border-color: #2f7d5b; }
   :root:not([data-theme="dark"]) .decision:is(.short, .failed) { border-color: #a04452; }
   .activity, .watch { background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 16px 18px; box-shadow: var(--card-shadow); }
-  /* Light: the break direction is a coloured edge on the card. */
-  :root:not([data-theme="dark"]) .ticker-panel:has(.break-pill.long) { border-left: 5px solid var(--up); }
-  :root:not([data-theme="dark"]) .ticker-panel:has(.break-pill.short) { border-left: 5px solid var(--down); }
-  /* Dark: the break direction is a coloured band across the card's header. */
+  /* Live trend is presentation only; the hidden break pill still records the confirmed break. */
+  .ticker-panel[data-trend] { --live-trend: #b7791f; }
+  .ticker-panel[data-trend="green"] { --live-trend: var(--up); }
+  .ticker-panel[data-trend="red"] { --live-trend: var(--down); }
+  :root:not([data-theme="dark"]) .ticker-panel[data-trend] { border-left: 5px solid var(--live-trend); }
+  /* Dark: the live trend is a coloured band across the card's header. */
   :root[data-theme="dark"] .ticker-panel { padding-top: 0; overflow: hidden; }
   :root[data-theme="dark"] .ticker-panel .p-head { margin: 0 -16px; padding: 16px 16px 14px; background: var(--head-bg); border-bottom: 1px solid var(--border); }
-  :root[data-theme="dark"] .ticker-panel:has(.break-pill.long) { border-top: 4px solid var(--up); }
-  :root[data-theme="dark"] .ticker-panel:has(.break-pill.short) { border-top: 4px solid var(--down); }
-  :root[data-theme="dark"] .ticker-panel:has(.break-pill.long) .p-head { background: var(--head-long); }
-  :root[data-theme="dark"] .ticker-panel:has(.break-pill.short) .p-head { background: var(--head-short); }
+  :root[data-theme="dark"] .ticker-panel[data-trend] { border-top: 4px solid var(--live-trend); }
+  :root[data-theme="dark"] .ticker-panel[data-trend="green"] .p-head { background: var(--head-long); }
+  :root[data-theme="dark"] .ticker-panel[data-trend="red"] .p-head { background: var(--head-short); }
+  :root[data-theme="dark"] .ticker-panel[data-trend="amber"] .p-head { background: var(--head-bg); }
   :root[data-theme="dark"] .break-pill.long { background: var(--up); color: var(--on-text); }
   :root[data-theme="dark"] .break-pill.short { background: var(--down); color: var(--on-text); }
   :root[data-theme="dark"] :is(.ticker-panel, .watch, .activity) { background-image: var(--card-frost); }
@@ -4385,7 +4387,7 @@
       cur = null;
       if (turn) {
         const next = bars.findIndex(b => b.ts >= ts);
-        cur = { dir: side, ts, idx: next < 0 ? bars.length - 1 : next, from: turn.from, best: 0, endTs: null, endIdx: null, endBy: null, level: null, levelPrice: null, kind: "turn", score: turn.score };
+        cur = { dir: side, ts, idx: next < 0 ? bars.length - 1 : next, from: turn.from, best: 0, endTs: null, endIdx: null, endBy: null, level: null, levelPrice: null, kind: "turn", score: turn.score, parts: turn.parts, priorScore: turn.priorScore };
         calls.push(cur);
       } else if (side) {
         const lc = (lifecycles || []).filter(lc => lc.dir === side && ts >= lc.armedTs &&
@@ -4434,6 +4436,16 @@
     }
     return out;
   }
+  // Card edges react to the newest price, not the old break or a pending call confirmation.
+  // Mixed/reversing momentum is amber; only an aligned live score is green/red. No entry reads this.
+  function dashCardTrend(series, price) {
+    const bars = dashHistory(series).regular;
+    if (bars.length <= DASH_TURN.warmup) return "amber";
+    const live = bars.slice(), last = live[live.length - 1];
+    if (Number.isFinite(price) && price > 0) live[live.length - 1] = { ...last, close: price, high: Math.max(last.high, price), low: Math.min(last.low, price) };
+    const scores = dashScores(live), current = scores[scores.length - 1];
+    return current.dir === "LONG" ? "green" : current.dir === "SHORT" ? "red" : "amber";
+  }
   // A turn starts when two finished 2min candles in a row score past the line with every part agreeing
   // (after the first 30 minutes), and ends when the score fades past the other side or turns the other way.
   function dashTurns(bars, nowTs) {
@@ -4443,7 +4455,7 @@
       if (ts > nowTs) break; // the candle still forming never flips the call
       if (cur && ((cur.dir === "LONG" ? s.score <= -DASH_TURN.off : s.score >= DASH_TURN.off) || (s.dir && s.dir !== cur.dir))) { cur.endTs = ts; cur = null; }
       streak = s.dir ? (s.dir === last ? streak + 1 : 1) : 0; last = s.dir;
-      if (!cur && s.dir && streak >= DASH_TURN.confirm && i >= DASH_TURN.warmup) { cur = { dir: s.dir, ts, endTs: null, from: b.close, score: s.score }; out.push(cur); }
+      if (!cur && s.dir && streak >= DASH_TURN.confirm && i >= DASH_TURN.warmup) { cur = { dir: s.dir, ts, endTs: null, from: b.close, score: s.score, parts: s.parts.slice(), priorScore: scores[i - 1].score }; out.push(cur); }
     }
     return out;
   }
@@ -4475,7 +4487,9 @@
     const beyond = c.dir === "SHORT" ? "below" : "above", px = (n) => Number(n).toFixed(2);
     if (c.kind === "turn") {
       const up = c.dir === "LONG";
-      return `momentum turned ${up ? "up" : "down"} for two 2min closes (score ${c.score > 0 ? "+" : "−"}${Math.abs(c.score)}): price ${up ? "above" : "below"} VWAP, this part of the session and the last 30 and 10 minutes all ${up ? "rising" : "falling"}`;
+      const signed = n => `${n >= 0 ? "+" : "−"}${Math.abs(n)}`;
+      const evidence = c.parts ? ` · at the switch: PART ${signed(c.parts[0])}, 30M ${signed(c.parts[1])}, 10M ${signed(c.parts[2])}, VWAP ${signed(c.parts[3])}; two scores ${signed(c.priorScore)} / ${signed(c.score)} (need ${up ? "+" : "−"}${DASH_TURN.on})` : "";
+      return `momentum turned ${up ? "up" : "down"} for two 2min closes (score ${c.score > 0 ? "+" : "−"}${Math.abs(c.score)}): price ${up ? "above" : "below"} VWAP, this part of the session and the last 30 and 10 minutes all ${up ? "rising" : "falling"}${evidence} · momentum lean, not a pullback entry`;
     }
     if (c.resumed) return `momentum faded and the 15min break ${beyond} ${c.level || "its level"}${Number.isFinite(c.levelPrice) ? ` ${px(c.levelPrice)}` : ""} still holds`;
     const level = c.level ? `${c.level}${Number.isFinite(c.levelPrice) ? ` ${px(c.levelPrice)}` : ""}` : "its level";
@@ -5065,7 +5079,8 @@
     d.count.textContent = String(read.count);
     d.best.textContent = read.best === null ? "—" : `+${read.best.toFixed(2)}%`;
     const scoreNow = dashScores(bars).slice(-1)[0];
-    const driverRows = [{ key: "TURN", name: `Momentum score: this part of the session, the last 30 and 10 minutes and VWAP. Two 2min closes at ${DASH_TURN.on} or more with all four agreeing flip the call; it lasts until the score fades ${DASH_TURN.off} the other way`, value: scoreNow ? scoreNow.score : 0 }, ...dashDrivers(bars, a.trendFacts ? a.trendFacts.vwap : NaN)];
+    // Show the same four components the turn uses, not the whole-day move in place of this session part.
+    const driverRows = [{ key: "TURN", name: `Latest momentum, not the frozen switch reading. Two finished 2min closes at ±${DASH_TURN.on}, all four agreeing, flip the lean. A LONG ends at −${DASH_TURN.off}, a SHORT at +${DASH_TURN.off}, or a confirmed opposite turn. Power is a time label only.`, value: scoreNow ? scoreNow.score : 0 }, ...["PART", "30M", "10M", "VWAP"].map((key, i) => ({ key, name: ["Move since this part of the session began (Power starts at 3pm), not the whole-day move", "Last 30 minutes", "Last 10 minutes", "Price against VWAP"][i], value: scoreNow ? scoreNow.parts[i] : 0 })), ...dashDrivers(bars, NaN).filter(r => r.pct)];
     d.drivers.innerHTML = driverRows.map((r) => {
       const w = Math.min(100, Math.abs(r.value));
       const bar = r.pct ? `left:0;width:${w}%` : r.value >= 0 ? `left:50%;width:${w / 2}%` : `right:50%;width:${w / 2}%`;
@@ -5804,6 +5819,7 @@
       return;
     }
     t.dirty = false;
+    d.panel.dataset.trend = dashCardTrend(a.series, dispPrice);
     if (d.name.textContent !== t.name) d.name.textContent = t.name;
     d.price.textContent = `$${fmtPrice(dispPrice)}`;
     d.change.innerHTML = hasPrior ? `<span class="${isUp ? "up" : "down"}"><span class="change-dollar">${dollarText}</span> (${pctText})</span>` : "&nbsp;";

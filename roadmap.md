@@ -639,3 +639,7 @@
 - [x] Call flips live when momentum turns against the held break; session label says Power from 3pm.
 - [x] Button in the dashboard's top circles to show / hide premarket on the chart, off by default.
 - [x] Align the marked controls (annotation 303) and give the icon the same size as its neighbours.
+
+## Live trend color and call reasoning
+- [x] Card edges: live red / amber / green, independent of old breaks; observed live amber and tested all three colors in both themes.
+- [x] Explained IWM’s 3:18pm switch, showed frozen component scores and two confirming scores; latest drivers use the actual turn components.
