@@ -53,3 +53,38 @@ export async function fetchSeriesMany(list: readonly string[], timeframe: Timefr
   }
   return list.map((ticker) => { const candles = found.get(key(ticker)); return candles ? { ticker, candles } : { ticker, error: errors.get(ticker) ?? "Price data unavailable." }; });
 }
+
+/** This person's scan while it is still running: the minimum match it was started with, else null. */
+export async function ownRunningScan(scanId: string, userId: string): Promise<{ threshold: number } | null> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data } = await supabaseAdmin.from("sketch_scans").select("threshold").eq("id", scanId).eq("user_id", userId).eq("status", "running").maybeSingle();
+  return data ?? null;
+}
+/** The server's own record of one searched group and the matches it found; marks and totals are read from it. */
+export async function recordBatch(scanId: string, userId: string, timeframe: Timeframe, offset: number, found: { ticker: string; score: number; price: number }[]): Promise<void> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  if (found.length) {
+    const rows = found.map((m) => ({ scan_id: scanId, user_id: userId, ticker: m.ticker, timeframe, score: Math.max(0, Math.min(100, m.score)), price: m.price > 0 ? m.price : null }));
+    const { error } = await supabaseAdmin.from("sketch_scan_results").upsert(rows, { onConflict: "scan_id,ticker,timeframe" });
+    if (error) throw new Error("Scan results could not be recorded.");
+  }
+  const { error } = await supabaseAdmin.from("sketch_scan_batches").upsert({ scan_id: scanId, timeframe, batch_offset: offset }, { onConflict: "scan_id,timeframe,batch_offset" });
+  if (error) throw new Error("Scan progress could not be recorded.");
+}
+/** Closes this person's running scan with totals counted from the server's record, never from the caller. */
+export async function finishOwnScan(scanId: string, userId: string, groups: number, total: number): Promise<void> {
+  if (!(await ownRunningScan(scanId, userId))) return;
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const [batches, matches, top] = await Promise.all([
+    supabaseAdmin.from("sketch_scan_batches").select("scan_id", { count: "exact", head: true }).eq("scan_id", scanId),
+    supabaseAdmin.from("sketch_scan_results").select("id", { count: "exact", head: true }).eq("scan_id", scanId),
+    supabaseAdmin.from("sketch_scan_results").select("score").eq("scan_id", scanId).order("score", { ascending: false }).limit(1),
+  ]);
+  if (batches.error || matches.error || top.error) throw new Error("The scan result could not be recorded.");
+  const done = Math.min(groups, batches.count ?? 0);
+  const { error } = await supabaseAdmin.from("sketch_scans").update({
+    scanned: Math.min(total, Math.round((done / groups) * total)), matches: matches.count ?? 0,
+    top_score: top.data?.[0]?.score ?? null, status: done >= groups ? "done" : "stopped",
+  }).eq("id", scanId).eq("user_id", userId).eq("status", "running");
+  if (error) throw new Error("The scan result could not be recorded.");
+}

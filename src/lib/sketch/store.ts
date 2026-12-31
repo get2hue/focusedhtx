@@ -35,10 +35,7 @@ export async function startScan(input: { pattern: string; threshold: number }): 
   if (error) throw new Error("The scan could not be recorded.");
   return data.id;
 }
-export async function finishScan(id: string, result: { scanned: number; matches: number; topScore: number | null; status: "done" | "stopped" }): Promise<void> {
-  const { error } = await supabase.from("sketch_scans").update({ scanned: result.scanned, matches: result.matches, top_score: result.topScore, status: result.status }).eq("id", id);
-  if (error) throw new Error("The scan result could not be recorded.");
-}
+/** Score and price are sent for the row shape only: the database replaces them with what the server recorded for that scan. */
 export async function markResult(input: { scanId: string; ticker: string; timeframe: string; verdict: Verdict; score: number; price: number }): Promise<void> {
   const { error } = await supabase.from("sketch_marks").upsert({ scan_id: input.scanId, ticker: input.ticker, timeframe: input.timeframe, verdict: input.verdict, score: input.score, price: input.price }, { onConflict: "scan_id,ticker,timeframe" });
   if (error) throw new Error("Your choice could not be saved. Please try again.");

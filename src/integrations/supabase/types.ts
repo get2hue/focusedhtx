@@ -340,6 +340,78 @@ export type Database = {
         }
         Relationships: []
       }
+      sketch_scan_batches: {
+        Row: {
+          batch_offset: number
+          created_at: string
+          scan_id: string
+          timeframe: string
+        }
+        ComputedFields: never
+        Insert: {
+          batch_offset: number
+          created_at?: string
+          scan_id: string
+          timeframe: string
+        }
+        Update: {
+          batch_offset?: number
+          created_at?: string
+          scan_id?: string
+          timeframe?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sketch_scan_batches_scan_id_fkey"
+            columns: ["scan_id"]
+            isOneToOne: false
+            referencedRelation: "sketch_scans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sketch_scan_results: {
+        Row: {
+          created_at: string
+          id: string
+          price: number | null
+          scan_id: string
+          score: number
+          ticker: string
+          timeframe: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          price?: number | null
+          scan_id: string
+          score: number
+          ticker: string
+          timeframe: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          price?: number | null
+          scan_id?: string
+          score?: number
+          ticker?: string
+          timeframe?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sketch_scan_results_scan_id_fkey"
+            columns: ["scan_id"]
+            isOneToOne: false
+            referencedRelation: "sketch_scans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sketch_scans: {
         Row: {
           created_at: string

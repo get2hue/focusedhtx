@@ -8,8 +8,8 @@ import { ArrowRight, BarChart3, Bookmark, BookmarkCheck, CandlestickChart, Check
 import { BackToTop, PageMenu, PageSelect, ThemeBulb, usePageTheme } from "@/components/PageChrome";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { presets, type Candle, type Point, type Preset, type Timeframe } from "@/lib/sketch/patterns";
-import { getSeries, scanBatch, SCAN_BATCH } from "@/lib/sketch/scanner.functions";
-import { deletePattern, finishScan, listPatterns, loadTracking, markResult, savePattern, startScan, TRACK_DAYS, unmarkResult, type Verdict } from "@/lib/sketch/store";
+import { finishScan, getSeries, scanBatch, SCAN_BATCH } from "@/lib/sketch/scanner.functions";
+import { deletePattern, listPatterns, loadTracking, markResult, savePattern, startScan, TRACK_DAYS, unmarkResult, type Verdict } from "@/lib/sketch/store";
 import { scanStats, STRICT_AT, type ScanGroup } from "@/lib/sketch/stats";
 import { tickers } from "@/lib/sketch/universe";
 
@@ -215,6 +215,7 @@ function SketchPage() {
   const saved = savedQuery.data ?? [];
   const tracking = useQuery({ queryKey: TRACK_KEY, queryFn: loadTracking, enabled: stats, retry: 1 });
   const scanMutation = useMutation({ mutationFn: useServerFn(scanBatch) });
+  const finish = useServerFn(finishScan);
   const detailMutation = useMutation({ mutationFn: useServerFn(getSeries) });
   const saveMutation = useMutation({ mutationFn: savePattern, onSuccess: () => { void qc.invalidateQueries({ queryKey: SAVED_KEY }); setSaving(false); setName(""); setTab("saved"); } });
   const deleteMutation = useMutation({ mutationFn: deletePattern, onSuccess: () => qc.invalidateQueries({ queryKey: SAVED_KEY }), onError: (e) => setError(e.message) });
@@ -229,12 +230,11 @@ function SketchPage() {
     setScanId(run);
     // Every timeframe is searched, group by group; LANES groups run side by side.
     const jobs = TIMEFRAMES.flatMap((timeframe) => Array.from({ length: Math.ceil(TOTAL / SCAN_BATCH) }, (_, i) => ({ timeframe, offset: i * SCAN_BATCH })));
-    let next = 0, seen = 0, found = 0, top: number | null = null, ended: "done" | "stopped" = "stopped";
+    let next = 0, seen = 0;
     const lane = async () => {
       while (next < jobs.length && !cancel.current) {
-        const job = jobs[next++]!, batch = await scanMutation.mutateAsync({ data: { ...input, ...job } });
-        seen += 1; found += batch.matches.length;
-        for (const m of batch.matches) top = Math.max(top ?? 0, m.score);
+        const job = jobs[next++]!, batch = await scanMutation.mutateAsync({ data: { ...input, ...job, ...(run ? { scanId: run } : {}) } });
+        seen += 1;
         setScanned(seen);
         setFailed((p) => [...p, ...batch.failures.map((f) => ({ ...f, ticker: `${f.ticker} ${job.timeframe}` }))]);
         setSkipped((p) => p + batch.insufficient);
@@ -244,15 +244,14 @@ function SketchPage() {
     };
     try {
       await Promise.all(Array.from({ length: LANES }, lane));
-      ended = cancel.current ? "stopped" : "done";
-      setStatus(ended);
+      setStatus(cancel.current ? "stopped" : "done");
     } catch (e) {
       cancel.current = true;
       setError(e instanceof Error ? e.message : "The search could not finish. Please try again.");
       setStatus("stopped");
     } finally {
       setRunning(false);
-      if (run) void finishScan(run, { scanned: Math.min(TOTAL, Math.round((seen / GROUPS) * TOTAL)), matches: found, topScore: top, status: ended }).then(() => qc.invalidateQueries({ queryKey: TRACK_KEY })).catch(() => undefined);
+      if (run) void finish({ data: { scanId: run } }).then(() => qc.invalidateQueries({ queryKey: TRACK_KEY })).catch(() => undefined);
     }
   }
   /** Save or dismiss one result; choosing the same again takes the choice back. */
