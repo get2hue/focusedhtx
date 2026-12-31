@@ -620,3 +620,7 @@
 ## Dashboard slider from the screen recording
 - [x] Handle rests left; dragging reveals net volume left of it; release springs back to the price line.
 
+
+## Dashboard follow-ups (annotation 294/295)
+- [x] Revealed curve lines up with the price line; each call states its reason live.
+- [x] Trades row (stock moves, no option prices) and a new round dashboard icon.

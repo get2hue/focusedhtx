@@ -9,14 +9,18 @@ type Life = { dir: "LONG" | "SHORT"; armedTs: number; disarmedTs: number | null;
 type Bar = { ts: number; open: number; high: number; low: number; close: number };
 type Call = { dir: string; ts: number; idx: number; from: number; best: number; endTs: number | null };
 type Timeline = { calls: Call[]; sides: (string | null)[] };
-const { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers, dashReviewAt, dashFlow, dashMoney, dashNice } = new Function(
-  `${source}; return { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers, dashReviewAt, dashFlow, dashMoney, dashNice };`,
+const { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers, dashReviewAt, dashFlow, dashMoney, dashNice, dashFlowScale, dashWhy, dashEnded, dashTrade } = new Function(
+  `${source}; return { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers, dashReviewAt, dashFlow, dashMoney, dashNice, dashFlowScale, dashWhy, dashEnded, dashTrade };`,
 )() as {
   dashCalls: (l: Life[], b: Bar[], now?: number) => Timeline;
   dashReviewAt: (ts: number, bars: Bar[]) => number;
   dashFlow: (b: (Bar & { volume?: number })[]) => number[];
   dashMoney: (v: number) => string;
   dashNice: (v: number) => number;
+  dashFlowScale: (flow: number[], moves: number[]) => number;
+  dashWhy: (c: object) => string;
+  dashEnded: (c: object) => string;
+  dashTrade: (c: Call, b: Bar[], now: number) => { closes: number[]; result: number; heldMin: number; live: boolean };
   dashRead: (t: Timeline, price: number, now: number) => { side: string | null; heldMin: number; from: number | null; move: number | null; count: number; best: number | null };
   dashHeld: (m: number) => string;
   dashPart: (m: number) => string;
@@ -82,6 +86,33 @@ describe("Focused live dashboard", () => {
   it("words amounts and picks a round guide line", () => {
     expect([dashMoney(-35_100_000), dashMoney(3_300_000), dashMoney(-1_250_000_000), dashMoney(0), dashMoney(950), dashMoney(-250_000_000)]).toEqual(["−$35.1m", "+$3.3m", "−$1.3b", "$0", "+$950", "−$250m"]);
     expect([dashNice(30), dashNice(26_000_000), dashNice(4.9), dashNice(0.3), dashNice(0)]).toEqual([25, 25_000_000, 2.5, 0.25, 0]);
+  });
+  it("says why each call began and what ended it", () => {
+    const bars = [bar(0, 100, 101), bar(1, 101, 102), bar(2, 102, 100), bar(3, 100, 99), bar(4, 99, 98)];
+    const t = dashCalls([
+      { dir: "LONG", armedTs: 0, armedPrice: 100.5, disarmedTs: 240, levelName: "PDH", levelPrice: 100.2 } as Life,
+      { dir: "SHORT", armedTs: 360, armedPrice: 99, disarmedTs: null, levelName: "PDL", levelPrice: 99.5 } as Life,
+    ], bars, 600);
+    expect(dashWhy(t.calls[0]!)).toBe("15min candle closed at 100.50, above PDH 100.20");
+    expect(dashEnded(t.calls[0]!)).toBe("ended: 15min close back below PDH");
+    expect(dashWhy(t.calls[1]!)).toBe("15min candle closed at 99.00, below PDL 99.50");
+    expect(dashEnded(t.calls[1]!)).toBe("");
+    const flip = dashCalls([{ dir: "LONG", armedTs: 0, disarmedTs: null } as Life, { dir: "SHORT", armedTs: 240, disarmedTs: null } as Life], bars, 600);
+    expect(dashEnded(flip.calls[0]!)).toBe("ended by a newer SHORT break");
+  });
+  it("scores a call as a stock trade its own way", () => {
+    const bars = [bar(0, 100, 100), bar(1, 100, 99), bar(2, 99, 98), bar(3, 98, 99)];
+    const live = dashCalls([{ dir: "SHORT", armedTs: 120, armedPrice: 100, disarmedTs: null }], bars, 480).calls[0]!;
+    expect(dashTrade(live, bars, 480)).toMatchObject({ closes: [100, 99, 98, 99], heldMin: 6, live: true });
+    expect(dashTrade(live, bars, 480).result).toBeCloseTo(1, 9);
+    const ended = dashCalls([{ dir: "LONG", armedTs: 120, armedPrice: 100, disarmedTs: 360 }], bars, 480).calls[0]!;
+    expect(dashTrade(ended, bars, 480)).toMatchObject({ closes: [100, 99, 98], heldMin: 4, live: false });
+    expect(dashTrade(ended, bars, 480).result).toBeCloseTo(-2, 9);
+  });
+  it("puts net volume on the price scale", () => {
+    expect(dashFlowScale([10, 20], [1, 2])).toBeCloseTo(0.1, 9);
+    expect(dashFlowScale([10, 20], [-1, -4])).toBeCloseTo(0.2, 9);
+    expect(dashFlowScale([0, 0], [1, 2])).toBe(0);
   });
   it("preserves the confirmed level explaining a SHORT call", () => {
     const life = [{ dir: "SHORT" as const, armedTs: 240, armedPrice: 99, disarmedTs: null, levelName: "PDL", levelPrice: 99.5 }];
