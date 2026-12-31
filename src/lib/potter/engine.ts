@@ -555,8 +555,6 @@ export type Signal = {
   spaceSide: "above" | "below" | null; spaceEnd: number | null;
   /** When the 1H candle that confirmed this entry closed (epoch seconds); null while nothing has fired. */
   firedAt: number | null;
-  /** Fired earlier than the newest confirming candle and kept because price is still at the entry (`firedHold`, long boxes only). */
-  held?: true;
   structuresInPath: number; bars: TfBar[]; box: Structure;
   /** The candle still open at the scan (display only: nothing is read from it). */
   forming?: TfBar;
@@ -837,13 +835,9 @@ export function applyHourlyEntries(ticker: string, byTf: TfAnalysis[], hourly: T
       if (an.signal && fired) an.signal.firedAt = lc.end;
       continue;
     }
-    let d: Draft | null = null, firedAt = 0, held = false;
-    // Long boxes keep a fired entry past the first hour (`firedHold`), checked below against the price now.
-    const windowBars = Math.max(freshBars, cfg.firedHold[an.tf] ?? 0);
-    for (let i = n - 1; i >= Math.max(0, n - windowBars) && !d; i--) {
+    let d: Draft | null = null, firedAt = 0;
+    for (let i = n - 1; i >= Math.max(0, n - freshBars) && !d; i--) {
       const b = h1[i]!, p = h1[i - 1], s = side(b), when = ET_CLOSE.format(new Date(b.end * 1000));
-      // Only a wall break is kept past the first hour; every other entry stays a one-hour entry.
-      if (s === 0 && i < n - freshBars) continue;
       if (s !== 0) {
         // Crossed out on this candle (the one before was not already out there) and still holding.
         // With wall entries only, a box price came back into can break its walls again.
@@ -872,14 +866,11 @@ export function applyHourlyEntries(ticker: string, byTf: TfAnalysis[], hourly: T
             reason: `The ${cn} candle that closed ${when} ET closed ${up ? "up" : "down"} through the ${name} box's cost basis at ${fmt(cb)}; next stop is the box ${up ? `top ${fmt(top)}` : `floor ${fmt(floor)}`}.` };
         }
       }
-      if (d) { firedAt = b.end; held = i < n - freshBars; }
+      if (d) firedAt = b.end;
     }
-    let sig = d ? draftSignal(ticker, an.tf, box, an.structures, an.bars, d, ctf, live, cfg) : null;
-    // An older entry is only kept while it can still be taken at about the same price.
-    if (d && held && !(sig && stillAtEntry(sig, live, cfg))) { d = null; sig = null; }
     if (d) {
-      an.signal = sig;
-      if (sig) { sig.firedAt = firedAt; if (held) sig.held = true; }
+      an.signal = draftSignal(ticker, an.tf, box, an.structures, an.bars, d, ctf, live, cfg);
+      if (an.signal) an.signal.firedAt = firedAt;
     } else if (box.phase === "out" || (box.phase === "in" && side(lc) !== 0)) {
       // Closed out of the box earlier, or closed out and came back: the entry has passed.
       an.signal = null;
@@ -962,13 +953,6 @@ export function summarize(ticker: string, d: TfAnalysis | undefined, live: numbe
  */
 /** How close to a broken wall the confirming candle must come to count as its retest: `readyAtr` of that candle
  *  size's own ATR, never more than the box's. */
-/** Price has not gone back through the stop and has covered less than `entryRead.early` of the way to Target 1. */
-export function stillAtEntry(s: Pick<Signal, "dir" | "trigger" | "stop" | "targets">, live: number, cfg: PotterConfig = POTTER_CONFIG): boolean {
-  const sign = s.dir === "Long" ? 1 : -1, t1 = s.targets[0]?.price;
-  if (!Number.isFinite(live) || sign * (live - s.stop) < 0) return false;
-  const span = t1 == null ? 0 : sign * (t1 - s.trigger);
-  return span <= 0 || (sign * (live - s.trigger)) / span < cfg.entryRead.early;
-}
 export function retestReach(boxAtr: number, confirm: readonly Bar[], cfg: PotterConfig = POTTER_CONFIG): number {
   const own = atrSeries(confirm.slice(-(cfg.atrPeriod * 3)), cfg.atrPeriod).at(-1);
   return cfg.readyAtr * Math.min(boxAtr, own != null && own > 0 ? own : boxAtr);

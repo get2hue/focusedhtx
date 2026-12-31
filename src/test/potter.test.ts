@@ -369,22 +369,12 @@ describe("PotterBox scanner", () => {
     applyHourlyEntries("TEST", [late], hours(107, 103, 103), 103, LEGACY);
     expect(late.signal?.status).not.toBe("TRIGGERED");
   });
-  it("keeps a wall break on a 24H or Weekly box Fired past the first hour only while price is still at the entry", () => {
-    const run = (tf: Tf, live: number, ...closes: number[]) => { const a = fakeAnalysis(tf); applyHourlyEntries("TEST", [a], hours(...closes), live); return a.signal; };
-    // Broke out at 112 three hourly closes ago and price is still there: the entry is still listed, with its own confirming time.
-    const kept = run("24H", 112.5, 105, 112, 112.4, 112.5);
-    expect(kept?.status).toBe("TRIGGERED");
-    expect(kept?.held).toBe(true);
-    expect(kept?.firedAt).toBe(300);
-    expect(run("W", 112.5, 105, 112, 112.4, 112.5)?.status).toBe("TRIGGERED");
-    // The first hour is not a held entry.
-    expect(run("24H", 112, 105, 112)?.held).toBeUndefined();
-    // Most of the way to Target 1 already: no longer an entry.
-    const t1 = kept!.targets[0]!.price;
-    expect(run("24H", t1, 105, 112, 112.4, t1)?.status).not.toBe("TRIGGERED");
-    // Past the 24H hold (one session of hourly candles) it is gone; shorter boxes never hold.
-    expect(run("24H", 112.5, 105, 112, ...Array.from({ length: POTTER_CONFIG.firedHold["24H"]! }, () => 112.5))?.status).not.toBe("TRIGGERED");
-    expect(run("4H", 112.5, 105, 112, 112.4, 112.5)).toBeNull();
+  it("expires Weekly and 24H Fired at the next hourly close even if price remains at the entry", () => {
+    for (const tf of ["M", "W", "3D", "24H"] as const) {
+      const run = (...closes: number[]) => { const a = fakeAnalysis(tf); applyHourlyEntries("TEST", [a], hours(...closes), closes.at(-1)!); return a.signal; };
+      expect(run(105, 112)?.status).toBe("TRIGGERED");
+      expect(run(105, 112, 112)?.status).not.toBe("TRIGGERED");
+    }
   });
   it("stops showing Fired once the 1H close that broke the box is no longer one of the newest hourly candles", () => {
     const run = (...closes: number[]) => { const a = fakeAnalysis("4H"); applyHourlyEntries("TEST", [a], hours(...closes), closes[closes.length - 1]!); return a.signal; };

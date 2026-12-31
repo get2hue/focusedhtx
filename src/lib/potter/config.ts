@@ -96,8 +96,6 @@ export const POTTER_CONFIG = {
   fineConfirmTf: "15m" as const,
   /** ...and it stays Fired while that close is one of this many newest closed 1H candles (the user chose 1: gone at the next hourly close). */
   hourlyFreshBars: 1,
-  /** Dec 30: on these long boxes a fired entry stays listed this many closed 1H candles (24H one session, 3 Day three, Weekly and Monthly a week), but past the first hour only while price is still at the entry: not back through the wall and under `entryRead.early` of the way to Target 1. Why: a one-hour window left Weekly at 0 Fired and 24H at 2 on 301 stocks. */
-  firedHold: { M: 80, W: 80, "3D": 48, "24H": 16 } as Readonly<Record<string, number>>,
   /** A trigger stays actionable for this many closed candles. */
   freshBars: 2,
   /** Average wick beyond the body (in ATRs) above which a box is DIRTY. */

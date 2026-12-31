@@ -85,7 +85,6 @@ function sessionMinute(): number | null {
   return p["weekday"] === "Sat" || p["weekday"] === "Sun" ? null : Number(p["hour"]) * 60 + Number(p["minute"]);
 }
 const STATE_WORD_OF = (v: Status) => STATES.find(([s]) => s === v)?.[1] ?? v;
-const dayClockET = (ms: number) => `${new Date(ms).toLocaleDateString("en-US", { weekday: "short", timeZone: "America/New_York" })} ${clockET(ms)}`;
 const clockET = (ms: number) => new Date(ms).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/New_York" });
 /** How a fired card's entry read is coloured. */
 const ENTRY_TONE: Record<EntryState, string> = { HERE: "bg-brand text-on-brand", MOVING: "bg-ready text-background", LATE: "bg-foreground text-background", STOPPED: "bg-short text-background" };
@@ -687,7 +686,7 @@ function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readine
   const calls = (isLong: boolean) => (isLong ? "Calls" : "Puts");
   const flipLong = s.flip.dir === "Long";
   // "Last session" follows the candle that confirmed the entry, never the box's own (possibly day-old) candle.
-  const historical = s.status === "TRIGGERED" && s.firedAt != null && !s.held && etDayOf(s.firedAt) !== etDayOf(Date.now() / 1000);
+  const historical = s.status === "TRIGGERED" && s.firedAt != null && etDayOf(s.firedAt) !== etDayOf(Date.now() / 1000);
   // Is a fired entry still an entry? Read from the newest price against its own entry, stop and Target 1 (display only).
   const now = livePrice(s.live, useContext(TickContext).get(s.ticker));
   const read = entryRead(s, now);
@@ -704,7 +703,7 @@ function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readine
         {Math.min(s.topTouches, s.floorTouches) < POTTER_CONFIG.minContactsPerSide && <p className="text-[12px] font-bold text-muted-foreground">Early box · unproven walls</p>}
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {read && <span data-testid="entry-read" data-entry={read.state} className={`rounded-full px-2 py-0.5 text-[11.5px] font-extrabold uppercase tracking-wide ${ENTRY_TONE[read.state]}`}>{historical ? "Past entry" : read.word}</span>}
-          <span className={`text-[15px] font-extrabold ${tone}`}>{historical ? "Last session · " : ""}{s.status === "TRIGGERED" ? `${calls(long)} confirmed${s.firedAt != null ? ` ${(s.held ? dayClockET : clockET)(s.firedAt * 1000)} ET` : ""}` : s.status === "READY" ? `Wait for the ${TF_NAME[s.triggerTf]} close` : `Watch ${price(s.trigger)}`}</span>
+          <span className={`text-[15px] font-extrabold ${tone}`}>{historical ? "Last session · " : ""}{s.status === "TRIGGERED" ? `${calls(long)} confirmed${s.firedAt != null ? ` ${clockET(s.firedAt * 1000)} ET` : ""}` : s.status === "READY" ? `Wait for the ${TF_NAME[s.triggerTf]} close` : `Watch ${price(s.trigger)}`}</span>
         </p>
         {read && <p data-testid="entry-room" className="text-[12.5px] font-semibold tabular-nums">Now {price(now)} · {historical ? "past confirmation, not a new entry" : read.state === "STOPPED" ? `back through ${price(s.stop)}: no entry` : read.toT1Pct == null ? "no target ahead" : read.toT1Pct <= 0 ? "Target 1 reached" : `${read.toT1Pct.toFixed(1)}% left to Target 1${read.progress != null ? ` (${Math.round(read.progress * 100)}% done)` : ""}`}</p>}
         <p className="text-[12.5px] font-semibold text-muted-foreground">{s.status === "TRIGGERED" ? `Exit on a ${TF_NAME[s.triggerTf]} close ${long ? "below" : "above"} ${price(s.stop)}` : `${calls(long)} only after a ${TF_NAME[s.triggerTf]} close ${long ? "above" : "below"} ${price(s.trigger)}`}</p>

@@ -529,4 +529,4 @@
 
 ## Dec 30 Potter Weekly / 24H
 - [x] Board: timeframe chips count every state (Weekly 53, 24H 66 visible with Fired picked); empty state falls to one with setups.
-- [x] Fired on Monthly / Weekly / 3 Day / 24H boxes kept while price is still at the entry; real prices: Weekly 0 to 2, 24H 1 to 4, 0 failed checks. Waiting on the user's answer (keep, or back to one hour).
+- [x] User chose one hour only: restored Fired expiry at the next hourly close on all boxes; keep all-state timeframe counts and Watch visibility.
