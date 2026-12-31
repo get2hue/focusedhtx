@@ -18,7 +18,7 @@ describe("tickers without a price source", () => {
   });
   it("names what is gone, what failed just now and what is older, in one line", () => {
     markNoSource("ROKU", at("2026-11-06T21:00:00Z"));
-    expect(feedNotice(["ROKU", "AI"], ["XYZ (Dec 24)"])).toBe("Not trading at the price source: ROKU (last traded Nov 6) · Prices unavailable right now: AI · Older prices: XYZ (Dec 24)");
+    expect(feedNotice(["ROKU", "AI"], ["XYZ (Dec 24)"])).toBe("No recent Yahoo candles: ROKU (source price Nov 6) · Prices unavailable right now: AI · Older prices: XYZ (Dec 24)");
     expect(feedNotice([], [])).toBe("");
   });
   it("lists tickers whose newest price is from an earlier day than the rest", () => {

@@ -1,12 +1,14 @@
 import { auditYahooCandles, compareYahooCandles, dropSnapshotRow, liveMarketNow, marketHistoryTtl } from "./market-data-check";
 import { NO_SOURCE_DAYS } from "./no-source";
 
-/** The source answered, but the ticker no longer trades there (renamed, merged, delisted): not a failure to retry. */
+/** Yahoo has no recent usable candles. This does not establish that a ticker is delisted. */
 export class NoSourceAtYahoo extends Error {
   readonly noSource = true;
-  constructor(readonly lastTrade: number | null) { super("No prices at the source for this ticker"); }
+  constructor(readonly lastTrade: number | null) { super("No recent usable Yahoo candles for this ticker"); }
 }
 const lastTradeOf = (json: unknown): number | null => { const t = (json as { chart?: { result?: { meta?: { regularMarketTime?: unknown } }[] } })?.chart?.result?.[0]?.meta?.regularMarketTime; return typeof t === "number" ? t : null; };
+
+const nowOld = (t: number) => Date.now() / 1000 - t > NO_SOURCE_DAYS * 86400;
 
 const HEADERS = { "User-Agent": "Mozilla/5.0", Accept: "application/json" };
 /**
@@ -34,8 +36,12 @@ export async function verifiedYahooChart(symbol: string, query: string, interval
     const a = primary.status === "fulfilled" ? auditYahooCandles(primary.value, symbol) : null;
     const b = secondary.status === "fulfilled" ? auditYahooCandles(secondary.value, symbol) : null;
     const cleanA = !!a && !a.issues.length, cleanB = !!b && !b.issues.length;
-    // Both hosts answered and neither has one usable candle: the ticker is gone from the source.
-    if (a && b && !a.bars.length && !b.bars.length && primary.status === "fulfilled") throw new NoSourceAtYahoo(lastTradeOf(primary.value));
+    // Empty history can be a transient feed failure. Only remember it when both hosts
+    // also report an old source price; never let one missing range disable a live ticker.
+    if (a && b && !a.bars.length && !b.bars.length && primary.status === "fulfilled" && secondary.status === "fulfilled") {
+      const ta = lastTradeOf(primary.value), tb = lastTradeOf(secondary.value), cutoff = Date.now() / 1000 - NO_SOURCE_DAYS * 86400;
+      if (ta != null && tb != null && ta < cutoff && tb < cutoff) throw new NoSourceAtYahoo(Math.max(ta, tb));
+    }
     if (!cleanA && !cleanB) return { ok: false as const, reason: !a && !b ? "Price source unavailable; try again shortly" : "Both price copies failed candle validation" };
     const comparison = cleanA && cleanB ? compareYahooCandles(a!.bars, b!.bars, interval, Date.now() / 1000, fresh) : { compared: 0, issues: [] };
     if (comparison.issues.length) return { ok: false as const, reason: "Price copies disagree; refusing unconfirmed candles" };
@@ -43,13 +49,18 @@ export async function verifiedYahooChart(symbol: string, query: string, interval
     return { ok: true as const, json, bars: cleanA ? a!.bars : b!.bars, compared: comparison.compared, both: cleanA && cleanB };
   };
   let result = await attempt(!fresh), healed = false;
-  if (!result.ok || !result.both) {
+  const oldHistory = interval !== "1mo" && result.ok && result.bars.at(-1) != null && nowOld(result.bars.at(-1)!.t);
+  if (!result.ok || !result.both || oldHistory) {
     const again = await attempt(false);
     if (again.ok && (!result.ok || again.both)) { result = again; healed = true; }
   }
   if (!result.ok) throw new Error(result.reason);
   const last = result.bars.at(-1), now = Date.now() / 1000;
-  if (last != null && now - last.t > NO_SOURCE_DAYS * 86400 && interval !== "1mo") throw new NoSourceAtYahoo(lastTradeOf(result.json) ?? last.t);
+  if (last != null && now - last.t > NO_SOURCE_DAYS * 86400 && interval !== "1mo") {
+    const sourceTime = lastTradeOf(result.json);
+    if (sourceTime != null && !nowOld(sourceTime)) throw new Error("Yahoo history is old despite a recent source price; retry the history feed");
+    throw new NoSourceAtYahoo(sourceTime ?? last.t);
+  }
   const minutes = Number.parseInt(interval, 10) * (interval.endsWith("h") ? 60 : 1);
   const stale = !["1d", "1wk", "1mo"].includes(interval) && liveMarketNow(now) && last != null && now - last.t > minutes * 60 + 15 * 60;
   return { json: result.json, verification: { status: stale ? "stale" : result.compared ? "matched" : "single-source", compared: result.compared, checkedAt: now, latest: last?.t ?? null, ...(healed ? { healed: true } : {}), provider: "Yahoo Finance", method: `Separate query1/query2 requests; ${fresh ? "all available" : "last 12"} closed candles; forming candle validated, not compared` } };

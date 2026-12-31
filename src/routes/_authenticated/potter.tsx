@@ -337,9 +337,7 @@ function PotterPage() {
     <div className="min-h-dvh bg-background text-foreground">
       <header className="page-topbar relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 sm:px-6 sm:py-3">
         <PageSelect page="potter" />
-        {/* The user asked for this line off the bar: only the scan progress is visible; the price date and feed notes stay for screen readers and the heartbeat. */}
-        <span aria-hidden className="hidden lg:block lg:flex-1" />
-        <p className={progress ? "order-last min-w-0 basis-full text-[12px] text-muted-foreground sm:text-[12.5px] lg:order-none lg:basis-auto" : "sr-only"} role="status">
+        <p className="order-last min-w-0 basis-full text-[12px] text-muted-foreground sm:text-[12.5px] lg:order-none lg:flex-1 lg:basis-0" role="status">
           {progress ? `Scanning ${progress.done}/${progress.total}…` : scannedAt ? `Updated ${scannedAt} ET · every 10m when open · ${hotAt ? `near entries re-read ${hotAt}` : "near entries at each 15m close"}` : "Loading prices…"}
           {!progress && dated && <span data-testid="data-date" className="font-semibold text-foreground"> · Prices {dated.label} · {dated.onDay === dated.total ? `all ${dated.total} tickers` : `${dated.onDay}/${dated.total} on date`}</span>}
           {!progress && feedNotice(failed, stale) && <span data-testid="feed-note" className="font-semibold text-short"> · {feedNotice(failed, stale)}</span>}

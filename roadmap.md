@@ -578,3 +578,7 @@
 
 ## Potter clean-up marks
 - [x] Remove the top-bar status text the user circled on Potter (both screenshots mark the same line).
+
+## Current Potter requests
+- [x] Verified both Yahoo replies: ROKU/WBD/PSKY have empty recent candles and old source prices; restored status, corrected wording, made transient empty/old history retryable; browser and 128 tests passed.
+- [ ] Restore previous All setups and Box map designs — waiting for the user to choose chart wall/tiles, selected chart/rows, or original layouts.

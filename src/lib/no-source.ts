@@ -42,9 +42,9 @@ const some = (list: readonly string[], max = 4) => (list.length > max ? `${list.
 /** One status line: what has no source, what failed just now, and what is older than the rest. Empty when all is well. */
 export function feedNotice(failed: readonly string[], stale: readonly string[] = []): string {
   const gone = failed.filter((s) => knownNoSource(s)), down = failed.filter((s) => !knownNoSource(s));
-  const goneText = gone.map((s) => { const t = knownNoSource(s)?.lastTrade; return t ? `${s} (last traded ${dayText.format(new Date(t * 1000))})` : s; });
+  const goneText = gone.map((s) => { const t = knownNoSource(s)?.lastTrade; return t ? `${s} (source price ${dayText.format(new Date(t * 1000))})` : s; });
   return [
-    gone.length ? `Not trading at the price source: ${some(goneText)}` : "",
+    gone.length ? `No recent Yahoo candles: ${some(goneText)}` : "",
     down.length ? `Prices unavailable right now: ${some(down)}` : "",
     stale.length ? `Older prices: ${some([...stale])}` : "",
   ].filter(Boolean).join(" · ");
