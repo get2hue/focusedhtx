@@ -567,3 +567,8 @@
 ## All setups and Box map rebuild
 - [x] Rebuild All setups with compact playbook filters, one selected plan and quick setup rows.
 - [x] Rebuild Box map with compact position tabs, a clear range bar per ticker and one selected plan; verify both views.
+
+## Potter chart wall and original colours
+- [x] Restore the site's own colours and nav bar on Potter in light and dark.
+- [x] All setups: a chart per setup grouped by timeframe, timeframe and state chips on top.
+- [x] Box map: position count tiles, a tile per stock, chart opens under the tapped tile; checked desktop, user width, dark and phone.
