@@ -26,15 +26,15 @@ export async function verifiedYahooChart(symbol: string, query: string, interval
     const response = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(8000), cache: "no-store" });
     if (!response.ok) throw new Error(`Price source returned ${response.status}`);
     const json: unknown = dropSnapshotRow(await response.json(), interval);
-    if (edge && !auditYahooCandles(json, symbol).issues.length) {
+    if (edge && !auditYahooCandles(json, symbol, undefined, interval).issues.length) {
       try { await edge.put(key, Response.json(json, { headers: { "Cache-Control": `public, max-age=${Math.floor(marketHistoryTtl() / 1000)}` } })); } catch { /* optional cache */ }
     }
     return json;
   };
   const attempt = async (read: boolean) => {
     const [primary, secondary] = await Promise.allSettled([fetchHost("query1.finance.yahoo.com", false, false), fetchHost("query2.finance.yahoo.com", true, read)]);
-    const a = primary.status === "fulfilled" ? auditYahooCandles(primary.value, symbol) : null;
-    const b = secondary.status === "fulfilled" ? auditYahooCandles(secondary.value, symbol) : null;
+    const a = primary.status === "fulfilled" ? auditYahooCandles(primary.value, symbol, undefined, interval) : null;
+    const b = secondary.status === "fulfilled" ? auditYahooCandles(secondary.value, symbol, undefined, interval) : null;
     const cleanA = !!a && !a.issues.length, cleanB = !!b && !b.issues.length;
     // Empty history can be a transient feed failure. Only remember it when both hosts
     // also report an old source price; never let one missing range disable a live ticker.

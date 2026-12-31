@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { auditYahooCandles, compareYahooCandles, marketHistoryTtl } from "@/lib/market-data-check";
 import { verifiedYahooChart } from "@/lib/verified-yahoo.server";
 import { vi } from "vitest";
@@ -79,4 +79,18 @@ it("self-heal: a disagreement or a missing second copy is downloaded again, and 
   // It stays down: the single copy is served and labelled honestly, never called repaired.
   const single = vi.fn().mockImplementation(async (u: unknown) => { if (String(u).includes("query2")) throw new Error("Unavailable"); return Response.json(chart()); }); vi.stubGlobal("fetch", single);
   try { const r = await verifiedYahooChart("SPY", "range=5d&interval=5m", "5m"); expect(r.verification.status).toBe("single-source"); expect("healed" in r.verification).toBe(false); } finally { vi.unstubAllGlobals(); }
+});
+
+describe("a forming row that contradicts itself", () => {
+  const now = Date.UTC(2026, 11, 31, 20, 0) / 1000, today = Date.UTC(2026, 11, 31, 14, 30) / 1000, day = 86400;
+  const feed = (lastOpen: number, times = [today - 2 * day, today - day, today]) => ({ chart: { result: [{ meta: { symbol: "XOM" }, timestamp: times, indicators: { quote: [{ open: [162, 162.4, lastOpen], high: [163.6, 162.6, 163.46], low: [161.9, 161.3, 162.01], close: [162.8, 161.8, 162.97] }] } }] } });
+  it("omits today's unfinished daily row opening above its high, keeping the finished days", () => {
+    const audit = auditYahooCandles(feed(163.59), "XOM", now, "1d");
+    expect(audit.issues).toEqual([]);
+    expect(audit.bars.map((b) => b.t)).toEqual([today - 2 * day, today - day]);
+  });
+  it("still rejects the same fault on a finished day, and without an interval", () => {
+    expect(auditYahooCandles(feed(163.59), "XOM", now + day, "1d").issues).toContain("invalid OHLC bounds");
+    expect(auditYahooCandles(feed(163.59), "XOM", now).issues).toContain("invalid OHLC bounds");
+  });
 });

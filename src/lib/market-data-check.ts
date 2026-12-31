@@ -3,7 +3,9 @@ import { et } from "./elly/engine";
 export type PriceBar = { t: number; o: number; h: number; l: number; c: number };
 export type PriceAudit = { bars: PriceBar[]; issues: string[] };
 /** Validation never moves a wick or substitutes a price. Missing Yahoo rows are omitted. */
-export function auditYahooCandles(json: unknown, symbol: string, now = Date.now() / 1000): PriceAudit {
+/** With `interval`, a still-forming last row whose own prices contradict each other (Yahoo's daily row can open above its
+ *  high mid-session) is omitted like a missing row instead of failing the whole history; closed rows are always judged. */
+export function auditYahooCandles(json: unknown, symbol: string, now = Date.now() / 1000, interval?: string): PriceAudit {
   const r = (json as { chart?: { result?: { meta?: { symbol?: string }; timestamp?: unknown[]; indicators?: { quote?: Record<string, unknown[]>[] } }[] } })?.chart?.result?.[0];
   const q = r?.indicators?.quote?.[0], bars: PriceBar[] = [], issues: string[] = [];
   if (r?.meta?.symbol && r.meta.symbol.toUpperCase() !== symbol.toUpperCase()) issues.push("wrong symbol");
@@ -16,7 +18,10 @@ export function auditYahooCandles(json: unknown, symbol: string, now = Date.now(
     prev = t;
     if (!values.every(v => typeof v === "number" && Number.isFinite(v) && v > 0)) { issues.push("invalid candle price"); continue; }
     const [o, h, l, c] = values as [number, number, number, number];
-    if (h < Math.max(o, c) || l > Math.min(o, c) || h < l) { issues.push("invalid OHLC bounds"); continue; }
+    if (h < Math.max(o, c) || l > Math.min(o, c) || h < l) {
+      if (!(interval && i === r.timestamp.length - 1 && !isClosed(t, interval, now))) issues.push("invalid OHLC bounds");
+      continue;
+    }
     bars.push({ t, o, h, l, c });
   }
   if (!bars.length) issues.push("no usable candles");

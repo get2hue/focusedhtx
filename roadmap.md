@@ -630,3 +630,7 @@
 - [x] Include today’s premarket in the extended chart, preserving regular-session calls, drivers, trades and slider.
 
 - [x] Keep Focus / 3 / Mag 7 / All / ETFs visible in the collapsed phone header, using available room without clipping.
+
+## EllyD live chart and iPad lanes
+- [x] EllyD chart: tickers no longer freeze on a self-contradicting forming daily row; full pulls don't step the forming candle back.
+- [x] iPad width: Enter now, Get ready and Trend starting sit in one row.

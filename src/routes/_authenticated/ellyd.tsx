@@ -24,7 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { BEST_SORTS, intradayMomentum, sortBest, type BestSort } from "@/lib/elly/best-sort";
 import { DEFAULT_SETTINGS, EARLY_SETTINGS, ELLY_CONFIG, type LevelSet, type Settings } from "@/lib/elly/config";
 import { knownDayRanges, loadDaily, loadDayRanges, loadFiveMinute, loadGapFeeds } from "@/lib/elly/data";
-import { foldTick, useLiveTicks } from "@/lib/live-ticks";
+import { foldTick, useLiveTicks, type Tick } from "@/lib/live-ticks";
 import { gapOf, rankMovers, rankPicks, type DayRange, type Gap, type Mover, type Pick } from "@/lib/elly/gaps";
 import { earlyRead, earlyScan, type EarlyRead } from "@/lib/elly/early";
 import { boardPlan, screenRanks } from "@/lib/elly/board";
@@ -382,6 +382,7 @@ function EllyPage() {
   const saveExtras = (list: string[]) => { setExtras(list); store(WATCH_KEY, JSON.stringify(list)); };
   const changeChartBg = (bg: ChartBgId) => { setChartBg(bg); store(BG_KEY, bg); };
 
+  const lastTicks = useRef(new Map<string, Tick>());
   // Each ticker shows the moment its prices arrive; a ticker already being loaded is not asked for twice.
   const refresh = useCallback(async (list: string[], asTheyCome: boolean) => {
     const requestEpoch = epochRef.current;
@@ -392,7 +393,15 @@ function EllyPage() {
     pending.current++;
     setBusy(true);
     const stamp = () => setUpdatedAt(new Date().toLocaleTimeString("en-US", { hour12: false, timeZone: "America/New_York" }));
-    const put = (add: Record<string, Feed>) => { if (epochRef.current !== requestEpoch) return; lastFeeds = { ...lastFeeds, ...add }; setFeeds(lastFeeds); stamp(); };
+    const put = (add: Record<string, Feed>) => {
+      if (epochRef.current !== requestEpoch) return;
+      // A full pull can carry an older last price than the tick already drawn: the newer real tick stays on the forming candle.
+      for (const [sym, f] of Object.entries(add)) {
+        const tick = lastTicks.current.get(sym), last = f.five.at(-1);
+        if (tick && last && last.t % 300 !== 0) { const five = foldTick(f.five, tick, 300, 0); if (five !== f.five) add[sym] = { ...f, five: five as EBar[] }; }
+      }
+      lastFeeds = { ...lastFeeds, ...add }; setFeeds(lastFeeds); stamp();
+    };
     const got: Record<string, Feed> = {}, bad: string[] = [];
     await pooled(todo, async (sym) => {
       try {
@@ -497,6 +506,7 @@ function EllyPage() {
   useLiveTicks(bestView === "MAG7" ? MAG7_BOARD : picked ? [picked] : [], (ticks) => {
     const add: Record<string, Feed> = {};
     for (const [sym, tick] of ticks) {
+      lastTicks.current.set(sym, tick);
       const f = lastFeeds[sym];
       if (!f) continue;
       const five = foldTick(f.five, tick, 300, f.at);
@@ -897,7 +907,7 @@ function EllyPage() {
                 {!dayLanes.day ? "No finished day in the prices yet." : <><span className="font-bold text-foreground">{dayLanes.day}</span> · {dayLanes.list.length} entries, leaders first · {n("T1")} hit Target 1 · {n("STOP")} stopped · {n("OPEN")} open{dayLanes.today ? "" : " · charts show today"}</>}
               </p>
               {dayLanes.day && <TrackBar rows={dayLanes.list.flatMap((c) => { const j = verdictOf(c); return j ? [{ ...j, result: c.result }] : []; })} state={!tracking.loaded ? "loading" : tracking.verdicts ? "ok" : "none"} pick={trackPick} onPick={setTrackPick} history={tracking.history} />}
-              <div role="group" aria-label="Finished day's setups by lane" data-testid="day-lanes" className="grid grid-cols-1 items-start gap-2 lg:grid-cols-3">
+              <div role="group" aria-label="Finished day's setups by lane" data-testid="day-lanes" className="grid grid-cols-1 items-start gap-2 md:grid-cols-3">
                 <TradeLane title="Enter now" hint="Past both levels · entered that day · leaders first" empty="No full-setup entry that day." lead rest>{only(dayLanes.full).map(row)}</TradeLane>
                 <TradeLane title="Get ready" hint="Past both levels at the close · no entry · leaders first" empty={dayDone ? "Nothing ended at a pullback." : "Not kept for a past day."} rest>
                   {dayLanes.ready.map(([symbol, g]) => {
@@ -914,7 +924,7 @@ function EllyPage() {
           })()}
           {!showReview && (
             <div className="grid gap-2">
-            <div role="group" aria-label="Live setup callouts" className="grid grid-cols-1 items-start gap-2 lg:grid-cols-3">
+            <div role="group" aria-label="Live setup callouts" className="grid grid-cols-1 items-start gap-2 md:grid-cols-3">
               <TradeLane title="Enter now" hint={`Entry fired · last ${ELLY_CONFIG.call.freshMin} min · still near the entry`} empty={buildingBoard ? "Building today's board…" : "No entry to take right now."} lead rest={entriesShut}>
                 {enterShown.map(([symbol, e, early]) => {
                   const long = e.dir === "LONG";
@@ -1527,8 +1537,8 @@ function TradeLane({ title, hint, empty, lead = false, rest = false, children }:
         <span className="truncate text-[11px] font-normal text-muted-foreground" title={hint}>{hint}</span>
       </h3>
       {/* Populated lanes keep their rows' room; an empty lane uses one short status instead of blank card slots. */}
-      <div data-rest={rest || undefined} data-empty={isEmpty || undefined} className={`grid content-start gap-1.5 sm:grid-cols-2 lg:grid-cols-1 ${isEmpty ? "min-h-[2.5rem]" : rest ? "" : "sm:min-h-[9.375rem] lg:min-h-[19.125rem]"}`}>
-        {count === 0 ? <p className="px-1 py-2 text-[12.5px] text-muted-foreground sm:col-span-2 lg:col-span-1">{empty}</p> : items.slice(at * per, (at + 1) * per)}
+      <div data-rest={rest || undefined} data-empty={isEmpty || undefined} className={`grid content-start gap-1.5 sm:grid-cols-2 md:grid-cols-1 ${isEmpty ? "min-h-[2.5rem]" : rest ? "" : "sm:min-h-[9.375rem] md:min-h-[27.125rem] lg:min-h-[19.125rem]"}`}>
+        {count === 0 ? <p className="px-1 py-2 text-[12.5px] text-muted-foreground sm:col-span-2 md:col-span-1">{empty}</p> : items.slice(at * per, (at + 1) * per)}
       </div>
       {<nav aria-label={`${title} pages`} aria-hidden={pages < 2} className={`flex items-center justify-center gap-3 pt-1 ${pages > 1 ? "" : rest || isEmpty ? "hidden" : "invisible max-sm:hidden"}`}>
         <IconHint word="Previous page"><button type="button" aria-label={`Previous ${title} page`} className={ARROW} disabled={at === 0} onClick={() => setPage(at - 1)}><ChevronLeft aria-hidden className="size-5" strokeWidth={3} /></button></IconHint>
@@ -1589,7 +1599,7 @@ function LaneRow({ symbol, long, on, stage, right, line, sub, gates, early = fal
   return (
     <Button type="button" variant="outline" data-symbol={symbol} data-stage={stage} data-result={result} disabled={off} aria-pressed={on} onClick={onOpen}
       title={`${symbol} · ${line}${sub ? ` · ${sub}` : ""}`}
-      className={`@container grid h-[4.5rem] min-w-0 content-center disabled:opacity-100 justify-stretch gap-0.5 overflow-hidden rounded-md border-[1.5px] border-l-[5px] px-2.5 py-1.5 text-left whitespace-normal ${long ? "border-l-long" : "border-l-short"} ${on ? "border-brand bg-muted" : "border-edge bg-chart-warm"}`}>
+      className={`@container grid h-[4.5rem] md:max-lg:h-[6.5rem] min-w-0 content-center disabled:opacity-100 justify-stretch gap-0.5 overflow-hidden rounded-md border-[1.5px] border-l-[5px] px-2.5 py-1.5 text-left whitespace-normal ${long ? "border-l-long" : "border-l-short"} ${on ? "border-brand bg-muted" : "border-edge bg-chart-warm"}`}>
       {/* A narrow card drops the bubbles, then the side word, before any price is cut. */}
       <span className="flex h-5 min-w-0 items-center gap-1.5">
         <span className={`shrink-0 text-[16px] font-extrabold leading-none ${long ? "text-long" : "text-short"}`}>{symbol}</span>
@@ -1600,8 +1610,8 @@ function LaneRow({ symbol, long, on, stage, right, line, sub, gates, early = fal
           className={`shrink-0 rounded-sm px-1 text-[10px] font-extrabold uppercase leading-4 tracking-wide @max-[13rem]:hidden ${trend.grade === "STRONG" ? "bg-foreground text-background" : trend.grade === "GOOD" ? "border border-edge text-foreground" : trend.grade === "PLAIN" ? "border border-edge text-muted-foreground" : "border border-short text-short"}`}>{trend.grade === "AGAINST" ? "Against day" : `Trend ${trend.score}/${trend.of}`}</span>}
         <span className="ml-auto shrink-0 text-[12px] font-bold tabular-nums text-muted-foreground">{right}</span>
       </span>
-      <span className={`h-[18px] truncate text-[12.5px] font-bold leading-[18px] tabular-nums ${stage === "TURN" ? "text-muted-foreground" : ""}`}>{line}</span>
-      <span className={`h-4 truncate text-[11.5px] leading-4 tabular-nums ${result === "T1" ? "font-bold text-long" : result === "STOP" ? "font-bold text-short" : "text-muted-foreground"}`}>{sub}</span>
+      <span className={`h-[18px] truncate md:max-lg:h-9 md:max-lg:line-clamp-2 md:max-lg:whitespace-normal text-[12.5px] font-bold leading-[18px] tabular-nums ${stage === "TURN" ? "text-muted-foreground" : ""}`}>{line}</span>
+      <span className={`h-4 truncate md:max-lg:h-8 md:max-lg:line-clamp-2 md:max-lg:whitespace-normal text-[11.5px] leading-4 tabular-nums ${result === "T1" ? "font-bold text-long" : result === "STOP" ? "font-bold text-short" : "text-muted-foreground"}`}>{sub}</span>
     </Button>
   );
 }
