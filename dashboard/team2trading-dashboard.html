@@ -4574,17 +4574,8 @@
     return { time: `${h ? `${h}:` : ""}${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`, label: before ? "TO OPEN" : secToClose > 0 ? "TO THE BELL" : "MARKET CLOSED" };
   }
   function dashCloseUrgent(secToOpen, secToClose) { return secToOpen <= 0 && secToClose > 0 && secToClose <= 900; }
-  // Sample the same smoothed price path for the line and dot reveal, so the drag cannot offset it.
-  function dashPricePath(points) {
-    if (points.length < 2) return points.slice();
-    const out = [points[0]]; let from = points[0];
-    for (let i = 1; i < points.length - 1; i++) {
-      const c = points[i], next = points[i + 1], to = { x: (c.x + next.x) / 2, y: (c.y + next.y) / 2 };
-      for (let j = 1; j <= 12; j++) { const t = j / 12, u = 1 - t; out.push({ x: u * u * from.x + 2 * u * t * c.x + t * t * to.x, y: u * u * from.y + 2 * u * t * c.y + t * t * to.y }); }
-      from = to;
-    }
-    out.push(points[points.length - 1]); return out;
-  }
+  // Preserve every price turn from the recording; both reveal and line use this exact path.
+  function dashPricePath(points) { return points.slice(); }
   function dashPathAt(path, x) {
     if (x <= path[0].x) return path[0].y;
     for (let i = 1; i < path.length; i++) { const a = path[i - 1], b = path[i]; if (x <= b.x) return a.y + (b.y - a.y) * ((x - a.x) / (b.x - a.x || 1)); }
@@ -5052,7 +5043,7 @@
       const t0 = performance.now();
       const step = (now) => {
         if (dash !== own) return;
-        const k = Math.min(1, (now - t0) / 260);
+        const k = Math.min(1, (now - t0) / 420);
         own.reveal = k >= 1 ? null : from + (to - from) * (1 - Math.pow(1 - k, 3));
         redrawDash();
         if (k < 1) own.raf = requestAnimationFrame(step);
@@ -5236,11 +5227,11 @@
     ctx.strokeStyle = C.rule; ctx.lineWidth = 1; ctx.setLineDash([2, 5]);
     const sessionOpen = bars[0]?.open ?? allBars[0].open;
     ctx.beginPath(); ctx.moveTo(padL, Math.round(y(sessionOpen)) + 0.5); ctx.lineTo(padL + plotW, Math.round(y(sessionOpen)) + 0.5); ctx.stroke(); ctx.setLineDash([]);
-    // the 2min line, smoothed through the midpoints
+    // the 2min line: retain the small turns rather than rounding away the price action
     const pts = [{ x: x(allBars[0].ts), y: y(allBars[0].open) }, ...allBars.map((b) => ({ x: x(b.ts) + slot, y: y(b.close) }))];
     const pricePath = dashPricePath(pts);
-    ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.strokeStyle = C.text; ctx.lineWidth = 2;
-    ctx.shadowColor = C.text; ctx.shadowBlur = 5;
+    ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.strokeStyle = C.text; ctx.lineWidth = 1.4;
+    ctx.shadowColor = C.text; ctx.shadowBlur = 2;
     ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
     for (let i = 1; i < pricePath.length; i++) ctx.lineTo(pricePath[i].x, pricePath[i].y);
     const end2 = pts[pts.length - 1];
@@ -5259,20 +5250,48 @@
       d.canvas.dataset.joinY = String(fy(reveal));
       d.canvas.dataset.priceJoinY = String(dashPathAt(pricePath, cursorX));
       ctx.save(); ctx.beginPath(); ctx.rect(padL, top, cursorX - padL, plotBottom - top); ctx.clip();
-      // Full animated cloud from even to the identical price curve, like the reference close-up.
-      const phase = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : performance.now() / 1200;
+      // Stable particles fill the whole even-to-price area. Near the moving playhead they
+      // dissolve into a pale plume, matching the recording's price/cloud transition.
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const phase = reduced ? 0 : performance.now() / 1000;
       d.canvas.dataset.particlePhase = String(phase);
-      let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-      for (let px = x0; px <= cursorX; px += 1.5) {
-        const n = flowAt(tsOf(px)), yl = dashPathAt(pricePath, px), dots = Math.max(6, Math.ceil(Math.abs(yl - evenY) / 3));
-        ctx.fillStyle = n < 0 ? C.down : C.up;
+      d.canvas.dataset.particleStyle = "filled-cloud-with-transition";
+      let seed = 7, particleCount = 0;
+      const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      for (let px = x0; px <= cursorX; px += 1.4) {
+        const yl = dashPathAt(pricePath, px), depth = Math.abs(yl - evenY);
+        const dots = Math.max(4, Math.ceil(depth / 2.2));
+        const edge = Math.max(0, 1 - (cursorX - px) / 32);
+        const color = yl >= evenY ? C.down : C.up;
         for (let k = 0; k < dots; k++) {
-          const u = rnd(), jitter = rnd() * 1.5, drift = Math.sin(phase + px * 0.04 + k) * 1.3;
-          ctx.globalAlpha = 0.25 + 0.45 * (1 - u);
-          ctx.fillRect(px + jitter, yl + (evenY - yl) * u + drift, 1, 1);
+          const u = rnd(), jitter = rnd(), speed = rnd(), offset = rnd() * Math.PI * 2;
+          const drift = reduced ? 0 : Math.sin(phase * (0.7 + speed) + offset) * (1.5 + edge * 7);
+          const py = yl + (evenY - yl) * u;
+          ctx.fillStyle = edge > 0 && rnd() < edge * 0.8 ? C.text : color;
+          ctx.globalAlpha = (0.12 + 0.5 * Math.pow(1 - u, 1.7)) * (1 - edge * 0.25);
+          ctx.fillRect(px + jitter + drift * edge * 0.4, Math.max(Math.min(evenY, yl), Math.min(Math.max(evenY, yl), py + drift)), 1, 1);
+          particleCount++;
         }
-        ctx.globalAlpha = 0.8; ctx.fillRect(px, yl, 1.5, 1.5);
+        // Bright edge traces the same jagged price line; there is no second offset curve.
+        ctx.fillStyle = edge > 0.45 ? C.text : color;
+        ctx.globalAlpha = 0.85; ctx.fillRect(px, yl, 1.5, 1.5);
+        if (edge > 0 && !reduced) {
+          for (let k = 0; k < 8; k++) {
+            const drift = Math.sin(phase * 1.6 + k * 2.4 + px * 0.2);
+            ctx.fillStyle = C.text; ctx.globalAlpha = edge * (1 - k / 8) * 0.28;
+            ctx.fillRect(px + drift * edge * 5, yl + (yl >= evenY ? 1 : -1) * (k * 3 + drift * 4), 1, 1);
+          }
+        }
       }
+      d.canvas.dataset.particleCount = String(particleCount);
+      ctx.globalAlpha = 0.9; ctx.lineWidth = 1.4; ctx.shadowBlur = 2;
+      for (let i = 1; i < pricePath.length; i++) {
+        const a = pricePath[i - 1], b = pricePath[i];
+        ctx.strokeStyle = (a.y + b.y) / 2 >= evenY ? C.down : C.up;
+        ctx.shadowColor = ctx.strokeStyle;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
+      ctx.shadowBlur = 0;
       ctx.restore();
       ctx.globalAlpha = 1;
       // even, and one round amount on the heavier side

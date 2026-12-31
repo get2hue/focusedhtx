@@ -650,3 +650,6 @@
 - [x] Timer and Power label: match 32px buttons; red only in final 15 minutes, tested.
 - [x] Explained old −5 closed-candle rule; current momentum pauses to ASIDE when checks disagree, IWM observed live ASIDE.
 - [x] Matched full animated dot cloud between even and price curve; animation, alignment, drag and spring-back checked on desktop/tablet/phone.
+
+## Uploaded animation
+- [x] Match animation.mov: sharper price line, dense gradient particles, pale moving transition and smooth return; check drag, live read and reduced motion.
