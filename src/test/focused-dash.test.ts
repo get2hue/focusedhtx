@@ -9,10 +9,11 @@ type Life = { dir: "LONG" | "SHORT"; armedTs: number; disarmedTs: number | null;
 type Bar = { ts: number; open: number; high: number; low: number; close: number };
 type Call = { dir: string; ts: number; idx: number; from: number; best: number; endTs: number | null };
 type Timeline = { calls: Call[]; sides: (string | null)[] };
-const { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers, dashReviewIndex } = new Function(
-  `${source}; return { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers, dashReviewIndex };`,
+const { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers, dashReviewIndex, dashReviewAt } = new Function(
+  `${source}; return { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers, dashReviewIndex, dashReviewAt };`,
 )() as {
   dashCalls: (l: Life[], b: Bar[], now?: number) => Timeline;
+  dashReviewAt: (ts: number, bars: Bar[]) => number;
   dashReviewIndex: (value: number, count: number) => number;
   dashRead: (t: Timeline, price: number, now: number) => { side: string | null; heldMin: number; from: number | null; move: number | null; count: number; best: number | null };
   dashHeld: (m: number) => string;
@@ -64,6 +65,17 @@ describe("Focused live dashboard", () => {
     expect(dashRead(t, 99, 480).count).toBe(2);
     const both = dashCalls([{ dir: "LONG", armedTs: 0, disarmedTs: null }, { dir: "SHORT", armedTs: 120, disarmedTs: null }], bars);
     expect(both.sides).toEqual(["LONG", "SHORT", "SHORT", "SHORT"]);
+  });
+  it("maps the history cursor to actual candle close times, including gaps", () => {
+    const bars = [bar(0, 100, 100), bar(1, 100, 99), bar(5, 99, 98)];
+    expect(dashReviewAt(120, bars)).toBe(0);
+    expect(dashReviewAt(240, bars)).toBe(1);
+    expect(dashReviewAt(600, bars)).toBe(1);
+    expect(dashReviewAt(720, bars)).toBe(2);
+  });
+  it("preserves the confirmed level explaining a SHORT call", () => {
+    const life = [{ dir: "SHORT" as const, armedTs: 240, armedPrice: 99, disarmedTs: null, levelName: "PDL", levelPrice: 99.5 }];
+    expect(dashRead(dashCalls(life, [bar(0, 100, 100), bar(1, 100, 99), bar(2, 99, 98)], 360), 98, 360)).toMatchObject({ side: "SHORT", level: "PDL", levelPrice: 99.5, from: 99 });
   });
   it("reads aside with no call", () => {
     expect(dashRead(dashCalls([], [bar(0, 1, 1)]), 1, 0)).toMatchObject({ side: null, count: 0, best: null, move: null });

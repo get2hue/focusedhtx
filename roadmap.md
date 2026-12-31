@@ -612,3 +612,7 @@
 - [x] Improve dashboard icon and separate it from the candle timer.
 - [x] Align live call transitions to confirmed breaks and explain direction versus entry.
 - [x] Explain the marked call/session strips and add the reference chart drag slider.
+
+## Dashboard history cursor
+- [x] Match reference scrubbing: stable full-session chart, time-aligned rail, cursor and historical read.
+- [x] Investigate the reference SHORT arrows: public page requires sign-in; exact rule cannot be verified from screenshots.

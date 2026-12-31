@@ -926,7 +926,8 @@
   .dash-btn:hover, .dash-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
   .view-mini .dash-btn { width: 34px; height: 28px; }
   .dash-scrub { position: absolute; left: 8px; right: 62px; bottom: 105px; height: 20px; display: flex; align-items: center; }
-  .dash-scrub input { width: 100%; margin: 0; height: 3px; appearance: none; background: var(--pill-border); cursor: ew-resize; }
+  .dash-scrub input { width: 100%; margin: 0; height: 3px; appearance: none; background: var(--pill-border); cursor: ew-resize; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
+  .dash-scrub input:focus-visible { outline: 1px solid var(--accent); outline-offset: 5px; }
   .dash-scrub input::-webkit-slider-thumb { appearance: none; width: 12px; height: 20px; border: 1px solid var(--text-muted); border-radius: 2px; background: var(--card); box-shadow: inset 3px 0 var(--card), inset 4px 0 var(--text-muted), inset -3px 0 var(--card), inset -4px 0 var(--text-muted); }
   .dash-scrub input::-moz-range-thumb { width: 12px; height: 20px; border: 1px solid var(--text-muted); border-radius: 2px; background: var(--card); }
   .dash-review { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--text-muted); }
@@ -4348,6 +4349,11 @@
   function dashReviewIndex(value, count) {
     return Math.max(0, Math.min(Math.max(0, count - 1), Math.round(Number(value) || 0)));
   }
+  function dashReviewAt(ts, bars) {
+    let idx = 0;
+    for (let i = 0; i < bars.length; i++) if (bars[i].ts + 120 <= ts) idx = i;
+    return idx;
+  }
   function dashRead(timeline, price, nowTs) {
     const calls = timeline.calls, last = calls[calls.length - 1];
     const live = last && last.endTs === null ? last : null;
@@ -4746,12 +4752,12 @@
         <h3>How LONG / SHORT is chosen</h3>
         <p>LONG: a finished regular-session 15min candle closes above PDH or PMH. SHORT: it closes below PDL or PML. The newest confirmed break still holding chooses the side. It ends on a 15min close back through its level; if no break holds, the read is ASIDE. Wicks, premarket moves and drivers never create a call.</p>
         <h3>How to use it</h3>
-        <p>The newest mark is the live lean. Use it for direction; entries still come from the card (15min break, then the 13 EMA pullback). Drag the slider or press and drag the chart to review earlier prices and calls; Back to live restores the latest read. This session uses stock-price changes, not dollar flow. Best today is the furthest the price ran a call's way. Drivers read price only: the session, the last 30 and 10 minutes, price against VWAP, and how steadily the last 30 minutes moved the day's way.</p>
+        <p>The newest mark is the live lean. Use it for direction; entries still come from the card (15min break, then the 13 EMA pullback). Drag the slider or press and drag the chart to move a history cursor. The full session stays visible at the same scale; the card and log show only what was known at the cursor. Selected time and price appear beside it; Back to live restores the latest read. This session uses stock-price changes, not dollar flow. Best today is the furthest the price ran a call's way. Drivers read price only: the session, the last 30 and 10 minutes, price against VWAP, and how steadily the last 30 minutes moved the day's way.</p>
       </div>
       <div class="dash-grid">
         <div class="dash-box dash-chart">
           <div class="dash-tag"><i></i>${sym} · Every call today<em><b class="l">Long</b> · <b class="s">Short</b> · Aside</em></div>
-          <div class="dash-canvas" data-el="wrap"><canvas data-el="canvas" aria-label="${sym} 2 minute line for today with every call"></canvas><div class="dash-scrub"><input type="range" data-el="scrub" min="0" max="0" value="0" step="1" aria-label="${sym} dashboard review time" title="Drag to review earlier calls"></div><div class="dash-empty" data-el="empty">Loading ${sym}…</div></div>
+          <div class="dash-canvas" data-el="wrap"><canvas data-el="canvas" aria-label="${sym} 2 minute line for today with every call"></canvas><div class="dash-scrub"><input type="range" data-el="scrub" min="0" max="0" value="0" step="120" aria-label="${sym} dashboard review time" title="Drag to review earlier calls"></div><div class="dash-empty" data-el="empty">Loading ${sym}…</div></div>
           <div class="dash-review"><span data-el="review">Live · 2min price · 5min session bars</span><button type="button" data-tool="live">Back to live</button></div>
         </div>
         <div class="dash-side">
@@ -4791,14 +4797,14 @@
       observer: new ResizeObserver(() => redrawDash()),
       timer: setInterval(() => redrawDash(), 20000),
     };
-    q("scrub").addEventListener("input", e => { dash.reviewIndex = Number(e.target.value); redrawDash(); });
+    q("scrub").addEventListener("input", e => { dash.reviewIndex = dashReviewAt(Number(e.target.value), dash.plot ? dash.plot.bars : []); redrawDash(); });
     section.querySelector('[data-tool="live"]').addEventListener("click", () => { dash.reviewIndex = null; redrawDash(); });
     const canvas = q("canvas");
     const scrubAt = e => {
       if (!dash || !dash.plot) return;
       const rect = canvas.getBoundingClientRect(), p = dash.plot;
       const ts = p.start + Math.max(0, Math.min(1, (e.clientX - rect.left - 8) / p.width)) * (p.end - p.start);
-      let idx = 0; for (let i = 0; i < p.bars.length; i++) if (p.bars[i].ts <= ts) idx = i;
+      const idx = dashReviewAt(ts, p.bars);
       dash.reviewIndex = idx; redrawDash();
     };
     canvas.addEventListener("pointerdown", e => { canvas.setPointerCapture(e.pointerId); scrubAt(e); });
@@ -4816,8 +4822,9 @@
     const reviewing = dash.reviewIndex !== null;
     const reviewIdx = dashReviewIndex(dash.reviewIndex, allBars.length);
     const bars = reviewing ? allBars.slice(0, reviewIdx + 1) : allBars;
-    d.scrub.max = String(Math.max(0, allBars.length - 1));
-    d.scrub.value = String(reviewing ? reviewIdx : Math.max(0, allBars.length - 1));
+    d.scrub.min = String(allBars.length ? allBars[0].ts + 120 : 0);
+    d.scrub.max = String(allBars.length ? allBars[allBars.length - 1].ts + 120 : 0);
+    d.scrub.value = String(allBars.length ? allBars[reviewing ? reviewIdx : allBars.length - 1].ts + 120 : 0);
     d.empty.hidden = bars.length > 0;
     if (!bars.length) { d.empty.textContent = a ? `No regular-session prices for ${sym} yet.` : `Loading ${sym}…`; d.canvas.style.visibility = "hidden"; return; }
     d.canvas.style.visibility = "";
@@ -4825,6 +4832,7 @@
     const readTs = reviewing ? Math.min(lastBar.ts + 120, a.lastTs || lastBar.endTs) : (a.lastTs || lastBar.endTs);
     const timeline = dashCalls(a.lifecycles, bars, readTs);
     const read = dashRead(timeline, price, readTs);
+    const fullTimeline = dashCalls(a.lifecycles, allBars, a.lastTs || allBars[allBars.length - 1].endTs);
     // Session clock: the exchange's own hours for today, else the usual 6.5 hours from the first candle.
     const meta = t.slim && t.slim.chart && t.slim.chart.result && t.slim.chart.result[0] && t.slim.chart.result[0].meta;
     const period = regularPeriodsOf(meta).find((p) => getEtParts(p.start).dateKey === a.todayDate);
@@ -4851,7 +4859,7 @@
       return `<div class="dash-driver ${tone}" title="${r.name}"><span>${r.key}</span><span class="dash-track ${r.pct ? "pct" : ""}"><i style="${bar}"></i></span><b>${reviewing && r.key === "VWAP" ? "—" : r.pct ? `${r.value}%` : r.value > 0 ? `+${r.value}` : r.value < 0 ? `−${-r.value}` : "0"}</b></div>`;
     }).join("");
     d.log.innerHTML = timeline.calls.length ? timeline.calls.slice().reverse().map((c) =>
-      `<div class="dash-log-row"><span class="t">${timeOf(c.ts)}</span><span class="${c.dir}">${c.dir}</span><span>${fmtPrice(c.from)}</span><span class="t" title="Furthest the price ran this call's way">+${c.best.toFixed(2)}%</span><span class="n" title="${c.endTs === null ? "Still holding" : "When the break failed"}">${c.endTs === null ? (a.sessionClosed ? "to close" : "live") : `→ ${timeOf(c.endTs)}`}</span></div>`).join("")
+      `<div class="dash-log-row" title="${c.dir}: 15min close ${c.dir === "SHORT" ? "below" : "above"} ${c.level || "the broken level"} ${fmtPrice(c.levelPrice)} · confirming price ${fmtPrice(c.from)}"><span class="t">${timeOf(c.ts)}</span><span class="${c.dir}">${c.dir}</span><span>${fmtPrice(c.from)}</span><span class="t" title="Furthest the price ran this call's way">+${c.best.toFixed(2)}%</span><span class="n" title="${c.endTs === null ? "Still holding" : "When the break failed"}">${c.endTs === null ? (a.sessionClosed ? "to close" : "live") : `→ ${timeOf(c.endTs)}`}</span></div>`).join("")
       : `<div class="dash-log-empty">No call yet: no 15min candle has closed beyond a level today.</div>`;
 
     // ----- canvas: 2min line, calls, call strip, 5min session bars -----
@@ -4874,14 +4882,21 @@
     const x = (ts) => padL + ((ts - start) / (end - start)) * plotW;
     const slot = (120 / (end - start)) * plotW;
     let hi = -Infinity, lo = Infinity;
-    for (const b of bars) { if (b.close > hi) hi = b.close; if (b.close < lo) lo = b.close; }
+    for (const b of allBars) { if (b.close > hi) hi = b.close; if (b.close < lo) lo = b.close; }
     const room = Math.max((hi - lo) * 0.12, hi * 0.0004);
     hi += room; lo -= room;
     const y = (p) => top + ((hi - p) / (hi - lo)) * (plotBottom - top);
     const tone = (dir) => (dir === "LONG" ? C.up : dir === "SHORT" ? C.down : C.muted);
-    const lastX = x(lastBar.ts) + slot;
+    const lastX = x(allBars[allBars.length - 1].ts) + slot;
+    const rail = d.scrub.parentElement;
+    rail.style.left = `${x(allBars[0].ts + 120) - 6}px`;
+    rail.style.right = "auto";
+    rail.style.width = `${Math.max(12, lastX - x(allBars[0].ts + 120) + 12)}px`;
+    d.canvas.dataset.reviewTime = String(readTs);
+    d.canvas.dataset.range = `${lo}:${hi}`;
+    d.canvas.dataset.points = String(allBars.length);
     // held stretches
-    for (const c of timeline.calls) {
+    for (const c of fullTimeline.calls) {
       const x0 = x(c.ts), x1 = c.endTs === null ? lastX : x(c.endTs);
       ctx.globalAlpha = 0.08; ctx.fillStyle = tone(c.dir); ctx.fillRect(x0, top, Math.max(1, x1 - x0), plotBottom - top + gapA + stripH);
       ctx.globalAlpha = 0.55; ctx.strokeStyle = tone(c.dir); ctx.lineWidth = 1; ctx.setLineDash([2, 4]);
@@ -4892,7 +4907,7 @@
     ctx.strokeStyle = C.rule; ctx.lineWidth = 1; ctx.setLineDash([2, 5]);
     ctx.beginPath(); ctx.moveTo(padL, Math.round(y(bars[0].open)) + 0.5); ctx.lineTo(padL + plotW, Math.round(y(bars[0].open)) + 0.5); ctx.stroke(); ctx.setLineDash([]);
     // the 2min line, smoothed through the midpoints
-    const pts = [{ x: x(bars[0].ts), y: y(bars[0].open) }, ...bars.map((b) => ({ x: x(b.ts) + slot, y: y(b.close) }))];
+    const pts = [{ x: x(bars[0].ts), y: y(bars[0].open) }, ...allBars.map((b) => ({ x: x(b.ts) + slot, y: y(b.close) }))];
     ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.strokeStyle = C.text; ctx.lineWidth = 2;
     ctx.shadowColor = C.text; ctx.shadowBlur = 5;
     ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
@@ -4900,7 +4915,7 @@
     const end2 = pts[pts.length - 1];
     ctx.lineTo(end2.x, end2.y); ctx.stroke(); ctx.shadowBlur = 0;
     // call marks
-    for (const c of timeline.calls) {
+    for (const c of fullTimeline.calls) {
       const cx = x(c.ts), cy = y(c.from), up = c.dir === "LONG", off = up ? 10 : -10;
       ctx.fillStyle = tone(c.dir); ctx.beginPath();
       ctx.moveTo(cx, cy + off + (up ? -7 : 7)); ctx.lineTo(cx - 6, cy + off + (up ? 3 : -3)); ctx.lineTo(cx + 6, cy + off + (up ? 3 : -3)); ctx.closePath(); ctx.fill();
@@ -4909,19 +4924,19 @@
     ctx.globalAlpha = 0.18; ctx.fillStyle = C.text; ctx.beginPath(); ctx.arc(end2.x, end2.y, 10, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(end2.x, end2.y, 4, 0, Math.PI * 2); ctx.fill();
     ctx.font = `600 12px ${mono}`; ctx.textBaseline = "middle"; ctx.textAlign = "right";
-    ctx.fillText(fmtPrice(price), W - 2, Math.max(top + 8, Math.min(plotBottom - 8, end2.y)));
+    ctx.fillText(fmtPrice(allBars[allBars.length - 1].close), W - 2, Math.max(top + 8, Math.min(plotBottom - 8, end2.y)));
     // the call strip: one tick per 2 minutes, coloured by side
     const stripY = plotBottom + gapA;
     ctx.textAlign = "left"; ctx.font = `10px ${mono}`; ctx.fillStyle = C.muted; ctx.textBaseline = "alphabetic";
     ctx.fillText("T H E   C A L L", padL, stripY - 6);
     const tickW = Math.max(1, Math.min(4, slot * 0.6));
-    for (let i = 0; i < bars.length; i++) {
-      ctx.globalAlpha = timeline.sides[i] ? 0.9 : 0.35; ctx.fillStyle = tone(timeline.sides[i]);
-      ctx.fillRect(Math.round(x(bars[i].ts) + (slot - tickW) / 2), stripY, tickW, stripH);
+    for (let i = 0; i < allBars.length; i++) {
+      ctx.globalAlpha = fullTimeline.sides[i] ? 0.9 : 0.35; ctx.fillStyle = tone(fullTimeline.sides[i]);
+      ctx.fillRect(Math.round(x(allBars[i].ts) + (slot - tickW) / 2), stripY, tickW, stripH);
     }
     ctx.globalAlpha = 1;
     // this session: 5min candles' moves as bars, the day's move from the open as the line
-    const five = a.series["5m"] ? a.series["5m"].candles.filter(b => !reviewing || b.ts + 300 <= readTs) : [];
+    const five = a.series["5m"] ? a.series["5m"].candles : [];
     const sessTop = stripY + stripH + gapB, mid = sessTop + sessH / 2;
     if (five.length) {
       const open = five[0].open;
@@ -4944,6 +4959,22 @@
     }
     ctx.fillStyle = C.muted; ctx.font = `10px ${mono}`; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
     ctx.fillText("T H I S   S E S S I O N", padL, sessTop + sessH - 2);
+    // Review moves a cursor, never removes or rescales the session behind it.
+    if (reviewing) {
+      const cursorX = x(lastBar.ts) + slot, cursorY = y(price);
+      ctx.fillStyle = C.rule; ctx.globalAlpha = 0.18;
+      ctx.fillRect(cursorX, top, Math.max(0, lastX - cursorX), plotBottom - top + 12);
+      ctx.globalAlpha = 1; ctx.strokeStyle = C.text; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(Math.round(cursorX) + 0.5, top); ctx.lineTo(Math.round(cursorX) + 0.5, stripY - 15); ctx.stroke();
+      ctx.fillStyle = C.text; ctx.fillRect(cursorX - 3, cursorY - 3, 6, 6);
+      const tw = 116, th = 48, tx = Math.max(padL, Math.min(padL + plotW - tw, cursorX + 12));
+      const ty = Math.max(top + 4, Math.min(plotBottom - th, cursorY - th - 10));
+      ctx.fillStyle = v("--card"); ctx.fillRect(tx, ty, tw, th);
+      ctx.strokeStyle = C.rule; ctx.strokeRect(tx + 0.5, ty + 0.5, tw - 1, th - 1);
+      ctx.fillStyle = C.muted; ctx.font = `11px ${mono}`; ctx.textAlign = "left"; ctx.textBaseline = "top";
+      ctx.fillText(`${timeOf(readTs)} · REVIEW`, tx + 8, ty + 8);
+      ctx.fillStyle = C.text; ctx.fillText(fmtPrice(price), tx + 8, ty + 27);
+    }
     // hours
     ctx.textAlign = "center"; ctx.textBaseline = "bottom";
     for (let ts = Math.ceil(start / 3600) * 3600; ts < end; ts += 3600) {
