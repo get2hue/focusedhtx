@@ -9,12 +9,14 @@ type Life = { dir: "LONG" | "SHORT"; armedTs: number; disarmedTs: number | null;
 type Bar = { ts: number; open: number; high: number; low: number; close: number };
 type Call = { dir: string; ts: number; idx: number; from: number; best: number; endTs: number | null };
 type Timeline = { calls: Call[]; sides: (string | null)[] };
-const { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers, dashReviewIndex, dashReviewAt } = new Function(
-  `${source}; return { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers, dashReviewIndex, dashReviewAt };`,
+const { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers, dashReviewAt, dashFlow, dashMoney, dashNice } = new Function(
+  `${source}; return { dashCalls, dashRead, dashHeld, dashPart, dashBell, dashDrivers, dashReviewAt, dashFlow, dashMoney, dashNice };`,
 )() as {
   dashCalls: (l: Life[], b: Bar[], now?: number) => Timeline;
   dashReviewAt: (ts: number, bars: Bar[]) => number;
-  dashReviewIndex: (value: number, count: number) => number;
+  dashFlow: (b: (Bar & { volume?: number })[]) => number[];
+  dashMoney: (v: number) => string;
+  dashNice: (v: number) => number;
   dashRead: (t: Timeline, price: number, now: number) => { side: string | null; heldMin: number; from: number | null; move: number | null; count: number; best: number | null };
   dashHeld: (m: number) => string;
   dashPart: (m: number) => string;
@@ -34,14 +36,11 @@ describe("Focused live dashboard", () => {
     expect(failed.calls[0]?.endTs).toBe(210);
     expect(dashRead(failed, 101, 220).side).toBeNull();
   });
-  it("historical review never includes future calls and safely bounds the slider", () => {
+  it("never includes calls confirmed after the read time", () => {
     const bars = [bar(0, 100, 100), bar(1, 100, 101), bar(2, 101, 102)];
     const life: Life[] = [{ dir: "LONG", armedTs: 240, disarmedTs: null }];
     expect(dashCalls(life, bars, 180).calls).toHaveLength(0);
     expect(dashCalls(life, bars, 300).calls).toHaveLength(1);
-    expect(dashReviewIndex(-5, 3)).toBe(0);
-    expect(dashReviewIndex(99, 3)).toBe(2);
-    expect(dashReviewIndex(1, 0)).toBe(0);
   });
   it("is aside until a 15min break holds, then calls that side from the next 2min candle", () => {
     const bars = [bar(0, 100, 100), bar(1, 100, 99), bar(2, 99, 98), bar(3, 98, 97)];
@@ -72,6 +71,17 @@ describe("Focused live dashboard", () => {
     expect(dashReviewAt(240, bars)).toBe(1);
     expect(dashReviewAt(600, bars)).toBe(1);
     expect(dashReviewAt(720, bars)).toBe(2);
+  });
+  it("adds each 2min candle's dollar volume to the side it closed on", () => {
+    const v = (i: number, open: number, close: number, volume: number) => ({ ...bar(i, open, close), volume });
+    // typical price = (high + low + close) / 3
+    expect(dashFlow([v(0, 100, 100, 50), v(1, 100, 103, 10), v(2, 103, 100, 20), v(3, 99, 99, 30)])).toEqual([0, 1020, -1000, -1000 - 2970]);
+    expect(dashFlow([bar(0, 1, 2)])).toEqual([0]);
+    expect(dashFlow([])).toEqual([]);
+  });
+  it("words amounts and picks a round guide line", () => {
+    expect([dashMoney(-35_100_000), dashMoney(3_300_000), dashMoney(-1_250_000_000), dashMoney(0), dashMoney(950), dashMoney(-250_000_000)]).toEqual(["−$35.1m", "+$3.3m", "−$1.3b", "$0", "+$950", "−$250m"]);
+    expect([dashNice(30), dashNice(26_000_000), dashNice(4.9), dashNice(0.3), dashNice(0)]).toEqual([25, 25_000_000, 2.5, 0.25, 0]);
   });
   it("preserves the confirmed level explaining a SHORT call", () => {
     const life = [{ dir: "SHORT" as const, armedTs: 240, armedPrice: 99, disarmedTs: null, levelName: "PDL", levelPrice: 99.5 }];

@@ -616,3 +616,7 @@
 ## Dashboard history cursor
 - [x] Match reference scrubbing: stable full-session chart, time-aligned rail, cursor and historical read.
 - [x] Investigate the reference SHORT arrows: public page requires sign-in; exact rule cannot be verified from screenshots.
+
+## Dashboard slider from the screen recording
+- [x] Handle rests left; dragging reveals net volume left of it; release springs back to the price line.
+

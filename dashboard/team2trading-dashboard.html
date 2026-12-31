@@ -926,12 +926,11 @@
   .dash-btn:hover, .dash-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
   .view-mini .dash-btn { width: 34px; height: 28px; }
   .dash-scrub { position: absolute; left: 8px; right: 62px; bottom: 105px; height: 20px; display: flex; align-items: center; }
-  .dash-scrub input { width: 100%; margin: 0; height: 3px; appearance: none; background: var(--pill-border); cursor: ew-resize; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
+  .dash-scrub input { width: 100%; margin: 0; height: 3px; appearance: none; background: linear-gradient(to right, var(--text-muted) var(--fill, 0%), var(--pill-border) var(--fill, 0%)); cursor: ew-resize; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
   .dash-scrub input:focus-visible { outline: 1px solid var(--accent); outline-offset: 5px; }
   .dash-scrub input::-webkit-slider-thumb { appearance: none; width: 12px; height: 20px; border: 1px solid var(--text-muted); border-radius: 2px; background: var(--card); box-shadow: inset 3px 0 var(--card), inset 4px 0 var(--text-muted), inset -3px 0 var(--card), inset -4px 0 var(--text-muted); }
   .dash-scrub input::-moz-range-thumb { width: 12px; height: 20px; border: 1px solid var(--text-muted); border-radius: 2px; background: var(--card); }
   .dash-review { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--text-muted); }
-  .dash-review button { font: inherit; color: var(--accent); cursor: pointer; }
   .dash-canvas canvas { touch-action: pan-y; }
   .dash-empty[hidden] { display: none; }
   #dashPanel { grid-column: 1 / -1; min-width: 0; scroll-margin-top: 70px; }
@@ -4346,8 +4345,28 @@
     }
     return { calls, sides: bars.map(b => dashSideAt(lifecycles, b.ts)) };
   }
-  function dashReviewIndex(value, count) {
-    return Math.max(0, Math.min(Math.max(0, count - 1), Math.round(Number(value) || 0)));
+  // Net volume: each 2min candle's dollar volume counted for the side it closed on (a flat candle
+  // takes the side of its move from the prior close), added up from the open. An estimate from
+  // price and volume only; it is not option or order flow and decides nothing.
+  function dashFlow(bars) {
+    let sum = 0, prev = null;
+    return bars.map(b => {
+      const dir = Math.sign(b.close - b.open) || (prev === null ? 0 : Math.sign(b.close - prev));
+      sum += dir * (b.volume || 0) * ((b.high + b.low + b.close) / 3);
+      prev = b.close;
+      return sum;
+    });
+  }
+  function dashMoney(v) {
+    const a = Math.abs(v), sign = v > 0 ? "+" : v < 0 ? "−" : "";
+    const [n, u] = a >= 1e9 ? [a / 1e9, "b"] : a >= 1e6 ? [a / 1e6, "m"] : a >= 1e3 ? [a / 1e3, "k"] : [a, ""];
+    return `${sign}$${u === "" || n >= 100 ? n.toFixed(0) : n.toFixed(1)}${u}`;
+  }
+  // The largest round number (1, 2, 2.5 or 5 times a power of ten) not above the value.
+  function dashNice(v) {
+    if (!(v > 0)) return 0;
+    const pow = Math.pow(10, Math.floor(Math.log10(v)));
+    return [5, 2.5, 2, 1].map(m => m * pow).find(m => m <= v * 1.0000001) || pow;
   }
   function dashReviewAt(ts, bars) {
     let idx = 0;
@@ -4716,6 +4735,7 @@
     if (!dash) return;
     dash.observer.disconnect();
     clearInterval(dash.timer);
+    cancelAnimationFrame(dash.raf); cancelAnimationFrame(dash.pending);
     dash.section.remove();
     dash = null;
     document.getElementById("dashPanel").hidden = true;
@@ -4752,13 +4772,13 @@
         <h3>How LONG / SHORT is chosen</h3>
         <p>LONG: a finished regular-session 15min candle closes above PDH or PMH. SHORT: it closes below PDL or PML. The newest confirmed break still holding chooses the side. It ends on a 15min close back through its level; if no break holds, the read is ASIDE. Wicks, premarket moves and drivers never create a call.</p>
         <h3>How to use it</h3>
-        <p>The newest mark is the live lean. Use it for direction; entries still come from the card (15min break, then the 13 EMA pullback). Drag the slider or press and drag the chart to move a history cursor. The full session stays visible at the same scale; the card and log show only what was known at the cursor. Selected time and price appear beside it; Back to live restores the latest read. This session uses stock-price changes, not dollar flow. Best today is the furthest the price ran a call's way. Drivers read price only: the session, the last 30 and 10 minutes, price against VWAP, and how steadily the last 30 minutes moved the day's way.</p>
+        <p>The newest mark is the live lean. Use it for direction; entries still come from the card (15min break, then the 13 EMA pullback). The handle rests at the left of the rail. Drag it right, or press and drag across the chart: everything left of the handle turns into the day's net volume, measured down or up from the "even" line, with the time and the amount at the handle. Let go and the chart springs back to the price line. Net volume counts each 2min candle's dollar volume for the side it closed on; it is an estimate from price and volume, not option flow, and it never makes a call. This session uses stock-price changes. Best today is the furthest the price ran a call's way. Drivers read price only: the session, the last 30 and 10 minutes, price against VWAP, and how steadily the last 30 minutes moved the day's way.</p>
       </div>
       <div class="dash-grid">
         <div class="dash-box dash-chart">
           <div class="dash-tag"><i></i>${sym} · Every call today<em><b class="l">Long</b> · <b class="s">Short</b> · Aside</em></div>
-          <div class="dash-canvas" data-el="wrap"><canvas data-el="canvas" aria-label="${sym} 2 minute line for today with every call"></canvas><div class="dash-scrub"><input type="range" data-el="scrub" min="0" max="0" value="0" step="120" aria-label="${sym} dashboard review time" title="Drag to review earlier calls"></div><div class="dash-empty" data-el="empty">Loading ${sym}…</div></div>
-          <div class="dash-review"><span data-el="review">Live · 2min price · 5min session bars</span><button type="button" data-tool="live">Back to live</button></div>
+          <div class="dash-canvas" data-el="wrap"><canvas data-el="canvas" aria-label="${sym} 2 minute line for today with every call"></canvas><div class="dash-scrub"><input type="range" data-el="scrub" min="0" max="0" value="0" step="30" aria-label="${sym} net volume through the day" title="Drag right to see net volume, let go to return"></div><div class="dash-empty" data-el="empty">Loading ${sym}…</div></div>
+          <div class="dash-review"><span data-el="review">Live · 2min price · 5min session bars</span></div>
         </div>
         <div class="dash-side">
           <div class="dash-box dash-call" data-el="call">
@@ -4792,24 +4812,43 @@
     host.replaceChildren(section);
     host.hidden = false;
     dash = {
-      sym, section, reviewIndex: null,
+      sym, section, reveal: null, raf: 0, pending: 0,
       dom: { bell: q("bell"), wrap: q("wrap"), canvas: q("canvas"), empty: q("empty"), call: q("call"), part: q("part"), word: q("word"), sub: q("sub"), move: q("move"), price: q("price"), count: q("count"), best: q("best"), drivers: q("drivers"), log: q("log"), scrub: q("scrub"), review: q("review") },
       observer: new ResizeObserver(() => redrawDash()),
       timer: setInterval(() => redrawDash(), 20000),
     };
-    q("scrub").addEventListener("input", e => { dash.reviewIndex = dashReviewAt(Number(e.target.value), dash.plot ? dash.plot.bars : []); redrawDash(); });
-    section.querySelector('[data-tool="live"]').addEventListener("click", () => { dash.reviewIndex = null; redrawDash(); });
-    const canvas = q("canvas");
+    // The handle rests at the left; dragging right reveals net volume up to it and letting go springs back.
+    const own = dash, canvas = q("canvas"), scrub = q("scrub");
+    const queue = () => { if (own.pending) return; own.pending = requestAnimationFrame(() => { own.pending = 0; if (dash === own) redrawDash(); }); };
+    const hold = (ts) => { cancelAnimationFrame(own.raf); own.reveal = ts; queue(); };
+    const release = () => {
+      if (dash !== own || own.reveal === null) return;
+      const bars = own.plot ? own.plot.bars : [], from = own.reveal, to = bars.length ? bars[0].ts : from;
+      cancelAnimationFrame(own.raf);
+      if (from <= to || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { own.reveal = null; redrawDash(); return; }
+      const t0 = performance.now();
+      const step = (now) => {
+        if (dash !== own) return;
+        const k = Math.min(1, (now - t0) / 260);
+        own.reveal = k >= 1 ? null : from + (to - from) * (1 - Math.pow(1 - k, 3));
+        redrawDash();
+        if (k < 1) own.raf = requestAnimationFrame(step);
+      };
+      own.raf = requestAnimationFrame(step);
+    };
+    scrub.addEventListener("input", e => hold(Number(e.target.value)));
+    scrub.addEventListener("pointerdown", () => window.addEventListener("pointerup", release, { once: true }));
+    scrub.addEventListener("pointercancel", release);
+    scrub.addEventListener("blur", release);
+    scrub.addEventListener("keydown", e => { if (e.key === "Escape") release(); });
     const scrubAt = e => {
-      if (!dash || !dash.plot) return;
-      const rect = canvas.getBoundingClientRect(), p = dash.plot;
-      const ts = p.start + Math.max(0, Math.min(1, (e.clientX - rect.left - 8) / p.width)) * (p.end - p.start);
-      const idx = dashReviewAt(ts, p.bars);
-      dash.reviewIndex = idx; redrawDash();
+      if (!own.plot) return;
+      const rect = canvas.getBoundingClientRect(), pl = own.plot;
+      hold(pl.start + Math.max(0, Math.min(1, (e.clientX - rect.left - 8) / pl.width)) * (pl.end - pl.start));
     };
     canvas.addEventListener("pointerdown", e => { canvas.setPointerCapture(e.pointerId); scrubAt(e); });
     canvas.addEventListener("pointermove", e => { if (canvas.hasPointerCapture(e.pointerId)) scrubAt(e); });
-    canvas.addEventListener("pointerup", e => { if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId); });
+    for (const name of ["pointerup", "pointercancel"]) canvas.addEventListener(name, e => { if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId); release(); });
     dash.observer.observe(dash.dom.wrap);
     syncDashButtons();
     redrawDash();
@@ -4819,20 +4858,35 @@
     if (!dash) return;
     const d = dash.dom, sym = dash.sym, t = state.tickers[sym], a = t && t.analysis;
     const allBars = a && a.series && a.series["2m"] ? a.series["2m"].candles : [];
-    const reviewing = dash.reviewIndex !== null;
-    const reviewIdx = dashReviewIndex(dash.reviewIndex, allBars.length);
-    const bars = reviewing ? allBars.slice(0, reviewIdx + 1) : allBars;
-    d.scrub.min = String(allBars.length ? allBars[0].ts + 120 : 0);
-    d.scrub.max = String(allBars.length ? allBars[allBars.length - 1].ts + 120 : 0);
-    d.scrub.value = String(allBars.length ? allBars[reviewing ? reviewIdx : allBars.length - 1].ts + 120 : 0);
+    const bars = allBars;
+    const firstTs = allBars.length ? allBars[0].ts : 0, lastTs = allBars.length ? allBars[allBars.length - 1].ts + 120 : 0;
+    const reveal = dash.reveal === null || !allBars.length ? null : Math.max(firstTs, Math.min(lastTs, dash.reveal));
+    const revealing = reveal !== null && reveal > firstTs;
+    d.scrub.min = String(firstTs);
+    d.scrub.max = String(lastTs);
+    if (!revealing || Math.abs(Number(d.scrub.value) - reveal) > 30) d.scrub.value = String(revealing ? reveal : firstTs);
+    d.scrub.style.setProperty("--fill", `${revealing && lastTs > firstTs ? ((reveal - firstTs) / (lastTs - firstTs)) * 100 : 0}%`);
     d.empty.hidden = bars.length > 0;
     if (!bars.length) { d.empty.textContent = a ? `No regular-session prices for ${sym} yet.` : `Loading ${sym}…`; d.canvas.style.visibility = "hidden"; return; }
     d.canvas.style.visibility = "";
     const lastBar = bars[bars.length - 1], price = lastBar.close;
-    const readTs = reviewing ? Math.min(lastBar.ts + 120, a.lastTs || lastBar.endTs) : (a.lastTs || lastBar.endTs);
+    const readTs = a.lastTs || lastBar.endTs;
     const timeline = dashCalls(a.lifecycles, bars, readTs);
     const read = dashRead(timeline, price, readTs);
-    const fullTimeline = dashCalls(a.lifecycles, allBars, a.lastTs || allBars[allBars.length - 1].endTs);
+    const fullTimeline = timeline;
+    // Net volume from the open; a ticker without volume falls back to its move from the open.
+    const flowRaw = dashFlow(allBars), hasVolume = flowRaw.some(n => n !== 0);
+    const flow = hasVolume ? flowRaw : allBars.map(b => b.close - allBars[0].open);
+    const flowPts = [{ ts: firstTs, v: 0 }, ...allBars.map((b, i) => ({ ts: b.ts + 120, v: flow[i] }))];
+    const flowAt = (ts) => {
+      if (ts <= firstTs) return 0;
+      for (let i = 1; i < flowPts.length; i++) if (ts <= flowPts[i].ts) {
+        const p0 = flowPts[i - 1], p1 = flowPts[i];
+        return p0.v + (p1.v - p0.v) * ((ts - p0.ts) / (p1.ts - p0.ts));
+      }
+      return flowPts[flowPts.length - 1].v;
+    };
+    const flowText = (n, short) => hasVolume ? (short ? dashMoney(n).replace(/\.0(?=[a-z]|$)/, "") : dashMoney(n)) : `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(2)}`;
     // Session clock: the exchange's own hours for today, else the usual 6.5 hours from the first candle.
     const meta = t.slim && t.slim.chart && t.slim.chart.result && t.slim.chart.result[0] && t.slim.chart.result[0].meta;
     const period = regularPeriodsOf(meta).find((p) => getEtParts(p.start).dateKey === a.todayDate);
@@ -4841,8 +4895,9 @@
     d.bell.textContent = dashBell(start - nowSec, end - nowSec).toUpperCase();
     const fmtSigned = (v, digits) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(digits)}`;
     const timeOf = (ts) => { const p = getEtParts(ts), h = Math.floor(p.minOfDay / 60), m = p.minOfDay % 60; return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")}${h < 12 ? "am" : "pm"}`; };
-    d.review.textContent = reviewing ? `Review · ${timeOf(readTs)} · historical read, not live` : "Live · 2min price · 5min session bars";
-    d.scrub.setAttribute("aria-valuetext", reviewing ? `Review ${timeOf(readTs)}` : "Latest prices");
+    const flowName = hasVolume ? "net volume" : "move from the open";
+    d.review.textContent = revealing ? `${timeOf(reveal)} · ${flowName} ${flowText(flowAt(reveal))} · let go to return` : `Live · 2min price · 5min session bars · drag the handle for ${flowName}`;
+    d.scrub.setAttribute("aria-valuetext", revealing ? `${timeOf(reveal)}, ${flowName} ${flowText(flowAt(reveal))}` : "Price line");
     d.call.dataset.side = read.side || "ASIDE";
     d.part.textContent = a.sessionClosed ? "Close" : dashPart(lastBar.minOfDay);
     d.word.textContent = read.side || "ASIDE";
@@ -4852,11 +4907,11 @@
     d.price.textContent = fmtPrice(price);
     d.count.textContent = String(read.count);
     d.best.textContent = read.best === null ? "—" : `+${read.best.toFixed(2)}%`;
-    d.drivers.innerHTML = dashDrivers(bars, !reviewing && a.trendFacts ? a.trendFacts.vwap : NaN).map((r) => {
+    d.drivers.innerHTML = dashDrivers(bars, a.trendFacts ? a.trendFacts.vwap : NaN).map((r) => {
       const w = Math.min(100, Math.abs(r.value));
       const bar = r.pct ? `left:0;width:${w}%` : r.value >= 0 ? `left:50%;width:${w / 2}%` : `right:50%;width:${w / 2}%`;
       const tone = r.pct ? "pct" : r.value > 0 ? "up" : r.value < 0 ? "down" : "";
-      return `<div class="dash-driver ${tone}" title="${r.name}"><span>${r.key}</span><span class="dash-track ${r.pct ? "pct" : ""}"><i style="${bar}"></i></span><b>${reviewing && r.key === "VWAP" ? "—" : r.pct ? `${r.value}%` : r.value > 0 ? `+${r.value}` : r.value < 0 ? `−${-r.value}` : "0"}</b></div>`;
+      return `<div class="dash-driver ${tone}" title="${r.name}"><span>${r.key}</span><span class="dash-track ${r.pct ? "pct" : ""}"><i style="${bar}"></i></span><b>${r.pct ? `${r.value}%` : r.value > 0 ? `+${r.value}` : r.value < 0 ? `−${-r.value}` : "0"}</b></div>`;
     }).join("");
     d.log.innerHTML = timeline.calls.length ? timeline.calls.slice().reverse().map((c) =>
       `<div class="dash-log-row" title="${c.dir}: 15min close ${c.dir === "SHORT" ? "below" : "above"} ${c.level || "the broken level"} ${fmtPrice(c.levelPrice)} · confirming price ${fmtPrice(c.from)}"><span class="t">${timeOf(c.ts)}</span><span class="${c.dir}">${c.dir}</span><span>${fmtPrice(c.from)}</span><span class="t" title="Furthest the price ran this call's way">+${c.best.toFixed(2)}%</span><span class="n" title="${c.endTs === null ? "Still holding" : "When the break failed"}">${c.endTs === null ? (a.sessionClosed ? "to close" : "live") : `→ ${timeOf(c.endTs)}`}</span></div>`).join("")
@@ -4889,10 +4944,15 @@
     const tone = (dir) => (dir === "LONG" ? C.up : dir === "SHORT" ? C.down : C.muted);
     const lastX = x(allBars[allBars.length - 1].ts) + slot;
     const rail = d.scrub.parentElement;
-    rail.style.left = `${x(allBars[0].ts + 120) - 6}px`;
+    rail.style.left = `${x(firstTs) - 6}px`;
     rail.style.right = "auto";
-    rail.style.width = `${Math.max(12, lastX - x(allBars[0].ts + 120) + 12)}px`;
-    d.canvas.dataset.reviewTime = String(readTs);
+    rail.style.width = `${Math.max(12, lastX - x(firstTs) + 12)}px`;
+    const cursorX = revealing ? x(reveal) : null;
+    d.canvas.dataset.reveal = revealing ? String(Math.round(reveal)) : "";
+    d.canvas.dataset.flow = revealing ? flowText(flowAt(reveal)) : "";
+    // Right of the handle stays the price chart; left of it becomes net volume.
+    ctx.save();
+    if (revealing) { ctx.beginPath(); ctx.rect(cursorX, 0, W - cursorX, H); ctx.clip(); }
     d.canvas.dataset.range = `${lo}:${hi}`;
     d.canvas.dataset.points = String(allBars.length);
     // held stretches
@@ -4914,10 +4974,66 @@
     for (let i = 1; i < pts.length - 1; i++) ctx.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i + 1].x) / 2, (pts[i].y + pts[i + 1].y) / 2);
     const end2 = pts[pts.length - 1];
     ctx.lineTo(end2.x, end2.y); ctx.stroke(); ctx.shadowBlur = 0;
-    // call marks
+    ctx.restore();
+    let fy = null;
+    if (revealing) {
+      const minV = Math.min(0, ...flow), maxV = Math.max(0, ...flow), span = (maxV - minV) || 1;
+      const fTop = top + 24, fBot = plotBottom - 10, x0 = x(firstTs);
+      fy = (n) => fTop + ((maxV - n) / span) * (fBot - fTop);
+      const evenY = Math.round(fy(0)) + 0.5, tsOf = (px) => start + ((px - padL) / plotW) * (end - start);
+      // the cloud: dots between even and the running total, densest along the total
+      let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      let px0 = x0, py0 = fy(0);
+      for (let px = x0; px <= cursorX; px += 1.5) {
+        const n = flowAt(tsOf(px)), yl = fy(n), hgt = Math.abs(yl - evenY), dots = Math.ceil(hgt / 5);
+        ctx.fillStyle = n < 0 ? C.down : C.up;
+        for (let k = 0; k < dots; k++) {
+          const u = Math.pow(rnd(), 1.7), jitter = rnd() * 1.5;
+          ctx.globalAlpha = 0.22 + 0.6 * (1 - u);
+          ctx.fillRect(px + jitter, yl + (evenY - yl) * u, 1.2, 1.2);
+        }
+        ctx.globalAlpha = 1; ctx.strokeStyle = n < 0 ? C.down : C.up; ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.moveTo(px0, py0); ctx.lineTo(px, yl); ctx.stroke();
+        px0 = px; py0 = yl;
+      }
+      ctx.globalAlpha = 1;
+      // even, and one round amount on the heavier side
+      ctx.strokeStyle = C.muted; ctx.lineWidth = 1; ctx.globalAlpha = 0.7;
+      ctx.beginPath(); ctx.moveTo(padL, evenY); ctx.lineTo(cursorX, evenY); ctx.stroke();
+      ctx.fillStyle = C.muted; ctx.font = `11px ${mono}`; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+      const labelFits = cursorX - padL > 54;
+      if (labelFits) ctx.fillText("even", padL + 3, evenY - 6);
+      const heavy = -minV > maxV ? minV : maxV, grid = dashNice(Math.abs(heavy) * 0.72) * Math.sign(heavy);
+      if (grid && labelFits) {
+        const gy = Math.round(fy(grid)) + 0.5;
+        ctx.globalAlpha = 0.3; ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(cursorX, gy); ctx.stroke();
+        const gridText = flowText(grid, true);
+        ctx.globalAlpha = 0.85; ctx.fillStyle = v("--card"); ctx.fillRect(padL + 1, gy - 17, ctx.measureText(gridText).width + 5, 14);
+        ctx.globalAlpha = 1; ctx.fillStyle = C.muted; ctx.fillText(gridText, padL + 3, gy - 6);
+      }
+      ctx.globalAlpha = 1;
+      // the handle's line, with the time and the amount beside it
+      ctx.strokeStyle = C.muted; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(Math.round(cursorX) + 0.5, top - 6); ctx.lineTo(Math.round(cursorX) + 0.5, plotBottom + 6); ctx.stroke();
+      const nowV = flowAt(reveal), amount = flowText(nowV), when = timeOf(reveal);
+      ctx.font = `12px ${mono}`; ctx.textBaseline = "middle";
+      const wA = ctx.measureText(amount).width, wT = ctx.measureText(when).width, total = wA + wT + 14;
+      const leftSide = cursorX - 8 - total >= padL, lx = leftSide ? cursorX - 8 - total : Math.min(cursorX + 8, W - total - 2);
+      ctx.textAlign = "left"; ctx.fillStyle = C.muted; ctx.fillText(when, lx, top + 2);
+      ctx.fillStyle = nowV < 0 ? C.down : nowV > 0 ? C.up : C.muted; ctx.fillText(amount, lx + wT + 14, top + 2);
+      // drag arrows under the handle
+      ctx.strokeStyle = C.text; ctx.lineWidth = 1.2; ctx.lineJoin = "miter";
+      for (const side of [-1, 1]) {
+        const ax = cursorX + side * 5, ay = plotBottom + 23;
+        ctx.beginPath(); ctx.moveTo(ax + side * 7, ay); ctx.lineTo(ax, ay - 4.5); ctx.lineTo(ax, ay + 4.5); ctx.closePath(); ctx.stroke();
+      }
+      ctx.lineJoin = "round";
+    }
+    // call marks: on the price line, or on net volume once the handle has passed them
     for (const c of fullTimeline.calls) {
-      const cx = x(c.ts), cy = y(c.from), up = c.dir === "LONG", off = up ? 10 : -10;
-      ctx.fillStyle = tone(c.dir); ctx.beginPath();
+      const passed = revealing && x(c.ts) < cursorX;
+      const cx = x(c.ts), cy = passed ? fy(flowAt(c.ts)) : y(c.from), up = c.dir === "LONG", off = up ? 10 : -10;
+      ctx.fillStyle = passed ? C.text : tone(c.dir); ctx.beginPath();
       ctx.moveTo(cx, cy + off + (up ? -7 : 7)); ctx.lineTo(cx - 6, cy + off + (up ? 3 : -3)); ctx.lineTo(cx + 6, cy + off + (up ? 3 : -3)); ctx.closePath(); ctx.fill();
     }
     // newest price
@@ -4959,22 +5075,6 @@
     }
     ctx.fillStyle = C.muted; ctx.font = `10px ${mono}`; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
     ctx.fillText("T H I S   S E S S I O N", padL, sessTop + sessH - 2);
-    // Review moves a cursor, never removes or rescales the session behind it.
-    if (reviewing) {
-      const cursorX = x(lastBar.ts) + slot, cursorY = y(price);
-      ctx.fillStyle = C.rule; ctx.globalAlpha = 0.18;
-      ctx.fillRect(cursorX, top, Math.max(0, lastX - cursorX), plotBottom - top + 12);
-      ctx.globalAlpha = 1; ctx.strokeStyle = C.text; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(Math.round(cursorX) + 0.5, top); ctx.lineTo(Math.round(cursorX) + 0.5, stripY - 15); ctx.stroke();
-      ctx.fillStyle = C.text; ctx.fillRect(cursorX - 3, cursorY - 3, 6, 6);
-      const tw = 116, th = 48, tx = Math.max(padL, Math.min(padL + plotW - tw, cursorX + 12));
-      const ty = Math.max(top + 4, Math.min(plotBottom - th, cursorY - th - 10));
-      ctx.fillStyle = v("--card"); ctx.fillRect(tx, ty, tw, th);
-      ctx.strokeStyle = C.rule; ctx.strokeRect(tx + 0.5, ty + 0.5, tw - 1, th - 1);
-      ctx.fillStyle = C.muted; ctx.font = `11px ${mono}`; ctx.textAlign = "left"; ctx.textBaseline = "top";
-      ctx.fillText(`${timeOf(readTs)} · REVIEW`, tx + 8, ty + 8);
-      ctx.fillStyle = C.text; ctx.fillText(fmtPrice(price), tx + 8, ty + 27);
-    }
     // hours
     ctx.textAlign = "center"; ctx.textBaseline = "bottom";
     for (let ts = Math.ceil(start / 3600) * 3600; ts < end; ts += 3600) {
