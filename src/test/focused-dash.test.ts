@@ -302,4 +302,45 @@ describe("Focused live dashboard", () => {
     expect(d["STDY"]).toBe(100);
     expect(dashDrivers([], NaN)).toEqual([]);
   });
+
+  it("starts a break call at the 2min close through the level and lets the 15min close decide", () => {
+    type EarlyCall = Call & { early: boolean; confirmTs: number | null; level: string | null };
+    const calls = dashCalls as unknown as (l: object[], b: Bar[], now: number, levels?: Record<string, number | null>) => { calls: EarlyCall[] };
+    const levels = { PDH: null, PMH: null, PDL: 99.5, PML: null };
+    // 2min closes: 100, 100, 99 (crosses at 360s), 98, 98 ... the 15min candle ends at 900s.
+    const bars = [bar(0, 100, 100), bar(1, 100, 100), bar(2, 100, 99), bar(3, 99, 98), bar(4, 98, 98), bar(5, 98, 98), bar(6, 98, 98), bar(7, 98, 97)];
+    const engine = [{ dir: "SHORT", levelName: "PDL", levelPrice: 99.5, armedTs: 900, armedPrice: 98, disarmedTs: null }];
+    const before = structuredClone(engine);
+    // Before the 15min close no engine break exists yet: the call is already live from the crossing.
+    const pending = calls([], bars, 600, levels).calls;
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ dir: "SHORT", ts: 360, from: 99, early: true, confirmTs: null, endTs: null, level: "PDL" });
+    expect(dashWhy(pending[0]!)).toContain("waiting for the 15min close");
+    // Confirmed: the same call, same start, no second mark.
+    const confirmed = calls(engine, bars, 960, levels).calls;
+    expect(confirmed).toHaveLength(1);
+    expect(confirmed[0]).toMatchObject({ ts: 360, from: 99, early: true, confirmTs: 900, endTs: null });
+    expect(dashWhy(confirmed[0]!)).toContain("confirmed by the 15min close at 98.00");
+    expect(engine).toEqual(before);
+    // Not confirmed: the 15min close made no break, so the call ends there.
+    const failed = calls([], bars, 960, levels).calls;
+    expect(failed[0]).toMatchObject({ ts: 360, endTs: 900 });
+    expect(dashEnded(failed[0]!)).toContain("not confirmed");
+    // A 2min close back above the level ends it before the 15min close.
+    const slip = calls([], [bar(0, 100, 100), bar(1, 100, 99), bar(2, 99, 100), bar(3, 100, 100)], 480, levels).calls;
+    expect(slip[0]).toMatchObject({ ts: 240, endTs: 360 });
+    expect(dashEnded(slip[0]!)).toContain("2min close back above PDL");
+    // A wick through the level, a forming candle, or no level prices never start a call.
+    expect(calls([], [bar(0, 100, 100), { ...bar(1, 100, 100), low: 99 }], 240, levels).calls).toHaveLength(0);
+    expect(calls([], bars, 300, levels).calls).toHaveLength(0);
+    expect(calls(engine, bars, 960).calls[0]).toMatchObject({ ts: 900, early: false });
+  });
+  it("puts a call mark where the drawn line crosses its level, else on the line", () => {
+    const dashMarkAt = new Function(`${source};return dashMarkAt;`)() as (p: { x: number; y: number }[], cx: number, levelY: number, reach: number) => { x: number; y: number; onLevel: boolean };
+    const path = [{ x: 0, y: 10 }, { x: 10, y: 20 }, { x: 20, y: 40 }, { x: 30, y: 30 }];
+    expect(dashMarkAt(path, 18, 30, 10)).toEqual({ x: 15, y: 30, onLevel: true });
+    expect(dashMarkAt(path, 27, 30, 10)).toEqual({ x: 30, y: 30, onLevel: true });
+    expect(dashMarkAt(path, 5, 100, 10)).toEqual({ x: 5, y: 15, onLevel: false });
+    expect(dashMarkAt(path, 5, 30, 4)).toEqual({ x: 5, y: 15, onLevel: false });
+  });
 });

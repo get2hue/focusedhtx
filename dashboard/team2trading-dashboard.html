@@ -4392,9 +4392,46 @@
   }
   // Walks today's 2min candles: the side at each candle and one call per change of side, with the
   // price it started from and the furthest the price ran its way while it held (percent of the price).
-  function dashCalls(lifecycles, bars, nowTs) {
+  // The break call starts on the fly: the first finished 2min close beyond PDH/PMH (long) or PDL/PML
+  // (short) opens it, and the 15min close then decides. A confirmed engine break keeps the call and
+  // only moves its start back to the crossing; a 2min close back through the level, or a 15min close
+  // back inside, ends it. Returns copies; the engine's lifecycles and entries are never touched.
+  function dashEarly(lifecycles, bars, levels, nowTs) {
+    const out = (lifecycles || []).map(lc => ({ ...lc }));
+    if (!levels) return out;
+    for (const [name, dir] of [["PDH", "LONG"], ["PMH", "LONG"], ["PDL", "SHORT"], ["PML", "SHORT"]]) {
+      const price = Number(levels[name]);
+      if (!(price > 0)) continue;
+      const own = out.filter(lc => lc.levelName === name && lc.dir === dir).map(lc => ({ lc, armed: lc.armedTs }));
+      const beyond = (b) => (dir === "LONG" ? b.close > price : b.close < price);
+      let open = null;
+      const decide = () => {
+        const hit = own.find(o => o.armed === open.decideTs);
+        if (hit) {
+          Object.assign(hit.lc, { armedTs: open.armedTs, armedPrice: open.armedPrice, early: true, confirmTs: hit.armed, confirmPrice: hit.lc.armedPrice, decideTs: open.decideTs });
+          out.splice(out.indexOf(open), 1);
+        } else { open.disarmedTs = open.decideTs; open.endWhy = "unconfirmed"; }
+        open = null;
+      };
+      for (const b of bars) {
+        const ts = b.ts + 120;
+        if (ts > nowTs) break; // a candle still forming never opens a call
+        if (open && ts >= open.decideTs) decide();
+        if (ts % 900 === 0) continue; // this close is the 15min close itself: the engine's rule
+        if (own.some(o => ts >= o.armed && (o.lc.disarmedTs == null || ts < o.lc.disarmedTs))) continue;
+        if (!open && beyond(b)) {
+          open = { levelName: name, levelPrice: price, dir, armedTs: ts, armedPrice: b.close, disarmedTs: null, early: true, confirmTs: null, confirmPrice: null, decideTs: Math.floor(ts / 900) * 900 + 900 };
+          out.push(open);
+        } else if (open && !beyond(b)) { open.disarmedTs = ts; open.endWhy = "slipped"; open = null; }
+      }
+      if (open && nowTs >= open.decideTs) decide();
+    }
+    return out;
+  }
+  function dashCalls(engineLifecycles, bars, nowTs, levels) {
     if (!bars.length) return { calls: [], sides: [] };
     const now = Number.isFinite(nowTs) ? nowTs : bars[bars.length - 1].ts + 120;
+    const lifecycles = dashEarly(engineLifecycles, bars, levels, now);
     const turns = dashTurns(bars, now);
     const turnAt = (ts) => turns.find(t => ts >= t.ts && (t.endTs === null || ts < t.endTs)) || null;
     const times = [...new Set([...(lifecycles || []).flatMap(lc => [lc.armedTs, lc.disarmedTs]), ...turns.flatMap(t => [t.ts, t.endTs])]
@@ -4419,7 +4456,7 @@
         const previous = bars.filter(b => b.ts + 120 <= ts).slice(-1)[0];
         const from = lc && Number.isFinite(lc.armedPrice) && lc.armedTs === ts ? lc.armedPrice :
           bars[idx].ts === ts ? bars[idx].open : previous ? previous.close : bars[idx].open;
-        cur = { dir: side, ts, idx, from, best: 0, endTs: null, endIdx: null, endBy: null, level: lc ? lc.levelName : null, levelPrice: lc ? lc.levelPrice : null, kind: "break", resumed: afterTurn };
+        cur = { dir: side, ts, idx, from, best: 0, endTs: null, endIdx: null, endBy: null, level: lc ? lc.levelName : null, levelPrice: lc ? lc.levelPrice : null, kind: "break", resumed: afterTurn, early: Boolean(lc && lc.early && lc.armedTs === ts), confirmTs: lc && lc.early ? lc.confirmTs : null, confirmPrice: lc && lc.early ? lc.confirmPrice : null, endWhy: lc && lc.early ? lc.endWhy || null : null };
         calls.push(cur);
       }
     }
@@ -4515,6 +4552,11 @@
     }
     if (c.resumed) return `momentum faded and the 15min break ${beyond} ${c.level || "its level"}${Number.isFinite(c.levelPrice) ? ` ${px(c.levelPrice)}` : ""} still holds`;
     const level = c.level ? `${c.level}${Number.isFinite(c.levelPrice) ? ` ${px(c.levelPrice)}` : ""}` : "its level";
+    if (c.early) {
+      const cross = `price crossed ${beyond} ${level}: 2min candle closed ${Number.isFinite(c.from) ? `at ${px(c.from)}` : "through it"}`;
+      if (Number.isFinite(c.confirmTs)) return `${cross} · confirmed by the 15min close${Number.isFinite(c.confirmPrice) ? ` at ${px(c.confirmPrice)}` : ""}`;
+      return `${cross} · ${c.endTs == null ? "waiting for the 15min close to confirm" : "never confirmed by a 15min close"} · early read, not an entry`;
+    }
     return `15min candle closed ${Number.isFinite(c.from) ? `at ${px(c.from)}, ` : ""}${beyond} ${level}`;
   }
   function dashEnded(c) {
@@ -4522,6 +4564,9 @@
     if (c.endKind === "turn") return `ended: momentum turned ${c.endBy === "LONG" ? "up" : "down"}`;
     if (c.kind === "turn") return c.endBy ? `ended: momentum faded, back to the ${c.endBy} break` : "ended: momentum faded";
     if (c.endBy) return `ended by a newer ${c.endBy} break`;
+    const back = `back ${c.dir === "SHORT" ? "above" : "below"} ${c.level || "its level"}`;
+    if (c.early && c.endWhy === "slipped") return `ended: a 2min close ${back} before the 15min close`;
+    if (c.early && c.endWhy === "unconfirmed") return `ended: the 15min candle closed ${back}, so the break was not confirmed`;
     return `ended: 15min close back ${c.dir === "SHORT" ? "above" : "below"} ${c.level || "its level"}`;
   }
   // One call as a trade on the stock: the 2min closes while it held and its result its way, in
@@ -4638,6 +4683,18 @@
     if (!d) return "";
     if (!side) return d > 0 ? "last 30min buying" : "last 30min selling";
     return (side === "LONG") === (d > 0) ? `last 30min backs ${side}` : `last 30min against ${side}`;
+  }
+  // Where a call's mark sits: the point where the drawn line crosses the call's level nearest the call's
+  // time (within `reach` px), so the mark, the line and the dashed level meet; else on the line at that time.
+  function dashMarkAt(path, cx, levelY, reach) {
+    let best = null;
+    if (Number.isFinite(levelY)) for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1], b = path[i];
+      if ((a.y - levelY) * (b.y - levelY) > 0 || a.y === b.y) continue;
+      const hx = a.x + (b.x - a.x) * ((levelY - a.y) / (b.y - a.y));
+      if (Math.abs(hx - cx) <= reach && (!best || Math.abs(hx - cx) < Math.abs(best.x - cx))) best = { x: hx, y: levelY, onLevel: true };
+    }
+    return best || { x: cx, y: dashPathAt(path, cx), onLevel: false };
   }
   function dashPathAt(path, x) {
     if (x <= path[0].x) return path[0].y;
@@ -5021,9 +5078,9 @@
         <h3>What it watches</h3>
         <p>${sym}'s price today, a 5, 10, 15 or 30-minute line selected beside PM (5 minutes by default), with the latest point updating live. The PM button above the chart adds the prices before 9:30 (off until you press it). Each mark is where the side changed; the shaded stretch is how long that break has held. The strip underneath shows the side every 2 minutes, and the bars show each regular-session 5 minutes with the day's move from the open.</p>
         <h3>How LONG / SHORT is chosen</h3>
-        <p>LONG: a finished regular-session 15min candle closes above PDH or PMH. SHORT: it closes below PDL or PML. The newest confirmed break still holding chooses the side. It ends on a 15min close back through its level. The call also flips live when momentum turns: two finished 2min candles in a row with the TURN score at ${DASH_TURN.on} or more and price past VWAP, this part of the session and the last 30 and 10 minutes all pointing the same way. A turn leads until its score fades ${DASH_TURN.off} the other way, then the held break (if any) takes the call back; with neither, the read is ASIDE. Wicks and premarket moves never create a call, and the card's entries are unchanged.</p>
+        <p>LONG starts the moment a finished regular-session 2min candle closes above PDH or PMH; SHORT when it closes below PDL or PML. The mark sits where the line crosses that level, and the dashed line is the level. The 15min close then decides: closing beyond the level confirms the call and it holds until a 15min close back through; a 2min close back through the level first, or a 15min close back inside, ends it as not confirmed. The newest break still holding chooses the side. The call also flips live when momentum turns: two finished 2min candles in a row with the TURN score at ${DASH_TURN.on} or more and price past VWAP, this part of the session and the last 30 and 10 minutes all pointing the same way. A turn leads until its score fades ${DASH_TURN.off} the other way, then the held break (if any) takes the call back; with neither, the read is ASIDE. Wicks and premarket moves never create a call, and the card's entries are unchanged.</p>
         <h3>Why each call was made</h3>
-        <p>Every call writes its own reason the moment it happens: the mark on the chart names the level that broke or says "momentum", and the card and the call log say what happened, at what price, and what ended it.</p>
+        <p>Every call writes its own reason the moment it happens: the mark on the chart sits on the level that broke and names it, or says "momentum", and the card and the call log say what happened, at what price, and what ended it.</p>
         <h3>Trades</h3>
         <p>One card per call today: when it began, how long it held, the price while it held and how far the stock moved its way. These are stock moves; option contracts and their returns are not shown because no option prices are loaded.</p>
         <h3>How to use it</h3>
@@ -5166,7 +5223,8 @@
     const start = Math.min(firstTs, regularStart), end = period ? period.end : regularStart + 390 * 60;
     // After the bell nothing reads as live, even before the feed has caught up with the close.
     const closedNow = Boolean(a.sessionClosed) || Date.now() / 1000 >= end;
-    const timeline = dashCalls(a.lifecycles, bars, readTs);
+    const levelPrices = Object.fromEntries(["PDH", "PMH", "PDL", "PML"].map((n) => [n, a.levels && a.levels[n] ? a.levels[n].price : null]));
+    const timeline = dashCalls(a.lifecycles, bars, readTs, levelPrices);
     const read = closedNow ? { ...dashRead(timeline, price, readTs), pause: "" } : dashLiveRead(timeline, bars, price, readTs);
     const fullTimeline = { ...timeline, sides: allBars.map(b => dashSideOf(timeline.calls, b.ts)) };
     // Net volume from the open; a ticker without volume falls back to its move from the open.
@@ -5417,16 +5475,29 @@
       ctx.lineJoin = "round";
     }
     // call marks: on the price line, or on net volume once the handle has passed them
+    const marks = []; let labelEnd = null;
     for (const c of fullTimeline.calls) {
       const passed = revealing && x(c.ts) < cursorX;
-      const cx = x(c.ts), cy = passed ? fy(c.ts) : dashPathAt(pricePath, cx), up = c.dir === "LONG", off = up ? 10 : -10;
+      // The mark sits where the line meets the level it broke (a momentum call: the price it began at).
+      const anchorY = Number.isFinite(c.levelPrice) ? y(c.levelPrice) : y(c.from);
+      const at = dashMarkAt(pricePath, x(c.ts), anchorY, Math.max(8, x(firstTs + lineTf * 60) - x(firstTs)));
+      const cx = passed ? x(c.ts) : at.x, cy = passed ? fy(c.ts) : at.y, up = c.dir === "LONG", off = up ? 10 : -10;
       if (!passed) {
+        marks.push({ ts: c.ts, dir: c.dir, onLevel: at.onLevel, x: Math.round(at.x), y: Math.round(at.y), lineY: Math.round(dashPathAt(pricePath, at.x)) });
+        const endX = Math.max(at.x + 28, c.endTs === null ? lastX : x(c.endTs));
+        ctx.globalAlpha = 0.7; ctx.strokeStyle = tone(c.dir); ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(at.x, Math.round(at.y) + 0.5); ctx.lineTo(endX, Math.round(at.y) + 0.5); ctx.stroke();
+        ctx.setLineDash([]); ctx.globalAlpha = 1;
         ctx.fillStyle = tone(c.dir); ctx.font = `600 10px ${mono}`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
-        ctx.fillText(c.kind === "turn" ? "momentum" : c.level ? (plotW > 420 ? `${up ? "over" : "under"} ${c.level}` : c.level) : "", cx + 10, cy + off + (up ? -2 : 2));
+        // Marks a few minutes apart on one level share the first mark's label instead of printing over it.
+        const label = c.kind === "turn" ? "momentum" : c.level ? (plotW > 420 ? `${up ? "over" : "under"} ${c.level}` : c.level) : "";
+        const ly = cy + off + (up ? -2 : 2), lw = ctx.measureText(label).width;
+        if (!(labelEnd && cx + 10 < labelEnd.x + 6 && Math.abs(ly - labelEnd.y) < 12)) { ctx.fillText(label, cx + 10, ly); labelEnd = { x: cx + 10 + lw, y: ly }; }
       }
       ctx.fillStyle = passed ? C.text : tone(c.dir); ctx.beginPath();
       ctx.moveTo(cx, cy + off + (up ? -7 : 7)); ctx.lineTo(cx - 6, cy + off + (up ? 3 : -3)); ctx.lineTo(cx + 6, cy + off + (up ? 3 : -3)); ctx.closePath(); ctx.fill();
     }
+    d.canvas.dataset.marks = JSON.stringify(marks);
     // newest price
     ctx.globalAlpha = 0.18; ctx.fillStyle = C.text; ctx.beginPath(); ctx.arc(end2.x, end2.y, 10, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(end2.x, end2.y, 4, 0, Math.PI * 2); ctx.fill();
