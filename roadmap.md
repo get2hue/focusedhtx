@@ -533,3 +533,7 @@
 
 ## T2 timeframe menus
 - [x] Matching left/right dropdowns, stars and synced choices (left 2min / right 5min defaults); verify charts and favorites.
+
+## T2 visibility controls
+- [x] Replace the levels icon with an eye/slashed-eye hide/show icon.
+- [x] Add an independent moving-average hide/show icon on every T2 chart; verified both charts, inverse and refresh.
