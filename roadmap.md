@@ -546,3 +546,7 @@
 - [x] Replace the stacked swing board with a compact best-setup shortlist beside one selected chart and plan.
 - [x] Fold full-scanner controls and Box map; preserve all filters and ETF access.
 - [x] Verify selection, filters, existing ranking, ETF access, desktop/user-width and phone layouts; all 761 tests and build check passed.
+
+## Potter chart-first refinement
+- [x] Lead with one large selected chart and place compact setup rows below it; fold secondary filters and put the decision above the chart.
+- [x] Verify desktop, user width, phone, filtering and selection without changing trading rules; 89 Potter tests and build check passed.
