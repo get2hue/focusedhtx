@@ -69,11 +69,11 @@ describe("Focused T2 comparison", () => {
 const { t2SlowChoices, t2SlowOf } = new Function(`${source}; return { t2SlowChoices, t2SlowOf };`)() as { t2SlowChoices: () => string[]; t2SlowOf: (saved: unknown) => string };
 describe("Focused T2 second chart", () => {
   it("offers 5, 10 and 15 minute candles, keeps 5 as the default, and restores valid saved choices", () => {
-    expect(t2SlowChoices()).toEqual(["5m", "10m", "15m", "30m", "45m", "60m", "120m", "240m", "1440m"]);
+    expect(t2SlowChoices()).toEqual(["2m", "3m", "5m", "10m", "15m", "30m", "45m", "60m", "120m", "240m", "1440m"]);
     expect(t2SlowOf(undefined)).toBe("5m");
     expect(t2SlowOf("10m")).toBe("10m");
     expect(t2SlowOf("15m")).toBe("15m");
-    expect(t2SlowOf("2m")).toBe("5m");
+    expect(t2SlowOf("2m")).toBe("2m");
   });
 });
 
@@ -83,4 +83,16 @@ it("remembers favorites without duplicates and lists them first", () => {
   expect(more.t2ToggleFavorite(["60m"], "60m")).toEqual([]);
   expect(more.t2Favorites(["60m", "60m", "bad"])).toEqual(["60m"]);
   expect(more.t2MenuOrder(["240m"])[0]).toBe("240m");
+});
+
+it("builds long candles per session, with no premarket OHLC leaking into regular candles", () => {
+  const f = new Function(`const formatMinOfDay = n => String(n); ${source}; return t2Aggregate;`)() as typeof more.t2Aggregate;
+  const bar = (min: number, session: string, high: number) => ({ dateKey: "2026-12-30", minOfDay: min, ts: min * 60, session, open: 10, high, low: 9, close: 11, volume: 1, closed: true });
+  for (const n of [30, 45, 60, 120, 240, 1440]) {
+    const out = f([bar(565, "premarket", 99), bar(570, "regular", 12), bar(575, "regular", 13)], n);
+    expect(out).toHaveLength(2);
+    expect(out[1]?.["high"]).toBe(13);
+    expect(out[1]?.["minOfDay"]).toBe(570);
+    expect(out[1]?.["volume"]).toBe(2);
+  }
 });

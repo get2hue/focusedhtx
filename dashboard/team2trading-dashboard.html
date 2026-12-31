@@ -930,7 +930,7 @@
   .t2-size-row button { border: 0; border-radius: 6px; background: transparent; color: var(--text); padding: 7px; text-align: left; font-size: 12px; }
   .t2-size-row button[aria-pressed="true"] { color: var(--accent); background: var(--surface-2); }
   .t2-size-row button:hover { background: var(--surface-2); }
-  .t2-fast .tf-tab, .t2-slow .tf-tab { flex: 1 1 0; padding: 2px 8px; font-size: 11px; }
+  .t2-fast .tf-tab, .t2-slow .tf-tab { flex: 0 0 auto; min-width: 28px; padding: 2px 8px; font-size: 11px; overflow: visible; text-overflow: clip; }
   .t2-comparison[data-wide="true"] .t2-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .t2-comparison[data-wide="true"] .t2-card:first-child { grid-column: 1 / -1; }
   .t2-comparison[data-wide="true"] .t2-card:first-child .chart-box { height: clamp(620px, 92vh, 1040px) !important; }
@@ -4216,10 +4216,10 @@
   function t2ToClose(open, sym, replace) { return replace && !open.includes(sym) ? open.slice() : []; }
   function t2ResetVisible(zoomOn) { return Boolean(zoomOn); }
   // The first chart's own switch: 2 or 3 minute candles.
-  function t2FastChoices() { return ["2m", "3m", ...t2SlowChoices()]; }
+  function t2FastChoices() { return t2SlowChoices(); }
   function t2FastOf(saved) { return t2FastChoices().includes(saved) ? saved : "2m"; }
   // The second chart keeps 5m as its default, with 10m and 15m available.
-  function t2SlowChoices() { return ["5m", "10m", "15m", "30m", "45m", "60m", "120m", "240m", "1440m"]; }
+  function t2SlowChoices() { return ["2m", "3m", "5m", "10m", "15m", "30m", "45m", "60m", "120m", "240m", "1440m"]; }
   function t2SizeLabel(tf) { const n = parseInt(tf, 10); return n < 60 ? `${n} min` : `${n / 60} hr`; }
   function t2Favorites(saved) { return Array.isArray(saved) ? [...new Set(saved.filter(tf => [...t2FastChoices()].includes(tf)))] : []; }
   function t2ToggleFavorite(saved, tf) { const f = t2Favorites(saved); return ![...t2FastChoices()].includes(tf) ? f : f.includes(tf) ? f.filter(x => x !== tf) : [...f, tf]; }
