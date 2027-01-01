@@ -666,3 +666,7 @@
 ## Focused sizing panel refinement
 - [x] Focused: make all four sizing fields identical and compact, with aligned labels, values and boxes.
 - [x] Focused: place the compact sizing panel beside the watchlist in the marked location.
+
+## Focused sizing card colour
+- [x] Focused: give the Position sizing card its own colour so it stands apart from the watchlist, in both light and dark mode.
+- [x] Focused: let the Position sizing card fold, and start folded by default.

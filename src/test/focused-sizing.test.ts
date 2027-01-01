@@ -7,10 +7,11 @@ const source = html.split("/*FOCUS_SIZING_START*/")[1]?.split("/*FOCUS_SIZING_EN
 if (!source) throw new Error("Focus sizing helper missing");
 
 type Inputs = { balance: string; cost: string; allocation: string; target: string; days: string };
-const helpers = new Function(`${source}; return { focusSizingInputs, focusPositionSizing, focusSizingMoney };`)() as {
+const helpers = new Function(`${source}; return { focusSizingInputs, focusPositionSizing, focusSizingMoney, focusSizingFolded };`)() as {
   focusSizingInputs: (saved: unknown) => Inputs;
   focusPositionSizing: (inputs: Inputs) => { contracts: number; deployed: number };
   focusSizingMoney: (n: number) => string;
+  focusSizingFolded: (settings: { sizingFolded?: boolean }) => boolean;
 };
 
 describe("Focused position sizing", () => {
@@ -33,5 +34,11 @@ describe("Focused position sizing", () => {
     const inputs = helpers.focusSizingInputs({ balance: 5000, cost: null });
     expect(inputs).toEqual({ balance: "10000", cost: "65", allocation: "100", target: "30", days: "10" });
     expect(helpers.focusPositionSizing(inputs)).toEqual({ contracts: 153, deployed: 9945 });
+  });
+
+  it("starts the sizing card folded and keeps the choice the user last made", () => {
+    expect(helpers.focusSizingFolded({})).toBe(true);
+    expect(helpers.focusSizingFolded({ sizingFolded: true })).toBe(true);
+    expect(helpers.focusSizingFolded({ sizingFolded: false })).toBe(false);
   });
 });

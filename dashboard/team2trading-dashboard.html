@@ -471,10 +471,13 @@
   @media (min-width: 900px) { .view-focus .layout { grid-template-areas: "panels watch" "panels sizing"; grid-template-rows: auto 1fr; } }
   .activity { container-type: inline-size; padding: 12px 16px; position: relative; }
   /* Focus only: the Calculator's two sizing inputs and the two buying-power results. */
-  .focus-sizing { grid-area: sizing; min-width: 0; display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--card-border); border-radius: 14px; background: var(--card); box-shadow: var(--card-shadow); }
+  .focus-sizing { grid-area: sizing; min-width: 0; display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--sizing-border); border-radius: 14px; background: var(--sizing-bg); box-shadow: var(--card-shadow); }
   .focus-sizing[hidden] { display: none; }
-  .focus-sizing-head { display: flex; align-items: baseline; }
+  .focus-sizing-head { display: flex; align-items: center; gap: 8px; }
   .focus-sizing-head h2 { margin: 0; font-size: 15px; }
+  .focus-sizing-head .gr-fold { position: static; margin-left: auto; flex: none; }
+  .focus-sizing.folded .focus-sizing-fold svg { transform: rotate(180deg); }
+  .focus-sizing.folded .focus-sizing-grid { display: none; }
   .focus-sizing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .focus-sizing-field { display: grid; min-width: 0; gap: 4px; color: var(--text-muted); font-size: 11.5px; font-weight: 600; line-height: 1.2; }
   .focus-sizing-control, .focus-sizing-stat { box-sizing: border-box; width: 100%; min-width: 0; height: 42px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); box-shadow: var(--shadow); }
@@ -585,6 +588,7 @@
     --chart-bg: #eef2f6; --chart-std: #eef2f6; --chart-border: #d5dcd6;
     --decision-bg: #eef2ed; --decision-border: #b9c5bd; --long-fill: #dff1ea; --long-border: #8fcabb; --short-fill: #f9e4e2; --short-border: #e7a9a6;
     --topbar-bg: #24313a;
+    --sizing-bg: #f5dfb8; --sizing-border: #d4b073;
   }
   :root[data-theme="dark"] {
     --bg: #151a22; --surface: #242c37; --surface-2: #303b49; --border: #526174; --divider: #617186; --box-border: #718298;
@@ -598,6 +602,7 @@
     --chart-bg: #000000; --chart-std: #000000; --chart-border: #526174;
     --decision-bg: #303b49; --decision-border: #63758b; --long-fill: var(--up-bg); --long-border: #339a80; --short-fill: var(--down-bg); --short-border: #ba5768;
     --topbar-bg: #1c242e; --head-bg: #2b3542; --head-long: #183a33; --head-short: #402630;
+    --sizing-bg: #3b3426; --sizing-border: #97803f;
   }
   body { background: var(--bg); }
   :root[data-theme="light"][data-warm-cards="true"] {
@@ -1347,8 +1352,8 @@
       </details>
     </aside>
 
-    <section id="focusSizing" class="focus-sizing" aria-labelledby="focusSizingTitle" data-testid="focus-position-sizing" hidden>
-      <div class="focus-sizing-head"><h2 id="focusSizingTitle" title="Uses your Calculator allocation">Position sizing</h2></div>
+    <section id="focusSizing" class="focus-sizing folded" aria-labelledby="focusSizingTitle" data-testid="focus-position-sizing" hidden>
+      <div class="focus-sizing-head"><h2 id="focusSizingTitle" title="Uses your Calculator allocation">Position sizing</h2><button type="button" id="focusSizingFoldBtn" class="gr-fold focus-sizing-fold" aria-expanded="false" aria-label="Open the position sizing" title="Fold or open this box"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button></div>
       <div class="focus-sizing-grid">
         <label class="focus-sizing-field" for="focusBalance">Starting balance
           <span class="focus-sizing-control"><span aria-hidden="true">$</span><input id="focusBalance" inputmode="decimal" autocomplete="off" value="10000" /></span>
@@ -3359,6 +3364,9 @@
   function focusSizingMoney(n) {
     return `${n < 0 ? "-" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
+  function focusSizingFolded(settings) {
+    return settings.sizingFolded !== false;
+  }
   /*FOCUS_SIZING_END*/
 
   function initFocusSizing() {
@@ -3384,6 +3392,7 @@
     cost.addEventListener("input", () => sync(false));
     window.addEventListener("storage", (event) => { if (event.key === FOCUS_SIZING_KEY) sync(true); });
     sync(true);
+    applySizingFold();
   }
 
   // Prices are never pulled more often than this (one 15-minute candle), so the price source does not block us.
@@ -3421,6 +3430,7 @@
     // The invert icon: charts upside down on black with the candle colours swapped.
     invert: false,
     groupFolded: true,
+    sizingFolded: true,
     mini: false,
     ipad: false,
     topFolded: false,
@@ -3865,6 +3875,16 @@
     btn.closest(".activity").classList.toggle("folded", folded);
     btn.setAttribute("aria-expanded", String(!folded));
     btn.setAttribute("aria-label", folded ? "Open the group read" : "Fold the group read");
+  }
+
+  function applySizingFold() {
+    const box = document.getElementById("focusSizing");
+    const btn = document.getElementById("focusSizingFoldBtn");
+    if (!box || !btn) return;
+    const folded = focusSizingFolded(settings);
+    box.classList.toggle("folded", folded);
+    btn.setAttribute("aria-expanded", String(!folded));
+    btn.setAttribute("aria-label", folded ? "Open the position sizing" : "Fold the position sizing");
   }
 
   function renderGroupRead() {
@@ -7623,6 +7643,11 @@
       settings.groupFolded = !settings.groupFolded;
       saveJsonStorage(STORAGE_KEYS.settings, settings);
       applyGroupFold();
+    });
+    document.getElementById("focusSizingFoldBtn").addEventListener("click", () => {
+      settings.sizingFolded = !focusSizingFolded(settings);
+      saveJsonStorage(STORAGE_KEYS.settings, settings);
+      applySizingFold();
     });
     document.getElementById("groupRead").addEventListener("click", (e) => {
       if (e.target.closest("[data-sectors-all]")) {
