@@ -1059,8 +1059,8 @@ function EllyPage() {
                       <span className="text-base font-extrabold tabular-nums">{n}</span><span className={`text-[11px] font-semibold ${watchShow === key ? "text-on-brand" : "text-muted-foreground"}`}>{label}</span>
                     </button>)}
                 </div>}
-                <div className="relative min-h-[28rem] flex-1">
-                <div data-testid="watch-scroll" className="absolute inset-0 overflow-y-auto px-2 pb-2">
+                <div className="flex-1">
+                <div data-testid="watch-scroll" className="px-2 pb-2">
               {([ ["LONG", etf ? "Bullish ETFs" : "Calls"], ["SHORT", etf ? "Bearish ETFs" : "Puts"], ["SAVED", everyView ? "No side yet" : "Saved tickers"] ] as ["LONG" | "SHORT" | "SAVED", string][]).map(([direction, label]) => {
                 const symbols = groupOf(direction);
                 if (!symbols.length && direction === "SAVED") return null;
@@ -1821,11 +1821,11 @@ function LevelsChart({ a, extra, dark, bg: pickedBg, onBg }: { a: Analysis; extr
             <span className="ml-1 text-[12px] font-semibold text-muted-foreground">Drag the price scale ↕ for height</span>
           </>}
           {(zoomed || stretch !== 1) && <button type="button" className={tool} aria-label="Reset chart to the whole day" title="Back to the whole day" onClick={() => { setZoom(null); setStretch(1); }}>Reset</button>}
+      <span data-testid="chart-legend" tabIndex={0} aria-label="Chart legend, scroll horizontally for all labels" className="dd-scroll ml-1 flex min-w-0 flex-1 basis-56 flex-nowrap items-center gap-x-2.5 gap-y-0.5 overflow-x-auto whitespace-nowrap max-lg:flex-wrap max-lg:overflow-visible text-[11px] font-semibold text-muted-foreground [&>span]:shrink-0">
+        <span><span className="text-ema-8">▬</span> 8 EMA</span><span><span className="text-ema-21">▬</span> 21 EMA</span><span><span className="text-vwap">┅</span> VWAP</span><span><span className="text-ema-21">━</span> PDH/PDL</span><span><span className="text-short">━</span> PMH</span><span><span className="text-short">━</span> PML</span><span><span className="text-long">▲</span> calls</span><span><span className="text-short">▼</span> puts</span><span>10m</span>
+      </span>
         </div>
       )}
-      <p data-testid="chart-legend" tabIndex={0} aria-label="Chart legend, scroll horizontally for all labels" className="flex flex-nowrap gap-x-3 overflow-x-auto whitespace-nowrap pb-1 text-[11.5px] font-semibold text-muted-foreground [&>span]:shrink-0">
-        <span><span className="text-ema-8">▬</span> 8 EMA</span><span><span className="text-ema-21">▬</span> 21 EMA</span><span><span className="text-vwap">┅</span> VWAP</span><span><span className="text-ema-21">━</span> PDH / PDL</span><span><span className="text-short">━</span> PMH</span><span><span className="text-short">━</span> PML</span><span><span className="text-long">▲</span> calls entry</span><span><span className="text-short">▼</span> puts entry</span><span>10m · 09:30–16:00 ET</span>
-      </p>
     </div>
   );
 }

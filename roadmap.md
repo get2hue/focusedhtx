@@ -715,3 +715,6 @@
 - [x] EllyD: shorten the lengthy wording marked in annotation 326 to one line.
 - [x] EllyD: put the status line on the "What to trade today" heading line with the Session closed pill (annotation 327).
 - [x] EllyD: the part marked in annotation 328 moves up beside the ticker when folded and returns to its own line when opened.
+- [ ] EllyD chart: put the colour key on the Zoom locked button line (annotation 329).
+- [ ] Whole site: measure real loading speed per page and fix the slowest parts.
+- [ ] EllyD: fix the text cut off in annotation 330.
