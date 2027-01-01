@@ -16,13 +16,13 @@ function readEntries(list: unknown): Observed[] {
     if (typeof e["key"] !== "string" || typeof e["symbol"] !== "string" || typeof e["day"] !== "string" || firedAt == null || (dir !== "LONG" && dir !== "SHORT")) return [];
     return [{
       key: e["key"].slice(0, 80), symbol: e["symbol"].slice(0, 16), dir, setup: typeof e["setup"] === "string" ? e["setup"].slice(0, 60) : "", tf: typeof e["tf"] === "string" ? e["tf"].slice(0, 12) : "",
-      day: e["day"], firedAt, entry: num(e["entry"]), stop: num(e["stop"]), target: num(e["target"]), result: result === "WIN" || result === "LOSS" ? result : "OPEN",
+      day: e["day"], firedAt, entry: num(e["entry"]), stop: num(e["stop"]), target: num(e["target"]), result: result === "WIN" || result === "LOSS" ? result : "OPEN", watchedFrom: num(e["watchedFrom"]),
     }];
   });
 }
 
 /** Pages the dashboard's own page picker may open. */
-const PAGE_PATHS = { calculator: "/calculator", ellyd: "/ellyd", potter: "/potter", matty: "/matty", sketch: "/sketch", foelydpot: "/foelydpot", review: "/review", account: "/account" } as const;
+const PAGE_PATHS = { calculator: "/calculator", ellyd: "/ellyd", potter: "/potter", matty: "/matty", sketch: "/sketch", foelydpot: "/foelydpot", account: "/account" } as const;
 const isPage = (v: unknown): v is keyof typeof PAGE_PATHS => typeof v === "string" && Object.hasOwn(PAGE_PATHS, v);
 
 const TITLE = "Focused Live Dashboard — SPY · QQQ · IWM";

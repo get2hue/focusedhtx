@@ -2,7 +2,7 @@
 import { loadDaily, loadFiveMinute as loadMattyFive, loadHourly as loadMattyHourly, preloadFiveMinute, preloadScan } from "@/lib/matty/data";
 import { BATCH, loadHourly, loadStockInputs, preloadStockInputs } from "@/lib/potter/data";
 import { aggregate, regimeOf, type Bar, type Regime } from "@/lib/potter/engine";
-import { outcomeOf, scoreSession, type Fired } from "./log";
+import { etMoment, outcomeOf, scoreSession, type Fired } from "./log";
 import { replayMatty, replayPotter } from "./replay";
 import { iso, loadDay, loadOpen, saveEntries, saveScored } from "./store";
 
@@ -27,10 +27,12 @@ export async function scorePotter(day: string, list: readonly string[], progress
   let regime: Regime = "Range";
   try {
     const [spy, qqq] = await Promise.all([loadHourly("SPY"), loadHourly("QQQ")]);
-    const a = regimeOf(aggregate(spy, "24H").filter((b) => b.end <= now)), b = regimeOf(aggregate(qqq, "24H").filter((x) => x.end <= now));
+    // The market's state as it stood on the replayed day, not today's.
+    const asOf = Math.min(now, etMoment(day, 960));
+    const a = regimeOf(aggregate(spy, "24H").filter((b) => b.end <= asOf)), b = regimeOf(aggregate(qqq, "24H").filter((x) => x.end <= asOf));
     regime = a === b ? a : "Range";
   } catch { /* regime stays Range */ }
-  const truth: Fired[] = [], feeds = new Map<string, Bar[]>();
+  const truth: Fired[] = [], feeds = new Map<string, Bar[]>(), retry: string[] = [];
   let failed = 0, done = 0;
   for (let i = 0; i < list.length; i += BATCH) {
     const chunk = list.slice(i, i + BATCH);
@@ -40,10 +42,19 @@ export async function scorePotter(day: string, list: readonly string[], progress
         const { hourly, fine, monthly } = await loadStockInputs(sym);
         feeds.set(sym, hourly);
         truth.push(...replayPotter(sym, hourly, fine, monthly, day, regime, now));
-      } catch { failed += 1; }
+      } catch { retry.push(sym); }
       progress(++done, list.length);
       await breathe();
     }
+  }
+  // A ticker whose prices did not load gets one more try before it is counted as failed.
+  for (const sym of retry) {
+    try {
+      const { hourly, fine, monthly } = await loadStockInputs(sym);
+      feeds.set(sym, hourly);
+      truth.push(...replayPotter(sym, hourly, fine, monthly, day, regime, now));
+    } catch { failed += 1; }
+    await breathe();
   }
   const log = await loadDay("potter", day);
   const { rows, drop } = scoreSession("potter", truth, [...log.rows.values()], log.spans);

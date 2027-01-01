@@ -408,3 +408,20 @@ section[data-lane] button[data-symbol][data-stage] {
 @media (max-width: 999px) {
   .ipad-workspace .ipad-chart-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* "Design like Damien" scope (Account and Session review): the layout, type and motion of that system — hairline
+   borders, one accent (the site's brand colour), Geist with Geist Mono for figures, tight heading tracking, 16px corners,
+   entrance-only motion — on the website's own colours, so the page matches the other pages in light and in dark.
+   Pages opt in with the `dd` class on their body. */
+.dd {
+  --dd-bg: var(--background); --dd-surface: var(--card); --dd-line: var(--border);
+  --dd-fg: var(--foreground); --dd-fg2: var(--muted-foreground); --dd-fg3: color-mix(in oklab, var(--foreground) 38%, transparent); --dd-accent: var(--brand);
+  background: var(--dd-bg); color: var(--dd-fg); font-family: "Geist", var(--font-sans); letter-spacing: -0.01em;
+}
+.dd :is(h1, h2, h3) { letter-spacing: -0.03em; line-height: 1.15; }
+.dd-mono { font-family: "Geist Mono", var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.dd-label { font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dd-fg2); }
+.dd-card { background: var(--dd-surface); border: 1px solid var(--dd-line); border-radius: 16px; box-shadow: 0 1px 2px rgb(0 0 0 / 0.06); }
+.dd-rise { animation: dd-rise 0.5s cubic-bezier(0.25, 0.1, 0.25, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }
+@keyframes dd-rise { from { opacity: 0; transform: translateY(16px); } }
+@media (prefers-reduced-motion: reduce) { .dd-rise { animation: none; } }

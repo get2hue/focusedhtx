@@ -1,12 +1,16 @@
 import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
+import type React from "react";
 import { BackToTop, PageSelect, ThemeBulb, usePageTheme, PageMenu } from "@/components/PageChrome";
 import { useSignOut } from "@/hooks/use-sign-out";
 import { supabase } from "@/integrations/supabase/client";
 import { listPeople, type Person, type PersonStatus } from "@/lib/access";
 
 const TITLE = "Account — Focused";
-const DESCRIPTION = "Your Focused account and the people who have access to the site.";
+const DESCRIPTION = "Your Focused account, the people who have access to the site, and the review of each trading session.";
+// The review brings its own data and rules, so it loads only when its tab is opened.
+const SessionReview = lazy(() => import("@/components/review/SessionReview"));
 
 // The database returns only what the signed-in person may see: their own row, or everyone for the owner.
 const peopleQuery = queryOptions({
@@ -34,6 +38,8 @@ export const Route = createFileRoute("/_authenticated/account")({
       { name: "robots", content: "noindex" },
     ],
   }),
+  // The open tab lives in the address, so the review can be linked and reloaded.
+  validateSearch: (search: Record<string, unknown>): { tab?: "review" } => (search["tab"] === "review" ? { tab: "review" } : {}),
   loader: ({ context }) => (context.isAdmin ? context.queryClient.ensureQueryData(peopleQuery) : undefined),
   errorComponent: AccountError,
   notFoundComponent: () => <p className="p-6 text-center text-muted-foreground">Nothing here.</p>,
@@ -54,28 +60,43 @@ function AccountError({ error, reset }: ErrorComponentProps) {
 }
 
 const STATUS_WORD: Record<PersonStatus, string> = { owner: "Owner", approved: "Has access", waiting: "Waiting" };
-const STATUS_TONE: Record<PersonStatus, string> = { owner: "text-foreground", approved: "text-long", waiting: "text-ready" };
+const STATUS_TONE: Record<PersonStatus, string> = { owner: "text-(--dd-fg)", approved: "text-long", waiting: "text-(--dd-accent)" };
+
+const tabLink = (on: boolean) => `inline-flex h-11 items-center border-b-2 text-[14px] transition-colors ${on ? "border-(--dd-fg) font-bold text-(--dd-fg)" : "border-transparent font-medium text-(--dd-fg2) hover:text-(--dd-fg)"}`;
 
 function AccountPage() {
   const [dark, toggleTheme] = usePageTheme();
   const { user, isAdmin } = Route.useRouteContext();
+  const { tab } = Route.useSearch();
+  const review = tab === "review";
   const signOut = useSignOut();
   return (
-    <div className="min-h-dvh bg-background text-foreground">
+    <div className="dd min-h-dvh">
       <header className="page-topbar flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 sm:px-6 sm:py-3 relative z-10">
         <PageSelect page="account" />
         <PageMenu><ThemeBulb dark={dark} onToggle={toggleTheme} /></PageMenu>
       </header>
-      <main className="mx-auto grid max-w-2xl gap-5 px-3 py-5 sm:px-6">
-        <section className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-edge bg-card shadow-box p-4">
-          <div className="min-w-0">
-            <h1 className="text-[13px] font-semibold text-muted-foreground">Signed in as</h1>
-            <p className="truncate text-[17px] font-bold">{user.email}</p>
-            <p className="text-[13px] text-muted-foreground">{isAdmin ? "Owner — you decide who gets in." : "You have access."}</p>
+      <main className="mx-auto grid max-w-[1280px] grid-cols-[minmax(0,1fr)] gap-5 px-4 pb-16 pt-3 sm:px-6 sm:pt-4">
+        <nav aria-label="Account sections" className="flex gap-6 border-b border-(--dd-line)">
+          <Link to="/account" search={{}} aria-current={review ? undefined : "page"} className={tabLink(!review)}>Account</Link>
+          <Link to="/account" search={{ tab: "review" }} aria-current={review ? "page" : undefined} className={tabLink(review)}>Session review</Link>
+        </nav>
+        {review ? (
+          <Suspense fallback={<p role="status" className="text-[14px] text-(--dd-fg2)">Loading the review…</p>}><SessionReview /></Suspense>
+        ) : (
+          <div className="grid max-w-2xl gap-5">
+            <h1 className="sr-only">Account</h1>
+            <section className="dd-card dd-rise grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 p-4 sm:p-6" style={{ "--i": 1 } as React.CSSProperties}>
+              <div className="min-w-0">
+                <p className="dd-label">Signed in as</p>
+                <p className="mt-2 truncate text-[17px] font-bold">{user.email}</p>
+                <p className="mt-1 text-[13.5px] text-(--dd-fg2)">{isAdmin ? "You decide who gets in." : "You have access."}</p>
+              </div>
+              <button type="button" onClick={() => void signOut()} className="h-10 shrink-0 rounded-full border border-(--dd-line) px-4 text-[13.5px] font-medium transition-colors hover:bg-(--dd-bg)">Sign out</button>
+            </section>
+            {isAdmin && <People ownId={user.id} />}
           </div>
-          <button type="button" onClick={() => void signOut()} className="h-10 shrink-0 rounded-full border border-pill bg-card shadow-box px-4 text-[14px] font-bold">Sign out</button>
-        </section>
-        {isAdmin && <People ownId={user.id} />}
+        )}
       </main>
       <BackToTop />
     </div>
@@ -97,28 +118,28 @@ function People({ ownId }: { ownId: string }) {
   const waiting = people.filter((p) => p.status === "waiting").length;
 
   return (
-    <section className="rounded-2xl border border-edge bg-card shadow-box">
-      <div className="border-b border-divider px-4 py-3">
-        <h2 className="text-[17px] font-bold">People</h2>
-        <p className="text-[13px] text-muted-foreground" role="status">
+    <section className="dd-card dd-rise" style={{ "--i": 2 } as React.CSSProperties}>
+      <div className="border-b border-(--dd-line) p-4 sm:p-6">
+        <h2 className="text-[20px] font-bold">People</h2>
+        <p className="mt-1 text-[13.5px] text-(--dd-fg2)" role="status">
           {people.length} registered · {waiting ? `${waiting} waiting for your approval` : "nobody waiting"}
         </p>
-        {change.isError && <p role="alert" className="mt-1 text-[13px] font-semibold text-short">That change didn't save. Please try again.</p>}
+        {change.isError && <p role="alert" className="mt-2 text-[13px] font-bold text-short">That change didn't save. Please try again.</p>}
       </div>
-      <ul>
+      <ul className="divide-y divide-(--dd-line)">
         {people.map((p) => (
-          <li key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-divider px-4 py-3 last:border-b-0">
+          <li key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 p-4 sm:px-6">
             <div className="min-w-0">
-              <p className="truncate text-[15px] font-semibold">{p.email || "No email"}{p.id === ownId && <span className="font-normal text-muted-foreground"> (you)</span>}</p>
-              <p className="text-[12.5px] text-muted-foreground">
+              <p className="truncate text-[15px] font-medium">{p.email || "No email"}{p.id === ownId && <span className="font-light text-(--dd-fg2)"> (you)</span>}</p>
+              <p className="mt-0.5 text-[12.5px] text-(--dd-fg2)">
                 <strong className={STATUS_TONE[p.status]}>{STATUS_WORD[p.status]}</strong> · registered {new Date(p.joined).toLocaleDateString()}
               </p>
             </div>
             {p.status === "waiting" && (
-              <button type="button" disabled={change.isPending} onClick={() => change.mutate({ person: p, allow: true })} className="h-9 shrink-0 rounded-full bg-foreground shadow-box px-4 text-[13px] font-bold text-background disabled:opacity-50">Approve</button>
+              <button type="button" disabled={change.isPending} onClick={() => change.mutate({ person: p, allow: true })} className="h-10 shrink-0 rounded-full bg-(--dd-accent) px-4 text-[13.5px] font-bold text-on-brand disabled:opacity-50">Approve</button>
             )}
             {p.status === "approved" && (
-              <button type="button" disabled={change.isPending} onClick={() => change.mutate({ person: p, allow: false })} className="h-9 shrink-0 rounded-full border border-pill bg-card shadow-box px-4 text-[13px] font-semibold disabled:opacity-50">Remove access</button>
+              <button type="button" disabled={change.isPending} onClick={() => change.mutate({ person: p, allow: false })} className="h-10 shrink-0 rounded-full border border-(--dd-line) px-4 text-[13.5px] font-medium transition-colors hover:bg-(--dd-bg) disabled:opacity-50">Remove access</button>
             )}
           </li>
         ))}

@@ -223,6 +223,34 @@ export type Database = {
         }
         Relationships: []
       }
+      session_replays: {
+        Row: {
+          day: string
+          entries: number
+          failed: number
+          page: string
+          replayed_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          day: string
+          entries?: number
+          failed?: number
+          page: string
+          replayed_at?: string
+          user_id?: string
+        }
+        Update: {
+          day?: string
+          entries?: number
+          failed?: number
+          page?: string
+          replayed_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       session_watch_spans: {
         Row: {
           day: string

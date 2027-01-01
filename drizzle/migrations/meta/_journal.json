@@ -85,6 +85,13 @@
       "when": 1798755807457,
       "tag": "0011_sketch_server_recorded_results",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798841163470,
+      "tag": "0012_session_replays",
+      "breakpoints": true
     }
   ]
 }

@@ -687,11 +687,18 @@
 - [x] Focused: let the watchlist fold; when both watchlist and Position sizing are folded, move both into the "Your list leans…" card so a third chart fits on the same line.
 
 ## Session review under Account
-- [ ] Make Session review a tab on the Account page and redesign it completely following the uploaded skill (/mnt/user-uploads/projects/dc52801a-1972-4241-9c70-ece606af52c0/design-like-damien.skill.md); read the skill and memory review/session-review.md first.
-- [ ] Fix the Session review logic: audit it against real recorded sessions — user's answer: audit everything, incl. entries wrongly reported missed/late, results (target/stop/open) not matching what happened, and patterns/suggestions that are not helpful.
+- [x] Make Session review a tab on the Account page and redesign it completely following the uploaded skill (/mnt/user-uploads/projects/dc52801a-1972-4241-9c70-ece606af52c0/design-like-damien.skill.md); read the skill and memory review/session-review.md first.
+- [x] Fix the Session review logic: audit it against real recorded sessions — user's answer: audit everything, incl. entries wrongly reported missed/late, results (target/stop/open) not matching what happened, and patterns/suggestions that are not helpful.
+- [x] Session review must make sense at a glance: say plainly what Called, Late, Missed and Not watching mean and show which entries were each (user's marked screenshot: /mnt/user-uploads/projects/dc52801a-1972-4241-9c70-ece606af52c0/preview-annotation-annotated-320.jpg).
+- [x] Session review: remove the empty space the user marked (/mnt/user-uploads/projects/dc52801a-1972-4241-9c70-ece606af52c0/preview-annotation-annotated-321.jpg); denser layout.
+- [x] Session review: optimize for speed and true reliability (loading, replay, stored records).
+
+## Decision review of four pages
+- [ ] Look at Focused, EllyD, Combined and Potter and tell the user what could be better for quick decisions and better information (an answer, think deeply; no build unless asked).
 
 ## Sketch redesign
 - [ ] Redesign the Sketch page following the uploaded skill (/mnt/user-uploads/projects/dc52801a-1972-4241-9c70-ece606af52c0/design-like-damien.skill-2.md), optimized for speed, mobile, and light and dark mode. Memory sketch/page.md says Sketch uses Focused's styling — the user now asks for this skill's design; update the memory.
 
 ## Site-wide speed and mobile
 - [ ] Go through every page and optimize for speed and for mobile (phone layout, load time).
+- [x] Account / Session review colours must match the website's theme (light and dark), not the skill's own greys.

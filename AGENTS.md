@@ -48,7 +48,7 @@ use the editor.
 - Theme and chart type live in `settings.theme` / `settings.chartType`; CSS uses the `:root[data-theme="dark"]` variables and the canvas uses `CHART_COLORS` (swapped in `applyAppearance`). Why: no hard-coded colours in either theme.
 - Data issues fix themselves: `clampToExchange` / `extendToExchange` fit today's bars to the exchange's range, a failing ticker is re-downloaded, one with no bars is set aside (`noSource`); notices: one line, 5s (`showNotice`, `BriefNotice`). Why: no piling warnings.
 - Scanners: `_authenticated/{potter,matty,ellyd}.tsx` + `src/lib/{potter,matty,elly}/` (own `AGENTS.md`). Review: `src/lib/session/`. Calculator: `src/lib/calculator.ts`, log in browser storage.
-- Page order: Focused, EllyD, Combined, Potter, Matty, Sketch, Review, Account, Calculator (dashboard too); share `PageChrome.tsx`. Keep `/foelydpot` and saved keys. Why: preserve links.
+- Page order: Focused, EllyD, Combined, Potter, Matty, Sketch, Account, Calculator (dashboard too); share `PageChrome.tsx`. Session review is a tab of Account (`/account?tab=review`); `/review` redirects. Keep `/foelydpot` and saved keys. Why: preserve links.
 - A 2m card gets `tf-2m` (full row, tall chart, whole day); one open outside Focus, on top. Why: readability.
 - Borders: `--box-border` / `--divider`; selected: `--accent`.
 - EllyD's chart-side watchlist uses uncapped confirmed matches; callouts keep six. Why: browsing is separate from top picks.

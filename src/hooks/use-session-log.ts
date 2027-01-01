@@ -3,7 +3,7 @@ import { beat, judge, SESSION_CONFIG, sessionAt, type Fired, type LogPage } from
 import { iso, loadDay, saveEntries, saveSpan, type DayLog, type EntryWrite } from "@/lib/session/store";
 
 /** An entry a page shows as fired. Matty signals carry no time: theirs is filled in by the end-of-session replay. */
-export type Observed = Omit<Fired, "firedAt"> & { firedAt: number | null; /** The New York day it belongs to. */ day: string };
+export type Observed = Omit<Fired, "firedAt"> & { firedAt: number | null; /** The New York day it belongs to. */ day: string; /** Focused: when its ticker joined the open tab. */ watchedFrom?: number | null };
 
 /** Records, while the market trades, when this page is open and the first time it shows each fired entry.
  *  `full` (Focused): the page's entries are the whole day's, so one first seen after the close is kept as never shown live.
@@ -31,6 +31,8 @@ export function useSessionLog(page: LogPage, entries: readonly Observed[], full 
     const beatNow = () => {
       const s = sessionAt(Date.now() / 1000), cur = store.current;
       if (!s.open || !cur || cur.day !== s.day) return;
+      // Potter and Matty stop rescanning in a hidden tab, so a hidden tab is not watching; Focused keeps pulling and chimes there.
+      if (page !== "focused" && document.hidden) return;
       cur.log.spans = beat(cur.log.spans, Date.now() / 1000);
       void saveSpan(page, s.day, cur.log.spans.at(-1)!).catch((e: unknown) => console.error("Session log: could not save the open time", e));
     };
@@ -52,7 +54,7 @@ export function useSessionLog(page: LogPage, entries: readonly Observed[], full 
       if (!had) {
         // After the close only a page that holds the whole day's entries adds one (as never shown live).
         if (!s.open && !full) continue;
-        const shownAt = s.open ? now : null, j = e.firedAt == null ? null : judge(page, e.firedAt, shownAt, cur.log.spans);
+        const shownAt = s.open ? now : null, j = e.firedAt == null ? null : judge(page, e.firedAt, shownAt, cur.log.spans, e.watchedFrom ?? null);
         cur.log.rows.set(e.key, { ...id, firedAt: e.firedAt, shownAt, entry: e.entry, stop: e.stop, target: e.target, result: e.result ?? null, verdict: j?.verdict ?? null });
         fresh.push({ ...id, fired_at: e.firedAt == null ? null : iso(e.firedAt), shown_at: shownAt == null ? null : iso(shownAt), entry: e.entry, stop: e.stop, target: e.target, result: e.result ?? "OPEN", best_pct: e.bestPct ?? null, verdict: j?.verdict ?? null, delay_min: j?.delayMin ?? null });
       } else if (e.result && e.result !== had.result) {

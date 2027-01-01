@@ -1232,7 +1232,6 @@
         <option value="potter">Potter</option>
         <option value="matty">Matty</option>
         <option value="sketch">Sketch</option>
-        <option value="review">Review</option>
         <option value="account">Account</option>
         <option value="calculator">Calculator</option>
 </select></span>
@@ -7401,15 +7400,21 @@
 
   // Session review: every entry the rules hold for today is reported to the app page around this
   // dashboard, which keeps when each was first shown. Reporting only; nothing here changes an entry.
+  // Only tickers on the open tab are reported, each with the time it joined it: an entry that fired
+  // before its ticker was being watched is not a missed one.
   let sessionLogAt = 0;
+  const sessionWatch = {};
   function reportSessionLog() {
     if (Date.now() - sessionLogAt < 15000) return;
     sessionLogAt = Date.now();
     try {
       const send = window.parent && window.parent.__sessionLog;
       if (typeof send !== "function") return;
-      const list = [];
-      for (const sym of Object.keys(state.tickers)) {
+      const list = [], inView = new Set(viewSymbols()), nowSec = Math.floor(Date.now() / 1000);
+      for (const sym of Object.keys(sessionWatch)) if (!inView.has(sym)) delete sessionWatch[sym];
+      for (const sym of inView) {
+        if (!state.tickers[sym]) continue;
+        if (!(sym in sessionWatch)) sessionWatch[sym] = nowSec;
         const a = state.tickers[sym].analysis;
         if (!a || !Array.isArray(a.entries) || !a.todayDate) continue;
         for (const e of a.entries) {
@@ -7417,7 +7422,7 @@
           list.push({
             key: `${sym}|${e.dir}|${e.entryTs}`, symbol: sym, dir: e.dir, setup: `${e.level} break${e.isAPlus ? " (A+)" : ""}`, tf: "2m", day: a.todayDate,
             firedAt: e.entryTs, entry: e.entryPrice, stop: Number.isFinite(e.riskEma13) ? e.riskEma13 : null, target: e.targetPrice,
-            result: e.status === "AT TARGET" || out === "gain" ? "WIN" : out === "failed" ? "LOSS" : "OPEN",
+            result: e.status === "AT TARGET" || out === "gain" ? "WIN" : out === "failed" ? "LOSS" : "OPEN", watchedFrom: sessionWatch[sym],
           });
         }
       }
@@ -7521,7 +7526,7 @@
     // Page switcher: Calculator and Potter are separate pages of the app.
     const pageSelect = document.getElementById("pageSelect");
     pageSelect.addEventListener("change", () => {
-      if (!["potter", "calculator", "ellyd", "matty", "sketch", "foelydpot", "review", "account"].includes(pageSelect.value)) return;
+      if (!["potter", "calculator", "ellyd", "matty", "sketch", "foelydpot", "account"].includes(pageSelect.value)) return;
       const web = /^https?:/.test(window.location.origin);
       const target = `${web ? window.location.origin : APP_ORIGIN}/${pageSelect.value}`;
       const go = () => {
