@@ -1,4 +1,7 @@
-// Sketch: the 12 preset shapes, and the one shape comparison (closing line and candles) that drives scans, overlays and past results.
+// Sketch: the 12 preset shapes and the one finder (`findPattern`) that drives scans, overlays and past results.
+// A preset is found by its own rules (rules.ts); a hand drawing by pairing its turns with the chart's swings (`findFit`).
+import { detect, zigzag, RULES, type Kind, type Swing } from "./rules";
+export { zigzag, type Swing };
 export type Point = { x: number; y: number };
 export type Timeframe = "4H" | "Daily" | "Weekly" | "Monthly";
 export type Candle = { time: number; open: number; high: number; low: number; close: number };
@@ -157,22 +160,6 @@ export function resample4H(candles: Candle[]): Candle[] {
 }
 
 // ---- Finding a pattern on a chart: the chart's own swings, one for each turn of the shape ----
-export type Swing = { i: number; high: boolean; price: number };
-/** A chart's swing highs and lows: a turn counts once price has come back `size` from it. The last one is still forming. */
-export function zigzag(candles: Candle[], size: number): Swing[] {
-  const out: Swing[] = [];
-  let dir = 0, hi = 0, lo = 0;
-  for (let i = 1; i < candles.length; i++) {
-    const c = candles[i]!, H = candles[hi]!.high, L = candles[lo]!.low;
-    if (dir >= 0 && c.high > H) { hi = i; if (dir === 0 && c.high - L >= size) { out.push({ i: lo, high: false, price: L }); dir = 1; } continue; }
-    if (dir <= 0 && c.low < L) { lo = i; if (dir === 0 && H - c.low >= size) { out.push({ i: hi, high: true, price: H }); dir = -1; } continue; }
-    if (dir === 1 && H - c.low >= size) { out.push({ i: hi, high: true, price: H }); dir = -1; lo = i; }
-    else if (dir === -1 && c.high - L >= size) { out.push({ i: lo, high: false, price: L }); dir = 1; hi = i; }
-  }
-  if (dir === 1) out.push({ i: hi, high: true, price: candles[hi]!.high });
-  if (dir === -1) out.push({ i: lo, high: false, price: candles[lo]!.low });
-  return out;
-}
 /** A shape reduced to its turns (time and height, 0–1), with the full line kept for the stretches between them. */
 export type Shape = { xs: number[]; ys: number[]; curve: number[] };
 const CURVE = 201;
@@ -182,7 +169,7 @@ export function shapeOf(points: Point[]): Shape {
 }
 const curveAt = (s: Shape, x: number) => { const p = Math.max(0, Math.min(1, x)) * (CURVE - 1), i = Math.min(CURVE - 2, Math.floor(p)); return s.curve[i]! + (s.curve[i + 1]! - s.curve[i]!) * (p - i); };
 /** Where a pattern sits on a chart: the candles it covers, the candle of each turn, and the pattern's own price at every candle. */
-export type Fit = { score: number; start: number; end: number; turns: number[]; line: number[] };
+export type Fit = { score: number; start: number; end: number; turns: number[]; line: number[]; /** Trendlines that frame a preset: candle and price at each end. */ lines?: [number, number, number, number][] };
 export const FIT = {
   /** How many of the latest candles a pattern may span, and the fewest it needs. */
   look: 160, minLen: 16, perLeg: 3,
@@ -250,10 +237,23 @@ export function findFit(shape: Shape, candles: Candle[]): Fit | null {
   return best;
 }
 
+/** Which textbook pattern each preset is, and whether it is the mirror image of the one the rules describe. */
+const PRESET_RULE: Record<string, [Kind, boolean]> = {
+  "Head and Shoulders": ["headShoulders", false], "Inverse Head and Shoulders": ["headShoulders", true], "Double Top": ["doubleTop", false], "Double Bottom": ["doubleTop", true],
+  "Cup and Handle": ["cup", false], Triangle: ["triangle", false], Pennant: ["pennant", false], Flag: ["flag", false], "Bear Flag": ["flag", true],
+  "Ascending Triangle": ["ascending", false], "Descending Triangle": ["ascending", true], Wedge: ["wedge", true],
+};
+/** The rules for a drawing that is one of the presets, untouched; an edited or hand-drawn shape has none. */
+export function ruleOf(points: Point[]): [Kind, boolean] | null {
+  const same = presets.find((p) => p.points.length === points.length && p.points.every((q, i) => Math.abs(q.x - points[i]!.x) < 1e-6 && Math.abs(q.y - points[i]!.y) < 1e-6));
+  return same ? PRESET_RULE[same.name] ?? null : null;
+}
 /** A fixed length for a drawing with a single leg, which has no turns to pair with a chart's swings. */
 const ONE_LEG = 40;
 /** The one finder every scan, card overlay and past result uses: swings paired with turns, or the closing-line comparison for a one-leg drawing. */
 export function findPattern(points: Point[], candles: Candle[]): Fit | null {
+  const rule = ruleOf(points);
+  if (rule) { const hit = detect(rule[0], candles, rule[1]); return hit && { score: hit.score, start: hit.start, end: hit.end, turns: hit.turns.map((p) => p[0]), line: hit.line, lines: hit.lines }; }
   const shape = shapeOf(points);
   if (shape.xs.length >= 3) return findFit(shape, candles);
   const w = bestWindow(points, candles, ONE_LEG);
@@ -262,10 +262,10 @@ export function findPattern(points: Point[], candles: Candle[]): Fit | null {
   return { score: w.score, start, end: candles.length - 1, turns: [start, candles.length - 1], line: normalize(resample(points, n)).map((v) => lo + v * span) };
 }
 /** A match as a card draws it: the pattern's candles with a little of the chart before them, and the pattern's own price line. */
-export type Window = { candles: Candle[]; pad: number; turns: number[]; line: number[] };
+export type Window = { candles: Candle[]; pad: number; turns: number[]; line: number[]; lines: [number, number, number, number][] };
 export function windowOf(candles: Candle[], fit: Fit, after = 0): Window {
   const pad = Math.min(fit.start, Math.round((fit.end - fit.start) * LEAD));
-  return { candles: candles.slice(fit.start - pad, fit.end + 1 + after), pad, turns: fit.turns.map((i) => i - fit.start + pad), line: fit.line };
+  return { candles: candles.slice(fit.start - pad, fit.end + 1 + after), pad, turns: fit.turns.map((i) => i - fit.start + pad), line: fit.line, lines: (fit.lines ?? []).map(([a, p, b, q]) => [a - fit.start + pad, p, b - fit.start + pad, q]) };
 }
 const LEAD = .25;
 export type Occurrence = { start: number; end: number; score: number; returns: (number | null)[]; fit: Fit };
@@ -273,9 +273,9 @@ export type Occurrence = { start: number; end: number; score: number; returns: (
 export function historyStats(candles: Candle[], points: Point[], before = candles.length - 1, min = 80) {
   const found: Occurrence[] = [];
   for (let end = FIT.minLen; end < before; end++) {
-    const from = Math.max(0, end + 1 - FIT.look), fit = findPattern(points, candles.slice(from, end + 1));
+    const from = Math.max(0, end + 1 - RULES.look), fit = findPattern(points, candles.slice(from, end + 1));
     if (!fit || fit.score < min) continue;
-    const moved = { ...fit, start: fit.start + from, end, turns: fit.turns.map((i) => i + from) };
+    const moved = { ...fit, start: fit.start + from, end, turns: fit.turns.map((i) => i + from), ...(fit.lines ? { lines: fit.lines.map(([a, p, b, q]): [number, number, number, number] => [a + from, p, b + from, q]) } : {}) };
     found.push({ start: moved.start, end, score: fit.score, fit: moved, returns: [5, 10, 20].map((h) => (candles[end + h] ? (candles[end + h]!.close / candles[end]!.close - 1) * 100 : null)) });
   }
   // Count independent occurrences, not the same event read on neighbouring candles.

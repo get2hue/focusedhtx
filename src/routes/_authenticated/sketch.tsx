@@ -34,7 +34,9 @@ type Match = Awaited<ReturnType<typeof scanBatch>>["matches"][number];
 type Detail = Awaited<ReturnType<typeof getSeries>>;
 type Tab = "library" | "draw" | "saved";
 const TOTAL = tickers.length;
-const TIMEFRAMES = ["4H", "Daily", "Weekly", "Monthly"] as const;
+/** Searched in this order and listed in this order: the higher timeframes first. */
+const TIMEFRAMES = ["Monthly", "Weekly", "Daily", "4H"] as const;
+const byRank = (a: Match, b: Match) => TIMEFRAMES.indexOf(a.timeframe) - TIMEFRAMES.indexOf(b.timeframe) || b.score - a.score;
 /** Timeframes searched side by side; more at once risks the price source refusing requests. */
 const LANES = 2;
 const GROUPS = TIMEFRAMES.length * Math.ceil(tickers.length / SCAN_BATCH);
@@ -75,7 +77,7 @@ function PresetMarks({ preset, w, h, fit = (p) => p }: { preset: Preset; w: numb
 }
 
 /** Prices in the chart frame, as candles or as a closing line, with the pattern drawn at its own prices over the candles it was found on (a dot on each turn) and the current window shaded. */
-function PriceChart({ candles, view, line, pad = 0, turns, tall = false, shade = 0 }: { candles: Candle[]; view: View; line?: number[]; pad?: number; turns?: number[]; tall?: boolean; shade?: number }) {
+function PriceChart({ candles, view, line, pad = 0, turns, lines, tall = false, shade = 0 }: { candles: Candle[]; view: View; line?: number[]; pad?: number; turns?: number[]; lines?: [number, number, number, number][]; tall?: boolean; shade?: number }) {
   const fill = useId();
   const W = 800, H = 240, fit = line && line.length > 1 ? line : [];
   const frame = `block w-full rounded-md border border-chart-frame bg-(--chart-std) ${tall ? "h-52 sm:h-64" : "h-36 sm:h-28"}`;
@@ -88,6 +90,7 @@ function PriceChart({ candles, view, line, pad = 0, turns, tall = false, shade =
   const over = fit.map((v, i) => `${i ? "L" : "M"}${x(pad + i).toFixed(2)},${y(v).toFixed(2)}`).join(" ");
   const marks = over && (
     <g>
+      {(lines ?? []).map(([a, p, b, q], i) => <line key={i} x1={x(a)} y1={y(p)} x2={x(b)} y2={y(q)} stroke="var(--level-pd)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />)}
       <path d={over} fill="none" stroke="var(--brand)" strokeWidth="2" strokeDasharray="6 5" vectorEffect="non-scaling-stroke" />
       {(turns ?? []).map((i) => fit[i - pad] != null && <ellipse key={i} cx={x(i)} cy={y(fit[i - pad]!)} rx="4" ry="5" fill="var(--brand)" />)}
     </g>
@@ -238,7 +241,7 @@ function SketchPage() {
         setScanned(seen);
         setFailed((p) => [...p, ...batch.failures.map((f) => ({ ...f, ticker: `${f.ticker} ${job.timeframe}` }))]);
         setSkipped((p) => p + batch.insufficient);
-        setMatches((p) => [...p, ...batch.matches].sort((a, b) => b.score - a.score));
+        setMatches((p) => [...p, ...batch.matches].sort(byRank));
         for (const m of batch.matches) window.dispatchEvent(new CustomEvent("price-health-snapshot", { detail: { key: `${m.ticker}:${m.timeframe} snapshot`, latest: m.asOf, checkedAt: Date.now() / 1000, status: "unverified" } }));
       }
     };
@@ -407,7 +410,7 @@ function SketchPage() {
                 ))}
               </div>
             </div>
-            <p className="text-[13.5px] text-muted-foreground">{running ? "Matches appear as each group finishes." : status === "idle" ? "The closest matches to your pattern, best first." : `4H, Daily, Weekly and Monthly · ${scanInput.threshold}% minimum match · best first`}</p>
+            <p className="text-[13.5px] text-muted-foreground">{running ? "Matches appear as each group finishes." : status === "idle" ? "Real setups only, higher timeframes first." : `Monthly, Weekly, Daily and 4H · ${scanInput.threshold}% minimum match · higher timeframes first`}</p>
           </div>
           {(running || status !== "idle") && (
             <div className={`${card} grid gap-2 p-3`}>
@@ -437,8 +440,8 @@ function SketchPage() {
                     <span className="flex min-w-0 items-baseline gap-2"><span className="text-[12px] font-bold text-muted-foreground">#{i + 1}</span><TickerIcon symbol={m.ticker} /><strong className="text-xl font-bold">{m.ticker}</strong><span data-testid="timeframe" className={`shrink-0 self-center rounded-full px-2 py-0.5 text-[12px] font-bold text-white ${TF_TONE[m.timeframe]}`}>{m.timeframe}</span><span className="truncate text-[13.5px] tabular-nums text-muted-foreground">{money(m.price)}</span></span>
                     <span className="text-xl font-bold tabular-nums text-brand">{m.score.toFixed(1)}<small className="ml-0.5 text-[12px] font-semibold text-muted-foreground">% match</small></span>
                   </div>
-                  <PriceChart candles={m.candles} view={view} line={m.line} pad={m.pad} turns={m.turns} />
-                  <p className="flex flex-wrap gap-x-3 text-[12px] font-semibold text-muted-foreground"><span className="inline-flex items-center gap-1"><i className="h-0.5 w-4 bg-long" aria-hidden />{view === "candles" ? "Candles" : "Closing price"}</span><span className="inline-flex items-center gap-1"><i className="h-0 w-4 border-t-2 border-dashed border-brand" aria-hidden />Your pattern on its turns</span><span>{m.candles.length - m.pad} {m.timeframe} candles</span></p>
+                  <PriceChart candles={m.candles} view={view} line={m.line} pad={m.pad} turns={m.turns} lines={m.lines} />
+                  <p className="flex flex-wrap gap-x-3 text-[12px] font-semibold text-muted-foreground"><span className="inline-flex items-center gap-1"><i className="h-0.5 w-4 bg-long" aria-hidden />{view === "candles" ? "Candles" : "Closing price"}</span><span className="inline-flex items-center gap-1"><i className="h-0 w-4 border-t-2 border-dashed border-brand" aria-hidden />The pattern on the chart's own turns</span><span>{m.candles.length - m.pad} {m.timeframe} candles</span></p>
                   <p className="text-[13px] font-semibold">{m.stats.count} past {m.stats.count === 1 ? "time" : "times"} at 80%+ match · average move after</p>
                   <Returns values={m.stats.averages} label={(n) => `+${n} candles`} />
                   </button>
@@ -476,7 +479,7 @@ function SketchPage() {
           <DialogDescription>One shape, compared with {TOTAL} charts.</DialogDescription>
           <div className="grid gap-3 text-[13.5px]">
             <p><strong className="block">1 · Choose or draw</strong>Pick a classic pattern, draw one line from left to right, or load a saved shape.</p>
-            <p><strong className="block">2 · Search every timeframe</strong>Each chart is read as its own swing highs and lows on 4H, Daily, Weekly and Monthly candles. The latest swings are paired one for one with the turns of your shape, ending at the latest price, so a pattern is found at whatever length it took. A chart with one swing too many or too few is not a match. The score is how close each turn sits to the shape's height, how close in time, and how well the candles between the turns follow its line. The dashed line on a card is your shape at its own prices, with a dot on each turn.</p>
+            <p><strong className="block">2 · Search every timeframe</strong>Each chart is read as its own swing highs and lows on Monthly, Weekly, Daily and 4H candles, the higher timeframes first. A classic pattern is found by its own rules, not by looks: a double top needs a run-up, two highs at the same price and price now at the dip between them; a flag needs a sharp move, then a pause held between two parallel lines; a triangle's highs must step down and its lows step up. A chart that breaks one rule is not listed, and neither is a pattern that broke out long ago. The score is how clean the pattern is. The dashed line on a card joins the chart's own turns and the solid lines are the pattern's trendlines. A shape you draw yourself is paired turn for turn with the chart's latest swings instead.</p>
             <p><strong className="block">3 · Read the history</strong>Past results count the separate earlier times the same stock made the pattern on that timeframe at 80% or more. The moves shown are averages 5, 10 and 20 candles later — what happened before, not a forecast.</p>
             <p className="text-muted-foreground">4H candles join regular-session hourly prices into four-hour blocks. Prices are kept for 30 minutes; this is not a live quote feed.</p>
           </div>
@@ -521,7 +524,7 @@ function SketchPage() {
               {!detail.occurrences.length ? <p className="text-[13.5px] text-muted-foreground">No earlier stretch reached an 80% match.</p> : detail.occurrences.map((o) => (
                 <div key={o.start} className="grid gap-2 rounded-md border border-edge p-2.5">
                   <p className="flex justify-between text-[13.5px] font-semibold"><strong>{dateOf(o.date)}</strong><span className="tabular-nums text-brand">{o.score.toFixed(1)}% match</span></p>
-                  <PriceChart candles={o.candles} view={view} line={o.line} pad={o.pad} turns={o.turns} />
+                  <PriceChart candles={o.candles} view={view} line={o.line} pad={o.pad} turns={o.turns} lines={o.lines} />
                   <Returns values={o.returns} label={(n) => `${n} candles later`} />
                 </div>
               ))}
