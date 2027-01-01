@@ -869,6 +869,13 @@ function EllyPage() {
         <section aria-label="What to trade today" className={`grid gap-3 p-3 sm:p-4 ${box}`}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <h2 className="min-w-0 text-xl font-extrabold leading-8">What to trade today</h2>
+            <div data-testid="trade-status" className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[12.5px] text-muted-foreground">
+              {!(dayDone && dayLanes?.day) && <LiveClock at={pulledAt} live={marketLive} />}
+              {dayLanes?.day ? <span data-testid="day-count" className="whitespace-nowrap">{dayDone ? "" : "· "}<span className="font-bold text-foreground">{new Date(`${dayLanes.day}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}</span> · {dayLanes.list.length} entries · {dayLanes.list.filter((c) => c.result === "T1").length} Target 1 · {dayLanes.list.filter((c) => c.result === "STOP").length} stopped · {dayLanes.list.filter((c) => c.result === "OPEN").length} open{dayLanes.today ? "" : " · charts show today"}{unchecked ? ` · ${unchecked} checking` : ""}</span> : <span>
+              {gaps.length === 0 ? (scanFailed ? "The scan did not load — trying again shortly" : buildingBoard ? `Building today's board — checking all ${SCAN_UNIVERSE.length} stocks…` : `Scanning all ${SCAN_UNIVERSE.length}…`)
+                : `· ${lastSession ? `${et(scanAt).day} · ` : ""}${sessionOpen ? showReview ? (dayDone ? "today\u2019s results" : "previous day") : `${enterNow.length} enter · ${getReady.length} ready · ${starting.length} starting` : `${best.length} premarket picks`}${unchecked ? ` · ${unchecked} checking` : ""}`}
+              </span>}
+            </div>
             {tradeFolded && <div role="group" aria-label="Best tickers summary" className="order-3 flex w-full flex-wrap items-center gap-1.5 md:order-none md:w-auto md:flex-1">{enterNow.map(([symbol, e]) => <Button key={symbol} variant="ghost" size="sm" onClick={() => openChart(symbol)} title={`${symbol} · ${e.dir === "LONG" ? "Calls" : "Puts"} · Enter now`} className={`h-7 rounded-md px-2 text-xs font-bold text-background ${e.dir === "LONG" ? "bg-long hover:bg-long" : "bg-short hover:bg-short"}`}><span aria-hidden>{e.dir === "LONG" ? "▲" : "▼"}</span>{symbol}</Button>)}{best.map((r) => <Button key={r.symbol} variant="ghost" size="sm" onClick={() => openChart(r.symbol)} title={`${r.symbol} · ${r.dir === "LONG" ? "Calls" : "Puts"} · ${r.status === "WAIT" ? "Wait for pullback" : "At the pullback"}`} className={`h-7 rounded-md px-2 text-xs font-bold ${r.dir === "LONG" ? "bg-long/10 text-long" : "bg-short/10 text-short"}`}><span aria-hidden>{r.dir === "LONG" ? "▲" : "▼"}</span>{r.symbol}</Button>)}{!best.length && !enterNow.length && <span className="text-xs text-muted-foreground">No confirmed top setup yet</span>}</div>}
               {!tradeFolded && !showReview && <span role="note" aria-label="Bubble legend" data-testid="gate-legend" className="order-3 flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-8 text-muted-foreground md:order-none md:w-auto md:flex-1 md:flex-nowrap md:justify-end md:whitespace-nowrap" title="One bubble per gate, in this order. Filled = passed, hollow = not yet.">
                 {(sessionOpen ? [["Yesterday", "Outside yesterday's range"], ["Premarket", "Out of the premarket range"], ["8 EMA", "8 EMA agrees"], ["Moving", "Still moving its way"]] : [["Yesterday", "Premarket beyond yesterday's range"], ["Gap", "Gapped or holding its side"]]).map(([label, full], i) => (
@@ -881,15 +888,6 @@ function EllyPage() {
               <Switch checked={review} onCheckedChange={(on) => { setReview(on); if (on) setTradeFolded(false); }} aria-label="Previous day setups" />Previous day
             </label>}
             <Button type="button" variant="ghost" size="icon" aria-label={tradeFolded ? "Expand What to trade today" : "Fold What to trade today"} title={tradeFolded ? "Expand What to trade today" : "Fold What to trade today"} aria-expanded={!tradeFolded} aria-controls="trade-today-details" onClick={() => setTradeFolded(!tradeFolded)} className="size-8 shrink-0">{tradeFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <div className="flex basis-full flex-wrap items-center gap-x-1.5 gap-y-1 text-[12.5px] text-muted-foreground">
-              <LiveClock at={pulledAt} live={marketLive} />
-              {dayLanes?.day ? <span data-testid="day-count" className="truncate">· <span className="font-bold text-foreground">{dayLanes.day}</span> · {dayLanes.list.length} entries · {dayLanes.list.filter((c) => c.result === "T1").length} Target 1 · {dayLanes.list.filter((c) => c.result === "STOP").length} stopped · {dayLanes.list.filter((c) => c.result === "OPEN").length} open{dayLanes.today ? "" : " · charts show today"}{unchecked ? ` · ${unchecked} checking` : ""}</span> : <span>
-              {gaps.length === 0 ? (scanFailed ? "The scan did not load — trying again shortly" : buildingBoard ? `Building today's board — checking all ${SCAN_UNIVERSE.length} stocks…` : `Scanning all ${SCAN_UNIVERSE.length}…`)
-                : `· ${lastSession ? `${et(scanAt).day} · ` : ""}${sessionOpen ? showReview ? (dayDone ? "today\u2019s results" : "previous day") : `${enterNow.length} enter · ${getReady.length} ready · ${starting.length} starting` : `${best.length} premarket picks`}${unchecked ? ` · ${unchecked} checking` : ""}`}
-              </span>}
-            </div>
           </div>
           <div id="trade-today-details" hidden={tradeFolded} className="grid content-start gap-3">
           {dayLanes && (() => {
@@ -1252,12 +1250,16 @@ function Detail({ a, early, box, levelSet, dark, bg, onBg, onRemove, frames = tr
       )}
   </>;
   const checks = gateChecks(a, levelSet);
+  // Folded, the one-line read rides on the ticker line; opened, it is its own line above the details.
+  const stripText = <p className="min-w-0 truncate text-sm font-semibold" title={ipad ? undefined : head}>{ipad ? `The gate · ${checks.filter((c) => c.ok).length} of ${checks.length} passed` : head}</p>;
+  const stripFold = <IconHint word={detailsFolded ? "Expand trade details" : "Fold trade details"}><Button variant="ghost" size="icon" className="shrink-0 text-brand" aria-label={detailsFolded ? "Expand trade details" : "Fold trade details"} aria-expanded={!detailsFolded} aria-controls={`trade-details-${a.symbol}`} onClick={() => setDetailsFolded((value) => !value)}>{detailsFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button></IconHint>;
   return (
     <section aria-label={`${a.symbol} detail`} className={`ipad-detail flex min-w-0 flex-col gap-4 p-3 sm:p-5 ${box} border-l-[5px] ${side0 ? (calls ? "border-l-long" : "border-l-short") : "border-l-edge"}`}>
       <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 pl-1">
         <h2 className="flex items-center gap-2 text-2xl font-bold"><TickerIcon symbol={a.symbol} />{a.symbol}</h2>
         <span className="text-2xl font-bold tabular-nums">{money(a.price)}</span>
         {side0 && <SideTag long={calls} word={calls ? "Calls" : "Puts"} />}
+        {detailsFolded && <div data-testid="detail-strip" className="flex min-w-0 flex-1 basis-40 items-center justify-end gap-1">{stripText}{stripFold}</div>}
         {tools}
         {onRemove && <button type="button" onClick={onRemove} className={`${tools ? "" : "ml-auto"} rounded-full border border-pill bg-card px-3 py-1 text-[12.5px] font-semibold text-muted-foreground shadow-box`}>Remove from board</button>}
       </div>
@@ -1268,10 +1270,7 @@ function Detail({ a, early, box, levelSet, dark, bg, onBg, onRemove, frames = tr
         {live && a.plan ? <dl className="mt-2 grid grid-cols-4 gap-3">{([["Entry", a.plan.entry], ["Stop", a.plan.stop], ["Target 1", a.plan.t1], ["Runner", a.plan.t2]] as const).map(([label, value]) => <div key={label}><dt className="text-[10px] font-bold uppercase text-muted-foreground">{label}</dt><dd className="text-base font-bold tabular-nums">{money(value)}</dd></div>)}</dl>
           : a.dir && (a.state === "WATCH" || a.state === "READY") ? <p className="mt-1 text-[13px] font-semibold">{a.broken && <>Retest {a.broken.name} {money(a.broken.price)} · </>}8 EMA tap {money(a.ema8)} · wait for {calls ? "the first higher low" : "a rejection wick"}</p> : null}
       </div>}
-      <div className="flex items-center justify-between gap-3 border-y border-divider py-2">
-        <p className="min-w-0 truncate text-sm font-semibold" title={ipad ? undefined : head}>{ipad ? `The gate · ${checks.filter((c) => c.ok).length} of ${checks.length} passed` : head}</p>
-        <IconHint word={detailsFolded ? "Expand trade details" : "Fold trade details"}><Button variant="ghost" size="icon" className="shrink-0 text-brand" aria-label={detailsFolded ? "Expand trade details" : "Fold trade details"} aria-expanded={!detailsFolded} aria-controls={`trade-details-${a.symbol}`} onClick={() => setDetailsFolded((value) => !value)}>{detailsFolded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}</Button></IconHint>
-      </div>
+      {!detailsFolded && <div data-testid="detail-strip" className="flex items-center justify-between gap-3 border-y border-divider py-2">{stripText}{stripFold}</div>}
       <div id={`trade-details-${a.symbol}`} hidden={detailsFolded}>
       <div className="grid gap-4">
       {call}

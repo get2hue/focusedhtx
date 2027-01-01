@@ -713,3 +713,5 @@
 - [x] Focused watchlist "Add ticker" box: suggest matching tickers as the user types (first letters), tap a suggestion to add it (marked screenshot: /mnt/user-uploads/projects/dc52801a-1972-4241-9c70-ece606af52c0/preview-annotation-annotated-323.jpg).
 - [x] EllyD: remove the part marked unnecessary in annotation 325.
 - [x] EllyD: shorten the lengthy wording marked in annotation 326 to one line.
+- [x] EllyD: put the status line on the "What to trade today" heading line with the Session closed pill (annotation 327).
+- [x] EllyD: the part marked in annotation 328 moves up beside the ticker when folded and returns to its own line when opened.
