@@ -670,3 +670,12 @@
 ## Focused sizing card colour
 - [x] Focused: give the Position sizing card its own colour so it stands apart from the watchlist, in both light and dark mode.
 - [x] Focused: let the Position sizing card fold, and start folded by default.
+
+## Calculator single outlines
+- [x] Replace doubled calculator card borders with one 1px black outer line, including sizing result cards; verify desktop and iPad.
+
+## Desktop navigation alignment
+- [x] Put the marked desktop controls on the navigation line, resize and align them so everything fits.
+
+## Calculator matching outlines
+- [x] Give the newly marked calculator controls the same single 1px black outer outline as the cards.

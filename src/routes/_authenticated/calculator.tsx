@@ -35,7 +35,7 @@ function Field({ label, prefix, suffix, children }: { label: string; prefix?: st
   return (
     <label className="grid min-w-0 gap-1 text-[13px] font-semibold text-muted-foreground">
       {label}
-      <span className="flex h-11 min-w-0 items-center gap-1.5 rounded-md border border-edge bg-card shadow-box px-3 text-foreground focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/30">
+      <span className="flex h-11 min-w-0 items-center gap-1.5 rounded-md bg-card shadow-box outline-1 outline-black outline-offset-2 px-3 text-foreground focus-within:ring-2 focus-within:ring-brand/30">
         {prefix && <span aria-hidden className="text-[16px] font-semibold text-muted-foreground">{prefix}</span>}
         {children}
         {suffix && <span aria-hidden className="text-[16px] font-semibold text-muted-foreground">{suffix}</span>}
@@ -46,7 +46,7 @@ function Field({ label, prefix, suffix, children }: { label: string; prefix?: st
 
 function Stat({ label, value, tone = "text-foreground" }: { label: string; value: string; tone?: string }) {
   return (
-    <div className="min-w-0 rounded-lg border border-edge bg-card shadow-box outline-1 outline-black/40 outline-offset-2 p-3 sm:p-4">
+    <div className="min-w-0 rounded-lg bg-card shadow-box outline-1 outline-black outline-offset-2 p-3 sm:p-4">
       <dt className="text-[13px] font-semibold text-muted-foreground">{label}</dt>
       <dd className={`mt-1 truncate text-xl font-bold tabular-nums sm:text-2xl ${tone}`}>{value}</dd>
     </div>
@@ -132,7 +132,7 @@ function CalculatorPage() {
     URL.revokeObjectURL(url);
   };
 
-  const card = "grid gap-4 rounded-xl border border-edge bg-card shadow-box outline-1 outline-black/40 outline-offset-2 p-4 sm:p-6";
+  const card = "grid gap-4 rounded-xl bg-card shadow-box outline-1 outline-black outline-offset-2 p-4 sm:p-6";
   const th = "px-2 py-2 text-right font-semibold first:text-left sm:px-3";
   const td = "px-2 py-2.5 text-right tabular-nums first:text-left sm:px-3";
   // Columns left out on a phone so each table fits the screen without sideways scrolling.

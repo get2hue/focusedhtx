@@ -930,6 +930,25 @@
     .topbar .seg-main { display: flex; align-items: center; width: auto; height: 36px; padding: 3px 0; gap: 4px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
     .topbar .seg-main .seg-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; height: 30px; min-height: 30px; padding: 0 14px; font-size: 13px; line-height: 1; white-space: nowrap; border-radius: 8px; box-shadow: none; }
   }
+  /* Compact desktop widths: the complete navigation stays on one aligned line. */
+  @media (min-width: 900px) and (max-width: 1024px) {
+    .topbar { display: flex; flex-wrap: nowrap; gap: 8px; padding: 8px 14px; }
+    .topbar .brand { order: 0; flex: none; }
+    .topbar .topbar-actions { display: flex; order: 1; flex: 0 0 auto; padding-top: 0; border-top: 0; }
+    .topbar .status { display: flex; order: 2; flex: 1 1 0; min-width: 0; align-self: center; gap: 0; padding-top: 0; border-top: 0; font-size: 10.5px; }
+    .topbar .topbar-tools { display: flex; order: 3; flex: none; flex-wrap: nowrap; gap: 4px; margin: 0; }
+    .topbar .topbar-btns { order: 4; flex: none; margin-left: 0; }
+    .topbar .menu-btn, .topbar.folded .menu-btn, .topbar .hb-slot-small { display: none; }
+    .topbar .fold-btn { display: inline-grid; }
+    .topbar .hb-slot-wide { display: block; order: 2; }
+    .topbar .status-more:not(:has(.warn)), .topbar .delay-note { display: none; }
+    .topbar .status-line { width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .topbar .status-refresh { display: flex; flex-wrap: nowrap; }
+    .topbar .seg-main .seg-btn { padding: 0 10px; font-size: 12px; }
+    .topbar-tools > :is(.seg, .btn, .refresh-combo) { min-height: 30px; }
+    .topbar-tools .seg-btn { padding: 3px 8px; }
+    .topbar-tools .btn, .topbar-btns .btn { padding: 6px 7px; }
+  }
   /* Small charts: title and chart only, four a row. */
   .mini-btn { display: inline-grid; place-items: center; border: 1px solid var(--pill-border); border-radius: 999px; padding: 7px 11px; color: var(--text-muted); background: var(--surface); box-shadow: var(--shadow); }
   .mini-btn:hover { background: var(--surface-2); }
