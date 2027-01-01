@@ -695,10 +695,10 @@
 - [x] Session review: thin scroll bar on the sideways-scrolling rows.
 
 ## Decision review of four pages
-- [ ] Look at Focused, EllyD, Combined and Potter and tell the user what could be better for quick decisions and better information (an answer, think deeply; no build unless asked).
+- [x] Look at Focused, EllyD, Combined and Potter and tell the user what could be better for quick decisions and better information (an answer, think deeply; no build unless asked).
 
 ## Sketch redesign
-- [ ] Redesign the Sketch page following the uploaded skill (/mnt/user-uploads/projects/dc52801a-1972-4241-9c70-ece606af52c0/design-like-damien.skill-2.md), optimized for speed, mobile, and light and dark mode. Memory sketch/page.md says Sketch uses Focused's styling — the user now asks for this skill's design; update the memory.
+- [x] Redesign the Sketch page following the uploaded skill (/mnt/user-uploads/projects/dc52801a-1972-4241-9c70-ece606af52c0/design-like-damien.skill-2.md), optimized for speed, mobile, and light and dark mode. Memory sketch/page.md says Sketch uses Focused's styling — the user now asks for this skill's design; update the memory.
 
 ## Site-wide speed and mobile
 - [ ] Go through every page and optimize for speed and for mobile (phone layout, load time).
