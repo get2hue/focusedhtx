@@ -7,7 +7,9 @@ const source = html.split("/*FOCUS_SIZING_START*/")[1]?.split("/*FOCUS_SIZING_EN
 if (!source) throw new Error("Focus sizing helper missing");
 
 type Inputs = { balance: string; cost: string; allocation: string; target: string; days: string };
-const helpers = new Function(`${source}; return { focusSizingInputs, focusPositionSizing, focusSizingMoney, focusSizingFolded };`)() as {
+const helpers = new Function(`${source}; return { focusSizingInputs, focusPositionSizing, focusSizingMoney, focusSizingFolded, focusWatchFolded, focusSideDocked };`)() as {
+  focusWatchFolded: (settings: { watchFolded?: boolean }) => boolean;
+  focusSideDocked: (settings: { view?: string; watchFolded?: boolean; sizingFolded?: boolean }) => boolean;
   focusSizingInputs: (saved: unknown) => Inputs;
   focusPositionSizing: (inputs: Inputs) => { contracts: number; deployed: number };
   focusSizingMoney: (n: number) => string;
@@ -40,5 +42,14 @@ describe("Focused position sizing", () => {
     expect(helpers.focusSizingFolded({})).toBe(true);
     expect(helpers.focusSizingFolded({ sizingFolded: true })).toBe(true);
     expect(helpers.focusSizingFolded({ sizingFolded: false })).toBe(false);
+  });
+
+  it("keeps the watchlist open until the user folds it, and frees the side column only when both cards are folded on Focus", () => {
+    expect(helpers.focusWatchFolded({})).toBe(false);
+    expect(helpers.focusWatchFolded({ watchFolded: true })).toBe(true);
+    expect(helpers.focusSideDocked({ view: "focus", watchFolded: true })).toBe(true);
+    expect(helpers.focusSideDocked({ view: "focus", watchFolded: true, sizingFolded: false })).toBe(false);
+    expect(helpers.focusSideDocked({ view: "focus" })).toBe(false);
+    expect(helpers.focusSideDocked({ view: "all", watchFolded: true })).toBe(false);
   });
 });

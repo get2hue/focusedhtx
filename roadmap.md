@@ -684,11 +684,14 @@
 - [x] Sketch: measure false matches on real history, rebuild the pattern logic with per-pattern rules, emphasis on Daily/Weekly/Monthly, and test it.
 
 ## Focused watchlist fold
-- [ ] Focused: let the watchlist fold; when both watchlist and Position sizing are folded, move both into the "Your list leans…" card so a third chart fits on the same line.
+- [x] Focused: let the watchlist fold; when both watchlist and Position sizing are folded, move both into the "Your list leans…" card so a third chart fits on the same line.
 
 ## Session review under Account
 - [ ] Make Session review a tab on the Account page and redesign it completely following the uploaded skill (/mnt/user-uploads/projects/dc52801a-1972-4241-9c70-ece606af52c0/design-like-damien.skill.md); read the skill and memory review/session-review.md first.
 - [ ] Fix the Session review logic: audit it against real recorded sessions — user's answer: audit everything, incl. entries wrongly reported missed/late, results (target/stop/open) not matching what happened, and patterns/suggestions that are not helpful.
+
+## Sketch redesign
+- [ ] Redesign the Sketch page following the uploaded skill (/mnt/user-uploads/projects/dc52801a-1972-4241-9c70-ece606af52c0/design-like-damien.skill-2.md), optimized for speed, mobile, and light and dark mode. Memory sketch/page.md says Sketch uses Focused's styling — the user now asks for this skill's design; update the memory.
 
 ## Site-wide speed and mobile
 - [ ] Go through every page and optimize for speed and for mobile (phone layout, load time).

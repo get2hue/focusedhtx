@@ -478,6 +478,22 @@
   .focus-sizing-head .gr-fold { position: static; margin-left: auto; flex: none; }
   .focus-sizing.folded .focus-sizing-fold svg { transform: rotate(180deg); }
   .focus-sizing.folded .focus-sizing-grid { display: none; }
+  /* The watchlist folds like the sizing card. With both folded they sit as two small pills in the group read and the side column is given to the charts. */
+  .side-title .watch-fold { position: static; flex: none; margin-left: 8px; }
+  .side-title #clearWatchlistBtn { margin-left: auto; }
+  .watch.folded .watch-fold svg { transform: rotate(180deg); }
+  .watch.folded :is(.watch-add, .watch-message, #watchList, #clearWatchlistBtn) { display: none; }
+  .watch.folded .side-title { padding-bottom: 0; border-bottom: 0; }
+  body.side-docked.view-focus .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "panels"; }
+  .activity:has(> .gr-dock:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
+  .activity:has(> .gr-dock:not([hidden])) > .act-fold { grid-column: 1 / -1; }
+  .gr-dock { display: flex; flex-wrap: wrap; gap: 8px; margin-right: 40px; justify-content: flex-end; }
+  .gr-dock[hidden] { display: none; }
+  @container (max-width: 760px) { .gr-dock { grid-column: 1 / -1; margin: 8px 0 0; justify-content: flex-start; } }
+  .gr-dock > :is(.watch, .focus-sizing) { display: flex; align-items: center; margin: 0; padding: 3px 4px 3px 12px; border-radius: 999px; box-shadow: none; }
+  .gr-dock .side-title, .gr-dock .focus-sizing-head { gap: 6px; padding: 0; border: 0; color: var(--text); font-size: 13px; font-weight: 700; }
+  .gr-dock .focus-sizing-head h2 { font-size: 13px; }
+  .gr-dock .gr-fold { width: 26px; height: 26px; margin-left: 2px; }
   .focus-sizing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .focus-sizing-field { display: grid; min-width: 0; gap: 4px; color: var(--text-muted); font-size: 11.5px; font-weight: 600; line-height: 1.2; }
   .focus-sizing-control, .focus-sizing-stat { box-sizing: border-box; width: 100%; min-width: 0; height: 42px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); box-shadow: var(--shadow); }
@@ -706,7 +722,7 @@
   /* Focus tab alignment: the side column starts level with the ticker cards; the watchlist's rows,
      prices and remove buttons line up with its title, input and add button. */
   .watch, .activity { min-width: 0; }
-  @media (min-width: 900px) { .view-focus .watch { margin-top: var(--side-top, 0px); } }
+  @media (min-width: 900px) { .view-focus .watch { margin-top: var(--side-top, 0px); } .view-focus .gr-dock .watch { margin-top: 0; } }
   .watch-item { grid-template-columns: minmax(0, 1fr) 36px; }
   .watch-remove { justify-self: center; }
   .watch-item { border: 1px solid transparent; border-bottom-color: var(--border); padding: 4px 0; }
@@ -1344,8 +1360,8 @@
   <main class="layout">
     <section class="charts-grid" id="chartsGrid" aria-label="Tickers"></section>
 
-    <aside class="watch" aria-label="Watchlist">
-      <div class="side-title"><span>Watchlist</span><button type="button" id="clearWatchlistBtn" class="chip-btn" aria-label="Clear watchlist">Clear</button></div>
+    <aside class="watch" id="watchBox" aria-label="Watchlist">
+      <div class="side-title"><span>Watchlist</span><button type="button" id="clearWatchlistBtn" class="chip-btn" aria-label="Clear watchlist">Clear</button><button type="button" id="watchFoldBtn" class="gr-fold watch-fold" aria-expanded="true" aria-label="Fold the watchlist" title="Fold or open this box"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button></div>
       <form id="watchAddForm" class="watch-add">
         <input id="watchTickerInput" aria-label="Ticker to add to watchlist" placeholder="Add ticker" autocomplete="off" maxlength="15" required />
         <button type="submit" class="chip-btn" aria-label="Add ticker to watchlist" title="Add ticker">+</button>
@@ -1361,6 +1377,7 @@
     <aside class="activity" aria-label="Group read">
       <button type="button" id="groupFoldBtn" class="gr-fold" aria-expanded="true" aria-label="Fold the group read" title="Fold or open this box"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
       <div id="groupRead" class="group-read"></div>
+      <div id="sideDock" class="gr-dock" aria-label="Folded watchlist and position sizing" hidden></div>
       <details class="act-fold">
         <summary><span>Activity log (<span id="alertLogCount">0</span>)</span></summary>
         <div id="alertLogBody"></div>
@@ -3386,6 +3403,14 @@
   function focusSizingFolded(settings) {
     return settings.sizingFolded !== false;
   }
+  // The watchlist starts open; folded is the user's choice.
+  function focusWatchFolded(settings) {
+    return settings.watchFolded === true;
+  }
+  // Both side cards folded on the Focus tab: they move into the group read and the charts take the side column.
+  function focusSideDocked(settings) {
+    return settings.view === "focus" && focusWatchFolded(settings) && focusSizingFolded(settings);
+  }
   /*FOCUS_SIZING_END*/
 
   function initFocusSizing() {
@@ -3450,6 +3475,7 @@
     invert: false,
     groupFolded: true,
     sizingFolded: true,
+    watchFolded: false,
     mini: false,
     ipad: false,
     topFolded: false,
@@ -3904,6 +3930,29 @@
     box.classList.toggle("folded", folded);
     btn.setAttribute("aria-expanded", String(!folded));
     btn.setAttribute("aria-label", folded ? "Open the position sizing" : "Fold the position sizing");
+    applySideDock();
+  }
+
+  function applyWatchFold() {
+    const box = document.getElementById("watchBox");
+    const btn = document.getElementById("watchFoldBtn");
+    if (!box || !btn) return;
+    const folded = focusWatchFolded(settings);
+    box.classList.toggle("folded", folded);
+    btn.setAttribute("aria-expanded", String(!folded));
+    btn.setAttribute("aria-label", folded ? "Open the watchlist" : "Fold the watchlist");
+    applySideDock();
+  }
+
+  function applySideDock() {
+    const dock = document.getElementById("sideDock"), layout = document.querySelector(".layout");
+    const watch = document.getElementById("watchBox"), sizing = document.getElementById("focusSizing");
+    if (!dock || !layout || !watch || !sizing) return;
+    const docked = focusSideDocked(settings);
+    if (docked === (watch.parentElement === dock)) return;
+    if (docked) dock.append(watch, sizing); else layout.append(watch, sizing);
+    dock.hidden = !docked;
+    document.body.classList.toggle("side-docked", docked);
   }
 
   function renderGroupRead() {
@@ -6710,6 +6759,7 @@
     document.body.classList.add("view-grid");
     document.body.classList.toggle("view-focus", v === "focus");
     document.getElementById("focusSizing").hidden = v !== "focus";
+    applyWatchFold();
     document.body.classList.toggle("view-compact", v === "mag7" || isBigView());
     document.body.classList.toggle("view-all", isBigView());
     document.body.classList.toggle("view-mini", Boolean(settings.mini));
@@ -7662,6 +7712,11 @@
       settings.groupFolded = !settings.groupFolded;
       saveJsonStorage(STORAGE_KEYS.settings, settings);
       applyGroupFold();
+    });
+    document.getElementById("watchFoldBtn").addEventListener("click", () => {
+      settings.watchFolded = !focusWatchFolded(settings);
+      saveJsonStorage(STORAGE_KEYS.settings, settings);
+      applyWatchFold();
     });
     document.getElementById("focusSizingFoldBtn").addEventListener("click", () => {
       settings.sizingFolded = !focusSizingFolded(settings);
