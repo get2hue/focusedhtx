@@ -3515,6 +3515,8 @@
   };
   const savedSettings = loadJsonStorage(STORAGE_KEYS.settings, {});
   const settings = Object.assign({}, DEFAULT_SETTINGS, savedSettings);
+  // Position sizing starts folded on every visit; opening it lasts only until the page is loaded again.
+  settings.sizingFolded = true;
   // The bulb now colours the chart only, so every card returns to the look's own finish once.
   if (savedSettings.warmCardsVersion !== DEFAULT_SETTINGS.warmCardsVersion) {
     settings.warmCards = true;

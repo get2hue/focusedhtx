@@ -711,3 +711,5 @@
 - [x] Combined: with one ticker, let the charts use the empty half of the screen.
 - [x] Session review: page the entries list ten at a time.
 - [x] Focused watchlist "Add ticker" box: suggest matching tickers as the user types (first letters), tap a suggestion to add it (marked screenshot: /mnt/user-uploads/projects/dc52801a-1972-4241-9c70-ece606af52c0/preview-annotation-annotated-323.jpg).
+- [x] EllyD: remove the part marked unnecessary in annotation 325.
+- [x] EllyD: shorten the lengthy wording marked in annotation 326 to one line.
