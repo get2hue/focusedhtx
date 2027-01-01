@@ -17,7 +17,7 @@ type MarketContext = {
   location: string; rangePct: number | null; rangeWord: string; rangeWidth: number | null; ladder: string;
 };
 type Side = { code: string; price: number; pct: number | null; level: boolean } | null;
-type TradeRead = { state: string; tone: string; cls: string; gates: { key: string; tone: string; text: string }[]; up: Side; down: Side; ema13: number | null };
+type TradeRead = { state: string; tone: string; cls: string; gates: { key: string; tone: string; text: string }[]; up: Side; down: Side; ema13: number | null; place: "LONG" | "SHORT" | null };
 type Level = { name: string; price: number; armedDir: string | null; armedTs: number | null };
 const { deriveDecision, marketContext, tradeRead } = new Function("fmtPrice", `${source}; return { deriveDecision, marketContext, tradeRead };`)((n: number) => n.toFixed(2)) as {
   deriveDecision: (a: Analysis) => Decision;
@@ -130,5 +130,22 @@ describe("folded trade read", () => {
     const r = tradeRead(closed, 256);
     expect(r).toMatchObject({ state: "CHOP", tone: "wait" });
     expect(r.gates[0]).toMatchObject({ tone: "off", text: "No break" });
+  });
+});
+
+describe("one verdict per card", () => {
+  const lv = (name: string, price: number): Level => ({ name, price, armedDir: null, armedTs: null });
+  const at = (biasClass: string) => { const a = analysis([]); Object.assign(a, { biasClass, emaState: { state: "MIXED" }, curEmas: { ema13: 257.4 }, dayHigh: 259, dayLow: 254, levels: { PMH: lv("PMH", 258.1), PML: lv("PML", 256.4), PDH: lv("PDH", 258.6), PDL: lv("PDL", 255.1) } }); return a; };
+  it("never reads bullish with price under yesterday's low and the premarket low, and says why", () => {
+    // The morning bounced off PDL (a bullish bias), then price fell under both lows.
+    const r = tradeRead(at("bull"), 254.8);
+    expect(r).toMatchObject({ state: "BEARISH", tone: "short", place: "SHORT" });
+    expect(r.gates[0]).toMatchObject({ tone: "down", text: "Below PDL + PML" });
+  });
+  it("never reads bearish with price over both highs, and keeps the morning's bias between the levels", () => {
+    expect(tradeRead(at("bear"), 258.9)).toMatchObject({ state: "BULLISH", tone: "long", place: "LONG" });
+    expect(tradeRead(at("bear"), 258.9).gates[0]).toMatchObject({ tone: "up", text: "Above PDH + PMH" });
+    expect(tradeRead(at("bull"), 257.5)).toMatchObject({ state: "BULLISH", place: null });
+    expect(tradeRead(at("bull"), 257.5).gates[0]).toMatchObject({ tone: "off", text: "No break" });
   });
 });

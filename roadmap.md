@@ -701,5 +701,13 @@
 - [x] Redesign the Sketch page following the uploaded skill (/mnt/user-uploads/projects/dc52801a-1972-4241-9c70-ece606af52c0/design-like-damien.skill-2.md), optimized for speed, mobile, and light and dark mode. Memory sketch/page.md says Sketch uses Focused's styling — the user now asks for this skill's design; update the memory.
 
 ## Site-wide speed and mobile
-- [ ] Go through every page and optimize for speed and for mobile (phone layout, load time).
+- [x] Go through every page and optimize for speed and for mobile (phone layout, load time).
 - [x] Account / Session review colours must match the website's theme (light and dark), not the skill's own greys.
+
+## Decision fixes the user picked (Jan 1)
+- [x] Focused: one verdict per card that never disagrees with the list headline or with price under PDL/PML (cards said BULLISH while the list leaned short).
+- [x] Combined: the ticker heading must not say "No qualifying setup" while its EllyD chart says Puts · Pulling back.
+- [x] Potter: rank the fired list by what has worked in the user's own recorded sessions and fold the rest, so it is a handful, not 1,009.
+- [x] Combined: with one ticker, let the charts use the empty half of the screen.
+- [x] Session review: page the entries list ten at a time.
+- [x] Focused watchlist "Add ticker" box: suggest matching tickers as the user types (first letters), tap a suggestion to add it (marked screenshot: /mnt/user-uploads/projects/dc52801a-1972-4241-9c70-ece606af52c0/preview-annotation-annotated-323.jpg).

@@ -309,6 +309,13 @@
   .watch-add input { width: 100%; min-width: 0; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 8px 10px; }
   .watch-add .chip-btn { padding: 0; font-size: 22px; border-radius: 8px; }
   .watch-message { color: var(--text-muted); font-size: 12.5px; margin-top: 6px; }
+  /* Suggestions under the Add ticker box: tap one to add it. */
+  .watch-suggest { list-style: none; margin: 6px 0 0; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); display: grid; gap: 2px; }
+  .watch-suggest[hidden] { display: none; }
+  .watch-suggest li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 8px; min-height: 36px; padding: 6px 8px; border-radius: 7px; cursor: pointer; }
+  .watch-suggest li b { font-size: 14px; font-weight: 800; }
+  .watch-suggest li span { overflow: hidden; color: var(--text-muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+  .watch-suggest li:hover, .watch-suggest li[aria-selected="true"] { background: var(--surface-2); outline: 1px solid var(--accent); }
   .watch-item { display: grid; grid-template-columns: minmax(0, 1fr) 28px; align-items: center; gap: 8px; }
   .watch-remove { width: 28px; height: 28px; color: var(--text-muted); font-size: 20px; border-radius: 6px; }
   .watch-remove:hover { background: var(--surface-2); color: var(--text); }
@@ -482,7 +489,7 @@
   .side-title .watch-fold { position: static; flex: none; margin-left: 8px; }
   .side-title #clearWatchlistBtn { margin-left: auto; }
   .watch.folded .watch-fold svg { transform: rotate(180deg); }
-  .watch.folded :is(.watch-add, .watch-message, #watchList, #clearWatchlistBtn) { display: none; }
+  .watch.folded :is(.watch-add, .watch-suggest, .watch-message, #watchList, #clearWatchlistBtn) { display: none; }
   .watch.folded .side-title { padding-bottom: 0; border-bottom: 0; }
   body.side-docked.view-focus .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "panels"; }
   .activity:has(> .gr-dock:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
@@ -1362,9 +1369,10 @@
     <aside class="watch" id="watchBox" aria-label="Watchlist">
       <div class="side-title"><span>Watchlist</span><button type="button" id="clearWatchlistBtn" class="chip-btn" aria-label="Clear watchlist">Clear</button><button type="button" id="watchFoldBtn" class="gr-fold watch-fold" aria-expanded="true" aria-label="Fold the watchlist" title="Fold or open this box"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button></div>
       <form id="watchAddForm" class="watch-add">
-        <input id="watchTickerInput" aria-label="Ticker to add to watchlist" placeholder="Add ticker" autocomplete="off" maxlength="15" required />
+        <input id="watchTickerInput" role="combobox" aria-expanded="false" aria-controls="watchSuggest" aria-autocomplete="list" aria-label="Ticker to add to watchlist" placeholder="Add ticker" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="15" required />
         <button type="submit" class="chip-btn" aria-label="Add ticker to watchlist" title="Add ticker">+</button>
       </form>
+      <ul id="watchSuggest" class="watch-suggest" role="listbox" aria-label="Matching tickers" hidden></ul>
       <p id="watchAddMessage" class="watch-message" role="status"></p>
       <div id="watchList"></div>
     </aside>
@@ -3370,6 +3378,26 @@
     try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
   }
 
+  /*TICKER_SUGGEST_START*/
+  // Tickers to offer while one is being typed: an exact ticker first, then tickers that start with the letters (shortest
+  // first), then companies whose name has a word starting with them. Tickers already on the watchlist are left out.
+  function tickerSuggestions(text, symbols, names, exclude, max) {
+    const q = String(text || "").trim().toUpperCase().replace(/[^A-Z0-9.\- ]/g, "");
+    if (!q) return [];
+    const skip = new Set(exclude || []), out = [];
+    const nameOf = (sym) => (names && names[sym]) || "";
+    const rank = (sym) => {
+      if (sym === q) return 0;
+      if (sym.startsWith(q)) return 1;
+      const name = nameOf(sym).toUpperCase();
+      return name && (name.startsWith(q) || name.includes(` ${q}`)) ? 2 : -1;
+    };
+    for (const sym of symbols) { if (skip.has(sym)) continue; const r = rank(sym); if (r >= 0) out.push({ sym, name: nameOf(sym), r }); }
+    out.sort((a, b) => a.r - b.r || a.sym.length - b.sym.length || a.sym.localeCompare(b.sym));
+    return out.slice(0, max || 6).map(({ sym, name }) => ({ sym, name }));
+  }
+  /*TICKER_SUGGEST_END*/
+
   /*FOCUS_SIZING_START*/
   // The Focus panel and Calculator share this one browser-saved input object and formula.
   const FOCUS_SIZING_KEY = "calculator.inputs";
@@ -3901,7 +3929,8 @@
       return {
         sym, sector: SECTOR_OF[sym] || "Other", hasData: true, closed: Boolean(a.sessionClosed), kind: dec.kind,
         // The break it is holding now; after the close, the day's first break.
-        leanDir: a.sessionClosed ? (fb ? fb.dir : null) : (armed ? armed.armedDir : null),
+        // After the close the card's own verdict comes first, so the headline and the cards say the same thing.
+        leanDir: a.sessionClosed ? (tradeRead(a, a.lastPrice).place || (fb ? fb.dir : null)) : (armed ? armed.armedDir : null),
         trend: a.trendFacts || null,
         armedDir: armed ? armed.armedDir : null, armedLevel: armed ? armed.name : "",
         chg: a.priorClose > 0 ? ((a.lastPrice - a.priorClose) / a.priorClose) * 100 : 0,
@@ -6223,15 +6252,22 @@
     let armed = null;
     for (const lv of levels) if (lv.armedDir && (!armed || (lv.armedTs || 0) > (armed.armedTs || 0))) armed = lv;
     if (a.sessionClosed) armed = null;
-    let state = ctx.bias, tone = ctx.biasClass === "bull" ? "long" : ctx.biasClass === "bear" ? "short" : "wait", cls = ctx.biasClass;
+    // One verdict: where price sits decides the word before the morning's bias does. Through both highs it cannot read
+    // bearish, and under both lows it cannot read bullish, whatever the gap or an early bounce said.
+    const highs = levels.filter((lv) => lv.name === "PDH" || lv.name === "PMH"), lows = levels.filter((lv) => lv.name === "PDL" || lv.name === "PML");
+    const place = highs.length && highs.every((lv) => refPrice > lv.price) ? "LONG" : lows.length && lows.every((lv) => refPrice < lv.price) ? "SHORT" : null;
+    const placeText = place === "LONG" ? `Above ${highs.map((lv) => lv.name).sort().join(" + ")}` : place === "SHORT" ? `Below ${lows.map((lv) => lv.name).sort().join(" + ")}` : "";
+    const cls0 = place === "LONG" ? "bull" : place === "SHORT" ? "bear" : ctx.biasClass;
+    let state = cls0 === "bull" ? "BULLISH" : cls0 === "bear" ? "BEARISH" : ctx.bias, tone = cls0 === "bull" ? "long" : cls0 === "bear" ? "short" : "wait", cls = cls0;
     if (open) { state = open.dir === "LONG" ? "LONG ON" : "SHORT ON"; tone = cls = open.dir === "LONG" ? "long" : "short"; }
     else if (armed) { state = armed.armedDir === "LONG" ? "LONG ARMED" : "SHORT ARMED"; tone = cls = armed.armedDir === "LONG" ? "long" : "short"; }
     const fan = a.emaState && a.emaState.state;
     const gates = [
-      armed ? { key: "break", tone: armed.armedDir === "LONG" ? "up" : "down", text: `${armed.armedDir === "LONG" ? "Over" : "Under"} ${armed.name}` } : { key: "break", tone: "off", text: "No break" },
+      armed ? { key: "break", tone: armed.armedDir === "LONG" ? "up" : "down", text: `${armed.armedDir === "LONG" ? "Over" : "Under"} ${armed.name}` }
+        : place ? { key: "break", tone: place === "LONG" ? "up" : "down", text: placeText } : { key: "break", tone: "off", text: "No break" },
       fan === "BULLISH_FANNING" ? { key: "ema", tone: "up", text: "EMAs up" } : fan === "BEARISH_FANNING" ? { key: "ema", tone: "down", text: "EMAs down" } : { key: "ema", tone: "off", text: "EMAs mixed" },
     ];
-    return { state, tone, cls, gates, up: sideOf(true), down: sideOf(false), ema13, rangePct: ctx.rangePct };
+    return { state, tone, cls, gates, place, up: sideOf(true), down: sideOf(false), ema13, rangePct: ctx.rangePct };
   }
   /*ENTRY_CARD_END*/
 
@@ -7549,6 +7585,41 @@
       document.getElementById("watchAddMessage").textContent = "Watchlist cleared.";
       renderWatchlist(); applyView();
     });
+    // Suggestions while typing in Add ticker: the built-in list, by the first letters of the ticker or of its name.
+    (function watchSuggestions() {
+      const input = document.getElementById("watchTickerInput"), list = document.getElementById("watchSuggest");
+      const universe = [...new Set([...CORE_SYMBOLS, ...MAG7_SYMBOLS, ...LIST_SYMBOLS])];
+      let rows = [], at = -1;
+      const close = () => { rows = []; at = -1; list.hidden = true; list.replaceChildren(); input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); };
+      const mark = () => { [...list.children].forEach((li, i) => li.setAttribute("aria-selected", String(i === at))); if (at >= 0) input.setAttribute("aria-activedescendant", `watchSuggest-${at}`); else input.removeAttribute("aria-activedescendant"); };
+      const pick = (sym) => { input.value = sym; close(); document.getElementById("watchAddForm").requestSubmit(); };
+      const draw = () => {
+        rows = tickerSuggestions(input.value, universe, TICKER_NAMES, settings.watchlist);
+        at = -1;
+        if (!rows.length) { close(); return; }
+        list.replaceChildren(...rows.map((r, i) => {
+          const li = document.createElement("li");
+          li.id = `watchSuggest-${i}`; li.setAttribute("role", "option"); li.setAttribute("aria-selected", "false");
+          const b = document.createElement("b"), s = document.createElement("span");
+          b.textContent = r.sym; s.textContent = r.name;
+          li.append(b, s);
+          // Before the input loses focus, so the list is still there to be tapped.
+          li.addEventListener("pointerdown", (e) => { e.preventDefault(); pick(r.sym); });
+          return li;
+        }));
+        list.hidden = false; input.setAttribute("aria-expanded", "true");
+      };
+      input.addEventListener("input", draw);
+      input.addEventListener("focus", () => { if (input.value) draw(); });
+      input.addEventListener("blur", close);
+      input.addEventListener("keydown", (e) => {
+        if (!rows.length) return;
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); at = (at + (e.key === "ArrowDown" ? 1 : -1) + rows.length + (at < 0 && e.key === "ArrowUp" ? 1 : 0)) % rows.length; mark(); }
+        else if (e.key === "Enter" && at >= 0) { e.preventDefault(); pick(rows[at].sym); }
+        else if (e.key === "Escape") close();
+      });
+    })();
+
     document.getElementById("watchAddForm").addEventListener("submit", (event) => {
       event.preventDefault();
       const input = document.getElementById("watchTickerInput");

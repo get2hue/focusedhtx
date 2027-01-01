@@ -23,12 +23,18 @@ export function ringSetup(elly: Analysis | null, potter: Signal | null): RingSet
 export type SetupRing = { name: string; value: string; note: string; fill: number; tone: "neutral" | "ready" | "long" | "short"; detail: string };
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 /** Display measurements only. 1R is the original plan risk, not a quality score. */
-export function setupRingRead(setup: RingSetup | null): { instruction: string; rings: SetupRing[] } {
+/** What EllyD is waiting for when there is no plan yet: its side and its own reason, so the heading never says
+ *  "no setup" beside a chart that says "Puts · Pulling back". Words only; it is not an entry. */
+export function waitingRead(elly: Analysis | null): string {
+  if (!elly || !elly.dir || (elly.state !== "READY" && elly.state !== "WATCH")) return "";
+  return `EllyD ${elly.dir === "LONG" ? "Calls" : "Puts"} · ${elly.reason}`;
+}
+export function setupRingRead(setup: RingSetup | null, waiting = ""): { instruction: string; rings: SetupRing[] } {
   const empty = (instruction: string) => ({ instruction, rings: ["Pullback", "Room left", "Reward / risk"].map(name => ({ name, value: "—", note: "No setup", fill: 0, tone: "neutral" as const, detail: "Requires a qualifying strategy plan with an entry, target and stop." })) });
-  if (!setup) return empty("No qualifying setup");
+  if (!setup) return empty(waiting ? `No entry yet · ${waiting}` : "No qualifying setup");
   const { price, entry, stop, target } = setup, s = setup.direction === "Calls" ? 1 : -1;
   const risk = s * (entry - stop), total = s * (target - entry);
-  if (![price, entry, stop, target].every(n => Number.isFinite(n) && n > 0) || risk <= 0 || total <= 0) return empty("No complete setup plan");
+  if (![price, entry, stop, target].every(n => Number.isFinite(n) && n > 0) || risk <= 0 || total <= 0) return empty(waiting ? `No entry yet · ${waiting}` : "No complete setup plan");
   const travelled = s * (price - entry), remaining = Math.max(0, s * (target - price));
   const stopped = s * (price - stop) <= 0, reached = setup.targetReached || remaining === 0;
   const rr = !stopped && !reached ? remaining / (s * (price - stop)) : 0;

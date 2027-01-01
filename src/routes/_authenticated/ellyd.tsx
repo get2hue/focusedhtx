@@ -1571,7 +1571,7 @@ function TrackBar({ rows, state, pick, onPick, history }: { rows: (Judged & { re
           <span role="group" aria-label="List one kind of entry" className="ml-auto flex flex-wrap items-center gap-1.5">
             {VERDICTS.map((v) => (
               <Button key={v} type="button" variant="outline" size="sm" data-verdict={v} aria-pressed={pick === v} title={TRACK_HINT[v]} onClick={() => onPick(pick === v ? null : v)}
-                className={`h-7 rounded-full px-2.5 text-[12px] font-semibold ${pick === v ? "border-brand bg-brand text-on-brand hover:bg-brand hover:text-on-brand" : "border-pill"}`}>{TRACK_WORD[v]} <span className="tabular-nums">{t[v]}</span></Button>
+                className={`h-7 rounded-full px-2.5 text-[12px] font-semibold max-sm:h-9 max-sm:px-3 ${pick === v ? "border-brand bg-brand text-on-brand hover:bg-brand hover:text-on-brand" : "border-pill"}`}>{TRACK_WORD[v]} <span className="tabular-nums">{t[v]}</span></Button>
             ))}
           </span>
         </div>

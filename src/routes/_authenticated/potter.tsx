@@ -21,7 +21,9 @@ import { ETF_TFS, POTTER_ETFS, leadingEtfs, scanEtf, activeEtfSignals, etfAboutT
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 import { POTTER_CONFIG } from "@/lib/potter/config";
 import { liveBars, livePrice } from "@/lib/potter/live";
-import { cbSideOf, entriesFirst, entryRead, groupSameBox, hotTickers, INSIDE_SETUPS, insideConfig, insideOnly, isInsideSetup, matchesBoard, WALL_SETUPS, type CbSide } from "@/lib/potter/board";
+import { byRecord, cbSideOf, entriesFirst, entryRead, groupSameBox, hotTickers, INSIDE_SETUPS, insideConfig, insideOnly, isInsideSetup, matchesBoard, recordKey, recordTier, recordWord, WALL_SETUPS, type CbSide, type TrackRecord } from "@/lib/potter/board";
+import { loadPotterRecord } from "@/lib/session/store";
+import { useQuery } from "@tanstack/react-query";
 import { useLiveTicks, type Tick } from "@/lib/live-ticks";
 import { swingLadder, SWING_STAGES, type SwingRow, type SwingStage } from "@/lib/potter/swing";
 
@@ -283,7 +285,13 @@ function PotterPage() {
   const unfiltered = useMemo(() => entriesFirst(rankSignals((wantInside ? insideSignals ?? [] : results.flatMap((r) => r.signals)).filter(touchOk))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [results, minTouches, wantInside, insideSignals]);
-  const pool = useMemo(() => unfiltered.filter((x) => matchesBoard(x, { setup: setupOn, cb: cbOn })), [unfiltered, setupOn, cbOn]);
+  // The user's own recorded results order the fired list: what has reached target for him leads, and the kinds that keep
+  // stopping are folded until asked for. Order and folding only; the engine's signals are untouched.
+  const record = useQuery({ queryKey: ["potter-record"], queryFn: loadPotterRecord, staleTime: 10 * 60_000, retry: 1 }).data;
+  const [showStops, setShowStops] = useState(false);
+  const tierOf = useCallback((x: Signal) => recordTier(record?.[recordKey(x.setup, TF_NAME[x.tf])]), [record]);
+  const stopsFolded = useMemo(() => unfiltered.filter((x) => x.status === "TRIGGERED" && tierOf(x) === "STOPS").length, [unfiltered, tierOf]);
+  const pool = useMemo(() => byRecord(unfiltered, tierOf).filter((x) => matchesBoard(x, { setup: setupOn, cb: cbOn }) && (showStops || x.status !== "TRIGGERED" || tierOf(x) !== "STOPS")), [unfiltered, setupOn, cbOn, tierOf, showStops]);
   const sided = useMemo(() => pool.filter((x) => side === "ALL" || x.dir === side), [pool, side]);
   const scoped = sided.filter((x) => !tfsOn.length || tfsOn.includes(x.tf));
   // One card per box: the same box on several timeframes, in the same state and direction, is one plan.
@@ -347,6 +355,7 @@ function PotterPage() {
   const regimeTone = regime === "Uptrend" ? "text-long" : regime === "Downtrend" ? "text-short" : "text-muted-foreground";
 
   return (
+    <RecordContext.Provider value={record}>
     <div className="min-h-dvh bg-background text-foreground">
       <header className="page-topbar relative z-10 flex flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2.5 sm:px-6 sm:py-3">
         <PageSelect page="potter" />
@@ -382,6 +391,7 @@ function PotterPage() {
               <p className="text-[15px] font-bold text-foreground" data-testid="board-summary">
                 {etfOpen ? "SPY · QQQ · IWM — ETF setups only" : progress && !pool.length ? "Scanning…"
                   : <>{groups.length} setups <span className="font-medium text-muted-foreground">on {scopeWord} ·</span> <span className="text-long">{groups.filter((g) => g.lead.dir === "Long").length} calls</span> <span className="font-medium text-muted-foreground">·</span> <span className="text-short">{groups.filter((g) => g.lead.dir === "Short").length} puts</span></>}
+                {!etfOpen && record && <span className="ml-2 text-[12.5px] font-medium text-muted-foreground">· fired ranked by your own results{stopsFolded > 0 && <> · <button type="button" data-testid="record-fold" aria-pressed={showStops} onClick={() => { setShowStops(!showStops); resetPaging(); }} className="font-bold text-foreground underline underline-offset-2">{showStops ? "Fold" : "Show"} {stopsFolded} that keep stopping</button></>}</span>}
                 {!etfOpen && pickedStatus && status && status !== pickedStatus && <span data-testid="state-fallback" className="font-semibold text-foreground"> · none {STATE_WORD_OF(pickedStatus)} now, showing {STATE_WORD_OF(status)}</span>}
               </p>
               <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -553,6 +563,7 @@ function PotterPage() {
       <BriefNotice text={note || (visibleFailures.length ? `No prices for ${visibleFailures.slice(0, 3).join(", ")}${visibleFailures.length > 3 ? ` +${visibleFailures.length - 3}` : ""} — skipped` : "")} />
       <BackToTop />
     </div>
+    </RecordContext.Provider>
   );
 }
 
@@ -730,9 +741,12 @@ function ReadyLight() {
 }
 
 const NO_ALSO: Signal[] = [];
+/** The user's own results per setup and timeframe, for the line each fired card shows. */
+const RecordContext = createContext<Record<string, TrackRecord> | undefined>(undefined);
 function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readinessLight = false, focused = false, plain = false, aligned = false }: { s: Signal; also?: Signal[]; dark: boolean; bg: ChartBgId; onBg: (bg: ChartBgId) => void; colour?: boolean; readinessLight?: boolean; focused?: boolean; plain?: boolean; aligned?: boolean }) {
   const long = s.dir === "Long";
   const tone = long ? "text-long" : "text-short";
+  const mine = useContext(RecordContext)?.[recordKey(s.setup, TF_NAME[s.tf])], mineWord = s.status === "TRIGGERED" ? recordWord(mine) : "";
   const statusClass = s.status === "TRIGGERED" ? (long ? "bg-long text-background" : "bg-short text-background") : s.status === "READY" ? "bg-ready text-background" : "bg-muted text-muted-foreground";
   const stats: [string, string][] = [
     [s.status === "TRIGGERED" ? "Entry" : "Trigger", price(s.trigger)],
@@ -764,6 +778,7 @@ function SignalCard({ s, also = NO_ALSO, dark, bg, onBg, colour = false, readine
         <span data-testid="setup-status" className={`${pill} uppercase ${statusClass}`}>{historical ? "Past" : STATUS_WORD[s.status]}</span>
         <span data-testid="setup-side" data-side={long ? "long" : "short"} className={`${pill} gap-1 uppercase text-background ${long ? "bg-long" : "bg-short"}`}><span aria-hidden>{long ? "▲" : "▼"}</span>{calls(long)}</span>
         <span title={s.setup} className="min-w-0 truncate text-[12.5px] font-semibold text-muted-foreground sm:text-[14px]">{s.setup}</span>
+        {mineWord && <span data-testid="setup-record" title="Counted from the finished entries of this setup on this timeframe in your recorded sessions (Session review)." className={`shrink-0 whitespace-nowrap text-[12px] font-bold ${recordTier(mine) === "WORKS" ? "text-long" : "text-short"}`}>{mineWord}</span>}
         <span data-testid="setup-timeframe" title={`${TF_NAME[s.tf]}${s.triggerTf !== s.tf ? ` (${s.status === "TRIGGERED" ? `fired on ${TF_NAME[s.triggerTf]}` : `${TF_NAME[s.triggerTf]} close needed`})` : ""}`} className={`${pill} ${tinted ? `text-white ${TF_TONE[s.tf]}` : "bg-foreground text-background"}`}>{TF_NAME[s.tf]}{readinessLight && etfAboutToActivate(s) && <span className="ml-1"><ReadyLight /></span>}</span>
       </div>
       <div className="flex min-w-0 items-start justify-between gap-4">

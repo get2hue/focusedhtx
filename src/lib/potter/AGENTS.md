@@ -45,3 +45,5 @@ Potter page rules (board, colours) moved to `src/routes/_authenticated/AGENTS.md
 
 
 - Weekly/24H post-impulse ranges qualify through `earlyBoxTfs` with the same duration, space and hourly-confirmation gates, labelled Range/unproven; they do not supersede proven nested boxes until both walls meet the normal bounce minimum. Why: the playbook trades ranges too, without redefining a proven box.
+- Own-results ranking (Jan 1, `board.ts` `byRecord` / `recordTier` / `recordWord`, tested by `src/test/potter-record.test.ts`): the page reads the finished Potter entries of the recorded sessions per setup and timeframe (`loadPotterRecord`), puts fired setups whose kind has reached target (`RECORD.works`) first, folds the kinds that keep stopping behind a switch in the board summary, and shows "Yours: n of m" on fired cards. Order, folding and a label only; too few finished entries (`RECORD.minDecided`) says nothing. Why: 1,009 fired entries in a day was not a list the user could act on.
+

@@ -111,3 +111,12 @@ export async function saveReplay(page: "potter" | "matty", day: string, entries:
   const { error } = await supabase.from("session_replays").upsert({ day, page, entries, failed, replayed_at: new Date().toISOString() }, { onConflict: "user_id,day,page" });
   if (error) throw error;
 }
+
+/** How each kind of Potter entry (setup on a timeframe) went over the recorded sessions: finished entries only. */
+export async function loadPotterRecord(): Promise<Record<string, { wins: number; losses: number }>> {
+  const rows = await allPages((from, to) => supabase.from("session_entries").select("id, setup, tf, result", { count: "exact" }).eq("page", "potter").gte("day", reviewSince()).in("result", ["WIN", "LOSS"]).order("id").range(from, to));
+  const out: Record<string, { wins: number; losses: number }> = {};
+  for (const r of rows) { const o = (out[`${r.setup}|${r.tf}`] ??= { wins: 0, losses: 0 }); if (r.result === "WIN") o.wins += 1; else o.losses += 1; }
+  return out;
+}
+

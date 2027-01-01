@@ -1,7 +1,7 @@
 // Session review, shown as a tab of the Account page: what the four pages' rules fired each session, what reached
 // the user in time, and what keeps repeating. Reads only: it never changes an entry, an alert or a signal.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
+import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { POTTER_ALL } from "@/lib/potter/watchlist";
 import { etMoment, PAGE_NAME, recentSessions, REVIEW_PAGES, SESSION_CONFIG, sessionAt, type ReviewPage, type Verdict } from "@/lib/session/log";
@@ -42,7 +42,8 @@ const ACTIONS: { id: Finding["action"]; title: string; note: string }[] = [
   { id: "REVIEW", title: "Review", note: "Worth a look before it repeats." },
   { id: "KEEP", title: "Keep", note: "Reaches target more often than the rest." },
 ];
-const ROWS_STEP = 25, FINDINGS_STEP = 3;
+/** Entries listed per page. */
+const ROWS_STEP = 10, FINDINGS_STEP = 3;
 const etTime = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const dayWord = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const share = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : "—");
@@ -52,6 +53,7 @@ const readList = (key: string): string[] => {
 };
 
 const ghost = "inline-flex h-10 items-center gap-2 rounded-full border border-(--dd-line) px-4 text-[13px] font-medium text-(--dd-fg) transition-colors hover:bg-(--dd-surface) disabled:opacity-50";
+const pager = "grid size-10 place-items-center rounded-full bg-brand text-on-brand transition-opacity hover:opacity-90 disabled:opacity-35";
 const tabBtn = (on: boolean) => `h-10 shrink-0 whitespace-nowrap border-b-2 px-1 text-[13.5px] transition-colors ${on ? "border-(--dd-fg) font-bold text-(--dd-fg)" : "border-transparent font-medium text-(--dd-fg2) hover:text-(--dd-fg)"}`;
 
 export default function SessionReview() {
@@ -69,7 +71,7 @@ export default function SessionReview() {
   const [filter, setFilter] = useState<string | null>(null);
   const [onlyPage, setOnlyPage] = useState<ReviewPage | null>(null);
   const entriesRef = useRef<HTMLElement>(null);
-  const [limit, setLimit] = useState(ROWS_STEP);
+  const [at, setAt] = useState(0);
   const [job, setJob] = useState<{ page: "potter" | "matty"; done: number; total: number } | null>(null);
   const [note, setNote] = useState("");
   const running = useRef(false);
@@ -119,8 +121,9 @@ export default function SessionReview() {
   // Until a filter is picked the list opens on what most needs a look: missed, then late, then everything.
   const active = FILTERS.find((f) => f.id === filter) ?? FILTERS.find((f) => (f.id === "missed" || f.id === "late") && scoped.some((r) => f.has(r.verdict))) ?? FILTERS.at(-1)!;
   /** A count on a page's line opens that page's entries of that kind. */
-  const show = (page: ReviewPage, id: string) => { setOnlyPage(page); setFilter(id); setLimit(ROWS_STEP); entriesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  const show = (page: ReviewPage, id: string) => { setOnlyPage(page); setFilter(id); setAt(0); entriesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); };
   const listed = useMemo(() => scoped.filter((r) => active.has(r.verdict)).sort((a, b) => Number(b.result === "WIN") - Number(a.result === "WIN") || (b.bestPct ?? 0) - (a.bestPct ?? 0)), [scoped, active]);
+  const pages = Math.max(1, Math.ceil(listed.length / ROWS_STEP)), pageNo = Math.min(at, pages - 1), first = pageNo * ROWS_STEP;
   const live = Boolean(session?.open && day === session.day);
   const decided = total.wins + total.losses;
   const th = "dd-label px-3 py-3 text-left first:pl-0 last:pr-0";
@@ -132,7 +135,7 @@ export default function SessionReview() {
       <div className="dd-rise grid grid-cols-[minmax(0,1fr)] gap-2">
         <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto]">
           <nav aria-label="Session" className="-mx-4 flex gap-5 dd-scroll overflow-x-auto px-4 sm:mx-0 sm:px-0">
-            {days.map((d) => <button key={d} type="button" aria-pressed={d === day} onClick={() => { setPicked(d); setOnlyPage(null); setLimit(ROWS_STEP); }} className={tabBtn(d === day)}>{dayWord(d)}</button>)}
+            {days.map((d) => <button key={d} type="button" aria-pressed={d === day} onClick={() => { setPicked(d); setOnlyPage(null); setAt(0); }} className={tabBtn(d === day)}>{dayWord(d)}</button>)}
           </nav>
           <button type="button" disabled={job != null || !day} onClick={() => void replay(day, ["potter", "matty"])} className={`${ghost} justify-self-start`}>
             <RefreshCw className={`size-3.5 ${job ? "animate-spin" : ""}`} aria-hidden />{job ? `Replaying ${PAGE_NAME[job.page]} ${job.done} / ${job.total}` : "Replay Potter and Matty"}
@@ -182,13 +185,13 @@ export default function SessionReview() {
       <section ref={entriesRef} aria-labelledby="entries-h" className="dd-rise grid scroll-mt-4 grid-cols-[minmax(0,1fr)] gap-4" style={rise(4)}>
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
           <h2 id="entries-h" className="text-[18px] font-bold">{onlyPage ? `${PAGE_NAME[onlyPage]} entries` : "Entries"} on {day ? dayWord(day) : "this session"}</h2>
-          {onlyPage && <button type="button" onClick={() => { setOnlyPage(null); setLimit(ROWS_STEP); }} className="text-[13px] font-bold underline underline-offset-4">Show all pages</button>}
+          {onlyPage && <button type="button" onClick={() => { setOnlyPage(null); setAt(0); }} className="text-[13px] font-bold underline underline-offset-4">Show all pages</button>}
         </div>
         <div className="dd-card px-4 sm:px-6">
           <div role="group" aria-label="Filter entries" className="-mx-4 flex gap-5 dd-scroll overflow-x-auto border-b border-(--dd-line) px-4 sm:-mx-6 sm:px-6">
             {FILTERS.map((f) => {
               const n = scoped.filter((r) => f.has(r.verdict)).length;
-              return <button key={f.id} type="button" aria-pressed={f.id === active.id} onClick={() => { setFilter(f.id); setLimit(ROWS_STEP); }} className={tabBtn(f.id === active.id)}>{f.label} <span className="dd-mono font-normal text-(--dd-fg2)">{n}</span></button>;
+              return <button key={f.id} type="button" aria-pressed={f.id === active.id} onClick={() => { setFilter(f.id); setAt(0); }} className={tabBtn(f.id === active.id)}>{f.label} <span className="dd-mono font-normal text-(--dd-fg2)">{n}</span></button>;
             })}
           </div>
           {listed.length === 0 ? (
@@ -200,7 +203,7 @@ export default function SessionReview() {
                   <th className={th}>Ticker</th><th className={th}>Page</th><th className={`${th} hidden sm:table-cell`}>Setup</th><th className={th}>Fired</th><th className={th}>Live</th><th className={`${th} text-right`}>Result</th>
                 </tr></thead>
                 <tbody>
-                  {listed.slice(0, limit).map((r) => (
+                  {listed.slice(first, first + ROWS_STEP).map((r) => (
                     <tr key={`${r.page}:${r.symbol}:${r.dir}:${r.setup}:${r.tf}:${r.firedAt}`} className="border-b border-(--dd-line) last:border-0">
                       <td className={td}><span className="font-bold">{r.symbol}</span><span className={`ml-2 text-[12px] font-medium ${r.dir === "LONG" ? "text-long" : "text-short"}`}>{r.dir === "LONG" ? "Long" : "Short"}</span></td>
                       <td className={td}>{PAGE_NAME[r.page]}<div className="text-[12.5px] text-(--dd-fg2) sm:hidden">{[r.tf, r.setup].filter(Boolean).join(" · ")}</div></td>
@@ -216,7 +219,15 @@ export default function SessionReview() {
               </table>
             </div>
           )}
-          {listed.length > limit && <div className="border-t border-(--dd-line) py-4"><button type="button" onClick={() => setLimit(limit + ROWS_STEP)} className={ghost}>Show {Math.min(ROWS_STEP, listed.length - limit)} more</button></div>}
+          {listed.length > ROWS_STEP && (
+            <div className="flex items-center justify-between gap-3 border-t border-(--dd-line) py-3">
+              <p className="dd-mono text-[12.5px] text-(--dd-fg2)">{first + 1}–{Math.min(first + ROWS_STEP, listed.length)} of {listed.length}</p>
+              <div className="flex gap-2">
+                <button type="button" aria-label="Previous ten entries" disabled={pageNo === 0} onClick={() => setAt(pageNo - 1)} className={pager}><ChevronLeft className="size-4" aria-hidden /></button>
+                <button type="button" aria-label="Next ten entries" disabled={pageNo >= pages - 1} onClick={() => setAt(pageNo + 1)} className={pager}><ChevronRight className="size-4" aria-hidden /></button>
+              </div>
+            </div>
+          )}
         </div>
       </section>
     </div>

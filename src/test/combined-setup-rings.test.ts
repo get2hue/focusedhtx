@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { ringSetup, setupRingRead, type RingSetup } from "@/lib/combined-setup-rings";
+import { ringSetup, setupRingRead, waitingRead, type RingSetup } from "@/lib/combined-setup-rings";
 import type { Analysis } from "@/lib/elly/engine";
 import type { Signal } from "@/lib/potter/engine";
 const setup: RingSetup = { source: "EllyD", direction: "Calls", entry: 100, stop: 98, target: 106, price: 102, targetReached: false };
@@ -38,3 +38,11 @@ it("does not refill room after the active plan already hit target one", () => {
   expect(ringSetup(a, null)?.targetReached).toBe(true);
   expect(ringSetup({ ...a, alerts: [...a.alerts, { kind: "TRIGGER" } as Analysis["alerts"][number]] }, null)?.targetReached).toBe(false);
 });
+it("never says no setup beside an EllyD chart that is waiting on a side: the heading repeats EllyD's own words", () => {
+  const elly = { state: "READY", dir: "SHORT", reason: "Pulling back — watch for the tap" } as unknown as Analysis;
+  expect(waitingRead(elly)).toBe("EllyD Puts · Pulling back — watch for the tap");
+  expect(setupRingRead(null, waitingRead(elly)).instruction).toBe("No entry yet · EllyD Puts · Pulling back — watch for the tap");
+  expect(waitingRead({ state: "CHOP", dir: null, reason: "Middle of the range" } as unknown as Analysis)).toBe("");
+  expect(setupRingRead(null, "").instruction).toBe("No qualifying setup");
+});
+

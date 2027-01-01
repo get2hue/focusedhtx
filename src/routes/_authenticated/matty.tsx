@@ -280,7 +280,7 @@ function MattyPage() {
   const view: View = status ?? (counts.READY || !counts.TRIGGERED ? "READY" : "TRIGGERED");
   const shown = inView(view);
   const pick = (v: View) => { setStatus(v); setCardLimit(CARDS_STEP); };
-  const chip = (on: boolean) => `rounded-full border px-2.5 py-1 text-[12.5px] font-semibold ${on ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`;
+  const chip = (on: boolean) => `rounded-full border px-2.5 py-1 text-[12.5px] font-semibold max-sm:min-h-9 max-sm:px-3 ${on ? "border-brand bg-brand text-on-brand" : "border-pill bg-card text-muted-foreground"}`;
   const topBtn = "rounded-full border border-pill bg-card shadow-box px-3 py-1.5 text-[13px] font-semibold sm:px-4";
 
   return (

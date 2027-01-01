@@ -13,7 +13,7 @@ import { TimeframePicker, type TimeframeFavoriteProps } from "@/components/trio/
 import { EMPTY_TIMEFRAME_FAVORITES, loadCombinedChartPrefs, saveCombinedChartPrefs, toggleTimeframeFavorite, type CombinedChartPrefs, type TimeframeFavorites } from "@/lib/combined-chart-prefs";
 import { LevelRings } from "@/components/trio/LevelRings";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { ringSetup, setupRingRead, type RingSetup } from "@/lib/combined-setup-rings";
+import { ringSetup, setupRingRead, waitingRead, type RingSetup } from "@/lib/combined-setup-rings";
 import { TrioChart, type ChartLevel } from "@/components/trio/TrioChart";
 import { combinedMarketStatus } from "@/lib/combined-market-status";
 import { dataDate } from "@/lib/data-date";
@@ -58,6 +58,9 @@ const PANELS: { panel: Panel; name: string }[] = [{ panel: "focused", name: "Foc
 const ALL_OPEN: Panel[] = PANELS.map((p) => p.panel);
 /** Chart height by how many share the line (fewer open = bigger), and on a phone, where one shows at a time. */
 const CHART_H: Record<number, number> = { 1: 760, 2: 700, 3: 640 }, PHONE_H = 520;
+/** With a single ticker on the page its charts grow into the screen below them instead of leaving it empty. */
+const ROOMY_MAX = 1100, ROOMY_CHROME = 430;
+const roomyHeight = (base: number, tickers: number, winH: number) => (tickers === 1 && winH ? Math.min(ROOMY_MAX, Math.max(base, winH - ROOMY_CHROME)) : base);
 /** iPad workspace keeps complete comparisons; CSS stacks the charts upright. */
 const IPAD_H = 350;
 const COLS: Record<number, string> = { 1: "", 2: "md:grid-cols-2", 3: "md:grid-cols-3" };
@@ -282,6 +285,8 @@ function TrioPage() {
     setTimeFavorites(favorites);
     prefsMutation.mutate(prefsRef.current);
   };
+  const [winH, setWinH] = useState(0);
+  useEffect(() => { const read = () => setWinH(window.innerHeight); read(); window.addEventListener("resize", read); return () => window.removeEventListener("resize", read); }, []);
   const shown = bringTickerFirst(sortCombinedTickers(list.filter((s) => picked.includes(s)), reads, sort), front), have = shown.flatMap((s) => (stamps[s] ? [stamps[s]] : []));
   const group = combinedGroupRead(shown, reads);
   useLiveTicks(shown, sendTicks);
@@ -337,13 +342,13 @@ function TrioPage() {
                 const on = picked.includes(s), r = on ? reads[s] : undefined, fav = favs.includes(s);
                 return (
                   <li key={s} data-read={on ? s : undefined} className={`flex shrink-0 items-center rounded-full border-[1.5px] ${on ? "border-brand bg-background text-foreground" : "border-transparent bg-muted text-muted-foreground"}`}>
-                    <IconHint word="Favourite"><button type="button" aria-pressed={fav} aria-label={fav ? `Remove ${s} from favourites` : `Save ${s} as a favourite`} onClick={() => setFavs((f) => toggleWatchStar(f, s, MAX_FAVS))} className={`grid size-6 place-items-center rounded-full ${fav ? "text-brand" : "opacity-50 hover:opacity-100"}`}><Star className="size-3.5" aria-hidden {...(fav ? { fill: "currentColor" } : {})} /></button></IconHint>
+                    <IconHint word="Favourite"><button type="button" aria-pressed={fav} aria-label={fav ? `Remove ${s} from favourites` : `Save ${s} as a favourite`} onClick={() => setFavs((f) => toggleWatchStar(f, s, MAX_FAVS))} className={`relative grid size-6 place-items-center rounded-full after:absolute after:-inset-1.5 after:content-[''] pointer-coarse:after:-inset-2.5 ${fav ? "text-brand" : "opacity-50 hover:opacity-100"}`}><Star className="size-3.5" aria-hidden {...(fav ? { fill: "currentColor" } : {})} /></button></IconHint>
                     <button type="button" aria-pressed={on} onClick={() => toggle(s)} title={`Bring ${s} charts to top`} className="flex flex-1 items-center gap-1.5 whitespace-nowrap py-[3px] pr-1 text-[13.5px] font-bold tabular-nums">
                       <TickerIcon symbol={s} /><span>{s}</span>
                       {r && <>{tight < 1 && <span>{money(r.price)}</span>}{change(r.pct)}</>}
                       {r && tight < 2 && <BreakBars price={r.price} levels={r.levels} small />}
                     </button>
-                    <IconHint word="Remove"><button type="button" aria-label={`Remove ${s} charts`} disabled={list.length < 2} onClick={() => remove(s)} className="grid size-6 place-items-center rounded-full opacity-70 hover:opacity-100 disabled:opacity-25"><X className="size-3.5" aria-hidden /></button></IconHint>
+                    <IconHint word="Remove"><button type="button" aria-label={`Remove ${s} charts`} disabled={list.length < 2} onClick={() => remove(s)} className="relative grid size-6 place-items-center rounded-full after:absolute after:-inset-1.5 after:content-[''] pointer-coarse:after:-inset-2.5 opacity-70 hover:opacity-100 disabled:opacity-25"><X className="size-3.5" aria-hidden /></button></IconHint>
                   </li>
                 );
               })}
@@ -361,7 +366,7 @@ function TrioPage() {
                       <button type="button" onClick={() => { if (list.includes(s)) toggle(s); else add(s); }} title={list.includes(s) ? `Bring ${s} charts to top` : `Open ${s} charts on top`} className="flex items-center gap-1.5 py-[3px] pl-1.5 pr-1 text-[13.5px] font-bold">
                         <TickerIcon symbol={s} /><span>{s}</span>
                       </button>
-                      <button type="button" aria-label={`Remove ${s} from the watchlist`} title="Remove" onClick={() => setFavs((f) => f.filter((x) => x !== s))} className="grid size-6 place-items-center rounded-full text-muted-foreground hover:text-foreground"><X className="size-3.5" aria-hidden /></button>
+                      <button type="button" aria-label={`Remove ${s} from the watchlist`} title="Remove" onClick={() => setFavs((f) => f.filter((x) => x !== s))} className="relative grid size-6 place-items-center rounded-full after:absolute after:-inset-1.5 after:content-[''] pointer-coarse:after:-inset-2.5 text-muted-foreground hover:text-foreground"><X className="size-3.5" aria-hidden /></button>
                     </li>
                   ))}
                 </ul>}
@@ -391,7 +396,7 @@ function TrioPage() {
           {PANELS.map(({ panel, name }) => <button key={panel} type="button" role="tab" aria-selected={tab === panel} onClick={() => setTab(panel)} className={`rounded-full py-2 text-[14px] font-bold ${tab === panel ? "bg-brand text-on-brand" : "bg-muted text-muted-foreground"}`}>{name}</button>)}
         </div>
 
-        {shown.map((s) => <TickerRow lead={s === front} timeFavorites={timeFavorites} onFavorite={onFavorite} favoritesReady={favoritesReady} key={s} symbol={s} dark={dark} sizes={combinedCardSizes(sizes, individual, cardSizes[s])} individual={individual} onIndividual={flipIndividual} capped={capped} onCap={flipCap} visible={visible} height={phone ? PHONE_H : ipad ? IPAD_H : CHART_H[visible.length] ?? 520} onClose={single || visible.length < 2 ? undefined : flip} zonesOn={!zonesOn.includes(s)} onZones={flipZones} mirror={mirror.includes(s)} onMirror={flipMirror} bg={invert ? INVERT_BG : chartBg} mirrorBg={invert ? chartBg : INVERT_BG} onBg={changeBackground} crossOn={crossOn} onCross={flipCross} invert={invert} onInvert={flipInvert} tool={tool} onTool={setTool} drawColor={drawColor} onDrawColor={setDrawColor} drawings={draws[s] ?? NO_DRAWINGS} onDraws={editDraws} pickedDraw={pickedDraw} onPickDraw={setPickedDraw} onRead={onRead} onSize={(panel, m) => { if (individual) setCardSizes((now) => ({ ...now, [s]: { ...(now[s] ?? sizes), [panel]: m } })); else setSize(panel, m); }} onNotice={setNotice} onFeed={onFeed} />)}
+        {shown.map((s) => <TickerRow lead={s === front} timeFavorites={timeFavorites} onFavorite={onFavorite} favoritesReady={favoritesReady} key={s} symbol={s} dark={dark} sizes={combinedCardSizes(sizes, individual, cardSizes[s])} individual={individual} onIndividual={flipIndividual} capped={capped} onCap={flipCap} visible={visible} height={phone ? PHONE_H : ipad ? IPAD_H : roomyHeight(CHART_H[visible.length] ?? 520, shown.length, winH)} onClose={single || visible.length < 2 ? undefined : flip} zonesOn={!zonesOn.includes(s)} onZones={flipZones} mirror={mirror.includes(s)} onMirror={flipMirror} bg={invert ? INVERT_BG : chartBg} mirrorBg={invert ? chartBg : INVERT_BG} onBg={changeBackground} crossOn={crossOn} onCross={flipCross} invert={invert} onInvert={flipInvert} tool={tool} onTool={setTool} drawColor={drawColor} onDrawColor={setDrawColor} drawings={draws[s] ?? NO_DRAWINGS} onDraws={editDraws} pickedDraw={pickedDraw} onPickDraw={setPickedDraw} onRead={onRead} onSize={(panel, m) => { if (individual) setCardSizes((now) => ({ ...now, [s]: { ...(now[s] ?? sizes), [panel]: m } })); else setSize(panel, m); }} onNotice={setNotice} onFeed={onFeed} />)}
       </main>
       <BackToTop />
     </div>
@@ -503,7 +508,7 @@ function TickerRow({ lead, timeFavorites, onFavorite, favoritesReady, symbol, da
     <section aria-label={`${symbol} charts`} data-ticker={symbol} className={`grid gap-2 [overflow-anchor:none] ${lead ? "animate-in fade-in duration-500 motion-reduce:animate-none" : ""}`}>
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0 px-1 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
         <h2 className="flex min-w-0 items-center gap-2 text-[16px] font-bold leading-6 tracking-tight"><TickerIcon symbol={symbol} /><span className="flex min-w-0 flex-1 items-baseline"><span className="min-w-0 flex-1 truncate">{symbol} <span className="tabular-nums text-muted-foreground">{money(focused?.price ?? potter?.price)}</span></span>{day?.pct != null && <span data-testid="ticker-day-change" className="ml-2 shrink-0 whitespace-nowrap text-[15px] tabular-nums">{change(day.pct)}</span>}</span></h2>
-        {focused?.price != null && <div className="col-span-2 min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1"><LevelRings setup={ringSetup(elly?.a ?? null, sig ?? null)} session={focused.day} /></div>}
+        {focused?.price != null && <div className="col-span-2 min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1"><LevelRings setup={ringSetup(elly?.a ?? null, sig ?? null)} session={focused.day} waiting={waitingRead(elly?.a ?? null)} /></div>}
         <div className="col-start-2 row-start-1 ml-auto flex shrink-0 items-center gap-1 sm:col-start-3">
           <IconHint word="Individual"><button type="button" aria-label="Individual card timeframes" aria-pressed={individual} onClick={onIndividual} className={`grid size-7 shrink-0 place-items-center rounded-full ${individual ? "bg-brand text-on-brand" : "text-muted-foreground hover:bg-muted"}`}><Clock3 className="size-4" aria-hidden /></button></IconHint>
           <IconHint word="Limit"><button type="button" aria-label="Limit to five tickers" aria-pressed={capped} onClick={onCap} className={`relative grid size-7 shrink-0 place-items-center rounded-full ${capped ? "bg-brand text-on-brand" : "text-muted-foreground hover:bg-muted"}`}><Layers className="size-4" aria-hidden /><span aria-hidden className="absolute bottom-0 right-0 text-[9px] font-bold leading-none">5</span></button></IconHint>

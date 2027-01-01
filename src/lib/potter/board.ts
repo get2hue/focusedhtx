@@ -37,6 +37,34 @@ export function entriesFirst(ranked: readonly Signal[], cfg: PotterConfig = POTT
   return ranked.map((s) => (s.status === "TRIGGERED" ? fired[k++]!.s : s));
 }
 
+// ---- The user's own record: how each kind of fired entry went in his recorded sessions (Session review) ----
+/** Finished entries of one setup on one timeframe: how many reached Target 1 and how many were stopped first. */
+export type TrackRecord = { wins: number; losses: number };
+export type RecordTier = "WORKS" | "STOPS" | "UNPROVEN";
+/** Entries needed before a record says anything, the share at target that counts as working, and the share under which it keeps stopping. */
+export const RECORD = { minDecided: 8, works: 0.6, stops: 0.35 } as const;
+export const recordKey = (setup: string, tfName: string) => `${setup}|${tfName}`;
+export function recordTier(r: TrackRecord | undefined): RecordTier {
+  const n = r ? r.wins + r.losses : 0;
+  if (!r || n < RECORD.minDecided) return "UNPROVEN";
+  return r.wins / n >= RECORD.works ? "WORKS" : r.wins / n <= RECORD.stops ? "STOPS" : "UNPROVEN";
+}
+/** The record in the card's words, or nothing while there are too few finished entries to say. */
+export function recordWord(r: TrackRecord | undefined): string {
+  const tier = recordTier(r);
+  if (!r || tier === "UNPROVEN") return "";
+  const n = r.wins + r.losses;
+  return tier === "WORKS" ? `Yours: ${r.wins} of ${n} reached target` : `Yours: ${r.losses} of ${n} stopped first`;
+}
+/** Fired setups reordered by the user's record: the kinds that have reached target for him lead, the kinds that keep
+ *  stopping go last; everything else, and every waiting setup, keeps its place. Order only: no signal is changed. */
+export function byRecord(ranked: readonly Signal[], tierOf: (s: Signal) => RecordTier): Signal[] {
+  const place: Record<RecordTier, number> = { WORKS: 0, UNPROVEN: 1, STOPS: 2 };
+  const fired = ranked.filter((s) => s.status === "TRIGGERED").map((s, i) => ({ s, i })).sort((a, b) => place[tierOf(a.s)] - place[tierOf(b.s)] || a.i - b.i);
+  let k = 0;
+  return ranked.map((s) => (s.status === "TRIGGERED" ? fired[k++]!.s : s));
+}
+
 /** One card: the best-ranked setup of a box, and the other timeframes that show the same box in the same state and direction. */
 export type SignalGroup = { lead: Signal; also: Signal[] };
 /** Folds a ranked list so one box seen on several timeframes is one card (`Signal.sameBoxOn` is the engine's own match). */
