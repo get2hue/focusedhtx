@@ -662,3 +662,7 @@
 
 ## Entry-point reference comparison
 - [x] Call times: break calls start at the 2min close through the level, 15min close confirms. Marker placement: on the level where the line crosses it, dashed level line.
+
+## Focused sizing panel refinement
+- [x] Focused: make all four sizing fields identical and compact, with aligned labels, values and boxes.
+- [x] Focused: place the compact sizing panel beside the watchlist in the marked location.
