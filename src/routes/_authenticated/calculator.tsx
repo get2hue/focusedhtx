@@ -46,7 +46,7 @@ function Field({ label, prefix, suffix, children }: { label: string; prefix?: st
 
 function Stat({ label, value, tone = "text-foreground" }: { label: string; value: string; tone?: string }) {
   return (
-    <div className="min-w-0 rounded-lg border border-edge bg-card shadow-box p-3 sm:p-4">
+    <div className="min-w-0 rounded-lg border border-edge bg-card shadow-box outline-1 outline-black/40 outline-offset-2 p-3 sm:p-4">
       <dt className="text-[13px] font-semibold text-muted-foreground">{label}</dt>
       <dd className={`mt-1 truncate text-xl font-bold tabular-nums sm:text-2xl ${tone}`}>{value}</dd>
     </div>
@@ -132,7 +132,7 @@ function CalculatorPage() {
     URL.revokeObjectURL(url);
   };
 
-  const card = "grid gap-4 rounded-xl border border-edge bg-card shadow-box p-4 sm:p-6";
+  const card = "grid gap-4 rounded-xl border border-edge bg-card shadow-box outline-1 outline-black/40 outline-offset-2 p-4 sm:p-6";
   const th = "px-2 py-2 text-right font-semibold first:text-left sm:px-3";
   const td = "px-2 py-2.5 text-right tabular-nums first:text-left sm:px-3";
   // Columns left out on a phone so each table fits the screen without sideways scrolling.
