@@ -425,3 +425,8 @@ section[data-lane] button[data-symbol][data-stage] {
 .dd-rise { animation: dd-rise 0.5s cubic-bezier(0.25, 0.1, 0.25, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }
 @keyframes dd-rise { from { opacity: 0; transform: translateY(16px); } }
 @media (prefers-reduced-motion: reduce) { .dd-rise { animation: none; } }
+/* Sideways-scrolling rows in the `dd` pages: a hairline scroll bar instead of the browser's thick one. */
+.dd-scroll { scrollbar-width: thin; scrollbar-color: var(--dd-fg3) transparent; }
+.dd-scroll::-webkit-scrollbar { height: 3px; width: 3px; }
+.dd-scroll::-webkit-scrollbar-track { background: transparent; }
+.dd-scroll::-webkit-scrollbar-thumb { background: var(--dd-fg3); border-radius: 999px; }

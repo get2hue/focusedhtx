@@ -131,7 +131,7 @@ export default function SessionReview() {
       <h1 className="sr-only">Session review</h1>
       <div className="dd-rise grid grid-cols-[minmax(0,1fr)] gap-2">
         <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-          <nav aria-label="Session" className="-mx-4 flex gap-5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <nav aria-label="Session" className="-mx-4 flex gap-5 dd-scroll overflow-x-auto px-4 sm:mx-0 sm:px-0">
             {days.map((d) => <button key={d} type="button" aria-pressed={d === day} onClick={() => { setPicked(d); setOnlyPage(null); setLimit(ROWS_STEP); }} className={tabBtn(d === day)}>{dayWord(d)}</button>)}
           </nav>
           <button type="button" disabled={job != null || !day} onClick={() => void replay(day, ["potter", "matty"])} className={`${ghost} justify-self-start`}>
@@ -185,7 +185,7 @@ export default function SessionReview() {
           {onlyPage && <button type="button" onClick={() => { setOnlyPage(null); setLimit(ROWS_STEP); }} className="text-[13px] font-bold underline underline-offset-4">Show all pages</button>}
         </div>
         <div className="dd-card px-4 sm:px-6">
-          <div role="group" aria-label="Filter entries" className="-mx-4 flex gap-5 overflow-x-auto border-b border-(--dd-line) px-4 sm:-mx-6 sm:px-6">
+          <div role="group" aria-label="Filter entries" className="-mx-4 flex gap-5 dd-scroll overflow-x-auto border-b border-(--dd-line) px-4 sm:-mx-6 sm:px-6">
             {FILTERS.map((f) => {
               const n = scoped.filter((r) => f.has(r.verdict)).length;
               return <button key={f.id} type="button" aria-pressed={f.id === active.id} onClick={() => { setFilter(f.id); setLimit(ROWS_STEP); }} className={tabBtn(f.id === active.id)}>{f.label} <span className="dd-mono font-normal text-(--dd-fg2)">{n}</span></button>;
@@ -194,7 +194,7 @@ export default function SessionReview() {
           {listed.length === 0 ? (
             <p className="py-6 text-[14px] text-(--dd-fg2)">{scoped.length === 0 ? "Nothing is recorded for this session yet. Entries are kept while a page is open during market hours, and judged after the close." : "No entries under this filter."}</p>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="dd-scroll overflow-x-auto">
               <table className="w-full border-collapse">
                 <thead><tr className="border-b border-(--dd-line)">
                   <th className={th}>Ticker</th><th className={th}>Page</th><th className={`${th} hidden sm:table-cell`}>Setup</th><th className={th}>Fired</th><th className={th}>Live</th><th className={`${th} text-right`}>Result</th>

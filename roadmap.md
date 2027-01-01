@@ -692,6 +692,7 @@
 - [x] Session review must make sense at a glance: say plainly what Called, Late, Missed and Not watching mean and show which entries were each (user's marked screenshot: /mnt/user-uploads/projects/dc52801a-1972-4241-9c70-ece606af52c0/preview-annotation-annotated-320.jpg).
 - [x] Session review: remove the empty space the user marked (/mnt/user-uploads/projects/dc52801a-1972-4241-9c70-ece606af52c0/preview-annotation-annotated-321.jpg); denser layout.
 - [x] Session review: optimize for speed and true reliability (loading, replay, stored records).
+- [x] Session review: thin scroll bar on the sideways-scrolling rows.
 
 ## Decision review of four pages
 - [ ] Look at Focused, EllyD, Combined and Potter and tell the user what could be better for quick decisions and better information (an answer, think deeply; no build unless asked).
